@@ -10,4 +10,6 @@ val orderModule = module {
     single { HospitalOrderMasterMutation() } bind Mutation::class
     single { LabTestQuery() } bind Query::class
     single { LabTestMutation() } bind Mutation::class
+    single { OrderSetQuery() } bind Query::class
+    single { OrderSetMutation() } bind Mutation::class
 }

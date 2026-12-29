@@ -8,7 +8,7 @@
 | 領域 | 院内マスター |
 | 主アクター | 医師、システム管理者 |
 | ゴール | 病院全体で書き方がそろい、改定後も使える |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-014 改定時のセット点検、FR-040 記録テンプレート、FR-066 オーダーセット |
 | 書き込むエンティティ | ORDER_SET_FOLDER、ORDER_SET、ORDER_SET_ITEM、RECORD_TEMPLATE |
 | 読み取るエンティティ | SCORE_TABLE_REVISION、MEDICAL_PROCEDURE_MASTER、MEDICINE_MASTER、CLINICAL_DOCUMENT_TYPE |
