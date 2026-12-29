@@ -267,4 +267,46 @@ class Uc075PatientCalendarsTest : HenryTest() {
         val stranger = clinic("別の架空病院").admin
         assertEquals("NOT_FOUND", stranger.refusedQuery("patientCalendar", "patientId" to patient, "from" to "2026-06-15", "to" to "2026-06-23", select = "undatedOrderCount").code)
     }
+
+    @Test
+    fun `UC-075 手順 4 検体検査の結果をその日の値で示し、期間になければ最も新しい日付を示す`() {
+        val clinic = clinic()
+        val doctor = clinic.doctor()
+        val patient = clinic.patient()
+        val test = clinic.admin.mutate("registerLabTest", "input" to mapOf("name" to "架空の検査", "unit" to "g/dL", "femaleUpperLimit" to "10"), select = "id").recordId
+        val header = mapOf("sessionId" to clinic.session(patient, doctor), "startDate" to "2026-06-14")
+        val order = doctor.mutate("orderLabTests", "header" to header, "input" to mapOf("items" to listOf(mapOf("labTestId" to test))), select = "order { id }")["order"].recordId
+        clinic.admin.mutate("acceptOrders", "ids" to listOf(order), select = "order { id }")
+        fun calendar(from: String, to: String) = doctor.query(
+            "patientCalendar", "patientId" to patient, "from" to from, "to" to to,
+            select = "labTestResults { name rows { labTest { name unit } range { upperLimit } cells { testedOn result { value abnormalFlag } } } } latestBefore { subject date }",
+        )
+        assertEquals(0, calendar("2026-06-11", "2026-06-19")["labTestResults"].size(), "結果待ちの項目は、オーダーの行だけに示す")
+        clinic.admin.mutate("enterLabTestResults", "orderId" to order, "results" to listOf(mapOf("labTestId" to test, "value" to "12")), select = "order { id }")
+        val row = calendar("2026-06-11", "2026-06-19")["labTestResults"][0]["rows"][0]
+        assertEquals(listOf<String?>("架空の検査", "g/dL", "10.0000"), listOf(row["labTest"].text("name"), row["labTest"].text("unit"), row["range"].text("upperLimit")))
+        assertEquals(listOf<String?>("2026-06-14", "12", "H"), row["cells"][0].let { listOf(it.text("testedOn"), it["result"].text("value"), it["result"].text("abnormalFlag")) })
+        val latest = calendar("2026-06-15", "2026-06-19")["latestBefore"].rows.associate { it.text("subject") to it.text("date") }
+        assertEquals("2026-06-14", latest["検体検査の結果"])
+    }
+
+    @Test
+    fun `BR-239 体温、血圧、脈拍の、1 回ごとの値と時刻と正常範囲を返し、生年月日がなければ範囲を返さない`() {
+        val clinic = clinic()
+        val vitals = clinic.admin.query("measurementCategories", select = "category { id name } items { item { id name } }").rows.first { it["category"].text("name") == "バイタルサイン" }
+        val values = mapOf("体温" to "36.5", "収縮期血圧" to "120", "拡張期血圧" to "70", "脈拍" to "60")
+        fun shown(patient: Long) = clinic.admin.run {
+            for (time in listOf("06:00", "08:30")) {
+                val entered = values.map { (name, value) -> mapOf("measurementItemId" to vitals["items"].rows.first { it["item"].text("name") == name }["item"].recordId, "value" to value) }
+                val input = mapOf("measurementCategoryId" to vitals["category"].recordId, "recordedAt" to "2026-06-15T$time:00+09:00", "values" to entered)
+                mutate("saveMeasurement", "patientId" to patient, "input" to input, select = "record { id }")
+            }
+            query("patientCalendar", "patientId" to patient, "from" to "2026-06-15", "to" to "2026-06-15", select = "measurements { item { name } normalRange { lowerLimit upperLimit } values { value recordedAt } }")["measurements"].rows
+        }
+        val known = shown(clinic.patient())
+        assertEquals(values.keys.toList<String?>(), known.map { it["item"].text("name") })
+        assertEquals(listOf("36.5" to "2026-06-15T06:00+09:00", "36.5" to "2026-06-15T08:30+09:00"), known[0]["values"].rows.map { it.text("value") to it.text("recordedAt") })
+        assertEquals("35.80" to "37.20", known[0]["normalRange"].let { it.text("lowerLimit") to it.text("upperLimit") })
+        assertEquals(List(4) { true }, shown(clinic.patient(birthDate = null)).map { it["normalRange"].isNull })
+    }
 }

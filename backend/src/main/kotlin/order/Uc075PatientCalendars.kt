@@ -53,7 +53,7 @@ data class CalendarRow(
 @GraphQLDescription("検査と照射の、部門の受付と実施")
 data class CalendarReception(val orderId: Long, val kind: OrderKind, val reception: DepartmentReception, val receivedByName: String, val performedByName: String?)
 
-enum class CalendarSubject { オーダー, 数値と評価, 文書記録 }
+enum class CalendarSubject { オーダー, 数値と評価, 検体検査の結果, 文書記録 }
 
 @GraphQLDescription("A4：期間より前で、最も新しい日付")
 data class CalendarLatest(val subject: CalendarSubject, @GraphQLDescription("オーダーの種類、または分類の名称") val name: String, val date: LocalDate)
@@ -68,7 +68,8 @@ data class PatientCalendar(
     val receptions: List<CalendarReception>,
     val rehabilitations: List<RehabilitationRecordView>,
     val documents: List<TimelineDocument>,
-    val measurements: List<TimelineMeasurement>,
+    @GraphQLDescription("1 回ごとの値と時刻、正常範囲を含む。体温、血圧、脈拍のグラフにも使う（BR-239）") val measurements: List<TimelineMeasurement>,
+    @GraphQLDescription("検体検査の結果。検査した日の値（手順 4）") val labTestResults: List<LabTestResultCategory>,
     val latestBefore: List<CalendarLatest>,
 )
 
@@ -86,7 +87,7 @@ object PatientCalendars {
         return PatientCalendar(
             patient, Precautions.alerts(listOf(patientId)).getValue(patientId), PatientTimeline.days(patientId, from, to), rows(patientId, from, to), undatedCount(patientId),
             receptions(patientId, from, to), rehabilitations(patientId, from, to), PatientTimeline.documents(patientId, from, to), PatientTimeline.measurements(patient, from, to),
-            latestBefore(patientId, from),
+            LabTestResults.table(patient, from, to, includesWaiting = false), latestBefore(patientId, from),
         )
     }
 
@@ -161,6 +162,7 @@ object PatientCalendars {
     private fun latestBefore(patientId: Long, from: LocalDate): List<CalendarLatest> {
         fun listed(subject: CalendarSubject, dates: Map<String, LocalDate>) = dates.map { CalendarLatest(subject, it.key, it.value) }
         return listed(CalendarSubject.オーダー, latestOrders(patientId, from)) + listed(CalendarSubject.数値と評価, PatientTimeline.latestMeasurements(patientId, from)) +
+            listOfNotNull(LabTestResults.latestDate(patientId, from)?.let { CalendarLatest(CalendarSubject.検体検査の結果, CalendarSubject.検体検査の結果.name, it) }) +
             listed(CalendarSubject.文書記録, PatientTimeline.latestDocuments(patientId, from))
     }
 
