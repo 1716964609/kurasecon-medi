@@ -1,0 +1,193 @@
+package com.sunlightjetrans.henrypoc.order
+
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.server.operations.Mutation
+import com.expediagroup.graphql.server.operations.Query
+import com.sunlightjetrans.henrypoc.common.Csv
+import com.sunlightjetrans.henrypoc.common.CsvImportResult
+import com.sunlightjetrans.henrypoc.common.CsvRow
+import com.sunlightjetrans.henrypoc.common.Period
+import com.sunlightjetrans.henrypoc.common.VersionedMaster
+import com.sunlightjetrans.henrypoc.common.institutionId
+import com.sunlightjetrans.henrypoc.common.requirePermission
+import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.karte.MASTER_EDIT
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDate
+
+data class NonInsuredServiceInput(
+    val name: String,
+    val category: String? = null,
+    val selectiveKind: NonInsuredServiceSelectiveKind? = null,
+    @GraphQLDescription("文書による同意が必要か") val needsConsent: Boolean = false,
+    @GraphQLDescription("院内とウェブサイトに掲示済みか") val isPosted: Boolean = false,
+    @GraphQLDescription("税込金額。1 円未満は四捨五入する") val priceWithTax: BigDecimal,
+    @GraphQLDescription("税率（0、8、10）") val taxRate: Int,
+    val validFrom: LocalDate? = null,
+    val validTo: LocalDate? = null,
+) {
+    internal fun toRecord() = NonInsuredService(
+        0, institutionId(), name, category, selectiveKind, needsConsent, isPosted, priceWithTax.setScale(0, RoundingMode.HALF_UP), taxRate, validFrom, validTo,
+    )
+
+    internal companion object {
+        val HEADERS = listOf("名称", "税込金額", "税率")
+        fun from(row: CsvRow) = NonInsuredServiceInput(
+            row.required("名称"), row.text("分類"), row.choice("保険外併用療養費の種類", NonInsuredServiceSelectiveKind.entries), row.flag("同意が必要"),
+            row.flag("掲示済み"), row.required("税込金額").let { row.decimal("税込金額") ?: BigDecimal.ZERO },
+            row.required("税率").let { row.int("税率") ?: 0 }, row.date("開始日"), row.date("終了日"),
+        )
+    }
+}
+
+data class FacilityMedicineInput(
+    @GraphQLDescription("国のマスターのコード") val medicineCode: String,
+    @GraphQLDescription("院内での名称") val name: String,
+    val kana: String? = null,
+    val searchKeyword: String? = null,
+    @GraphQLDescription("選択できる剤形。複数あるときは「、」で区切る") val dosageForms: String,
+    val unit: String,
+    val validFrom: LocalDate? = null,
+    val validTo: LocalDate? = null,
+) {
+    internal fun toRecord(from: LocalDate? = validFrom): FacilityMedicine {
+        val medicine = NationalMasterLookup.requireMedicine(medicineCode, from ?: AppClock.today())
+        return FacilityMedicine(0, institutionId(), medicine.id, name, kana, searchKeyword, dosageForms, unit, validFrom, validTo)
+    }
+
+    internal companion object {
+        val HEADERS = listOf("医薬品コード", "名称", "剤形", "単位")
+        fun from(row: CsvRow) = FacilityMedicineInput(
+            row.required("医薬品コード"), row.required("名称"), row.text("読み"), row.text("検索キーワード"), row.required("剤形"), row.required("単位"),
+            row.date("開始日"), row.date("終了日"),
+        )
+    }
+}
+
+data class DosageUsageInput(
+    @GraphQLDescription("用法（例：「1 日 3 回毎食後」）") val name: String,
+    @GraphQLDescription("頓用かどうか") val isAsNeeded: Boolean = false,
+    val validFrom: LocalDate? = null,
+    val validTo: LocalDate? = null,
+) {
+    internal fun toRecord() = DosageUsage(0, institutionId(), name, isAsNeeded, validFrom, validTo)
+
+    internal companion object {
+        val HEADERS = listOf("名称", "頓用")
+        fun from(row: CsvRow) = DosageUsageInput(row.required("名称"), row.flag("頓用"), row.date("開始日"), row.date("終了日"))
+    }
+}
+
+val nonInsuredServiceMaster = VersionedMaster(
+    NonInsuredServiceTable, { it.name }, { Period(it.validFrom, it.validTo) }, { r, p -> r.copy(validFrom = p.from, validTo = p.to) },
+    { check(it.taxRate in setOf(0, 8, 10)) { "税率は 0、8、10 のどれかにする" } },
+)
+
+val facilityMedicineMaster = VersionedMaster(
+    FacilityMedicineTable, { it.name }, { Period(it.validFrom, it.validTo) }, { r, p -> r.copy(validFrom = p.from, validTo = p.to) },
+    {
+        check(it.unit.isNotBlank()) { "単位を入力する" }
+        val forms = MedicineMasterDosageForm.entries.map { form -> form.name }
+        check(it.dosageForms.split("、").all { form -> form in forms }) { "剤形は ${forms.joinToString("、")} から選ぶ" }
+    },
+)
+
+val dosageUsageMaster = VersionedMaster(
+    DosageUsageTable, { it.name }, { Period(it.validFrom, it.validTo) }, { r, p -> r.copy(validFrom = p.from, validTo = p.to) },
+)
+
+data class UsableMedicine(val facilityMedicine: FacilityMedicine, val medicine: MedicineMaster)
+
+class HospitalOrderMasterQuery : Query {
+    @GraphQLDescription("UC-010：保険外診療。その日（省けば今日）に使えるものだけを返す")
+    fun nonInsuredServices(on: LocalDate? = null, includesAll: Boolean = false): List<NonInsuredService> = nonInsuredServiceMaster.list(on, includesAll)
+
+    @GraphQLDescription("UC-010：用法。その日（省けば今日）に使えるものだけを返す")
+    fun dosageUsages(on: LocalDate? = null, includesAll: Boolean = false): List<DosageUsage> = dosageUsageMaster.list(on, includesAll)
+
+    @GraphQLDescription("UC-010：採用薬。院内の名称、読み、キーワードで探せる。国のマスターで廃止された薬は返さない")
+    fun facilityMedicines(on: LocalDate? = null, search: String? = null): List<UsableMedicine> {
+        val date = on ?: AppClock.today()
+        val usable = facilityMedicineMaster.usableOn(date)
+            .filter { m -> search.isNullOrBlank() || listOfNotNull(m.name, m.kana, m.searchKeyword).any { search in it } }
+        val codes = MedicineMasterTable.listByIds(usable.map { it.medicineMasterId })
+        return usable.mapNotNull { m ->
+            NationalMasterLookup.medicineOn(codes.getValue(m.medicineMasterId).code, date)?.let { UsableMedicine(m, it) }
+        }
+    }
+}
+
+class HospitalOrderMasterMutation : Mutation {
+    @GraphQLDescription("UC-010：保険外診療を登録する")
+    fun registerNonInsuredService(input: NonInsuredServiceInput): NonInsuredService {
+        requirePermission(MASTER_EDIT)
+        return nonInsuredServiceMaster.register(input.toRecord())
+    }
+
+    @GraphQLDescription("UC-010 BR-018：保険外診療の内容を、適用日から変える。過去の記録は当時の内容のまま")
+    fun changeNonInsuredService(id: Long, effectiveFrom: LocalDate, input: NonInsuredServiceInput): NonInsuredService {
+        requirePermission(MASTER_EDIT)
+        return nonInsuredServiceMaster.change(id, effectiveFrom, input.toRecord())
+    }
+
+    @GraphQLDescription("UC-010：保険外診療の使用を終える。終了日までは使える")
+    fun endNonInsuredService(id: Long, lastDay: LocalDate): NonInsuredService {
+        requirePermission(MASTER_EDIT)
+        return nonInsuredServiceMaster.end(id, lastDay)
+    }
+
+    @GraphQLDescription("UC-010 A1：保険外診療を CSV でまとめて登録し、登録できない行を一覧にする。isCheckOnly なら検査だけを行う")
+    fun importNonInsuredServices(csv: String, isCheckOnly: Boolean = false): CsvImportResult {
+        requirePermission(MASTER_EDIT)
+        return Csv.import(csv, NonInsuredServiceInput.HEADERS, isCheckOnly) { nonInsuredServiceMaster.register(NonInsuredServiceInput.from(it).toRecord()) }
+    }
+
+    @GraphQLDescription("UC-010：採用薬を登録する")
+    fun registerFacilityMedicine(input: FacilityMedicineInput): FacilityMedicine {
+        requirePermission(MASTER_EDIT)
+        return facilityMedicineMaster.register(input.toRecord())
+    }
+
+    @GraphQLDescription("UC-010 BR-018：採用薬の内容を、適用日から変える。過去の記録は当時の内容のまま")
+    fun changeFacilityMedicine(id: Long, effectiveFrom: LocalDate, input: FacilityMedicineInput): FacilityMedicine {
+        requirePermission(MASTER_EDIT)
+        return facilityMedicineMaster.change(id, effectiveFrom, input.toRecord(effectiveFrom))
+    }
+
+    @GraphQLDescription("UC-010：採用薬の使用を終える。終了日までは使える")
+    fun endFacilityMedicine(id: Long, lastDay: LocalDate): FacilityMedicine {
+        requirePermission(MASTER_EDIT)
+        return facilityMedicineMaster.end(id, lastDay)
+    }
+
+    @GraphQLDescription("UC-010 A1：採用薬を CSV でまとめて登録し、登録できない行を一覧にする。isCheckOnly なら検査だけを行う")
+    fun importFacilityMedicines(csv: String, isCheckOnly: Boolean = false): CsvImportResult {
+        requirePermission(MASTER_EDIT)
+        return Csv.import(csv, FacilityMedicineInput.HEADERS, isCheckOnly) { facilityMedicineMaster.register(FacilityMedicineInput.from(it).toRecord()) }
+    }
+
+    @GraphQLDescription("UC-010：用法を登録する")
+    fun registerDosageUsage(input: DosageUsageInput): DosageUsage {
+        requirePermission(MASTER_EDIT)
+        return dosageUsageMaster.register(input.toRecord())
+    }
+
+    @GraphQLDescription("UC-010 BR-018：用法の内容を、適用日から変える。過去の記録は当時の内容のまま")
+    fun changeDosageUsage(id: Long, effectiveFrom: LocalDate, input: DosageUsageInput): DosageUsage {
+        requirePermission(MASTER_EDIT)
+        return dosageUsageMaster.change(id, effectiveFrom, input.toRecord())
+    }
+
+    @GraphQLDescription("UC-010：用法の使用を終える。終了日までは使える")
+    fun endDosageUsage(id: Long, lastDay: LocalDate): DosageUsage {
+        requirePermission(MASTER_EDIT)
+        return dosageUsageMaster.end(id, lastDay)
+    }
+
+    @GraphQLDescription("UC-010 A1：用法を CSV でまとめて登録し、登録できない行を一覧にする。isCheckOnly なら検査だけを行う")
+    fun importDosageUsages(csv: String, isCheckOnly: Boolean = false): CsvImportResult {
+        requirePermission(MASTER_EDIT)
+        return Csv.import(csv, DosageUsageInput.HEADERS, isCheckOnly) { dosageUsageMaster.register(DosageUsageInput.from(it).toRecord()) }
+    }
+}

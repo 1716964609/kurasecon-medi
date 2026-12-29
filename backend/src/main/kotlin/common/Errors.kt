@@ -1,5 +1,7 @@
 package com.sunlightjetrans.henrypoc.common
 
+import java.sql.SQLException
+
 enum class ErrorCode { UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, INVALID, CONFLICT }
 
 /** 利用者に理由を示して操作を断る。患者の氏名などの個人情報を入れない（NFR-022） */
@@ -34,3 +36,18 @@ class Problems {
 }
 
 fun validate(block: Problems.() -> Unit) = Problems().apply(block).throwIfAny()
+
+/** データベースの制約に反したときは、値を見せずに理由だけを伝える。業務上の理由でなければ null */
+fun toBusinessException(cause: Throwable): BusinessException? = when {
+    cause is BusinessException -> cause
+    // 長すぎる文字列は、SQL を送る前に Exposed が見つける
+    cause is IllegalArgumentException && cause.stackTrace.firstOrNull()?.className.orEmpty().endsWith("CharColumnType") ->
+        BusinessException(ErrorCode.INVALID, listOf("入力した文字が長すぎる"))
+    cause !is SQLException -> null
+    cause.sqlState == "23505" -> BusinessException(ErrorCode.CONFLICT, listOf("同じ内容がすでに登録されている"))
+    cause.sqlState == "23P01" -> BusinessException(ErrorCode.CONFLICT, listOf("期間がほかの登録と重なる"))
+    cause.sqlState == "23503" -> BusinessException(ErrorCode.INVALID, listOf("指定した対象が見つからないか、ほかから使われている"))
+    cause.sqlState in setOf("23514", "23502", "22001", "22003") ->
+        BusinessException(ErrorCode.INVALID, listOf("入力した値が、決められた範囲または組合せに合わない"))
+    else -> null
+}

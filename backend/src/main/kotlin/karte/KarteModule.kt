@@ -17,4 +17,6 @@ val karteModule = module {
     single { LoginMutation(get()) } bind Mutation::class
     single { PublicSubsidyQuery() } bind Query::class
     single { PublicSubsidyMutation() } bind Mutation::class
+    single { HospitalMasterQuery() } bind Query::class
+    single { HospitalMasterMutation() } bind Mutation::class
 }

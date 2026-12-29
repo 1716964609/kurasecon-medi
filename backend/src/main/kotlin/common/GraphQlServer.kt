@@ -30,7 +30,6 @@ import io.ktor.server.request.receiveText
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
-import java.sql.SQLException
 import java.util.concurrent.CompletableFuture
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
@@ -71,7 +70,7 @@ private class HenryDataFetchers : SimpleKotlinDataFetcherFactoryProvider() {
 /** 業務上の理由はそのまま返す。それ以外は中身を見せず、ログにも値を出さない（NFR-022） */
 private class HenryExceptionHandler : DataFetcherExceptionHandler {
     override fun handleException(parameters: DataFetcherExceptionHandlerParameters): CompletableFuture<DataFetcherExceptionHandlerResult> {
-        val business = generateSequence(parameters.exception) { it.cause }.take(10).firstNotNullOfOrNull(::toBusiness)
+        val business = generateSequence(parameters.exception) { it.cause }.take(10).firstNotNullOfOrNull(::toBusinessException)
         if (business == null) {
             log.error("想定外のエラー：{}", parameters.path, withoutMessage(parameters.exception))
         }
@@ -88,19 +87,6 @@ private class HenryExceptionHandler : DataFetcherExceptionHandler {
             )
             .build()
         return CompletableFuture.completedFuture(DataFetcherExceptionHandlerResult.newResult(error).build())
-    }
-
-    private fun toBusiness(cause: Throwable): BusinessException? = when {
-        cause is BusinessException -> cause
-        cause is SQLException && cause.sqlState == "23505" ->
-            BusinessException(ErrorCode.CONFLICT, listOf("同じ内容がすでに登録されている"))
-        cause is SQLException && cause.sqlState == "23P01" ->
-            BusinessException(ErrorCode.CONFLICT, listOf("期間がほかの登録と重なる"))
-        cause is SQLException && cause.sqlState == "23503" ->
-            BusinessException(ErrorCode.INVALID, listOf("指定した対象が見つからないか、ほかから使われている"))
-        cause is SQLException && cause.sqlState in setOf("23514", "23502", "22001", "22003") ->
-            BusinessException(ErrorCode.INVALID, listOf("入力した値が、決められた範囲または組合せに合わない"))
-        else -> null
     }
 
     /** SQL のエラー文には、入力された値が入ることがある */

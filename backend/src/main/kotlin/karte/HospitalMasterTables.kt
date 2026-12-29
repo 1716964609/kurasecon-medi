@@ -3,29 +3,39 @@ package com.sunlightjetrans.henrypoc.karte
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.sunlightjetrans.henrypoc.common.RecordTable
+import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
+import org.jetbrains.exposed.v1.javatime.date
 
 @GraphQLDescription("診療科。")
 data class Department(
     val id: Long = 0,
     @GraphQLDescription("医療機関") val medicalInstitutionId: Long,
     @GraphQLDescription("診療科名") val name: String,
+    @GraphQLDescription("開始日") val validFrom: LocalDate? = null,
+    @GraphQLDescription("終了日") val validTo: LocalDate? = null,
 )
 
 object DepartmentTable : RecordTable<Department>("department", "診療科") {
     val medicalInstitutionId = long("medical_institution_id")
     val name = varchar("name", 100)
+    val validFrom = date("valid_from").nullable()
+    val validTo = date("valid_to").nullable()
 
     override fun idOf(record: Department) = record.id
     override fun read(row: ResultRow) = Department(
         row[id],
         row[medicalInstitutionId],
         row[name],
+        row[validFrom],
+        row[validTo],
     )
     override fun write(to: UpdateBuilder<*>, record: Department) {
         to[medicalInstitutionId] = record.medicalInstitutionId
         to[name] = record.name
+        to[validFrom] = record.validFrom
+        to[validTo] = record.validTo
     }
 }
 
@@ -35,12 +45,16 @@ data class VisitPurpose(
     @GraphQLDescription("医療機関") val medicalInstitutionId: Long,
     @GraphQLDescription("名称") val name: String,
     @GraphQLDescription("順序") val sortOrder: Int,
+    @GraphQLDescription("開始日") val validFrom: LocalDate? = null,
+    @GraphQLDescription("終了日") val validTo: LocalDate? = null,
 )
 
 object VisitPurposeTable : RecordTable<VisitPurpose>("visit_purpose", "来院目的") {
     val medicalInstitutionId = long("medical_institution_id")
     val name = varchar("name", 100)
     val sortOrder = integer("sort_order")
+    val validFrom = date("valid_from").nullable()
+    val validTo = date("valid_to").nullable()
 
     override fun idOf(record: VisitPurpose) = record.id
     override fun read(row: ResultRow) = VisitPurpose(
@@ -48,11 +62,15 @@ object VisitPurposeTable : RecordTable<VisitPurpose>("visit_purpose", "来院目
         row[medicalInstitutionId],
         row[name],
         row[sortOrder],
+        row[validFrom],
+        row[validTo],
     )
     override fun write(to: UpdateBuilder<*>, record: VisitPurpose) {
         to[medicalInstitutionId] = record.medicalInstitutionId
         to[name] = record.name
         to[sortOrder] = record.sortOrder
+        to[validFrom] = record.validFrom
+        to[validTo] = record.validTo
     }
 }
 

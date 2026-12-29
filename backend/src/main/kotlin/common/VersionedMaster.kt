@@ -1,0 +1,55 @@
+package com.sunlightjetrans.henrypoc.common
+
+import java.time.LocalDate
+
+/**
+ * 有効期間のある院内マスター。内容を変えるときは上書きせず、適用日から新しい 1 件を作る。
+ * 過去の記録は古い 1 件を指し続けるので、当時の内容を表示する（BR-018、NFR-035）。
+ */
+class VersionedMaster<R : Any>(
+    private val table: RecordTable<R>,
+    private val name: (R) -> String,
+    private val period: (R) -> Period,
+    private val withPeriod: (R, Period) -> R,
+    private val check: Problems.(R) -> Unit = {},
+) {
+    /** その日に使える内容 */
+    fun usableOn(date: LocalDate): List<R> = table.listAll().filter { date in period(it) }
+
+    /** [date] がなければ今日。[includesAll] なら、終わったものと、これから始まるものも含める */
+    fun list(date: LocalDate?, includesAll: Boolean): List<R> = if (includesAll) table.listAll() else usableOn(date ?: AppClock.today())
+
+    fun requireUsable(id: Long, date: LocalDate): R =
+        table.get(id).also { if (date !in period(it)) reject("${table.recordLabel}「${name(it)}」は、$date には使えない") }
+
+    fun register(record: R): R {
+        val label = table.recordLabel
+        validate {
+            check(name(record).isNotBlank()) { "${label}の名称を入力する" }
+            check(period(record).isOrdered) { "終了日が開始日より前である" }
+            check(table.listAll().none { name(it) == name(record) && period(it).overlaps(period(record)) }) {
+                "同じ名称の${label}と期間が重なる"
+            }
+            check(record)
+        }
+        return table.add(record)
+    }
+
+    /** 適用日から新しい内容を使う。元の内容は前日で終わる */
+    fun change(id: Long, effectiveFrom: LocalDate, record: R): R {
+        val old = table.lock(id)
+        val (from, to) = period(old)
+        if (from != null && effectiveFrom <= from) reject("適用日は、いまの内容の開始日より後にする", "BR-018")
+        if (to != null && effectiveFrom > to) reject("この内容は、$to で終わっている")
+        table.save(withPeriod(old, Period(from, effectiveFrom.minusDays(1))))
+        return register(withPeriod(record, Period(effectiveFrom, period(record).to)))
+    }
+
+    /** 使用を終える。終了日までは使える */
+    fun end(id: Long, lastDay: LocalDate): R {
+        val old = table.lock(id)
+        val from = period(old).from
+        if (from != null && lastDay < from) reject("終了日が開始日より前である")
+        return table.save(withPeriod(old, Period(from, lastDay)))
+    }
+}

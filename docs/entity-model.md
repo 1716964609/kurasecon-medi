@@ -864,6 +864,8 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
 | medical_institution_id | 医療機関 | Long | 19 | Not Null, Foreign Key (MEDICAL_INSTITUTION.id) |
 | name | 診療科名 | String | 100 | Not Null |
+| valid_from | 開始日 ※ | Date | - | Optional |
+| valid_to | 終了日 ※ | Date | - | Optional |
 
 ### VISIT_PURPOSE
 
@@ -877,6 +879,8 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | medical_institution_id | 医療機関 | Long | 19 | Not Null, Foreign Key (MEDICAL_INSTITUTION.id) |
 | name | 名称 | String | 100 | Not Null |
 | sort_order | 順序 | Integer | 10 | Not Null, Min: 1, Max: 999 |
+| valid_from | 開始日 ※ | Date | - | Optional |
+| valid_to | 終了日 ※ | Date | - | Optional |
 
 ### PAYMENT_METHOD
 
@@ -892,6 +896,8 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | sort_order | 順序 | Integer | 10 | Not Null, Min: 1, Max: 99 |
 | is_default_outpatient | 外来の初期値かどうか | Boolean | 1 | Not Null |
 | is_default_inpatient | 入院の初期値かどうか | Boolean | 1 | Not Null |
+| valid_from | 開始日 ※ | Date | - | Optional |
+| valid_to | 終了日 ※ | Date | - | Optional |
 
 ### NON_INSURED_SERVICE
 

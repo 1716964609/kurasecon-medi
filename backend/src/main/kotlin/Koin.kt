@@ -7,6 +7,7 @@ import com.sunlightjetrans.henrypoc.karte.IdentityProvider
 import com.sunlightjetrans.henrypoc.karte.SetupKey
 import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
 import com.sunlightjetrans.henrypoc.karte.karteModule
+import com.sunlightjetrans.henrypoc.order.orderModule
 import io.ktor.server.application.*
 import io.ktor.server.config.ApplicationConfig
 import java.nio.file.Path
@@ -30,6 +31,6 @@ private fun outsideModule(config: ApplicationConfig) = module {
 fun Application.configureKoin() {
     install(Koin) {
         slf4jLogger()
-        modules(outsideModule(environment.config), karteModule, billingModule)
+        modules(outsideModule(environment.config), karteModule, orderModule, billingModule)
     }
 }

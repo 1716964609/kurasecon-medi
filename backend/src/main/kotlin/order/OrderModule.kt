@@ -1,0 +1,11 @@
+package com.sunlightjetrans.henrypoc.order
+
+import com.expediagroup.graphql.server.operations.Mutation
+import com.expediagroup.graphql.server.operations.Query
+import org.koin.dsl.bind
+import org.koin.dsl.module
+
+val orderModule = module {
+    single { HospitalOrderMasterQuery() } bind Query::class
+    single { HospitalOrderMasterMutation() } bind Mutation::class
+}

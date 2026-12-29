@@ -3,8 +3,10 @@ package com.sunlightjetrans.henrypoc.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.sunlightjetrans.henrypoc.common.RecordTable
+import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
+import org.jetbrains.exposed.v1.javatime.date
 
 @GraphQLDescription("支払方法（現金、クレジットカード、振込など）。")
 data class PaymentMethod(
@@ -14,6 +16,8 @@ data class PaymentMethod(
     @GraphQLDescription("順序") val sortOrder: Int,
     @GraphQLDescription("外来の初期値かどうか") val isDefaultOutpatient: Boolean,
     @GraphQLDescription("入院の初期値かどうか") val isDefaultInpatient: Boolean,
+    @GraphQLDescription("開始日") val validFrom: LocalDate? = null,
+    @GraphQLDescription("終了日") val validTo: LocalDate? = null,
 )
 
 object PaymentMethodTable : RecordTable<PaymentMethod>("payment_method", "支払方法") {
@@ -22,6 +26,8 @@ object PaymentMethodTable : RecordTable<PaymentMethod>("payment_method", "支払
     val sortOrder = integer("sort_order")
     val isDefaultOutpatient = bool("is_default_outpatient")
     val isDefaultInpatient = bool("is_default_inpatient")
+    val validFrom = date("valid_from").nullable()
+    val validTo = date("valid_to").nullable()
 
     override fun idOf(record: PaymentMethod) = record.id
     override fun read(row: ResultRow) = PaymentMethod(
@@ -31,6 +37,8 @@ object PaymentMethodTable : RecordTable<PaymentMethod>("payment_method", "支払
         row[sortOrder],
         row[isDefaultOutpatient],
         row[isDefaultInpatient],
+        row[validFrom],
+        row[validTo],
     )
     override fun write(to: UpdateBuilder<*>, record: PaymentMethod) {
         to[medicalInstitutionId] = record.medicalInstitutionId
@@ -38,5 +46,7 @@ object PaymentMethodTable : RecordTable<PaymentMethod>("payment_method", "支払
         to[sortOrder] = record.sortOrder
         to[isDefaultOutpatient] = record.isDefaultOutpatient
         to[isDefaultInpatient] = record.isDefaultInpatient
+        to[validFrom] = record.validFrom
+        to[validTo] = record.validTo
     }
 }
