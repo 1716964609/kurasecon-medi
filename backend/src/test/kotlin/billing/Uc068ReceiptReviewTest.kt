@@ -12,7 +12,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import tools.jackson.databind.JsonNode
 
-private const val ROW = "receipt { id scope status treatmentMonth actualDays totalPoints periodStart periodEnd } patient { patientNumber } insuranceName payer claimMonth specialNotes problems { kind message blocksClaim }"
+private const val ROW = "receipt { id patientId scope status treatmentMonth actualDays totalPoints periodStart periodEnd } patient { patientNumber } insuranceName payer claimMonth specialNotes problems { kind message blocksClaim }"
 const val RECEIPTS = "claimMonth receipts { $ROW } otherProblems { patient { patientNumber } problem { kind } }"
 private const val PREVIEW = "purpose canBeClaimed problems { kind message } outsidePrescriptions { issuedOn rps { items { name } } } content { patientName payer insurance { insurerNumber } burdenRate subsidies { system { name } } " +
     "specialNotes diseases { disease { displayName } } lines { categoryCode section items { name code quantity commentValue } points times totalPoints days { date count } } dpcPoints totalPoints meals { name count amount } remarks { text } symptomDescriptions { category text } }"

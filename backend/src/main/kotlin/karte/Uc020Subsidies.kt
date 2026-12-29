@@ -138,6 +138,7 @@ class PatientSubsidyMutation : Mutation {
         val record = PatientPublicSubsidyTable.add(checked(input, patientId, 0))
         InsuranceCombinations.sync(patientId)
         enqueue(Topic.患者の負担の変更, patientId)
+        enqueue(Topic.患者の保険の変更, patientId)
         return PatientSubsidies.view(record)
     }
 
@@ -148,6 +149,7 @@ class PatientSubsidyMutation : Mutation {
         val record = PatientPublicSubsidyTable.save(checked(input, old.patientId, id))
         InsuranceCombinations.sync(old.patientId)
         enqueue(Topic.患者の負担の変更, old.patientId)
+        enqueue(Topic.患者の保険の変更, old.patientId)
         return PatientSubsidies.view(record)
     }
 

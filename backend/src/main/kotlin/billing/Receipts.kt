@@ -147,10 +147,18 @@ object Receipts {
         val fixed = submitted.map { groups.keyOf(it.insuranceCombinationId) to it.scope }.toSet()
         val drafts = draftsOf(month, days.filter { groups.isClaimed(it.combinationId) }, groups).filter { it.key to it.scope !in fixed }
         val old = (existing - submitted.toSet()).associateBy { Triple(groups.keyOf(it.insuranceCombinationId), it.scope, it.periodStart) }.toMutableMap()
+        val wanted = drafts.map { Triple(it.key, it.scope, it.period.start) }.toSet()
         val new = mutableListOf<Receipt>()
         val changed = mutableListOf<Receipt>()
         for (draft in drafts) {
             val before = old.remove(Triple(draft.key, draft.scope, draft.period.start))
+            // 保留中に保険が変わり、費用が別の保険に移ったレセプト。保留を失わないように引き継ぐ（BR-206）
+            val moved = if (before != null) null else old.entries.firstOrNull { (key, it) -> it.status in ReceiptHolds.HELD && key !in wanted && key.second == draft.scope && key.first.patientId == draft.key.patientId && key.third == draft.period.start }
+            if (moved != null) {
+                old.remove(moved.key)
+                changed += moved.value.copy(status = ReceiptStatus.システム保留, insuranceCombinationId = draft.combinationId, actualDays = draft.days, totalPoints = draft.points, periodEnd = draft.period.endInclusive)
+                continue
+            }
             val after = (before ?: Receipt(0, draft.key.patientId, draft.combinationId, month.toString(), draft.scope, ReceiptStatus.通常, null, 0, 0, draft.period.start, draft.period.endInclusive))
                 .copy(insuranceCombinationId = draft.combinationId, actualDays = draft.days, totalPoints = draft.points, periodEnd = draft.period.endInclusive)
             if (before == null) new += after else if (after != before) changed += after

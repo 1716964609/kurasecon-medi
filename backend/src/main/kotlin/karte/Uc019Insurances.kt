@@ -88,6 +88,7 @@ class InsuranceMutation : Mutation {
     private fun changed(patientId: Long) {
         InsuranceCombinations.sync(patientId)
         enqueue(Topic.患者の負担の変更, patientId)
+        enqueue(Topic.患者の保険の変更, patientId)
     }
 
     @GraphQLDescription("UC-019：医療保険を登録し、会計で選べる組合せを作る")

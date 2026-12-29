@@ -89,10 +89,9 @@ class ClaimFiles(private val storage: FileStorage, private val online: OnlineCla
             UkeFileScope.入院のみ -> listOf(ReceiptScope.入院)
             UkeFileScope.外来のみ -> listOf(ReceiptScope.外来)
         }
-        val waiting = setOf(ReceiptStatus.請求保留, ReceiptStatus.システム保留)
         val targets = (all - Receipts.submittedOf(all).toSet())
             // BR-205：テスト患者は、請求ファイルに入れない
-            .filter { it.scope in scopes && it.status !in waiting && groups.payerOf(it.insuranceCombinationId) == file.payer && !PatientRules.isExcludedFromClaim(patients.getValue(it.patientId)) }
+            .filter { it.scope in scopes && it.status !in ReceiptHolds.HELD && groups.payerOf(it.insuranceCombinationId) == file.payer && !PatientRules.isExcludedFromClaim(patients.getValue(it.patientId)) }
             .sortedWith(compareBy({ patients.getValue(it.patientId).patientNumber }, { it.scope }, { it.treatmentMonth }, { it.periodStart }))
         val problems = ReceiptChecks.of(targets).mapValues { (_, found) -> found.filter { it.kind in RECORDED } }
         val errors = targets.flatMap { receipt -> problems.getValue(receipt.id).map<ReceiptProblem, Pair<Long?, ReceiptProblem>> { receipt.patientId to it } }.toMutableList()
@@ -124,12 +123,12 @@ class ClaimFiles(private val storage: FileStorage, private val online: OnlineCla
         if (file.purpose == UkeFilePurpose.点検用) reject("点検用のファイルは、請求に使えません", "BR-197")
         if (file.status != UkeFileStatus.作成済) reject("作成済みで、まだ提出していないファイルだけを提出できます")
         val month = YearMonth.parse(file.claimMonth)
-        if (AppClock.today() > month.atDay(DEADLINE_DAY)) reject("${month.monthValue} 月分の請求は、${month.atDay(DEADLINE_DAY)} で締め切りました。翌月の請求にしてください", "BR-202")
+        if (AppClock.today() > deadlineOf(month)) reject("${month.monthValue} 月分の請求は、${deadlineOf(month)} で締め切りました。翌月の請求にしてください", "BR-202")
         if (AppClock.today() < month.atDay(1)) reject("診療月が終わってから提出してください")
         val receipts = ReceiptTable.list { ReceiptTable.ukeFileId eq fileId }
         receipts.map { YearMonth.parse(it.treatmentMonth) }.distinct().sorted().forEach { Receipts.sync(it) }
         val current = ReceiptTable.list { ReceiptTable.ukeFileId eq fileId }
-        val isChanged = current.size != file.receiptCount || current.sumOf { it.totalPoints.toLong() } != file.totalPoints || current.any { it.status == ReceiptStatus.請求保留 || it.status == ReceiptStatus.システム保留 }
+        val isChanged = current.size != file.receiptCount || current.sumOf { it.totalPoints.toLong() } != file.totalPoints || current.any { it.status in ReceiptHolds.HELD }
         if (isChanged) reject("ファイルを作成した後に、会計、保留、または新しいファイルの作成で、内容が変わっています。作り直してください")
         return UkeFileTable.save(file.copy(status = UkeFileStatus.提出済, submittedAt = AppClock.now()))
     }
@@ -149,19 +148,23 @@ class ClaimFiles(private val storage: FileStorage, private val online: OnlineCla
         val patients = PatientTable.listByIds(errors.mapNotNull { it.patientId }.toSet())
         return files.map { file ->
             val own = errors.filter { it.ukeFileId == file.id }.map { ClaimFileProblem(it, it.patientId?.let(patients::getValue), file.purpose == UkeFilePurpose.請求用 && ReceiptProblemKind.valueOf(it.kind.name).blocks) }
-            ClaimFileView(file, YearMonth.parse(file.claimMonth).atDay(DEADLINE_DAY), own)
+            ClaimFileView(file, deadlineOf(YearMonth.parse(file.claimMonth)), own)
         }
     }
 
-    private companion object {
-        const val FILE_NAME = "RECEIPTC.UKE"
-        const val MIME_TYPE = "application/octet-stream"
-        const val DEADLINE_DAY = 10
-        const val CHUNK = 200
-        const val MAX_RESULT = 1000
-        const val MAX_ERROR = 500
-        val INSTITUTION_CODE = Regex("[0-9]{10}")
-        val RECORDED = ReceiptProblemKind.entries.filter { kind -> UkeGenerationErrorKind.entries.any { it.name == kind.name } }.toSet()
+    companion object {
+        private const val FILE_NAME = "RECEIPTC.UKE"
+        private const val MIME_TYPE = "application/octet-stream"
+        private const val DEADLINE_DAY = 10
+        private const val CHUNK = 200
+        private const val MAX_RESULT = 1000
+        private const val MAX_ERROR = 500
+
+        /** 締切の日。週末や年末でも延びない（BR-202） */
+        fun deadlineOf(claimMonth: YearMonth): LocalDate = claimMonth.atDay(DEADLINE_DAY)
+
+        private val INSTITUTION_CODE = Regex("[0-9]{10}")
+        private val RECORDED = ReceiptProblemKind.entries.filter { kind -> UkeGenerationErrorKind.entries.any { it.name == kind.name } }.toSet()
     }
 }
 

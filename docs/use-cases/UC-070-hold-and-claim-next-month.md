@@ -8,7 +8,7 @@
 | 領域 | レセプト・請求 |
 | 主アクター | 医事課職員 |
 | ゴール | 資料がそろわないレセプトを失わず、誤って提出もしない |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-124 保留と月遅れ |
 | 書き込むエンティティ | RECEIPT |
 | 読み取るエンティティ | PATIENT、PATIENT_HEALTH_INSURANCE、INSURANCE_COMBINATION |

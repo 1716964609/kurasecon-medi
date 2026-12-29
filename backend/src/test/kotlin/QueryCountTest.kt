@@ -1044,4 +1044,11 @@ class QueryCountTest : HenryTest() {
         val last = clerk.query("claimFiles", "claimMonth" to "2026-07", select = "file { id }")[0]["file"].recordId
         clerk.reading("claimFile", "id" to last, select = problems).assertConstant(first)
     }
+    @Test
+    fun `NFR-005 UC-070 保留中のレセプト`(): Unit = with(ClaimScene(this)) {
+        assertConstant(clerk.reading("heldReceipts", select = "receipt { id } patient { patientNumber } problems { message }")) {
+            settled()
+            receipts().filter { row -> row["receipt"]["status"].asString() == "通常" }.forEach { row -> clerk.mutate("holdReceipt", "id" to row["receipt"].recordId, select = "claimMonth") }
+        }
+    }
 }

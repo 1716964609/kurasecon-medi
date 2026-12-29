@@ -20,6 +20,7 @@ import com.sunlightjetrans.henrypoc.billing.reviewInpatientInvoices
 import com.sunlightjetrans.henrypoc.billing.reviewInpatientOrder
 import com.sunlightjetrans.henrypoc.billing.reviewOutpatientAccounting
 import com.sunlightjetrans.henrypoc.billing.reviewPatientInvoices
+import com.sunlightjetrans.henrypoc.billing.suspendHeldReceipts
 import com.sunlightjetrans.henrypoc.billing.writeOutsideVisitRemarks
 import com.sunlightjetrans.henrypoc.billing.writePrescriptionRemarks
 import com.sunlightjetrans.henrypoc.common.FileStorage
@@ -86,6 +87,7 @@ private fun outsideModule(config: ApplicationConfig) = module {
                 Topic.入院費用の取り込み to listOf(importInpatientCosts),
                 Topic.入院費用の再計算 to listOf(recalculateInpatientCosts, reviewInpatientInvoices),
                 Topic.患者の負担の変更 to listOf(reviewPatientInvoices),
+                Topic.患者の保険の変更 to listOf(suspendHeldReceipts),
                 Topic.入院一括処理 to listOf(processInvoiceBatchItem),
                 Topic.請求ファイル作成 to listOf(JobHandler { id -> get<ClaimFiles>().make(id) }),
             ),
