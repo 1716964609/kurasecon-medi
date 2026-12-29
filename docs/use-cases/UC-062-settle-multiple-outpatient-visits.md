@@ -8,7 +8,7 @@
 | 領域 | 外来会計 |
 | 主アクター | 医事課職員 |
 | ゴール | 訪問診療や透析などを日ごとに処理しなくて済む |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-099 一括精算 |
 | 書き込むエンティティ | BATCH_SETTLEMENT、PAYMENT |
 | 読み取るエンティティ | PATIENT、INVOICE |

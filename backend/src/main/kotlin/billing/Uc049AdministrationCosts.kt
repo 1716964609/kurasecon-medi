@@ -41,6 +41,8 @@ private fun reviewOutpatientAdministration(patientId: Long, date: LocalDate) {
     val request = requestsOn(patientId, date).maxByOrNull { it.id } ?: return
     for (session in Sessions.on(date, patientId = patientId)) {
         val accounting = OutpatientAccountings.ofSession(session.id) ?: continue
+        // 一括精算を取り消して会計を開くと、そのときに示す（BR-172）
+        if (BatchSettlements.isSettled(accounting.id)) continue
         OutpatientAccountings.edit(accounting.id, AccountingRevisionTrigger.自動取り込み) {
             importNewAdministrations(request)
             refreshAutomatic()

@@ -886,4 +886,26 @@ class QueryCountTest : HenryTest() {
             confirm(other)
         }
     }
+
+    @Test
+    fun `NFR-005 UC-062 一括精算の対象と領収書`(): Unit = with(OutpatientScene(this)) {
+        val patient = clinic.patient()
+        val cash = clerk.mutate("registerPaymentMethod", "input" to mapOf("name" to "架空の現金", "sortOrder" to 1), select = "id").recordId
+        val period = arrayOf<Pair<String, Any?>>("patientId" to patient, "from" to "2026-06-01", "to" to "2026-06-30")
+        fun visits(count: Int) = repeat(count) {
+            val session = visit(patient, "2026-06-15T10:0$it:00+09:00", purpose = "架空の目的$count$it")
+            finish(session)
+            clerk.mutate("confirmSessionAccounting", "sessionAccountingId" to accounting(session)["accounting"].recordId, select = "difference")
+        }
+        val lines = "lines { visitedOn invoice { balance } }"
+        val candidates = clerk.reading("settlementCandidates", *period, select = lines)
+        fun settle(): Long = clerk.mutate("settleInvoices", *period, "paymentMethodId" to cash, "confirmedTotal" to clerk.query("settlementCandidates", *period, select = "totalAmount").text("totalAmount"), select = "settlement { id }")["settlement"].recordId
+        visits(1)
+        val few = candidates.run()
+        val fewReceipt = clerk.reading("settlementReceipt", "id" to settle(), select = lines).run()
+        visits(3)
+        candidates.assertConstant(few)
+        clerk.reading("settlementReceipt", "id" to settle(), select = lines).assertConstant(fewReceipt)
+        clerk.query("batchSettlements", "patientId" to patient, select = "id")
+    }
 }

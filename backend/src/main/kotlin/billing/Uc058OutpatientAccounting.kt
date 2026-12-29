@@ -154,7 +154,7 @@ val requestOutpatientCosts = JobHandler { id ->
 
 /** 取り込んだ後の、オーダーと診療録の変更を会計に示す */
 val reviewOutpatientAccounting = JobHandler { id ->
-    OutpatientAccountings.ofSession(id)?.let { OutpatientAccountings.edit(it.id, AccountingRevisionTrigger.自動取り込み) {} }
+    OutpatientAccountings.ofSession(id)?.takeIf { !BatchSettlements.isSettled(it.id) }?.let { OutpatientAccountings.edit(it.id, AccountingRevisionTrigger.自動取り込み) {} }
 }
 
 class OutpatientAccountingQuery : Query {
@@ -169,7 +169,7 @@ class OutpatientAccountingMutation : Mutation {
     @GraphQLDescription("UC-058 手順 1・2：会計を開く。まだ取り込んでいなければ、オーダーを取り込み、基本診療料などを算定する")
     fun openSessionAccounting(sessionId: Long): SessionAccountingView {
         val accounting = OutpatientAccountings.open(SessionTable.get(sessionId), CostSyncRequestTrigger.手動)
-        return edit(accounting.id) {}
+        return if (BatchSettlements.isSettled(accounting.id)) OutpatientAccountingViews.of(accounting) else edit(accounting.id) {}
     }
 
     @GraphQLDescription("UC-058 手順 3：未取込のオーダー、変更されたオーダー、手で入れた項目と重なるオーダーを処理する")
@@ -267,6 +267,7 @@ class OutpatientAccountingMutation : Mutation {
     fun dismissAccountingProblem(id: Long, isDismissed: Boolean = true): AccountingProblemReport {
         val problem = AccountingProblemReportTable.lock(id)
         if (problem.severity == AccountingProblemReportSeverity.`赤（確定できない）`) reject("赤の問題は、直すまで確定できません", "BR-151")
+        problem.sessionAccountingId?.let(BatchSettlements::requireNotSettled)
         return AccountingProblemReportTable.save(problem.copy(isDismissed = isDismissed))
     }
 

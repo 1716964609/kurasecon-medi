@@ -124,7 +124,7 @@ class Payments(private val machine: PaymentMachine) {
     }
 
     private fun requireNotSettled(payments: List<Payment>) {
-        if (payments.any { it.batchSettlementId != null }) reject("一括精算した領収は変えられません。一括精算を取り消してください", "BR-172")
+        if (BatchSettlements.isSettled(payments)) reject("一括精算した領収は変えられません。一括精算を取り消してください", "BR-172")
     }
 
     /** A2：患者と、残りの金額を自動精算機に送る */

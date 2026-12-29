@@ -111,6 +111,7 @@ object OutpatientAccountings {
     fun <R> edit(accountingId: Long, trigger: AccountingRevisionTrigger = AccountingRevisionTrigger.編集, block: Work.() -> R): R {
         val accounting = SessionAccountingTable.get(accountingId)
         serialize("accounting:${accounting.sessionId}")
+        BatchSettlements.requireNotSettled(accountingId)
         return Work(SessionAccountingTable.lock(accountingId)).run {
             val before = AccountingSnapshot.of(units())
             detectChanges()
