@@ -23,7 +23,7 @@ data class OrderChangeInput(
     @GraphQLDescription("示された注意を確認したうえで続けるか") val acceptsWarnings: Boolean = false,
 )
 
-/** 実施記録。取り消したものと、スキップは数えない */
+/** 実施記録と、検体検査の結果（BR-244）。取り消したものと、スキップは数えない */
 object OrderExecutions {
     /** 実施した日。[rpId] を渡すと、その Rp だけを見る */
     fun datesOf(orderId: Long, rpId: Long? = null): List<LocalDate> {
@@ -31,7 +31,7 @@ object OrderExecutions {
         val administered = Tasks.recordsOf(tasks.map { it.id }).values.filter { it.result == AdministrationRecordResult.実施 }.map { it.performedAt.toJstDate() }
         val received = DepartmentReceptionTable.list { (DepartmentReceptionTable.orderId eq orderId) and (DepartmentReceptionTable.status eq DepartmentReceptionStatus.実施済) }
             .mapNotNull { it.performedAt?.toJstDate() }
-        return administered + received + Rehabilitations.recordedDates(orderId)
+        return administered + received + Rehabilitations.recordedDates(orderId) + LabTestResults.datesOf(orderId)
     }
 }
 
@@ -50,7 +50,7 @@ class OrderChanges(private val prescriptions: ElectronicPrescriptions) {
     /** 処方と注射は、新しい番号のオーダーにする（BR-121）。ほかは、同じ番号のまま内容を替える */
     fun change(orderId: Long, change: OrderChangeInput, input: OrderInput): Order {
         val old = lockOpen(orderId)
-        if (OrderExecutions.datesOf(orderId).isNotEmpty()) reject("実施記録があるので編集できません。ある日からの中止だけができます", "BR-118")
+        if (OrderExecutions.datesOf(orderId).isNotEmpty()) reject("実施記録または検査の結果があるので編集できません。ある日からの中止だけができます", "BR-118")
         val date = change.startDate ?: old.startDate.takeIf { !change.isDateUndecided }
         val header = OrderHeaderInput(
             old.sessionId, old.hospitalizationId, old.doctorId, date, date == null, change.note, change.insuranceCombinationId ?: old.insuranceCombinationId, change.acceptsWarnings,
@@ -122,7 +122,7 @@ class OrderChanges(private val prescriptions: ElectronicPrescriptions) {
     }
 
     private fun requireUnperformed(order: Order) {
-        if (OrderExecutions.datesOf(order.id).isNotEmpty()) reject("実施記録があるので取り消せません。先に、すべての実施記録を取り消してください", "BR-119")
+        if (OrderExecutions.datesOf(order.id).isNotEmpty()) reject("実施記録または検査の結果があるので取り消せません。実施記録は、先にすべて取り消してください", "BR-119")
     }
 
     /** A1：日付未定のオーダーの日付を決める */

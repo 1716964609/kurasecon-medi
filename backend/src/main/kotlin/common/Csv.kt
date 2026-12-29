@@ -9,7 +9,7 @@ data class CsvRejection(@GraphQLDescription("ファイルの何行目か。見�
 data class CsvImportResult(val registered: Int, val rejected: List<CsvRejection>)
 
 /** 見出しの名前で値を取り出す 1 行。値の誤りは、まとめて示せるように集める */
-class CsvRow(private val values: Map<String, String>, private val problems: Problems) {
+class CsvRow(val line: Int, private val values: Map<String, String>, private val problems: Problems) {
     fun text(name: String): String? = values[name]?.trim()?.ifEmpty { null }
     fun required(name: String): String = text(name) ?: "".also { problems.add("「$name」を入力してください") }
 
@@ -67,7 +67,7 @@ object Csv {
             val row = savepoint("csv_row")
             try {
                 val problems = Problems()
-                val record = CsvRow(names.zip(values).toMap(), problems)
+                val record = CsvRow(index + 2, names.zip(values).toMap(), problems)
                 if (values.size != names.size) problems.add("列の数が見出しと違います")
                 problems.throwIfAny()
                 val result = runCatching { register(record) }

@@ -9,7 +9,7 @@
 | 主アクター | 検査技師 |
 | 協力者 | 医師、看護師 |
 | ゴール | 出した検査の結果を、基準値との違いと、前からの動きが分かる形で見られる |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-132 検体検査の結果 |
 | 書き込むエンティティ | LAB_TEST_RESULT |
 | 読み取るエンティティ | STAFF、PATIENT、ORDER、LAB_TEST_ORDER_ITEM、LAB_TEST_MASTER |
