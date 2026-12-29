@@ -309,4 +309,40 @@ class Uc075PatientCalendarsTest : HenryTest() {
         assertEquals("35.80" to "37.20", known[0]["normalRange"].let { it.text("lowerLimit") to it.text("upperLimit") })
         assertEquals(List(4) { true }, shown(clinic.patient(birthDate = null)).map { it["normalRange"].isNull })
     }
+
+    private val printed = "measurements { categoryName item { name } values { recordedAt value abnormalFlag } } labTestResults { rows { labTest { name } cells { testedOn result { value enteredAt } } } }"
+
+    @Test
+    fun `BR-250 UC-075 A7 印刷する 1 日から 14 日までの期間で、同じ日の値を時刻を添えてすべて返し、値のない行と非表示の項目は返さない`(): Unit = with(Scene()) {
+        val admin = clinic.admin
+        val vitals = admin.query("measurementCategories", select = "category { id name } items { item { id name } }").rows.first { it["category"].text("name") == "バイタルサイン" }
+        fun item(name: String) = vitals["items"].rows.first { it["item"].text("name") == name }["item"].recordId
+        fun save(at: String, vararg values: Pair<String, String>) = nurse.mutate(
+            "saveMeasurement", "patientId" to patient, "input" to mapOf(
+                "measurementCategoryId" to vitals["category"].recordId, "recordedAt" to "$at:00+09:00", "values" to values.map { (name, value) -> mapOf("measurementItemId" to item(name), "value" to value) },
+            ), select = "record { id }",
+        )
+        at("2026-06-28T20:00")
+        save("2026-06-15T06:00", "体温" to "36.5", "脈拍" to "60")
+        save("2026-06-28T06:00", "体温" to "36.8", "血糖" to "Hi")
+        save("2026-06-28T18:30", "体温" to "38.0", "脈拍" to "70")
+        admin.mutate("setMeasurementItemVisibility", "patientId" to patient, "measurementItemId" to item("脈拍"), "isVisible" to false, select = "id")
+        fun print(from: String, to: String) = nurse.query("patientCalendar", "patientId" to patient, "from" to from, "to" to to, select = printed)["measurements"].rows
+            .associate { row -> row["item"].text("name") to row["values"].rows.map { "${it.text("recordedAt")!!.substring(5, 16)} ${it.text("value")}${it.text("abnormalFlag").orEmpty()}" } }
+        assertEquals(mapOf<String?, List<String>>("体温" to listOf("06-28T06:00 36.8", "06-28T18:30 38.0H"), "血糖" to listOf("06-28T06:00 HiH")), print("2026-06-28", "2026-06-28"))
+        assertEquals(listOf("06-15T06:00 36.5", "06-28T06:00 36.8", "06-28T18:30 38.0H"), print("2026-06-15", "2026-06-28")["体温"])
+        assertRule("BR-225", nurse.refusedQuery("patientCalendar", "patientId" to patient, "from" to "2026-06-14", "to" to "2026-06-28", select = printed))
+    }
+
+    @Test
+    fun `BR-250 UC-075 A7 同じ日に二度調べた検体検査の結果も、それぞれの時刻を添えて返す`(): Unit = with(Scene()) {
+        val test = clinic.admin.mutate("registerLabTest", "input" to mapOf("name" to "架空の検査"), select = "id").recordId
+        for ((time, value) in listOf("10:00" to "5", "16:00" to "7")) {
+            val order = accept(order("orderLabTests", mapOf("items" to listOf(mapOf("labTestId" to test)))))
+            at("2026-06-15T$time")
+            nurse.mutate("enterLabTestResults", "orderId" to order, "results" to listOf(mapOf("labTestId" to test, "value" to value)), select = "order { id }")
+        }
+        val cells = calendar(printed, "2026-06-13", "2026-06-15")["labTestResults"][0]["rows"][0]["cells"].rows
+        assertEquals(listOf<Pair<String?, String?>>("2026-06-15T10:00+09:00" to "5", "2026-06-15T16:00+09:00" to "7"), cells.map { it["result"].text("enteredAt") to it["result"].text("value") })
+    }
 }
