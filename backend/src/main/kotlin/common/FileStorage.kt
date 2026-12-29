@@ -13,6 +13,9 @@ interface FileStorage {
     /** ほかの医療機関のファイルは、存在しないものとして扱う */
     fun find(medicalInstitutionId: Long, key: String): StoredFile?
     fun open(file: StoredFile): InputStream
+
+    /** すでになければ何もしない */
+    fun delete(file: StoredFile)
 }
 
 data class StoredFile(val key: String, val mimeType: String, val size: Long)
@@ -56,6 +59,12 @@ class LocalFileStorage(private val directory: Path, private val maxBytes: Long) 
     }
 
     override fun open(file: StoredFile): InputStream = Files.newInputStream(directory.resolve(file.key))
+
+    override fun delete(file: StoredFile) {
+        val path = directory.resolve(file.key)
+        Files.deleteIfExists(path)
+        Files.deleteIfExists(typeOf(path))
+    }
 
     private fun typeOf(path: Path) = path.resolveSibling("${path.fileName}.type")
 

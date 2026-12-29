@@ -4,11 +4,15 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.ErrorCode
 import com.sunlightjetrans.henrypoc.common.FileStorage
 import com.sunlightjetrans.henrypoc.common.FileTypes
+import com.sunlightjetrans.henrypoc.common.afterCommit
 import com.sunlightjetrans.henrypoc.common.get
+import com.sunlightjetrans.henrypoc.common.institutionId
 import com.sunlightjetrans.henrypoc.common.reject
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
 
 data class PatientFileInput(
     val title: String,
@@ -38,15 +42,35 @@ class PatientFileMutation(private val storage: FileStorage) : Mutation {
         )
     }
 
-    @GraphQLDescription("UC-015：タイトル、備考、フォルダを変える")
+    @GraphQLDescription("UC-015 A2：タイトル、備考、フォルダを変える")
     fun updatePatientFile(id: Long, input: PatientFileInput): PatientFile {
         val file = PatientFileTable.lock(id)
         check(input)
         return PatientFileTable.save(file.copy(title = input.title, memo = input.memo, patientFileFolderId = input.patientFileFolderId))
     }
 
+    /** 同意書として使う表は後ろのモジュールにあるので、外部キーで見つける（C-002） */
+    @GraphQLDescription("UC-015 A3：ファイルを 1 件削除する。元に戻せないので、確かめてから acceptsWarnings を付けて送り直す（BR-234）")
+    fun deletePatientFile(id: Long, acceptsWarnings: Boolean = false): Boolean {
+        val file = PatientFileTable.lock(id)
+        try {
+            PatientFileTable.remove(id)
+        } catch (e: ExposedSQLException) {
+            if (e.sqlState != FOREIGN_KEY_VIOLATION) throw e
+            reject("同意書として使っているファイルは削除できません", "BR-234")
+        }
+        if (!acceptsWarnings) reject("削除したファイルは元に戻せません。削除してよいか確かめてください", "BR-234", ErrorCode.NEEDS_CONFIRMATION)
+        val stored = storage.find(institutionId(), file.storageKey)
+        if (stored != null) afterCommit { storage.delete(stored) }
+        return true
+    }
+
     private fun check(input: PatientFileInput) {
         if (input.title.isBlank()) reject("タイトルを入力してください")
         input.patientFileFolderId?.let(PatientFileFolderTable::get)
+    }
+
+    private companion object {
+        const val FOREIGN_KEY_VIOLATION = "23503"
     }
 }

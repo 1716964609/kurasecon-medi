@@ -8,7 +8,7 @@
 | 領域 | 患者・受付 |
 | 主アクター | 職員 |
 | ゴール | 紙も写真も患者ごとにまとまる |
-| 状態 | In Progress |
+| 状態 | Implemented |
 | 対応する要求 | FR-017 患者ファイル |
 | 書き込むエンティティ | PATIENT_FILE |
 | 読み取るエンティティ | PATIENT_FILE_FOLDER、PATIENT、UNINSURED_CONSENT、TRANSFUSION_ORDER_DETAIL |

@@ -1,5 +1,6 @@
 package com.sunlightjetrans.henrypoc.karte
 
+import com.sunlightjetrans.henrypoc.Clinic
 import com.sunlightjetrans.henrypoc.HenryTest
 import com.sunlightjetrans.henrypoc.recordId
 import com.sunlightjetrans.henrypoc.text
@@ -72,5 +73,60 @@ class Uc015PatientFilesTest : HenryTest() {
         assertEquals(404, other.staff().download(key).first)
         val refusal = other.admin.refused("savePatientFile", "patientId" to other.patient(), "storageKey" to key, "input" to mapOf("title" to "x"), select = select)
         assertEquals("NOT_FOUND", refusal.code)
+    }
+
+    private fun Clinic.file(patient: Long): Pair<Long, String> {
+        val key = admin.upload(scan, "application/pdf").second.text("key")!!
+        return admin.mutate("savePatientFile", "patientId" to patient, "storageKey" to key, "input" to mapOf("title" to "架空の文書"), select = select).recordId to key
+    }
+
+    @Test
+    fun `UC-015 A2 タイトル、備考、フォルダを直せる`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        val (id, key) = clinic.file(patient)
+        val folder = clinic.admin.mutate("registerPatientFileFolder", "name" to "検査", select = "id").recordId
+        clinic.staff().mutate("updatePatientFile", "id" to id, "input" to mapOf("title" to "直した題", "memo" to "架空の備考", "patientFileFolderId" to folder), select = select)
+        val shown = clinic.admin.query("patientFiles", "patientId" to patient, select = select)[0]
+        assertEquals(listOf<String?>("直した題", "架空の備考", "$folder", key), listOf("title", "memo", "patientFileFolderId", "storageKey").map(shown::text))
+    }
+
+    @Test
+    fun `UC-015 A3 BR-234 元に戻せないことを確かめてから削除すると、中身も開けなくなる`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        val (id, key) = clinic.file(patient)
+        val kept = clinic.file(patient)
+        val notice = clinic.admin.refused("deletePatientFile", "id" to id, select = "")
+        assertEquals("NEEDS_CONFIRMATION", notice.code)
+        assertContains(notice.reasons.single(), "元に戻せません")
+        assertEquals(200, clinic.admin.download(key).first, "確かめるまでは残る")
+        clinic.admin.mutate("deletePatientFile", "id" to id, "acceptsWarnings" to true, select = "")
+        assertEquals(listOf<String?>(kept.first.toString()), clinic.admin.query("patientFiles", "patientId" to patient, select = select).texts("id"))
+        assertEquals(listOf(404, 200), listOf(key, kept.second).map { clinic.admin.download(it).first })
+    }
+
+    @Test
+    fun `BR-234 輸血の同意書として使っているファイルは削除できない`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        val doctor = clinic.doctor()
+        val (id, key) = clinic.file(patient)
+        val input = mapOf("product" to "架空の血液製剤", "units" to 1, "scheduledTime" to "14:00", "isBloodTypeConfirmed" to true, "consentFileId" to id)
+        doctor.mutate("orderTransfusion", "header" to mapOf("hospitalizationId" to clinic.admit(patient, doctor)), "input" to input, select = "order { id }")
+        val refusal = clinic.admin.refused("deletePatientFile", "id" to id, "acceptsWarnings" to true, select = "")
+        assertRule("BR-234", refusal)
+        assertContains(refusal.reasons.single(), "同意書")
+        assertEquals(200, clinic.admin.download(key).first)
+    }
+
+    @Test
+    fun `UC-015 ほかの医療機関のファイルは、直すことも削除することもできない`() {
+        val clinic = clinic()
+        val (id, key) = clinic.file(clinic.patient())
+        val stranger = clinic("別の架空病院").admin
+        assertEquals("NOT_FOUND", stranger.refused("updatePatientFile", "id" to id, "input" to mapOf("title" to "x"), select = select).code)
+        assertEquals("NOT_FOUND", stranger.refused("deletePatientFile", "id" to id, "acceptsWarnings" to true, select = "").code)
+        assertEquals(200, clinic.admin.download(key).first)
     }
 }

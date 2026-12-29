@@ -1,7 +1,9 @@
 package com.sunlightjetrans.henrypoc.common
 
 import org.jetbrains.exposed.v1.core.LongColumnType
+import org.jetbrains.exposed.v1.core.Transaction
 import org.jetbrains.exposed.v1.core.VarCharColumnType
+import org.jetbrains.exposed.v1.core.statements.StatementInterceptor
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 import org.jetbrains.exposed.v1.jdbc.transactions.inTopLevelTransaction
@@ -27,6 +29,13 @@ private val currentActor = ThreadLocal<Actor?>()
 /** ログイン中の職員。ログインしていなければ断る */
 fun actor(): Actor = currentActor.get() ?: reject("ログインが必要です", code = ErrorCode.UNAUTHENTICATED)
 fun actorOrNull(): Actor? = currentActor.get()
+
+/** 取り消せない処理は、トランザクションが確定した後に行う */
+fun afterCommit(action: () -> Unit) {
+    TransactionManager.current().registerInterceptor(object : StatementInterceptor {
+        override fun afterCommit(transaction: Transaction) = action()
+    })
+}
 
 fun requirePermission(permission: String) {
     if (permission !in actor().permissions) reject("「$permission」の権限がありません", code = ErrorCode.FORBIDDEN)
