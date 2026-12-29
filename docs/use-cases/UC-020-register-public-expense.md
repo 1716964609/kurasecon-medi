@@ -9,7 +9,7 @@
 | 主アクター | 医事課職員 |
 | 協力者 | マスター担当者 |
 | ゴール | 助成を自己負担額に正しく反映する |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-026 公費の登録、FR-027 公費の例外ルール、FR-028 生活保護 |
 | 書き込むエンティティ | PATIENT_PUBLIC_SUBSIDY、OTHER_INSTITUTION_PAYMENT、INSURANCE_COMBINATION、INSURANCE_COMBINATION_SUBSIDY |
 | 読み取るエンティティ | PUBLIC_SUBSIDY、PUBLIC_SUBSIDY_BURDEN_RULE、PATIENT、PATIENT_HEALTH_INSURANCE |
