@@ -204,6 +204,10 @@ class Clinic(val id: Long, val admin: User) {
         "validFrom" to "2026-04-01",
     ) + more
 
+    /** 名前で保険組合せを選び、番号を返す */
+    fun combination(patientId: Long, name: String, on: String? = null): Long =
+        admin.query("insuranceCombinations", "patientId" to patientId, "on" to on, select = "id name").rows.first { it.text("name") == name }.recordId
+
     fun visitPurpose(name: String = "内科"): Long =
         admin.query("visitPurposes", select = "id name").rows.firstOrNull { it.text("name") == name }?.recordId
             ?: admin.mutate("registerVisitPurpose", "input" to mapOf("name" to name, "sortOrder" to 1), select = "id").recordId

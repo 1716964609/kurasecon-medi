@@ -18,7 +18,7 @@
 | 医療機関・アカウント | 5 | 医療機関、病棟、病室、職員、権限 |
 | 国のマスター・算定ルール | 20 | 点数・医薬品・病名などのマスター、算定ルール、上限額、特別の料金がかかる薬、公費制度、DPC |
 | 院内マスター | 17 | 診療科、来院目的、採用薬、検査項目、オーダーセット、定期処方 |
-| 患者・受付 | 3 | 患者、ファイル、受付 |
+| 患者・受付 | 6 | 患者、ファイル、受付、アレルギーと感染症 |
 | 保険・資格 | 12 | 資格確認、医療保険、労災、公費、限度額、減免、保険組合せ |
 | 入退院 | 6 | 過去の入院、入院、移動、他院受診 |
 | 電子カルテ | 18 | 記録、傷病名、数値と評価、看護計画、AI の下書き |
@@ -28,7 +28,7 @@
 | 外来会計 | 14 | 同意書、自動取り込み、算定単位、請求、特別の料金、領収 |
 | 入院会計 | 8 | DPC の分類、コストカレンダー、毎月の自己負担、一括請求 |
 | レセプト・請求 | 12 | レセプト、UKE、返戻、労災、審査支払機関の通知 |
-| 合計 | 140 | － |
+| 合計 | 143 | － |
 
 ## エンティティ関係図
 
@@ -130,6 +130,9 @@ erDiagram
     PATIENT_FILE_FOLDER |o--o{ PATIENT_FILE : "patient_file_folder_id"
     PATIENT ||--o{ SESSION : "patient_id"
     VISIT_PURPOSE ||--o{ SESSION : "visit_purpose_id"
+    PATIENT ||--o{ PATIENT_ALLERGY : "patient_id"
+    PATIENT ||--o{ PATIENT_ALLERGY_CONFIRMATION : "patient_id"
+    PATIENT ||--o{ PATIENT_INFECTION : "patient_id"
 ```
 
 ### 保険・資格
@@ -1202,6 +1205,67 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 
 - 同じ日に複数件を持て、診療科ごとに 1 件とする
 
+### PATIENT_ALLERGY
+
+患者のアレルギーの原因になる物質。
+
+所管：カルテ。書き込み：UC-074。読み取り：UC-034、UC-037、UC-042。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| patient_id | 患者 | Long | 19 | Not Null, Foreign Key (PATIENT.id) |
+| category | 種類 | String | 10 | Not Null, Values: 薬剤, 食品, その他 |
+| name | 原因の物質。候補から選ぶか、自由に書く | String | 300 | Not Null |
+| medicine_code | 施設薬剤から選んだときの医薬品コード ※ | String | 9 | Optional |
+| started_on | 開始日 | Date | - | Not Null |
+| ended_on | 終了日 | Date | - | Optional |
+
+#### Constraints
+
+- 同じ患者、同じ種類、同じ物質で、期間が重なるものは登録できない
+- 医薬品コードは「薬剤」だけが持つ。カルテからオーダーの表は参照できないので、外部キーにはしない（C-002） ※
+
+### PATIENT_ALLERGY_CONFIRMATION
+
+アレルギーの種類ごとの、確認と変更の記録。最後の 1 件で「なし」「未確認」などの表示が決まる（BR-220）。
+
+所管：カルテ。書き込み：UC-074。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| patient_id | 患者 | Long | 19 | Not Null, Foreign Key (PATIENT.id) |
+| category | 種類 | String | 10 | Not Null, Values: 薬剤, 食品, その他 |
+| kind | 記録の種類 | String | 10 | Not Null, Values: 確認, 変更 |
+| recorded_by | 確認または変更をした職員 | Long | 19 | Not Null, Foreign Key (STAFF.id) |
+| recorded_at | 日時 | DateTime | - | Not Null |
+| cancelled_at | 確認を取り消した日時 | DateTime | - | Optional |
+
+#### Constraints
+
+- 取り消せるのは「確認」だけで、記録した本人だけが取り消せる
+
+### PATIENT_INFECTION
+
+患者の感染症。
+
+所管：カルテ。書き込み：UC-074。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| patient_id | 患者 | Long | 19 | Not Null, Foreign Key (PATIENT.id) |
+| name | 感染症名。候補から選ぶか、自由に書く | String | 300 | Not Null |
+| is_suspected | 疑いかどうか | Boolean | 1 | Not Null |
+| is_disclosed | 患者に告知済みかどうか | Boolean | 1 | Not Null |
+| started_on | 開始日 | Date | - | Not Null |
+| ended_on | 終了日 | Date | - | Optional |
+
+#### Constraints
+
+- 同じ患者、同じ感染症で、期間が重なるものは登録できない
+
 ## エンティティ：保険・資格
 
 ### QUALIFICATION_CHECK
@@ -1577,7 +1641,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 |---|---|---|---|---|
 | id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
 | patient_id | 患者 | Long | 19 | Not Null, Foreign Key (PATIENT.id) |
-| clinical_document_type_id | 分類 | Long | 19 | Not Null, Foreign Key (CLINICAL_DOCUMENT_TYPE.id) |
+| clinical_document_type_id | 分類。外来診療録には分類がない ※ | Long | 19 | Optional, Foreign Key (CLINICAL_DOCUMENT_TYPE.id) |
 | session_id | 外来受診 | Long | 19 | Optional, Foreign Key (SESSION.id) |
 | hospitalization_id | 入院 | Long | 19 | Optional, Foreign Key (HOSPITALIZATION.id) |
 | author_id | 作成者 | Long | 19 | Not Null, Foreign Key (STAFF.id) |
@@ -1684,6 +1748,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | doctor_id | 担当医 | Long | 19 | Not Null, Foreign Key (STAFF.id) |
 | status | 状態 | String | 20 | Not Null, Values: 未確認, 承認済, 破棄済 |
 | decided_at | 処理日時 | DateTime | - | Optional |
+| previous_content | 変更前の内容。破棄したときに戻す。新しく作ったものなら空 ※ | String | - | Optional |
 
 #### Constraints
 

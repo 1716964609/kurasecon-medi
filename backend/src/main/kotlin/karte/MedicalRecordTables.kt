@@ -79,7 +79,7 @@ enum class ClinicalDocumentFormat { フリー, SOAP, フォーカス }
 data class ClinicalDocument(
     val id: Long = 0,
     @GraphQLDescription("患者") val patientId: Long,
-    @GraphQLDescription("分類") val clinicalDocumentTypeId: Long,
+    @GraphQLDescription("分類。外来診療録には分類がない") val clinicalDocumentTypeId: Long? = null,
     @GraphQLDescription("外来受診") val sessionId: Long? = null,
     @GraphQLDescription("入院") val hospitalizationId: Long? = null,
     @GraphQLDescription("作成者") val authorId: Long,
@@ -92,7 +92,7 @@ data class ClinicalDocument(
 
 object ClinicalDocumentTable : RecordTable<ClinicalDocument>("clinical_document", "1 件の診療記録") {
     val patientId = long("patient_id")
-    val clinicalDocumentTypeId = long("clinical_document_type_id")
+    val clinicalDocumentTypeId = long("clinical_document_type_id").nullable()
     val sessionId = long("session_id").nullable()
     val hospitalizationId = long("hospitalization_id").nullable()
     val authorId = long("author_id")
@@ -340,6 +340,7 @@ data class ConfirmationRequest(
     @GraphQLDescription("担当医") val doctorId: Long,
     @GraphQLDescription("状態") val status: ConfirmationRequestStatus,
     @GraphQLDescription("処理日時") val decidedAt: OffsetDateTime? = null,
+    @GraphQLDescription("変更前の内容。破棄したときに戻す。新しく作ったものなら空") val previousContent: String? = null,
 )
 
 object ConfirmationRequestTable : RecordTable<ConfirmationRequest>("confirmation_request", "職員が診療録または傷病名を変更した後、担当医に送る確認の依頼") {
@@ -350,6 +351,7 @@ object ConfirmationRequestTable : RecordTable<ConfirmationRequest>("confirmation
     val doctorId = long("doctor_id")
     val status = enumerationByName("status", 20, ConfirmationRequestStatus::class)
     val decidedAt = timestampWithTimeZone("decided_at").nullable()
+    val previousContent = text("previous_content").nullable()
 
     override fun idOf(record: ConfirmationRequest) = record.id
     override fun read(row: ResultRow) = ConfirmationRequest(
@@ -361,6 +363,7 @@ object ConfirmationRequestTable : RecordTable<ConfirmationRequest>("confirmation
         row[doctorId],
         row[status],
         row[decidedAt],
+        row[previousContent],
     )
     override fun write(to: UpdateBuilder<*>, record: ConfirmationRequest) {
         to[patientId] = record.patientId
@@ -370,6 +373,7 @@ object ConfirmationRequestTable : RecordTable<ConfirmationRequest>("confirmation
         to[doctorId] = record.doctorId
         to[status] = record.status
         to[decidedAt] = record.decidedAt
+        to[previousContent] = record.previousContent
     }
 }
 

@@ -10,6 +10,9 @@ object Masters {
     fun medicine(code: String, name: String = "架空の薬$code", price: String = "10.00", form: String = "内用", vararg more: Pair<String, Any?>) =
         mapOf("code" to code, "name" to name, "unit" to "錠", "price" to price, "dosageForm" to form) + more
 
+    fun disease(code: String, name: String = "架空の病気$code", vararg more: Pair<String, Any?>) =
+        mapOf<String, Any?>("code" to code, "name" to name, "icd10Code" to "Z99", "isSpecificDisease" to false) + more
+
     fun files(from: String, name: String = "架空の改定 $from", vararg contents: Pair<String, Any?>) =
         mapOf<String, Any?>("name" to name, "effectiveFrom" to from) + contents
 

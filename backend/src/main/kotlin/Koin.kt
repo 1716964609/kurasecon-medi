@@ -2,6 +2,7 @@ package com.sunlightjetrans.henrypoc
 
 import com.sunlightjetrans.henrypoc.billing.billingModule
 import com.sunlightjetrans.henrypoc.billing.prepareCostCalendar
+import com.sunlightjetrans.henrypoc.billing.requestOutpatientCosts
 import com.sunlightjetrans.henrypoc.billing.writeOutsideVisitRemarks
 import com.sunlightjetrans.henrypoc.common.FileStorage
 import com.sunlightjetrans.henrypoc.common.JobHandlers
@@ -36,7 +37,14 @@ private fun outsideModule(config: ApplicationConfig) = module {
     single<FileStorage> {
         LocalFileStorage(Path.of(config.property("simulator.fileDirectory").getString()), config.property("simulator.maxFileBytes").getString().toLong())
     }
-    single { JobHandlers(mapOf(Topic.入院の内容変更 to listOf(prepareCostCalendar, writeOutsideVisitRemarks))) }
+    single {
+        JobHandlers(
+            mapOf(
+                Topic.診察終了 to listOf(requestOutpatientCosts),
+                Topic.入院の内容変更 to listOf(prepareCostCalendar, writeOutsideVisitRemarks),
+            ),
+        )
+    }
     single { QueueWorker(get()) }
 }
 

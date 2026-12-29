@@ -16,14 +16,20 @@ skinparam nodesep 14
 skinparam ranksep 90
 actor "医事課職員" as a0
 actor "職員" as a1
+actor "医師" as a2
+actor "看護師" as a3
 rectangle "患者・受付" {
  usecase "UC-014\n患者を登録する" as UC014
  usecase "UC-015\n患者ファイルを保存する" as UC015
  usecase "UC-016\n外来患者を受け付ける" as UC016
+ usecase "UC-074\nアレルギーと感染症を登録する" as UC074
 }
 a0 --> UC014
 a1 --> UC015
 a0 --> UC016
+a2 --> UC074
+a3 --> UC074
 UC014 -[hidden]left- UC015
 UC015 -[hidden]left- UC016
+UC016 -[hidden]left- UC074
 @enduml
