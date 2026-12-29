@@ -84,12 +84,12 @@ class OrderQuery : Query {
         return entries.map { OrderHistoryEntry(it.status, staff.getValue(it.changedBy).name, it.changedAt, it.reason, it.changes) }
     }
 
-    @GraphQLDescription("UC-046：依頼一覧。状態を省けば「未承認」と「取消未承認」だけを返す（BR-116）")
+    @GraphQLDescription("UC-046：依頼一覧。状態を省けば「未承認」と「取消未承認」だけを返す（BR-116）。「取消済」は、実施する職員がまだ確認していない取消（UC-047 A6）")
     fun orderRequests(
         kinds: List<OrderKind>? = null, statuses: List<OrderStatus>? = null, doctorId: Long? = null, wardId: Long? = null, roomId: Long? = null,
     ): List<OrderRequest> {
         val shown = statuses ?: listOf(OrderStatus.未承認, OrderStatus.取消未承認)
-        if (shown.any { it == OrderStatus.有効 || it in Orders.CLOSED }) reject("依頼一覧で選べるのは、未処理の状態だけです")
+        if (shown.any { it == OrderStatus.有効 || it == OrderStatus.取消確認済 }) reject("依頼一覧で選べるのは、未処理の状態だけです")
         val orders = OrderTable.list {
             listOfNotNull(OrderTable.status inList shown, kinds?.let { OrderTable.kind inList it }, doctorId?.let { OrderTable.doctorId eq it }).compoundAnd()
         }

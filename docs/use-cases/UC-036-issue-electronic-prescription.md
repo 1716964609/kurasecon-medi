@@ -8,7 +8,7 @@
 | 領域 | オーダー |
 | 主アクター | 医師 |
 | ゴール | 患者がどの薬局でも薬を受け取れる |
-| 状態 | In Progress |
+| 状態 | Implemented |
 | 対応する要求 | FR-056 電子処方箋 |
 | 書き込むエンティティ | STAFF、ELECTRONIC_PRESCRIPTION |
 | 読み取るエンティティ | ORDER、ORDER_RP |

@@ -104,6 +104,12 @@ object OrderRps {
     /** 隔日投与では、間に空ける日数の分だけ長くなる */
     fun lastDay(start: LocalDate, days: Int, intervalDays: Int?): LocalDate = start.plusDays((days - 1L) * ((intervalDays ?: 0) + 1))
 
+    /** Rp の最後の日。中止したときは、その前の日 */
+    fun endOf(kind: OrderKind, rp: OrderRp, start: LocalDate): LocalDate? {
+        val end = rp.days?.let { if (kind == OrderKind.注射) start.plusDays(it - 1L) else lastDay(start, it, rp.intervalDays) }
+        return listOfNotNull(end, rp.discontinuedFrom?.minusDays(1)).minOrNull()
+    }
+
     fun of(orderIds: List<Long>): Map<Long, List<RpView>> {
         val rps = OrderRpTable.list { OrderRpTable.orderId inList orderIds }.sortedBy { it.rpNumber }
         val ids = rps.map { it.id }

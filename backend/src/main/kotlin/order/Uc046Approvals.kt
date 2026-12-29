@@ -9,7 +9,7 @@ import com.sunlightjetrans.henrypoc.karte.Confirmations
 @GraphQLDescription("まとめて承認した件数")
 data class ApprovedCount(val orders: Int, @GraphQLDescription("診療録と傷病名の確認") val confirmations: Int)
 
-object OrderApprovals {
+class OrderApprovals(private val changes: OrderChanges) {
     private fun lockPending(id: Long, vararg expected: OrderStatus, action: String): Order {
         val order = OrderTable.lock(id)
         if (order.status in Orders.CLOSED) reject("取り消したオーダーは元に戻せません。複製するか、新しく作ってください", "BR-115")
@@ -21,7 +21,7 @@ object OrderApprovals {
     fun approve(ids: List<Long>): List<Order> = ids.distinct().sorted().map { id ->
         val order = lockPending(id, OrderStatus.未承認, OrderStatus.取消未承認, action = "承認")
         Confirmations.requireDecider(order.doctorId, "BR-113")
-        Orders.close(order, if (order.status == OrderStatus.取消未承認) OrderStatus.取消済 else activated(order), null)
+        if (order.status == OrderStatus.取消未承認) changes.finishCancel(order, null) else Orders.close(order, activated(order), null)
     }
 
     /** 医師が入力したものを、職員が受諾する（BR-113） */
@@ -46,17 +46,17 @@ object OrderApprovals {
     private fun activated(order: Order) = if (order.startDate == null) OrderStatus.準備中 else OrderStatus.有効
 }
 
-class OrderApprovalMutation : Mutation {
+class OrderApprovalMutation(private val approvals: OrderApprovals) : Mutation {
     @GraphQLDescription("UC-046：職員が入力または取り消したオーダーを、担当医が承認する。まとめて選べる（A2）")
-    fun approveOrders(ids: List<Long>): List<OrderView> = OrderViews.of(OrderApprovals.approve(ids))
+    fun approveOrders(ids: List<Long>): List<OrderView> = OrderViews.of(approvals.approve(ids))
 
     @GraphQLDescription("UC-046：医師が出したオーダーを、職員が受諾する。まとめて選べる（A2）")
-    fun acceptOrders(ids: List<Long>): List<OrderView> = OrderViews.of(OrderApprovals.accept(ids))
+    fun acceptOrders(ids: List<Long>): List<OrderView> = OrderViews.of(approvals.accept(ids))
 
     @GraphQLDescription("UC-046 A3：内容が正しくないオーダーの修正を、職員に頼む")
-    fun requestOrderCorrection(id: Long, reason: String): OrderView = OrderViews.of(OrderApprovals.requestCorrection(id, reason))
+    fun requestOrderCorrection(id: Long, reason: String): OrderView = OrderViews.of(approvals.requestCorrection(id, reason))
 
     @GraphQLDescription("UC-046 A1、A2：オーダーと、診療録と傷病名の確認を、まとめて承認する")
     fun approveAll(orderIds: List<Long>, confirmationRequestIds: List<Long>): ApprovedCount =
-        ApprovedCount(OrderApprovals.approve(orderIds).size, confirmationRequestIds.distinct().sorted().map { Confirmations.decide(it, true) }.size)
+        ApprovedCount(approvals.approve(orderIds).size, confirmationRequestIds.distinct().sorted().map { Confirmations.decide(it, true) }.size)
 }

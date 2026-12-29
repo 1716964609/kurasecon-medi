@@ -50,6 +50,7 @@ object Tasks {
             .apply { if (hospitalizationId != null) andWhere { OrderTable.hospitalizationId eq hospitalizationId } }
             .map { row: ResultRow -> TaskTable.read(row) }
         return view(tasks).filter { wardId == null || it.second == wardId }.map { it.first }
+            .filter { view -> view.rp?.rp?.discontinuedFrom.let { it == null || view.task.scheduledDate < it } }
             .sortedWith(compareBy({ it.task.scheduledDate }, { it.task.scheduledTime ?: "99" }, { it.task.timing?.let { t -> OrderRpTimingTiming.valueOf(t).ordinal } }, { it.task.id }))
     }
 

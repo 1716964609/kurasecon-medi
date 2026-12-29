@@ -35,7 +35,7 @@ data class LabTestOrderInput(val items: List<LabTestOrderItemInput>) : OrderInpu
         val date = context.date ?: return
         val sameDay = OrderTable.list {
             (OrderTable.patientId eq context.patient.id) and (OrderTable.startDate eq date) and (OrderTable.kind eq OrderKind.検体検査) and (OrderTable.status notInList Orders.CLOSED)
-        }.map { it.id }
+        }.map { it.id } - setOfNotNull(context.replacedOrderId)
         val ordered = LabTestOrderItemTable.list { (LabTestOrderItemTable.orderId inList sameDay) and (LabTestOrderItemTable.labTestMasterId inList tests.keys) }.map { it.labTestMasterId }.toSet()
         if (ordered.isNotEmpty()) context.warn("同じ採取日に、すでにオーダーした検査項目があります：${namesOf(ordered, tests)}")
     }

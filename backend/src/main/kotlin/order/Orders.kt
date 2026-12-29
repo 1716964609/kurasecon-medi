@@ -5,6 +5,7 @@ import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.BusinessException
 import com.sunlightjetrans.henrypoc.common.ErrorCode
 import com.sunlightjetrans.henrypoc.common.Problems
+import com.sunlightjetrans.henrypoc.common.RecordTable
 import com.sunlightjetrans.henrypoc.common.Topic
 import com.sunlightjetrans.henrypoc.common.actor
 import com.sunlightjetrans.henrypoc.common.enqueue
@@ -24,6 +25,8 @@ import com.sunlightjetrans.henrypoc.karte.SessionTable
 import com.sunlightjetrans.henrypoc.karte.Staff
 import com.sunlightjetrans.henrypoc.karte.StaffTable
 import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.Column
+import org.jetbrains.exposed.v1.core.eq
 
 @GraphQLDescription("すべてのオーダーに共通する部分")
 data class OrderHeaderInput(
@@ -45,6 +48,8 @@ class OrderContext(
     val doctor: Staff,
     /** 日付未定なら null */
     val date: LocalDate?,
+    /** 変更するとき、元になるオーダー */
+    val replacedOrderId: Long? = null,
 ) {
     val scope = if (session != null) OrderScope.外来 else OrderScope.入院
 
@@ -78,14 +83,10 @@ object Orders {
     val CLOSED = setOf(OrderStatus.取消済, OrderStatus.取消確認済)
 
     fun place(header: OrderHeaderInput, input: OrderInput, previous: Order? = null): Order {
-        val context = contextOf(header, input.acceptsPlannedStay())
-        var plan: OrderPlan? = null
-        validate { plan = input.plan(context, this) }
-        context.requireAccepted(header.acceptsWarnings)
-        header.insuranceCombinationId?.let { InsuranceCombinations.requireUsable(it, context.patient.id, context.masterDate) }
+        val (context, plan) = check(header, input, previous)
         val order = OrderTable.add(
             Order(
-                0, context.patient.id, plan!!.kind, context.scope, context.session?.id, context.hospitalization?.id, context.doctor.id, actor().staffId,
+                0, context.patient.id, plan.kind, context.scope, context.session?.id, context.hospitalization?.id, context.doctor.id, actor().staffId,
                 header.insuranceCombinationId, initialStatus(context.date), context.date, plan.endDate, header.note?.ifBlank { null }, previous?.id, plan.refillCount,
             ),
         )
@@ -95,14 +96,56 @@ object Orders {
         return order
     }
 
-    /** 職員が入力したものは「未承認」、医師が入力したものは「未受諾」。医師が日付を決めていなければ「準備中」（UC-039 A1） */
-    private fun initialStatus(date: LocalDate?) = when {
-        !actor().isDoctor -> OrderStatus.未承認
-        date == null -> OrderStatus.準備中
-        else -> OrderStatus.未受諾
+    /** 同じ番号のまま、内容を替える（UC-047）。処理待ちに戻し、差分を残す */
+    fun replace(old: Order, header: OrderHeaderInput, input: OrderInput, before: OrderView): Order {
+        val (context, plan) = check(header, input, old)
+        clearDetails(old)
+        val saved = OrderTable.save(
+            old.copy(
+                doctorId = context.doctor.id, insuranceCombinationId = header.insuranceCombinationId, status = initialStatus(context.date), startDate = context.date, endDate = plan.endDate,
+                note = header.note?.ifBlank { null },
+            ),
+        )
+        plan.store(saved.id)
+        recordStatus(saved, null, OrderDescriptions.differences(before, OrderViews.of(saved)))
+        notify(saved)
+        return saved
     }
 
-    fun contextOf(header: OrderHeaderInput, acceptsPlannedStay: Boolean): OrderContext {
+    private fun check(header: OrderHeaderInput, input: OrderInput, previous: Order?): Pair<OrderContext, OrderPlan> {
+        val context = contextOf(header, input.acceptsPlannedStay(), previous?.id)
+        lateinit var plan: OrderPlan
+        validate { plan = input.plan(context, this) }
+        if (previous != null && previous.kind != plan.kind) reject("種類の違うオーダーには変えられません")
+        context.requireAccepted(header.acceptsWarnings)
+        header.insuranceCombinationId?.let { InsuranceCombinations.requireUsable(it, context.patient.id, context.masterDate) }
+        return context to plan
+    }
+
+    private fun clearDetails(order: Order) {
+        fun <R : Any> RecordTable<R>.clear(orderId: Column<Long>) = list { orderId eq order.id }.forEach { remove(idOf(it)) }
+        when (order.kind) {
+            OrderKind.検体検査 -> LabTestOrderItemTable.clear(LabTestOrderItemTable.orderId)
+            OrderKind.生体検査 -> PhysiologicalOrderItemTable.clear(PhysiologicalOrderItemTable.orderId)
+            OrderKind.照射 -> ImagingOrderDetailTable.clear(ImagingOrderDetailTable.orderId)
+            OrderKind.食事 -> MealOrderDetailTable.clear(MealOrderDetailTable.orderId)
+            OrderKind.会計依頼 -> AccountingRequestItemTable.clear(AccountingRequestItemTable.orderId)
+            OrderKind.輸血 -> TransfusionOrderDetailTable.clear(TransfusionOrderDetailTable.orderId)
+            // 処方と注射は新しい番号のオーダーにし、リハビリは専用の操作で変える
+            OrderKind.処方, OrderKind.注射, OrderKind.リハビリ -> error("${order.kind}は、内容を替えられない")
+        }
+    }
+
+    /** 処理待ちの状態。職員の操作は医師の承認を、医師の操作は職員の受諾を待つ */
+    fun pending() = if (actor().isDoctor) OrderStatus.未受諾 else OrderStatus.未承認
+
+    /** 職員が入力したものは「未承認」、医師が入力したものは「未受諾」。医師が日付を決めていなければ「準備中」（UC-039 A1） */
+    private fun initialStatus(date: LocalDate?) = when {
+        actor().isDoctor && date == null -> OrderStatus.準備中
+        else -> pending()
+    }
+
+    fun contextOf(header: OrderHeaderInput, acceptsPlannedStay: Boolean, replacedOrderId: Long? = null): OrderContext {
         if ((header.sessionId == null) == (header.hospitalizationId == null)) reject("受付か入院の、どちらか一つを選んでください")
         if (header.isDateUndecided && header.startDate != null) reject("日付未定のときは、日付を入れないでください")
         val session = header.sessionId?.let(SessionTable::get)
@@ -116,7 +159,7 @@ object Orders {
         val doctorId = if (actor().isDoctor) actor().staffId else header.doctorId ?: reject("担当医を選んでください")
         Hospitalizations.requireDoctorOn(doctorId, AppClock.today())
         val patient = PatientTable.get(session?.patientId ?: hospitalization!!.patientId)
-        return OrderContext(patient, session, hospitalization, StaffTable.get(doctorId), date).also {
+        return OrderContext(patient, session, hospitalization, StaffTable.get(doctorId), date, replacedOrderId).also {
             // UC-034 A7
             if (session != null && Hospitalizations.ofPatient(patient.id).any { stay -> Hospitalizations.isStayingOn(stay, it.masterDate) }) {
                 it.warn("この患者は入院中です。入院のオーダーに変えてください")

@@ -519,4 +519,24 @@ class QueryCountTest : HenryTest() {
             clinic.admin.mutate("updateOrderSet", "id" to set, "input" to input(it), select = "orderSet { id }")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-047 変更したオーダーの依頼一覧`() {
+        val clinic = clinic()
+        val doctor = clinic.doctor()
+        val stay = clinic.admit(clinic.patient(), doctor)
+        Masters.register(clinic.admin, "2026-06-01", "medicines" to listOf(Masters.medicine("1", form = "注射")))
+        val medicine = clinic.medicine("1", "架空の注射薬", form = "注射", unit = "mL")
+        fun input(dose: Int) = mapOf(
+            "days" to 1,
+            "rps" to listOf(
+                mapOf("injectionTechnique" to "点滴", "timings" to listOf(mapOf("scheduledTime" to "09:00")), "items" to listOf(mapOf("facilityMedicineId" to medicine, "dose" to "$dose", "isWardStock" to true))),
+            ),
+        )
+        assertConstant(clinic.admin.reading("orderRequests", "statuses" to listOf("未受諾"), select = "request { order { id } } previous { order { id } } changes")) {
+            val header = mapOf("hospitalizationId" to stay, "acceptsWarnings" to true)
+            val order = doctor.mutate("orderInjection", "header" to header, "input" to input(100), select = "order { id }")["order"].recordId
+            doctor.mutate("changeInjection", "id" to order, "change" to mapOf("acceptsWarnings" to true), "input" to input(200), select = "order { id }")
+        }
+    }
 }

@@ -1,0 +1,43 @@
+package com.sunlightjetrans.henrypoc.order
+
+import java.math.BigDecimal
+
+/** オーダーの内容を文章にする。変更の前後の差分に使う */
+object OrderDescriptions {
+    fun linesOf(view: OrderView): List<String> = with(view.order) {
+        listOf("開始日：${startDate ?: "未定"}") + listOfNotNull(endDate?.let { "終了日：$it" }, note?.let { "備考：$it" }, refillCount?.let { "リフィル：$it 回" }) + linesOf(view.content)
+    }
+
+    /** 前後で違う行だけを返す。同じなら null */
+    fun differences(before: OrderView, after: OrderView): String? {
+        val (old, new) = linesOf(before) to linesOf(after)
+        return ((old - new.toSet()).map { "削除：$it" } + (new - old.toSet()).map { "追加：$it" }).joinToString("\n").ifEmpty { null }
+    }
+
+    private fun linesOf(content: OrderContent): List<String> = when (content) {
+        is Prescription -> content.rps.flatMap(::linesOf)
+        is Injection -> content.rps.flatMap(::linesOf)
+        is LabTestContent -> content.items.map { "検査：${it.labTest.name}${if (it.item.isUrgent) "（至急）" else ""}" }
+        is PhysiologicalContent -> content.items.map { line("検査：${it.procedure.name}", it.item.comment) }
+        is ImagingContent -> with(content.detail) { listOf(line("照射：$modality", bodyPart, laterality?.name, condition, supplement)) }
+        is RehabilitationContent -> with(content.detail) { listOf(line("リハビリ：$diseaseCategory", content.disease.displayName, "PT".takeIf { hasPt }, "OT".takeIf { hasOt }, "ST".takeIf { hasSt })) }
+        is MealContent -> with(content.detail) {
+            listOf(line("食事：${startTiming}から", endTiming?.let { "${it}まで" }, dietType, specialDietKind?.let { "特別食加算（$it）$specialDietDisease" }, stapleFood, sideDish, tubeFeeding, drink, caution))
+        }
+        is AccountingRequestContent -> content.items.map { line("実施：${it.name}", "数量 ${plain(it.item.quantity)}", it.item.note) }
+        is TransfusionContent -> with(content.detail) { listOf(line("輸血：$product", "$units 単位", scheduledTime, emergencyReason?.let { "緊急（$it）" })) }
+    }
+
+    private fun linesOf(view: RpView): List<String> {
+        val rp = view.rp
+        val timings = view.timings.mapNotNull { it.scheduledTime ?: it.timing?.name }.joinToString("・").ifEmpty { null }
+        val head = line(
+            "Rp ${rp.rpNumber}", view.usageName, rp.usageNote, rp.injectionTechnique, rp.infusionRate, timings, rp.days?.let { "$it 日" }, rp.repeatCount?.let { "$it 回分" },
+            rp.intervalDays?.takeIf { it > 0 }?.let { "$it 日おき" }, rp.bodySite, rp.dispensingInstruction?.name, rp.discontinuedFrom?.let { "$it から中止" },
+        )
+        return listOf(head) + view.items.map { line("Rp ${rp.rpNumber} の${it.name}", plain(it.item.dose) + it.item.unit, it.item.genericSubstitution?.name, it.item.comment) }
+    }
+
+    private fun plain(value: BigDecimal): String = value.stripTrailingZeros().toPlainString()
+    private fun line(head: String, vararg rest: String?) = (listOf(head) + rest.filterNotNull()).joinToString("　")
+}

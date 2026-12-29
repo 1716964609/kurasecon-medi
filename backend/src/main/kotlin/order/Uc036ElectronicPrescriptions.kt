@@ -40,9 +40,22 @@ class ElectronicPrescriptions(private val hpki: HpkiAuthenticator, private val s
     /** BR-095：発行した後に処方を修正したら、登録し直す。古いものは薬局で使えなくする */
     fun reissue(previousOrderId: Long, order: Order) {
         val old = activeOf(previousOrderId) ?: return
+        // 職員が修正したものは、医師が承認してから発行する
+        val isIssuable = order.status != OrderStatus.未承認
+        if (isIssuable && old.issueType == ElectronicPrescriptionIssueType.電子) requireSignable(order)
+        invalidate(previousOrderId, ElectronicPrescriptionStatus.再登録により無効)
+        if (isIssuable) register(order, old.issueType)
+    }
+
+    /** 処方を取り消したら、登録も取り消す */
+    fun withdraw(orderId: Long) {
+        invalidate(orderId, ElectronicPrescriptionStatus.取消済)
+    }
+
+    private fun invalidate(orderId: Long, status: ElectronicPrescriptionStatus): ElectronicPrescription? {
+        val old = activeOf(orderId) ?: return null
         old.exchangeNumber?.let { number -> service.cancel(number)?.let { reject("登録済みの処方を無効にできません：$it", "BR-095") } }
-        ElectronicPrescriptionTable.save(old.copy(status = ElectronicPrescriptionStatus.再登録により無効))
-        register(order, old.issueType)
+        return ElectronicPrescriptionTable.save(old.copy(status = status))
     }
 
     fun cancel(id: Long): ElectronicPrescription {

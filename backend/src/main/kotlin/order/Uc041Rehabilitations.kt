@@ -3,7 +3,6 @@ package com.sunlightjetrans.henrypoc.order
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.sunlightjetrans.henrypoc.common.Problems
-import com.sunlightjetrans.henrypoc.common.actor
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.toJstDate
 import com.sunlightjetrans.henrypoc.common.validate
@@ -94,7 +93,7 @@ object Rehabilitations {
         }
     }
 
-    private fun recordedDates(orderId: Long): List<LocalDate> = RehabilitationRecordTable.list {
+    fun recordedDates(orderId: Long): List<LocalDate> = RehabilitationRecordTable.list {
         (RehabilitationRecordTable.orderId eq orderId) and (RehabilitationRecordTable.isDeleted eq false)
     }.flatMap { listOf(it.startedAt.toJstDate(), it.endedAt.toJstDate()) }
 
@@ -120,7 +119,7 @@ object Rehabilitations {
         }
         RehabilitationOrderDetailTable.overwrite(detail.copy(id = before.detail.id, orderId = orderId))
         val edited = OrderTable.save(
-            order.copy(startDate = startDate, endDate = input.endDate, note = note?.ifBlank { null }, status = if (actor().isDoctor) OrderStatus.未受諾 else OrderStatus.未承認),
+            order.copy(startDate = startDate, endDate = input.endDate, note = note?.ifBlank { null }, status = Orders.pending()),
         )
         Orders.recordStatus(edited, null, differences(order, before, edited, of(listOf(orderId)).getValue(orderId)))
         Orders.notify(edited)
