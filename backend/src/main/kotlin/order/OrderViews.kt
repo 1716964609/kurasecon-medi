@@ -46,6 +46,7 @@ object OrderViews {
         OrderKind.注射 -> OrderRps.of(ids).mapValues { Injection(it.value) }
         OrderKind.検体検査 -> LabTestOrders.of(ids)
         OrderKind.生体検査 -> PhysiologicalOrders.of(ids)
+        OrderKind.照射 -> ImagingOrders.of(ids)
         else -> reject("まだ使えない種類のオーダーです")
     }
 }

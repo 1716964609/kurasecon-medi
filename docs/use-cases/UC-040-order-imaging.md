@@ -8,7 +8,7 @@
 | 領域 | オーダー |
 | 主アクター | 医師 |
 | ゴール | 放射線科が条件どおりに撮影する |
-| 状態 | Open |
+| 状態 | In Progress |
 | 対応する要求 | FR-061 照射オーダー |
 | 書き込むエンティティ | ORDER、ORDER_STATUS_HISTORY、IMAGING_ORDER_DETAIL |
 | 読み取るエンティティ | PATIENT、SESSION、HOSPITALIZATION |

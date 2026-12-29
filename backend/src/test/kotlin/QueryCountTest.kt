@@ -434,4 +434,13 @@ class QueryCountTest : HenryTest() {
             clinic.doctor().mutate("orderPhysiologicalTests", "header" to mapOf("hospitalizationId" to stay), "input" to input, select = "order { id }")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-040 照射のオーダー`() {
+        val clinic = clinic()
+        val stay = clinic.admit(clinic.patient(), clinic.doctor())
+        assertConstant(clinic.admin.reading("orders", "hospitalizationId" to stay, select = "order { id } content { ... on ImagingContent { detail { bodyPart } } }")) {
+            clinic.doctor().mutate("orderImaging", "header" to mapOf("hospitalizationId" to stay), "input" to mapOf("modality" to "架空CT", "bodyPart" to "部位$it"), select = "order { id }")
+        }
+    }
 }
