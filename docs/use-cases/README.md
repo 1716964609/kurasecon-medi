@@ -71,6 +71,7 @@
 | 実施・部門 | [UC-050 未実施を記録する、または実施を取り消す](UC-050-record-not-done-or-cancel-administration.md) | 看護師 | FR-074、FR-075 |
 | 実施・部門 | [UC-051 部門の検査を受け付け、記録する](UC-051-receive-record-department-tests.md) | 放射線技師、検査技師 | FR-076 |
 | 実施・部門 | [UC-052 リハビリの実施を記録する](UC-052-record-rehabilitation.md) | 療法士 | FR-077 |
+| 実施・部門 | [UC-075 患者のカレンダーを見る](UC-075-view-patient-calendar.md) | 看護師、医師 | FR-131 |
 | 施設基準 | [UC-053 様式9 を作成する※](UC-053-prepare-form-9.md) | 看護部長 | FR-078 |
 | 施設基準 | [UC-054 看護必要度を評価する※](UC-054-assess-nursing-necessity.md) | 看護師 | FR-079、FR-080 |
 | 施設基準 | [UC-055 施設基準の実績を確認する※](UC-055-check-facility-criteria-results.md) | 時間（毎月 1 日） | FR-081、FR-082、FR-083 |

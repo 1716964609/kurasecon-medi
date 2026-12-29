@@ -505,4 +505,18 @@ class QueryCountTest : HenryTest() {
             doctor.mutate("orderTransfusion", "header" to mapOf("hospitalizationId" to stay), "input" to input, select = "order { id }")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-045 セットの展開`() {
+        val clinic = clinic()
+        Masters.register(clinic.admin, "2026-06-01", "procedures" to (1..4).map { procedure("$it") }, "diseases" to (1..4).map { disease("800000$it") })
+        fun input(count: Int): Map<String, Any?> {
+            val items = (1..count).flatMap { listOf("算定項目" to """{"procedureCode":"$it"}""", "傷病名" to """{"diseaseCode":"800000$it"}""") }
+            return mapOf("name" to "架空のセット", "kind" to "会計", "validFrom" to "2026-07-01", "items" to items.map { mapOf("itemKind" to it.first, "content" to it.second) })
+        }
+        val set = clinic.admin.mutate("registerOrderSet", "input" to input(1), select = "orderSet { id }")["orderSet"].recordId
+        assertConstant(clinic.admin.reading("expandOrderSet", "orderSetId" to set, "startDate" to "2026-07-01", select = "items { content unusableCodes }")) {
+            clinic.admin.mutate("updateOrderSet", "id" to set, "input" to input(it), select = "orderSet { id }")
+        }
+    }
 }

@@ -22,12 +22,12 @@
 | 入退院 | 6 | 5 | 6 |
 | 電子カルテ | 16 | 7 | 18 |
 | オーダー | 17 | 14 | 14 |
-| 実施・部門 | 7 | 5 | 5 |
+| 実施・部門 | 8 | 6 | 5 |
 | 施設基準 | 7 | 4 | 6 |
 | 外来会計 | 15 | 6 | 14 |
 | 入院会計 | 20 | 5 | 8 |
 | レセプト・請求 | 10 | 6 | 12 |
-| 合計 | 130 | 74 | 143 |
+| 合計 | 131 | 75 | 143 |
 
 ### 医療機関・アカウント
 
@@ -151,6 +151,7 @@
 | FR-075 | 未実施の記録と実施の取消 | 看護師として、行わなかった理由を残すために、理由を記入したうえでその回をスキップとして記録するか、実施記録を取り消したい。 | 高 | Open | UC-050 |
 | FR-076 | 部門の受付 | 放射線技師として、誰が待っていて誰が終わったかを知るために、患者が検査室に来たら受付を登録し、終わったら実施を記録したい。検査技師も同じようにしたい。 | 中 | Open | UC-051 |
 | FR-077 | リハビリの実施記録 | 療法士として、実施と請求を一致させるために、オーダーに沿って開始・終了時刻、内容、単位数を記録したい。 | 高 | Open | UC-052 |
+| FR-131 | 患者のカレンダー | 看護師と医師として、薬の切れ目、投与漏れ、状態の変化に気づくために、患者ごとに日付を横に並べ、オーダー、投与の状況、記録、数値と評価を一つの表で見て、投与の記録もそこから行いたい。 | 高 | Open | UC-075 |
 
 ### 施設基準
 
@@ -372,7 +373,7 @@
 | 入退院 | 「入退院処理」2 本、2026-08～12 月の新機能 |
 | 電子カルテ | 「カルテ記載」11 本、[Henry AI 製品ページ](https://lp.henry-app.jp/service/henry-ai) |
 | オーダー | 「オーダー」25 本、[MobX の記事にある処方モデル](https://dev.henry.jp/entry/mobx)、[要件定義の歴史](https://dev.henry.jp/entry/history-of-defining-requirements)、[輸血機能をソフトウェアファクトリーで](https://dev.henry.jp/entry/2026/12/10/094420)（試作、未提供） |
-| 実施・部門 | 「限定提供中の機能」19 本、[2026-04 の開発説明（注射機能）](https://www.youtube.com/watch?v=c8hC605AcmA)、「部門別操作」5 本、[検体検査の舞台裏](https://dev.henry.jp/entry/2024/12/14/163949) |
+| 実施・部門 | 「限定提供中の機能」19 本、[2026-04 の開発説明（注射機能）](https://www.youtube.com/watch?v=c8hC605AcmA)、「部門別操作」5 本、[検体検査の舞台裏](https://dev.henry.jp/entry/2024/12/14/163949)、[注射の実施状況の確認](https://help.henry-app.jp/ja/articles/x-ee41ab85)、[カレンダービューの表示](https://help.henry-app.jp/ja/articles/x-d6643da9) |
 | 施設基準（※） | 2026 年度改定のページにある基本診療料と特掲診療料の施設基準（告示、通知、様式）、届出のチェックリスト、8 月の定例報告 |
 | 外来会計、入院会計、レセプト・請求 | 「会計」33 本、「精算」3 本、「レセプト」35 本、「労災」2 本、[労災機能の説明動画](https://www.youtube.com/watch?v=7lpbASh0SL4)、「自賠・第三者行為」2 本、開発予定資料（2026-08 版）、[コスト連携](https://dev.henry.jp/entry/compile-errors-over-docs)、[算定ルールの DSL](https://speakerdeck.com/kohii00/kotlinwoyong-itadslde-nashe-ji-shou-fa-toshi-yong-shang-nozhu-yi) |
 | 自己負担と特別の料金（※） | [OTC 類似薬のページ](https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/kenkou_iryou/iryouhoken/juuyou/otc.html)、[高額療養費のページ](https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/kenkou_iryou/iryouhoken/juuyou/kougakuiryou/index.html)、保険外併用療養費の留意事項、食事と生活療養の告示 |

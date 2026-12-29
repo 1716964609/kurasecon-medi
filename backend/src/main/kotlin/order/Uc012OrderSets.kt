@@ -5,6 +5,7 @@ import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.Period
+import com.sunlightjetrans.henrypoc.common.RecordTable
 import com.sunlightjetrans.henrypoc.common.VersionedMaster
 import com.sunlightjetrans.henrypoc.common.institutionId
 import com.sunlightjetrans.henrypoc.common.reject
@@ -44,9 +45,10 @@ data class AbolishedCodeInSet(val orderSet: OrderSet, @GraphQLDescription("そ�
 /** セットの内容に書かれたコード */
 object OrderSetContent {
     private val json = jacksonObjectMapper()
-    private enum class Master { 診療行為, 医薬品, 器材, 病名 }
+    private enum class Master(val isId: Boolean = false) { 診療行為, 医薬品, 器材, 病名, 検査項目(true), 施設薬剤(true), 用法(true), 保険外診療(true) }
     private val KEYS = mapOf(
         "procedureCode" to Master.診療行為, "medicineCode" to Master.医薬品, "equipmentCode" to Master.器材, "diseaseCode" to Master.病名,
+        "labTestId" to Master.検査項目, "facilityMedicineId" to Master.施設薬剤, "dosageUsageId" to Master.用法, "nonInsuredServiceId" to Master.保険外診療,
     )
 
     fun parse(content: String): JsonNode =
@@ -58,13 +60,22 @@ object OrderSetContent {
             mutableListOf<Pair<Master, String>>().also { if (kind != OrderSetItemItemKind.記録) collect(parse(content), it) }
         }
         val valid = found.flatten().groupBy({ it.first }, { it.second }).flatMap { (master, codes) -> validCodes(master, codes, date).map { master to it } }.toSet()
-        return found.map { codes -> codes.filter { it !in valid }.map { it.second } }
+        return found.map { codes -> codes.filter { it !in valid }.map { (master, code) -> if (master.isId) "${master.name}の番号 $code" else code } }
+    }
+
+    fun kindOf(node: JsonNode): OrderKind? = node["type"]?.takeIf { it.isString }?.asString()?.let { name -> OrderKind.entries.firstOrNull { it.name == name } }
+
+    /** BR-112：入院セットには、リハビリと食事を含まない */
+    fun requireScope(kind: OrderSetKind, items: List<OrderSetItemInput>) {
+        if (kind != OrderSetKind.入院オーダー) return
+        val excluded = items.filter { it.itemKind == OrderSetItemItemKind.オーダー }.mapNotNull { kindOf(parse(it.content)) }.filter { it == OrderKind.リハビリ || it == OrderKind.食事 }
+        if (excluded.isNotEmpty()) reject("入院のセットには、${excluded.distinct().joinToString("と")}を入れられません", "BR-112")
     }
 
     private fun collect(node: JsonNode, found: MutableList<Pair<Master, String>>) {
         if (node.isObject) node.properties().forEach { (key, value) ->
             val master = KEYS[key]
-            if (master != null && value.isString) found += master to value.asString() else collect(value, found)
+            if (master != null && (value.isString || (master.isId && value.isNumber))) found += master to value.asString() else collect(value, found)
         }
         if (node.isArray) node.forEach { collect(it, found) }
     }
@@ -74,8 +85,15 @@ object OrderSetContent {
         Master.医薬品 -> NationalMasterLookup.medicinesOn(codes, date).keys
         Master.器材 -> NationalMasterLookup.equipmentOn(codes, date).keys
         Master.病名 -> DiseaseMasterTable.list { DiseaseMasterTable.code inList codes.toSet() }.map { it.code }.toSet()
+        Master.検査項目 -> validIds(LabTestMasterTable, codes) { it.isOrderable && date in Period(it.validFrom, it.validTo) }
+        Master.施設薬剤 -> validIds(FacilityMedicineTable, codes) { date in Period(it.validFrom, it.validTo) }
+        Master.用法 -> validIds(DosageUsageTable, codes) { date in Period(it.validFrom, it.validTo) }
+        Master.保険外診療 -> validIds(NonInsuredServiceTable, codes) { date in Period(it.validFrom, it.validTo) }
     }
 }
+
+private fun <R : Any> validIds(table: RecordTable<R>, ids: List<String>, isValid: (R) -> Boolean): Set<String> =
+    table.listByIds(ids.mapNotNull { it.toLongOrNull() }).filterValues(isValid).keys.map { it.toString() }.toSet()
 
 val orderSetMaster = VersionedMaster(
     OrderSetTable, { it.name }, { Period(it.validFrom, it.validTo) }, { r, p -> r.copy(validFrom = p.from, validTo = p.to) },
@@ -152,6 +170,7 @@ class OrderSetMutation : Mutation {
     private fun checkInput(input: OrderSetInput, from: LocalDate?) {
         input.orderSetFolderId?.let(OrderSetFolderTable::get)
         input.patientId?.let(PatientTable::get)
+        OrderSetContent.requireScope(input.kind, input.items)
         val date = from ?: AppClock.today()
         validate {
             check(input.items.isNotEmpty()) { "セットの内容を 1 件以上入力してください" }

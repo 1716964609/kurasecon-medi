@@ -102,7 +102,7 @@ object Orders {
         else -> OrderStatus.未受諾
     }
 
-    private fun contextOf(header: OrderHeaderInput, acceptsPlannedStay: Boolean): OrderContext {
+    fun contextOf(header: OrderHeaderInput, acceptsPlannedStay: Boolean): OrderContext {
         if ((header.sessionId == null) == (header.hospitalizationId == null)) reject("受付か入院の、どちらか一つを選んでください")
         if (header.isDateUndecided && header.startDate != null) reject("日付未定のときは、日付を入れないでください")
         val session = header.sessionId?.let(SessionTable::get)

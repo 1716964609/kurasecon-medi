@@ -8,7 +8,7 @@
 | 領域 | オーダー |
 | 主アクター | 医師 |
 | ゴール | よく使う内容を数回のクリックで出し終える |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-066 オーダーセット |
 | 書き込むエンティティ | CLINICAL_DOCUMENT、PATIENT_DISEASE、ORDER、ORDER_STATUS_HISTORY |
 | 読み取るエンティティ | DISEASE_MASTER、ORDER_SET_FOLDER、ORDER_SET、ORDER_SET_ITEM、PATIENT、SESSION、HOSPITALIZATION、CLINICAL_DOCUMENT_TYPE |

@@ -19,12 +19,14 @@ actor "看護師" as a1
 actor "放射線技師" as a2
 actor "検査技師" as a3
 actor "療法士" as a4
+actor "医師" as a5
 rectangle "実施・部門" {
  usecase "UC-048\nラベルとリストバンドを印刷する" as UC048
  usecase "UC-049\n注射を実施する" as UC049
  usecase "UC-050\n未実施を記録する、または実施を取り消す" as UC050
  usecase "UC-051\n部門の検査を受け付け、記録する" as UC051
  usecase "UC-052\nリハビリの実施を記録する" as UC052
+ usecase "UC-075\n患者のカレンダーを見る" as UC075
 }
 a0 --> UC048
 a1 --> UC048
@@ -33,8 +35,11 @@ a1 --> UC050
 a2 --> UC051
 a3 --> UC051
 a4 --> UC052
+a1 --> UC075
+a5 --> UC075
 UC048 -[hidden]left- UC049
 UC049 -[hidden]left- UC050
 UC050 -[hidden]left- UC051
 UC051 -[hidden]left- UC052
+UC052 -[hidden]left- UC075
 @enduml
