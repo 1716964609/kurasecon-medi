@@ -1,6 +1,7 @@
 package com.sunlightjetrans.henrypoc.billing
 
 import com.sunlightjetrans.henrypoc.karte.Ages
+import com.sunlightjetrans.henrypoc.karte.DiseaseView
 import com.sunlightjetrans.henrypoc.karte.HospitalizationLocationTable
 import com.sunlightjetrans.henrypoc.karte.HospitalizationStatus
 import com.sunlightjetrans.henrypoc.karte.HospitalizationTable
@@ -30,10 +31,17 @@ import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.neq
 
-/** ファイルに書けない理由。そのレセプトだけを外す */
 /** 再請求で引き継ぐ、返戻ファイルの内容。履歴は、審査支払機関が書いたままにする */
 class ReturnedOrigin(val searchNumber: String?, val history: List<String>)
 
+/** 請求ファイルの 1 種類の形。医療保険と労災で違う */
+interface ClaimWriter {
+    /** 書けない内容があれば、何も足さずに [UnwritableReceipt] を投げる */
+    fun add(content: ReceiptContent, details: ClaimDetails, outside: List<OutsidePrescription>, origin: ReturnedOrigin?)
+    fun finish(): ByteArray
+}
+
+/** ファイルに書けない理由。そのレセプトだけを外す */
 class UnwritableReceipt(message: String) : Exception(message)
 
 /** レセプトの内容のほかに、請求ファイルに書くもの */
@@ -79,7 +87,7 @@ class ClaimDetails(
  * レセプト電算処理システムの記録条件仕様（医科、令和 8 年 8 月版）に従って、請求ファイルを書く（C-039）。
  * 資格確認レコードは任意で、枝番を持っていないので書かない。
  */
-class UkeWriter(private val institution: MedicalInstitution, private val claimMonth: YearMonth, private val payer: UkeFilePayer) {
+class UkeWriter(private val institution: MedicalInstitution, private val claimMonth: YearMonth, private val payer: UkeFilePayer) : ClaimWriter {
     private val records = mutableListOf<String>()
     var count = 0
         private set
@@ -96,8 +104,7 @@ class UkeWriter(private val institution: MedicalInstitution, private val claimMo
     private fun record(vararg fields: String?) = record(fields.toList())
     private fun record(fields: List<String?>) { records += fields.joinToString(",") { it.orEmpty() } }
 
-    /** 書けない内容があれば、何も足さずに [UnwritableReceipt] を投げる */
-    fun add(content: ReceiptContent, details: ClaimDetails, outside: List<OutsidePrescription>, origin: ReturnedOrigin? = null) {
+    override fun add(content: ReceiptContent, details: ClaimDetails, outside: List<OutsidePrescription>, origin: ReturnedOrigin?) {
         val birthDate = content.patient.birthDate ?: throw UnwritableReceipt("生年月日が登録されていません")
         if (content.patient.sex == PatientSex.不明) throw UnwritableReceipt("性別が登録されていません")
         if (content.dpcPoints != 0) throw UnwritableReceipt("DPC の包括評価のレセプトは、別の記録条件仕様で請求します。このファイルには入れられません")
@@ -110,7 +117,7 @@ class UkeWriter(private val institution: MedicalInstitution, private val claimMo
     }
 
     /** ファイルの内容。最後に EOF（1A）を付ける */
-    fun finish(): ByteArray {
+    override fun finish(): ByteArray {
         record("GO", "$count", "$totalPoints", "99")
         return (records.joinToString("") { "$it\r\n" } + "\u001A").toByteArray(UkeText.CHARSET)
     }
@@ -224,8 +231,7 @@ class UkeWriter(private val institution: MedicalInstitution, private val claimMo
         private fun diseases() = content.diseases.forEach { view ->
             val disease = view.disease
             val codes = view.modifiers.map { it.modifierCode }
-            // 疑いの病名と、4 桁の修飾語コードがない病名は、名称で書く
-            val isCoded = !disease.isSuspected && codes.size <= MAX_MODIFIERS && codes.all { it.length == 4 }
+            val isCoded = isCoded(view)
             record(
                 "SY", if (isCoded) view.master.code else UNCODED, disease.startDate.format(DAY), outcomeOf(disease.outcome.takeIf { disease.endDate != null && disease.endDate <= receipt.periodEnd }),
                 codes.joinToString("").takeIf { isCoded }, if (isCoded) null else UkeText.wide(disease.displayName, 20), "01".takeIf { disease.isMain }, null,
@@ -283,11 +289,7 @@ class UkeWriter(private val institution: MedicalInstitution, private val claimMo
         private fun remarks() {
             val masters = CommentMasterTable.listByIds(content.remarks.mapNotNull { it.commentMasterId }.toSet())
             val bearer = bearerOf(receipt.insuranceCombinationId)
-            content.remarks.forEachIndexed { i, remark ->
-                val master = remark.commentMasterId?.let(masters::getValue)
-                val texts = if (master != null) listOf(UkeText.wide(remark.text.removePrefix(master.text), COMMENT)) else UkeText.wide(remark.text).chunked(COMMENT)
-                texts.forEachIndexed { j, text -> record("CO", WHOLE.takeIf { i == 0 && j == 0 }, bearer, master?.code ?: FREE_COMMENT, text) }
-            }
+            content.remarks.flatMap { remark -> commentsOf(remark, remark.commentMasterId?.let(masters::getValue)) }.forEachIndexed { i, (code, text) -> record("CO", WHOLE.takeIf { i == 0 }, bearer, code, text) }
         }
 
         /** 段落ごとにレコードを分け、続きのレコードには区分を書かない */
@@ -296,15 +298,22 @@ class UkeWriter(private val institution: MedicalInstitution, private val claimMo
         }
     }
 
-    private companion object {
-        val MONTH: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMM")
-        val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd")
-        val SPACES = Regex("[\\s\u3000]+")
-        val PATIENT_NUMBER = Regex("[0-9A-Za-z-]{1,20}")
-        const val MAX_SUBSIDIES = 4
-        const val MAX_MODIFIERS = 20
+    companion object {
+        private val MONTH: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMM")
+        private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd")
+        private val SPACES = Regex("[\\s\u3000]+")
+        private val PATIENT_NUMBER = Regex("[0-9A-Za-z-]{1,20}")
+        private const val MAX_SUBSIDIES = 4
+        private const val MAX_MODIFIERS = 20
+
+        /** 疑いの病名と、4 桁の修飾語コードがない病名は、名称で書く */
+        fun isCoded(view: DiseaseView) = view.modifiers.map { it.modifierCode }.let { codes -> !view.disease.isSuspected && codes.size <= MAX_MODIFIERS && codes.all { it.length == 4 } }
+
+        /** 摘要の 1 件の、コメントコードと文字 */
+        fun commentsOf(remark: ReceiptRemarksColumn, master: CommentMaster?): List<Pair<String, String>> =
+            if (master != null) listOf(master.code to UkeText.wide(remark.text.removePrefix(master.text), COMMENT)) else UkeText.wide(remark.text).chunked(COMMENT).map { FREE_COMMENT to it }
         const val UNCODED = "0000999"
-        const val FREE_COMMENT = "810000001"
+        private const val FREE_COMMENT = "810000001"
 
         /** 摘要欄の最後に書く、全体に係る識別コード */
         const val WHOLE = "99"
@@ -313,7 +322,7 @@ class UkeWriter(private val institution: MedicalInstitution, private val claimMo
         val NOT_MEALS = setOf(MealFeeKind.特別食.name, MealFeeKind.食堂.name, MealFeeKind.`温度・照明・給水`.name)
 
         /** 別表 21。0 は医療保険、1～4 は第一公費から第四公費 */
-        val BEARERS: Map<List<Int>, String> = mapOf(
+        private val BEARERS: Map<List<Int>, String> = mapOf(
             listOf(0) to "1", listOf(1) to "5", listOf(2) to "6", listOf(3) to "B", listOf(4) to "C",
             listOf(0, 1) to "2", listOf(0, 2) to "3", listOf(0, 3) to "E", listOf(0, 4) to "G", listOf(1, 2) to "7", listOf(1, 3) to "H", listOf(1, 4) to "I", listOf(2, 3) to "J", listOf(2, 4) to "K", listOf(3, 4) to "L",
             listOf(0, 1, 2) to "4", listOf(0, 1, 3) to "M", listOf(0, 1, 4) to "N", listOf(0, 2, 3) to "O", listOf(0, 2, 4) to "P", listOf(0, 3, 4) to "Q", listOf(1, 2, 3) to "R", listOf(1, 2, 4) to "S", listOf(1, 3, 4) to "T", listOf(2, 3, 4) to "U",

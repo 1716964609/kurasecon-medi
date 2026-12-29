@@ -41,6 +41,8 @@ data class CalculationUnitInput(
 
 data class CalculationUnitChange(
     val insuranceCombinationId: Long? = null, val categoryCode: String? = null, val times: Int? = null, val claimType: CalculationUnitClaimType? = null,
+    @GraphQLDescription("UC-072 BR-214：労災の倍率を掛ける部位。処置、手術、リハビリだけ（「手」はリハビリを除く）") val accidentSite: CalculationUnitAccidentSite? = null,
+    @GraphQLDescription("労災の倍率を掛けないようにする") val clearsAccidentSite: Boolean = false,
 )
 
 data class CalculationItemView(
@@ -213,6 +215,7 @@ class OutpatientAccountingMutation : Mutation {
             unit.copy(
                 insuranceCombinationId = input.insuranceCombinationId ?: unit.insuranceCombinationId, categoryCode = input.categoryCode ?: unit.categoryCode,
                 times = input.times ?: unit.times, claimType = input.claimType ?: unit.claimType,
+                accidentSite = AccidentRates.siteOf(unit, input.accidentSite, input.clearsAccidentSite, input.insuranceCombinationId, input.categoryCode),
             ),
         )
     }
@@ -238,7 +241,7 @@ class OutpatientAccountingMutation : Mutation {
     fun splitCalculationItems(calculationItemIds: List<Long>, insuranceCombinationId: Long? = null): SessionAccountingView = editItems(calculationItemIds) { items ->
         val source = CalculationUnitTable.get(items.map { it.calculationUnitId }.distinct().singleOrNull() ?: reject("一つの算定単位の項目だけを選んでください"))
         insuranceCombinationId?.let { InsuranceCombinations.requireUsable(it, patient.id, date) }
-        val created = CalculationUnitTable.add(source.copy(id = 0, insuranceCombinationId = insuranceCombinationId ?: source.insuranceCombinationId))
+        val created = CalculationUnitTable.add(source.copy(id = 0, insuranceCombinationId = insuranceCombinationId ?: source.insuranceCombinationId, accidentSite = AccidentRates.siteOf(source, null, false, insuranceCombinationId, null)))
         items.forEach { CalculationItemTable.overwrite(it.copy(calculationUnitId = created.id)) }
         removeEmptyUnits()
     }

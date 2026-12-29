@@ -219,6 +219,9 @@ object SessionAccountingTable : RecordTable<SessionAccounting>("session_accounti
 /** 算定単位。一緒に計算し、一緒にレセプトに載せる組：包括の有無 */
 enum class CalculationUnitClaimType { 自動, 常に出来高, 入院料に包括, 算定しない }
 
+/** 算定単位。一緒に計算し、一緒にレセプトに載せる組：労災の処置、手術、リハビリに倍率を掛ける部位（BR-214）。対象でなければ空 */
+enum class CalculationUnitAccidentSite { 四肢, 手 }
+
 @GraphQLDescription("算定単位。一緒に計算し、一緒にレセプトに載せる組。")
 data class CalculationUnit(
     val id: Long = 0,
@@ -232,6 +235,7 @@ data class CalculationUnit(
     @GraphQLDescription("根拠") val costInvocationId: Long? = null,
     @GraphQLDescription("回数。内服薬では日数") val times: Int,
     @GraphQLDescription("1 回の点数。減算ではマイナスになる") val points: Int,
+    @GraphQLDescription("労災の処置、手術、リハビリに倍率を掛ける部位（BR-214）。対象でなければ空") val accidentSite: CalculationUnitAccidentSite? = null,
 )
 
 object CalculationUnitTable : RecordTable<CalculationUnit>("calculation_unit", "算定単位") {
@@ -245,6 +249,7 @@ object CalculationUnitTable : RecordTable<CalculationUnit>("calculation_unit", "
     val costInvocationId = long("cost_invocation_id").nullable()
     val times = integer("times")
     val points = integer("points")
+    val accidentSite = enumerationByName("accident_site", 10, CalculationUnitAccidentSite::class).nullable()
 
     override fun idOf(record: CalculationUnit) = record.id
     override fun read(row: ResultRow) = CalculationUnit(
@@ -259,6 +264,7 @@ object CalculationUnitTable : RecordTable<CalculationUnit>("calculation_unit", "
         row[costInvocationId],
         row[times],
         row[points],
+        row[accidentSite],
     )
     override fun write(to: UpdateBuilder<*>, record: CalculationUnit) {
         to[sessionAccountingId] = record.sessionAccountingId
@@ -271,6 +277,7 @@ object CalculationUnitTable : RecordTable<CalculationUnit>("calculation_unit", "
         to[costInvocationId] = record.costInvocationId
         to[times] = record.times
         to[points] = record.points
+        to[accidentSite] = record.accidentSite
     }
 }
 

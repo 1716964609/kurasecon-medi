@@ -29,6 +29,8 @@ data class CalendarUnitChange(
     @GraphQLDescription("包括の有無（BR-184）") val claimType: CalculationUnitClaimType? = null,
     val items: List<CalendarItemChange> = emptyList(),
     val addedItems: List<CalculationItemInput> = emptyList(),
+    @GraphQLDescription("UC-072 BR-214：労災の倍率を掛ける部位。処置、手術、リハビリだけ（「手」はリハビリを除く）") val accidentSite: CalculationUnitAccidentSite? = null,
+    @GraphQLDescription("労災の倍率を掛けないようにする") val clearsAccidentSite: Boolean = false,
 )
 
 @GraphQLDescription("点数に入れない項目と、それを包括しているもの（FR-111）")

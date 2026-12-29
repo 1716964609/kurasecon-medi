@@ -91,15 +91,33 @@ class SimulatedOnlineClaims : OnlineClaims {
         val text = file.toString(UkeText.CHARSET)
         if (!text.endsWith("\r\n\u001A")) return listOf("ファイルの終わりの記号がありません")
         val records = text.removeSuffix("\r\n\u001A").split("\r\n").map { it.split(",") }
+        if (records.first()[0] == "IR" && records.last()[0] == "RS") return examineAccident(records)
         if (records.first()[0] != "IR" || records.last()[0] != "GO") return listOf("医療機関情報または診療報酬請求書のレコードがありません")
-        val receipts = records.drop(1).dropLast(1).fold(mutableListOf<MutableList<List<String>>>()) { all, record ->
-            if (record[0] == "RE") all += mutableListOf(record) else all.lastOrNull()?.add(record)
-            all
-        }
+        val receipts = receiptsOf(records)
         val total = receipts.sumOf { receipt -> (receipt.firstOrNull { it[0] == "HO" } ?: receipt.firstOrNull { it[0] == "KO" })?.get(5)?.toLongOrNull() ?: 0L }
         return receipts.flatMap { receipt -> errorsOf(receipt).map { "レセプト番号 ${receipt.first()[1]}：$it" } } + listOfNotNull(
             "レセプトがありません".takeIf { receipts.isEmpty() },
             "請求書の件数または点数が、レセプトの合計と合いません".takeIf { records.last()[1] != "${receipts.size}" || records.last()[2] != "$total" },
+        )
+    }
+
+    private fun receiptsOf(records: List<List<String>>) = records.drop(1).dropLast(1).fold(mutableListOf<MutableList<List<String>>>()) { all, record ->
+        if (record[0] == "RE") all += mutableListOf(record) else all.lastOrNull()?.add(record)
+        all
+    }
+
+    /** 労災の請求ファイル（UC-072） */
+    private fun examineAccident(records: List<List<String>>): List<String> {
+        val receipts = receiptsOf(records)
+        val total = receipts.sumOf { receipt -> receipt.firstOrNull { it[0] == "RR" }?.lastOrNull()?.toLongOrNull() ?: 0L }
+        return receipts.flatMap { receipt ->
+            fun lacks(vararg kinds: String) = receipt.none { it[0] in kinds }
+            listOfNotNull(
+                "労災のレコードがありません".takeIf { lacks("RR") }, "傷病名がありません".takeIf { lacks("SY") }, "診療行為、医薬品、特定器材のどれもありません".takeIf { lacks("RI", "IY", "TO") },
+            ).map { "レセプト番号 ${receipt.first()[1]}：$it" }
+        } + listOfNotNull(
+            "レセプトがありません".takeIf { receipts.isEmpty() },
+            "請求書の枚数または請求金額が、レセプトの合計と合いません".takeIf { records.last()[11] != "${receipts.size}" || records.last()[10] != "$total" },
         )
     }
 
@@ -126,6 +144,7 @@ class OnlineClaimsSimulatorMutation(private val simulator: SimulatedOnlineClaims
     fun returnSimulatedReceipts(claimFileId: Long, claims: List<SimulatedReturnInput>): ReturnFileOffer {
         val file = UkeFileTable.get(claimFileId)
         if (file.status != UkeFileStatus.受理) reject("受理したファイルではありません")
+        if (file.payer == UkeFilePayer.労災) reject("労災の返戻ファイルは作れません")
         return simulator.giveBack(storage.open(storage.get(file.storageKey!!)).use { it.readBytes() }, claims)
     }
 }

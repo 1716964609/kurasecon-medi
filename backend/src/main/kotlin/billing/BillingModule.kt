@@ -67,4 +67,6 @@ val billingModule = module {
     single { ClaimFiles(get(), get()) }
     single { ClaimFileQuery(get()) } bind Query::class
     single { ClaimFileMutation(get()) } bind Mutation::class
+    single { AccidentClaimQuery() } bind Query::class
+    single { AccidentClaimMutation(get()) } bind Mutation::class
 }

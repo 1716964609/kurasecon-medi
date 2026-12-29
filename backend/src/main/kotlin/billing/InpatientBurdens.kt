@@ -2,6 +2,7 @@ package com.sunlightjetrans.henrypoc.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.sunlightjetrans.henrypoc.common.Period
+import com.sunlightjetrans.henrypoc.common.institutionId
 import com.sunlightjetrans.henrypoc.common.isValidAfter
 import com.sunlightjetrans.henrypoc.common.isValidOn
 import com.sunlightjetrans.henrypoc.karte.HealthInsurances
@@ -10,6 +11,8 @@ import com.sunlightjetrans.henrypoc.karte.Hospitalizations
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombination
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationSubsidyTable
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombinations
+import com.sunlightjetrans.henrypoc.karte.MedicalInstitution
+import com.sunlightjetrans.henrypoc.karte.MedicalInstitutionTable
 import com.sunlightjetrans.henrypoc.karte.Patient
 import com.sunlightjetrans.henrypoc.karte.PatientHealthInsuranceTable
 import com.sunlightjetrans.henrypoc.karte.PatientLimitRules
@@ -64,11 +67,9 @@ object InpatientBurdens {
     const val LONG_TERM = "（長期入院該当）"
 
     /** 一つのカレンダーの、一つの保険組合せの分 */
-    private class Entry(val calendar: CostCalendar, val stay: Hospitalization, val combination: InsuranceCombination, val units: List<UnitWithItems>, val days: Map<Long, List<CalculationDailyCount>>, val dpcPoints: Int) {
+    private class Entry(val calendar: CostCalendar, val stay: Hospitalization, val combination: InsuranceCombination, val units: List<UnitWithItems>, val days: Map<Long, List<CalculationDailyCount>>, val dpcPoints: Int, institution: MedicalInstitution) {
         private val insured = units.filter { it.unit.categoryCode != Categories.NON_INSURED && it.unit.categoryCode != Categories.MEAL }
         val points = insured.sumOf { it.unit.points * it.unit.times } + dpcPoints
-        val cost: BigDecimal = Calculators.medicalCost(BigDecimal(points))
-
         /** 日ごとの点数。DPC の包括の点数は、費用のある日に等しく分ける */
         val pointsByDay: Map<LocalDate, BigDecimal> = insured.flatMap { target -> days[target.unit.id].orEmpty().map { it.serviceDate to BigDecimal(target.unit.points * it.count) } }
             .groupBy({ it.first }, { it.second }).mapValues { it.value.fold(BigDecimal.ZERO, BigDecimal::add) }.let { all ->
@@ -77,6 +78,7 @@ object InpatientBurdens {
 
         /** この組合せを使った最後の日。負担割合と所得区分は、この日のものを使う */
         val date: LocalDate = units.flatMap { days[it.unit.id].orEmpty() }.maxOfOrNull { it.serviceDate } ?: YearMonth.parse(calendar.yearMonth).atEndOfMonth()
+        val cost: BigDecimal = AccidentPrice.costOf(combination, BigDecimal(points), institution, date)
         var rate = 10
         var burden: BigDecimal = BigDecimal.ZERO
         var counter: BigDecimal = BigDecimal.ZERO
@@ -127,11 +129,12 @@ object InpatientBurdens {
         val days = InpatientAccountings.countsOf(units.map { it.unit.id })
         val bundled = DpcCodings.pointsIn(stays.map { it.id }, calendar.yearMonth)
         val combinations = InsuranceCombinations.of(patient.id).map { it.record }.associateBy { it.id }
+        val institution = MedicalInstitutionTable.get(institutionId())
         return stays.mapNotNull { stay -> calendars[stay.id]?.let { stay to it } }.flatMap { (stay, own) ->
             val groups = units.filter { it.unit.costCalendarId == own.id }.groupBy { it.unit.insuranceCombinationId }
             val points = bundled[stay.id] ?: 0
             val dpcCombination = if (points == 0) null else combinationForDpc(stay, own, groups.keys, combinations.values)
-            (groups.keys + setOfNotNull(dpcCombination)).sorted().map { id -> Entry(own, stay, combinations.getValue(id), groups[id].orEmpty(), days, if (id == dpcCombination) points else 0) }
+            (groups.keys + setOfNotNull(dpcCombination)).sorted().map { id -> Entry(own, stay, combinations.getValue(id), groups[id].orEmpty(), days, if (id == dpcCombination) points else 0, institution) }
         }
     }
 

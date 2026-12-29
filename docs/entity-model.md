@@ -2640,6 +2640,7 @@ Rp の中の薬品または器材。
 | cost_invocation_id | 根拠 | Long | 19 | Optional, Foreign Key (COST_INVOCATION.id) |
 | times | 回数。内服薬では日数 ※ | Integer | 10 | Not Null, Min: 1, Max: 999 |
 | points | 1 回の点数。減算ではマイナスになる ※ | Integer | 10 | Not Null |
+| accident_site | 労災の処置、手術、リハビリに倍率を掛ける部位（BR-214）。対象でなければ空 ※ | String | 10 | Optional, Values: 四肢, 手 |
 
 #### Constraints
 

@@ -2,6 +2,7 @@ package com.sunlightjetrans.henrypoc.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.sunlightjetrans.henrypoc.common.atJst
+import com.sunlightjetrans.henrypoc.common.institutionId
 import com.sunlightjetrans.henrypoc.common.isValidOn
 import com.sunlightjetrans.henrypoc.common.toJstDate
 import com.sunlightjetrans.henrypoc.karte.Ages
@@ -10,6 +11,8 @@ import com.sunlightjetrans.henrypoc.karte.InsuranceCombination
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationSubsidyTable
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombinations
+import com.sunlightjetrans.henrypoc.karte.MedicalInstitution
+import com.sunlightjetrans.henrypoc.karte.MedicalInstitutionTable
 import com.sunlightjetrans.henrypoc.karte.Patient
 import com.sunlightjetrans.henrypoc.karte.PatientCeilingAmountApplication
 import com.sunlightjetrans.henrypoc.karte.PatientHealthInsuranceTable
@@ -56,9 +59,9 @@ class ReceiptBurden(val combinationId: Long, val date: LocalDate, val insured: B
 /** 外来の自己負担額。月の上限があるので、その月の初めの受診から順に計算する */
 object PatientBurdens {
     /** 1 回の受診の、一つの保険組合せの分 */
-    private class Entry(val accountingId: Long, val at: OffsetDateTime, val combination: InsuranceCombination, val points: Int, val isFirstVisit: Boolean) {
+    private class Entry(val accountingId: Long, val at: OffsetDateTime, val combination: InsuranceCombination, val points: Int, val isFirstVisit: Boolean, institution: MedicalInstitution) {
         val date: LocalDate = at.toJstDate()
-        val cost: BigDecimal = Calculators.medicalCost(BigDecimal(points))
+        val cost: BigDecimal = AccidentPrice.costOf(combination, BigDecimal(points), institution, date)
         var rate = 10
         var burden: BigDecimal = BigDecimal.ZERO
         var counter: BigDecimal = BigDecimal.ZERO
@@ -106,9 +109,10 @@ object PatientBurdens {
                 (SessionTable.patientId eq patientId) and (SessionTable.scheduledAt greaterEq until.toJstDate().withDayOfMonth(1).atJst()) and (SessionTable.scheduledAt lessEq until)
             }.map { Triple(it[SessionTable.scheduledAt], CalculationUnitTable.read(it), it[SessionAccountingTable.id]) }
         val combinations = InsuranceCombinationTable.listByIds(rows.map { it.second.insuranceCombinationId })
+        val institution = MedicalInstitutionTable.get(institutionId())
         return rows.filter { it.second.categoryCode != Categories.NON_INSURED }.groupBy { Triple(it.first.toInstant(), it.third, it.second.insuranceCombinationId) }
             .map { (key, units) ->
-                Entry(key.second, units.first().first, combinations.getValue(key.third), units.sumOf { it.second.points * it.second.times }, units.any { it.second.categoryCode == PastCalculations.FIRST_VISIT })
+                Entry(key.second, units.first().first, combinations.getValue(key.third), units.sumOf { it.second.points * it.second.times }, units.any { it.second.categoryCode == PastCalculations.FIRST_VISIT }, institution)
             }.sortedWith(compareBy({ it.at.toInstant() }, { it.accountingId }, { it.combination.id }))
     }
 

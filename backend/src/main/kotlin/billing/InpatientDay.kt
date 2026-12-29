@@ -48,7 +48,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     private val ward = location?.let { WardCatalog.wardOn(it.wardId, date) }
     private val departmentId = work.departmentOn(date)?.departmentId
     private val notations by lazy { FacilityStandards.notationsOn(date, ward?.id) }
-    private val dayNumber = Hospitalizations.dayNumber(stay, date)
+    override val dayNumber: Int = Hospitalizations.dayNumber(stay, date)
     private val insurance = Hospitalizations.insuranceOn(stay.id, date)
     private val evaluations by lazy { CareEvaluations.on(stay, date) }
     private val meals by lazy { InpatientMeals(patient, date, ward, notations) }
@@ -236,6 +236,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
             unit.copy(
                 times = count, insuranceCombinationId = change.insuranceCombinationId ?: unit.insuranceCombinationId, departmentId = change.departmentId ?: unit.departmentId,
                 categoryCode = change.categoryCode ?: unit.categoryCode, claimType = change.claimType ?: unit.claimType,
+                accidentSite = AccidentRates.siteOf(unit, change.accidentSite, change.clearsAccidentSite, change.insuranceCombinationId, change.categoryCode),
             ),
         )
         setDailyCount(unit.id, count)
@@ -279,7 +280,8 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         checkCount(count)
         val items = CalculationInputs.renewed(this, source.items).map { it.copy(id = 0, origin = CalculationItemOrigin.手動, bundledBy = null) }
         val usable = InsuranceCombinations.usable(InsuranceCombinations.of(patient.id), date).map { it.record.id }
-        addUnit(UnitDraft(source.unit.categoryCode, count, items), source.unit.insuranceCombinationId.takeIf { it in usable } ?: defaultCombinationId, null, source.unit.claimType)
+        val unit = addUnit(UnitDraft(source.unit.categoryCode, count, items), source.unit.insuranceCombinationId.takeIf { it in usable } ?: defaultCombinationId, null, source.unit.claimType)
+        if (source.unit.accidentSite != null && unit.insuranceCombinationId == source.unit.insuranceCombinationId) CalculationUnitTable.overwrite(unit.copy(accidentSite = source.unit.accidentSite))
     }
 
     /** この日に、同じ項目の算定単位があるか */

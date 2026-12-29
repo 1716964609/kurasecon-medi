@@ -11,6 +11,8 @@ import com.sunlightjetrans.henrypoc.billing.ACCOUNTING
 import com.sunlightjetrans.henrypoc.billing.DPC
 import com.sunlightjetrans.henrypoc.billing.DpcScene
 import com.sunlightjetrans.henrypoc.billing.CALENDAR
+import com.sunlightjetrans.henrypoc.billing.ACCIDENT_MONTH
+import com.sunlightjetrans.henrypoc.billing.AccidentScene
 import com.sunlightjetrans.henrypoc.billing.ClaimScene
 import com.sunlightjetrans.henrypoc.billing.InpatientScene
 import com.sunlightjetrans.henrypoc.billing.OutpatientScene
@@ -1065,5 +1067,15 @@ class QueryCountTest : HenryTest() {
         val many = clerk.reading("returnFile", "id" to giveBack(2), select = select)
         many.assertConstant(one)
         assertConstant(clerk.reading("returnFiles", "from" to "2026-07", "to" to "2026-07", select = select)) { giveBack(1) }
+    }
+    @Test
+    fun `NFR-005 UC-072 労災の月ごとの登録とエラーの一覧`(): Unit = with(AccidentScene(this)) {
+        val patient = scene.clinic.patient()
+        assertConstant(clerk.reading("accidentInsuranceMonths", "patientId" to patient, select = "insurance { id } months { $ACCIDENT_MONTH }")) { save(insurance(patient)) }
+        treated(hasMonth = false)
+        val problems = "problems { patient { patientNumber } error { message } }"
+        val first = clerk.reading("claimFile", "id" to make().single()["file"].recordId, select = problems).run()
+        repeat(2) { treated(hasMonth = false) }
+        clerk.reading("claimFile", "id" to make().single()["file"].recordId, select = problems).assertConstant(first)
     }
 }

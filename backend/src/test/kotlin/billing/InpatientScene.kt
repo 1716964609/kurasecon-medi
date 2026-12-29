@@ -28,7 +28,7 @@ class InpatientScene(private val test: HenryTest, extraRules: (Long) -> List<Map
         val revision = Masters.register(
             clerk, "2026-01-01",
             "procedures" to listOf(
-                procedure("10", "架空の一般入院基本料", 1000, "900"), procedure("11", "架空の特定入院基本料", 600, "900"), procedure("12", "架空の地域包括ケア入院料", 2000, "920"),
+                procedure("10", "架空の一般入院基本料", 1000, "900") + ("sectionCode" to "A100"), procedure("11", "架空の特定入院基本料", 600, "900"), procedure("12", "架空の地域包括ケア入院料", 2000, "920"),
                 procedure("13", "架空の療養入院基本料１", 1500, "900"), procedure("14", "架空の療養入院基本料２", 800, "900"), procedure("15", "架空の入院料加算", 30, "900"),
                 procedure("6", "架空の処置", 70, "400"), procedure("7", "架空の検査", 55, "600"), procedure("16", "架空のリハビリテーション料", 200, "800"),
                 procedure("17", "架空の計画書管理料", 130, "130"), procedure("18", "架空の輸血料", 500, "500"),

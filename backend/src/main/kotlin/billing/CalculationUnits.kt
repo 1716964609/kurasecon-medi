@@ -59,7 +59,7 @@ data class PointAdjustment(
 )
 
 /** 包括を判定した後の、点数の計算（BR-153）。端数処理は、項目または薬剤料ごとに 1 回だけ行う */
-class PointCalculator(private val masters: ItemMasters, private val adjustments: Map<String, PointAdjustment>, private val specials: SpecialPrices = SpecialPrices.NONE) {
+class PointCalculator(private val masters: ItemMasters, private val adjustments: Map<String, PointAdjustment>, private val specials: SpecialPrices = SpecialPrices.NONE, private val accident: AccidentRates = AccidentRates.NONE) {
     private val rates = setOf(MedicalProcedureMasterPointType.割合加算, MedicalProcedureMasterPointType.割合減算)
 
     fun isCounted(unit: CalculationUnit, item: CalculationItem): Boolean = when (unit.claimType) {
@@ -70,26 +70,30 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
 
     /** 算定単位ごとの、1 回の点数 */
     fun pointsOf(units: List<UnitWithItems>): Map<Long, Int> {
-        val bases = units.associate { it.unit.id to baseOf(it) }
+        val bases = units.associate { it.unit.id to baseOf(it, AccidentRates.NONE) }
         return units.associate { target ->
             val own = bases.getValue(target.unit.id)
             // 前提になる行為が同じ算定単位になければ、同じ診療識別と保険の算定単位の合計に掛ける（多剤投与の減算など）
             val base = if (own.signum() != 0) own else units.filter { it.unit.categoryCode == target.unit.categoryCode && it.unit.insuranceCombinationId == target.unit.insuranceCombinationId }
                 .fold(BigDecimal.ZERO) { sum, it -> sum + bases.getValue(it.unit.id) * BigDecimal(it.unit.times) }
             val rated = target.items.filter { isCounted(target.unit, it) }.mapNotNull(masters::procedureOf).filter { it.pointType in rates }.fold(BigDecimal.ZERO) { sum, it ->
-                val part = percentOf(base, it.points)
+                // 割合は健保の点数に掛ける。労災の倍率は、時間外などの加算にだけ掛ける
+                val part = percentOf(base, it.points).let { part -> if (AccidentRates.isExtraHours(it)) accident.apply(target.unit, it, part) else part }
                 if (it.pointType == MedicalProcedureMasterPointType.割合加算) sum + part else sum - part
             }
-            target.unit.id to (own + rated).intValueExact()
+            target.unit.id to (baseOf(target, accident) + rated).intValueExact()
         }
     }
 
     private fun percentOf(points: BigDecimal, percent: BigDecimal) = (points * percent.movePointLeft(2)).setScale(0, RoundingMode.HALF_UP)
 
     /** 割合の行為を除いた点数 */
-    private fun baseOf(target: UnitWithItems): BigDecimal {
+    private fun baseOf(target: UnitWithItems, accident: AccidentRates): BigDecimal {
         val counted = target.items.filter { isCounted(target.unit, it) }
-        val procedures = counted.mapNotNull { item -> masters.procedureOf(item)?.takeIf { it.pointType !in rates }?.let { item to it } }.fold(BigDecimal.ZERO) { sum, (item, procedure) -> sum + pointsOf(item, procedure) }
+        val procedures = counted.mapNotNull { item -> masters.procedureOf(item)?.takeIf { it.pointType !in rates }?.let { item to it } }.fold(BigDecimal.ZERO) { sum, (item, procedure) ->
+            val points = pointsOf(item, procedure)
+            sum + if (procedure.pointType == MedicalProcedureMasterPointType.点数) accident.apply(target.unit, procedure, points) else points
+        }
         val medicineYen = counted.mapNotNull { item -> item.medicineMasterId?.let { (specials.of(item)?.insuredPrice ?: masters.medicines.getValue(it).price) * item.quantity } }.fold(BigDecimal.ZERO, BigDecimal::add)
         val equipment = counted.mapNotNull { item -> item.equipmentMasterId?.let { toPoints(masters.equipment.getValue(it).price * item.quantity) } }.fold(BigDecimal.ZERO, BigDecimal::add)
         return procedures + Calculators.medicinePoints(medicineYen) + equipment

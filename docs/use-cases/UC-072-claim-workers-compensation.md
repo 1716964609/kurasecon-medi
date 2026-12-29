@@ -8,7 +8,7 @@
 | 領域 | レセプト・請求 |
 | 主アクター | 医事課職員 |
 | ゴール | 労災診療費を同じシステムで請求する |
-| 状態 | Open |
+| 状態 | In Progress |
 | 対応する要求 | FR-126 労災請求 |
 | 書き込むエンティティ | UKE_FILE、UKE_GENERATION_ERROR、ACCIDENT_INSURANCE_MONTH |
 | 読み取るエンティティ | MEDICAL_INSTITUTION、PATIENT_ACCIDENT_INSURANCE、RECEIPT |

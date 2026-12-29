@@ -39,6 +39,9 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
     /** 自動で付ける算定単位の保険組合せ */
     protected abstract fun combinationForAutomatic(units: List<UnitWithItems>): Long
 
+    /** 入院の何日目か。外来では空 */
+    protected open val dayNumber: Int? = null
+
     /** ルールで付け直す項目か */
     protected open fun isRefreshed(item: CalculationItem) = item.origin == CalculationItemOrigin.自動
 
@@ -153,7 +156,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
                 },
             )
         }
-        val points = PointCalculator(masters, engine.adjustments(present), SpecialPrices.of(before.flatMap { it.items }, masters.medicines, date)).pointsOf(bundled)
+        val points = PointCalculator(masters, engine.adjustments(present), SpecialPrices.of(before.flatMap { it.items }, masters.medicines, date), AccidentRates.of(before.map { it.unit }, dayNumber)).pointsOf(bundled)
         val units = bundled.map { target ->
             val unit = target.unit.copy(points = points.getValue(target.unit.id), isAutoCalculated = target.items.isNotEmpty() && target.items.all { it.origin == CalculationItemOrigin.自動 })
             if (unit != target.unit) CalculationUnitTable.overwrite(unit)

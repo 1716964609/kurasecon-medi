@@ -40,11 +40,22 @@ class ClaimFiles(private val storage: FileStorage, private val online: OnlineCla
     fun start(claimMonth: YearMonth, payer: UkeFilePayer, purpose: UkeFilePurpose, scope: UkeFileScope): UkeFile {
         if (payer == UkeFilePayer.労災) reject("労災の請求ファイルは、労災請求の画面で作成してください")
         requireInstitutionCode()
-        serialize("claim-files")
-        if (UkeFileTable.exists { UkeFileTable.status eq UkeFileStatus.作成中 }) reject("ほかの職員が請求ファイルを作成しています。しばらくしてから、やり直してください")
+        requireIdle()
         val file = UkeFileTable.add(UkeFile(0, institutionId(), claimMonth.toString(), payer, purpose, scope, null, FILE_NAME, null, UkeFileStatus.作成中, 0, 0, null, null, null, AppClock.now()))
         enqueue(Topic.請求ファイル作成, file.id)
         return file
+    }
+
+    /** UC-072 手順 3：労働基準監督署ごとのファイル */
+    fun startAccident(claimMonth: YearMonth, scope: UkeFileScope): List<UkeFile> {
+        val institution = requireInstitutionCode()
+        requireIdle()
+        return AccidentClaimFiles.start(claimMonth, scope, institution)
+    }
+
+    private fun requireIdle() {
+        serialize("claim-files")
+        if (UkeFileTable.exists { UkeFileTable.status eq UkeFileStatus.作成中 }) reject("ほかの職員が請求ファイルを作成しています。しばらくしてから、やり直してください")
     }
 
     /** 記録条件仕様では、都道府県 2 桁、点数表 1 桁、医療機関コード 7 桁に分けて書く */
@@ -65,6 +76,11 @@ class ClaimFiles(private val storage: FileStorage, private val online: OnlineCla
             return
         }
         store(file, made)
+        // 労災では、作り始めるときに選んだレセプトのうち、外したものの印を消す
+        if (file.payer == UkeFilePayer.労災) {
+            val written = made.receipts.map { it.id }.toSet()
+            ReceiptTable.list { ReceiptTable.ukeFileId eq fileId }.filter { it.id !in written }.forEach { ReceiptTable.overwrite(it.copy(ukeFileId = null)) }
+        }
         if (file.purpose == UkeFilePurpose.請求用) ReceiptTable.getAll(made.receipts.map { it.id }).forEach { ReceiptTable.overwrite(it.copy(ukeFileId = fileId)) }
     }
 
@@ -86,22 +102,9 @@ class ClaimFiles(private val storage: FileStorage, private val online: OnlineCla
 
     private fun build(file: UkeFile): Made {
         val claimMonth = YearMonth.parse(file.claimMonth)
-        val treated = claimMonth.minusMonths(1)
-        (Receipts.ofClaimMonth(claimMonth).map { YearMonth.parse(it.treatmentMonth) } + treated).distinct().sorted().forEach { Receipts.sync(it) }
-        val all = Receipts.ofClaimMonth(claimMonth)
-        val patients = PatientTable.listByIds(all.map { it.patientId }.toSet())
-        val groups = ClaimGroups(all.map { it.insuranceCombinationId })
-        val scopes = when (file.scope) {
-            UkeFileScope.入外両方 -> ReceiptScope.entries
-            UkeFileScope.入院のみ -> listOf(ReceiptScope.入院)
-            UkeFileScope.外来のみ -> listOf(ReceiptScope.外来)
-        }
-        val targets = (all - Receipts.submittedOf(all).toSet() - Receipts.reclaimedOf(all).toSet())
-            // BR-205：テスト患者は、請求ファイルに入れない
-            .filter { it.scope in scopes && it.status !in ReceiptHolds.HELD && groups.payerOf(it.insuranceCombinationId) == file.payer && !PatientRules.isExcludedFromClaim(patients.getValue(it.patientId)) }
-            .sortedWith(compareBy({ patients.getValue(it.patientId).patientNumber }, { it.scope }, { it.treatmentMonth }, { it.periodStart }))
-        val made = write(file, targets, emptyMap())
-        val withoutReceipt = ReceiptChecks.withoutReceipt(treated, all).filter { it.scope in scopes }
+        if (file.payer == UkeFilePayer.労災) return write(file, ordered(ReceiptTable.list { ReceiptTable.ukeFileId eq file.id }), emptyMap())
+        val made = write(file, targetsOf(claimMonth, file.payer, file.scope), emptyMap())
+        val withoutReceipt = ReceiptChecks.withoutReceipt(claimMonth.minusMonths(1), Receipts.ofClaimMonth(claimMonth)).filter { it.scope in scopesOf(file.scope) }
         val others = PatientTable.listByIds(withoutReceipt.map { it.patientId }.toSet())
         return Made(made.content, made.receipts, made.points, made.errors + withoutReceipt.filterNot { PatientRules.isExcludedFromClaim(others.getValue(it.patientId)) }.map { it.patientId to it.problem })
     }
@@ -111,7 +114,9 @@ class ClaimFiles(private val storage: FileStorage, private val online: OnlineCla
         val problems = ReceiptChecks.of(targets).mapValues { (_, found) -> found.filter { it.kind in RECORDED } }
         val errors = targets.flatMap { receipt -> problems.getValue(receipt.id).map<ReceiptProblem, Pair<Long?, ReceiptProblem>> { receipt.patientId to it } }.toMutableList()
         val isForClaim = file.purpose == UkeFilePurpose.請求用
-        val writer = UkeWriter(requireInstitutionCode(), YearMonth.parse(file.claimMonth), file.payer)
+        val institution = requireInstitutionCode()
+        if (targets.isEmpty()) return Made(null, emptyList(), 0, errors)
+        val writer: ClaimWriter = if (file.payer == UkeFilePayer.労災) AccidentClaimFiles.writerOf(targets, institution) else UkeWriter(institution, YearMonth.parse(file.claimMonth), file.payer)
         val written = mutableListOf<Receipt>()
         // 点検用は、直す前の内容を確かめるためのものなので、問題のあるレセプトも入れる
         for (chunk in targets.filter { receipt -> !isForClaim || problems.getValue(receipt.id).none { it.blocksClaim } }.chunked(CHUNK)) {
@@ -176,6 +181,26 @@ class ClaimFiles(private val storage: FileStorage, private val online: OnlineCla
 
         /** 締切の日。週末や年末でも延びない（BR-202） */
         fun deadlineOf(claimMonth: YearMonth): LocalDate = claimMonth.atDay(DEADLINE_DAY)
+
+        private fun scopesOf(scope: UkeFileScope): List<ReceiptScope> = when (scope) {
+            UkeFileScope.入外両方 -> ReceiptScope.entries
+            UkeFileScope.入院のみ -> listOf(ReceiptScope.入院)
+            UkeFileScope.外来のみ -> listOf(ReceiptScope.外来)
+        }
+
+        /** 請求月の、これから請求するレセプト。会計の今の内容に合わせてから選ぶ */
+        fun targetsOf(claimMonth: YearMonth, payer: UkeFilePayer, scope: UkeFileScope): List<Receipt> {
+            (Receipts.ofClaimMonth(claimMonth).map { YearMonth.parse(it.treatmentMonth) } + claimMonth.minusMonths(1)).distinct().sorted().forEach { Receipts.sync(it) }
+            val all = Receipts.ofClaimMonth(claimMonth)
+            val patients = PatientTable.listByIds(all.map { it.patientId }.toSet())
+            val groups = ClaimGroups(all.map { it.insuranceCombinationId })
+            // BR-205：テスト患者は、請求ファイルに入れない
+            return (all - Receipts.submittedOf(all).toSet() - Receipts.reclaimedOf(all).toSet())
+                .filter { it.scope in scopesOf(scope) && it.status !in ReceiptHolds.HELD && groups.payerOf(it.insuranceCombinationId) == payer && !PatientRules.isExcludedFromClaim(patients.getValue(it.patientId)) }.let { ordered(it, patients) }
+        }
+
+        private fun ordered(receipts: List<Receipt>, patients: Map<Long, Patient> = PatientTable.listByIds(receipts.map { it.patientId }.toSet())) =
+            receipts.sortedWith(compareBy({ patients.getValue(it.patientId).patientNumber }, { it.scope }, { it.treatmentMonth }, { it.periodStart }))
 
         private val INSTITUTION_CODE = Regex("[0-9]{10}")
         private val RECORDED = ReceiptProblemKind.entries.filter { kind -> UkeGenerationErrorKind.entries.any { it.name == kind.name } }.toSet()
