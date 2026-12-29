@@ -8,7 +8,7 @@
 | 領域 | オーダー |
 | 主アクター | 医師 |
 | ゴール | 何を採取し、何を調べるかが検査科に伝わる |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-058 検体検査オーダー |
 | 書き込むエンティティ | ORDER、ORDER_STATUS_HISTORY、LAB_TEST_ORDER_ITEM |
 | 読み取るエンティティ | LAB_TEST_MASTER、LAB_TEST_GROUP、LAB_TEST_GROUP_MEMBER、PATIENT、SESSION、HOSPITALIZATION |

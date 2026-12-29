@@ -24,4 +24,5 @@ val orderModule = module {
     single { ElectronicPrescriptionMutation(get()) } bind Mutation::class
     single { InjectionMutation() } bind Mutation::class
     single { TaskQuery() } bind Query::class
+    single { LabTestOrderMutation() } bind Mutation::class
 }

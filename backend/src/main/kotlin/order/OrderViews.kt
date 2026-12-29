@@ -44,6 +44,7 @@ object OrderViews {
     fun contentsOf(kind: OrderKind, ids: List<Long>): Map<Long, OrderContent> = when (kind) {
         OrderKind.処方 -> OrderRps.of(ids).mapValues { Prescription(it.value) }
         OrderKind.注射 -> OrderRps.of(ids).mapValues { Injection(it.value) }
+        OrderKind.検体検査 -> LabTestOrders.of(ids)
         else -> reject("まだ使えない種類のオーダーです")
     }
 }

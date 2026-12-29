@@ -411,4 +411,16 @@ class QueryCountTest : HenryTest() {
             }
         }
     }
+
+    @Test
+    fun `NFR-005 UC-038 検体検査のオーダー`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        val stay = clinic.admit(patient, clinic.doctor())
+        assertConstant(clinic.admin.reading("orders", "hospitalizationId" to stay, select = "order { id } content { ... on LabTestContent { items { labTest { name } } billedTests { name } } }")) {
+            val parent = clinic.admin.mutate("registerLabTest", "input" to mapOf("name" to "架空の親$it"), select = "id").recordId
+            val child = clinic.admin.mutate("registerLabTest", "input" to mapOf("name" to "架空の子$it", "parentTestId" to parent), select = "id").recordId
+            clinic.doctor().mutate("orderLabTests", "header" to mapOf("hospitalizationId" to stay), "input" to mapOf("items" to listOf(mapOf("labTestId" to child))), select = "order { id }")
+        }
+    }
 }
