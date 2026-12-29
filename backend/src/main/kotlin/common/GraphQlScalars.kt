@@ -56,7 +56,7 @@ private val decimalScalar = scalar("Decimal", "小数。誤差を避けるため
     BigDecimal(it.toString())
 }
 private val dateScalar = scalar("Date", "日付（例：2026-06-01）", { it.toString() }) { LocalDate.parse(it as String) }
-private val dateTimeScalar = scalar("DateTime", "日時（例：2026-06-01T09:00:00+09:00）", { it.toString() }) {
+private val dateTimeScalar = scalar("DateTime", "日時。日本時間で返す（例：2026-06-01T09:00+09:00）", { (it as OffsetDateTime).atZoneSameInstant(JST).toOffsetDateTime().toString() }) {
     OffsetDateTime.parse(it as String)
 }
 

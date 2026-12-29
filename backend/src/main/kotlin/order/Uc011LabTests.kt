@@ -1,0 +1,136 @@
+package com.sunlightjetrans.henrypoc.order
+
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.server.operations.Mutation
+import com.expediagroup.graphql.server.operations.Query
+import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.Period
+import com.sunlightjetrans.henrypoc.common.VersionedMaster
+import com.sunlightjetrans.henrypoc.common.institutionId
+import com.sunlightjetrans.henrypoc.common.reject
+import com.sunlightjetrans.henrypoc.common.requirePermission
+import com.sunlightjetrans.henrypoc.common.validate
+import com.sunlightjetrans.henrypoc.karte.MASTER_EDIT
+import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.eq
+
+data class LabTestInput(
+    val name: String,
+    val kana: String? = null,
+    val formalName: String? = null,
+    @GraphQLDescription("17 桁（BR-019）") val jlac10Code: String? = null,
+    @GraphQLDescription("検査システムと対応するコード") val testCode: String? = null,
+    val parentTestId: Long? = null,
+    @GraphQLDescription("医師がオーダーできるか") val isOrderable: Boolean = true,
+    @GraphQLDescription("請求する診療行為のコード。空なら請求しない（A2）") val procedureCode: String? = null,
+    val isExternal: Boolean = false,
+    @GraphQLDescription("検査機関。登録後は変えられない（BR-020）") val laboratoryName: String? = null,
+    val resultCategory: String? = null,
+    val sortOrder: Int? = null,
+    val isClaimable: Boolean = true,
+    val validFrom: LocalDate? = null,
+    val validTo: LocalDate? = null,
+) {
+    internal fun toRecord(from: LocalDate? = validFrom) = LabTestMaster(
+        0, institutionId(), name, kana, formalName, jlac10Code, testCode, parentTestId, isOrderable,
+        procedureCode?.let { NationalMasterLookup.requireProcedure(it, from ?: AppClock.today()).id },
+        isExternal, laboratoryName, resultCategory, sortOrder, isClaimable, validFrom, validTo,
+    )
+}
+
+data class LabTestGroupWithTests(val group: LabTestGroup, val labTests: List<LabTestMaster>)
+
+val labTestMaster = VersionedMaster(
+    LabTestMasterTable, { it.name }, { Period(it.validFrom, it.validTo) }, { r, p -> r.copy(validFrom = p.from, validTo = p.to) },
+    key = { listOf(it.name, it.laboratoryName, it.parentTestId) },
+    check = { test ->
+        check(test.jlac10Code == null || JLAC10.matches(test.jlac10Code), "BR-019") { "JLAC10 は 17 桁とする" }
+        check(!test.isExternal || !test.laboratoryName.isNullOrBlank()) { "院外検査には検査機関を入力する" }
+        val parent = test.parentTestId?.let(LabTestMasterTable::get)
+        check(parent?.parentTestId == null) { "親項目には、ほかの項目の子を選べない" }
+    },
+)
+
+private val JLAC10 = Regex("[0-9A-Z]{17}")
+
+class LabTestQuery : Query {
+    @GraphQLDescription("UC-011：検査項目。その日（省けば今日）に使えるものだけを返す")
+    fun labTests(on: LocalDate? = null, includesAll: Boolean = false, onlyOrderable: Boolean = false): List<LabTestMaster> =
+        labTestMaster.list(on, includesAll).filter { it.isOrderable || !onlyOrderable }.sortedBy { it.sortOrder ?: Int.MAX_VALUE }
+
+    @GraphQLDescription("UC-011：検査項目のグループ")
+    fun labTestGroups(on: LocalDate? = null): List<LabTestGroupWithTests> {
+        val usable = labTestMaster.list(on, false).associateBy { it.id }
+        val members = LabTestGroupMemberTable.listAll().groupBy { it.labTestGroupId }
+        return LabTestGroupTable.listAll().map { g -> LabTestGroupWithTests(g, members[g.id].orEmpty().mapNotNull { usable[it.labTestMasterId] }) }
+    }
+}
+
+class LabTestMutation : Mutation {
+    @GraphQLDescription("UC-011：検査項目を登録する")
+    fun registerLabTest(input: LabTestInput): LabTestMaster {
+        requirePermission(MASTER_EDIT)
+        return labTestMaster.register(input.toRecord())
+    }
+
+    @GraphQLDescription("UC-011 A1：検査項目を適用日から変える。元の項目は前日で終わり、過去の結果の名称は変わらない")
+    fun changeLabTest(id: Long, effectiveFrom: LocalDate, input: LabTestInput): LabTestMaster {
+        requirePermission(MASTER_EDIT)
+        val old = LabTestMasterTable.get(id)
+        if (old.laboratoryName != input.laboratoryName || old.isExternal != input.isExternal) {
+            reject("検査機関は登録後に変えられない。この項目に終了日を設定し、新しい項目を作る", "BR-020")
+        }
+        val new = labTestMaster.change(id, effectiveFrom, input.toRecord(effectiveFrom))
+        moveChildren(old, new, effectiveFrom)
+        LabTestGroupMemberTable.list { LabTestGroupMemberTable.labTestMasterId eq id }
+            .forEach { LabTestGroupMemberTable.save(it.copy(labTestMasterId = new.id)) }
+        return new
+    }
+
+    @GraphQLDescription("UC-011：検査項目の使用を終える。終了日までは使える")
+    fun endLabTest(id: Long, lastDay: LocalDate): LabTestMaster {
+        requirePermission(MASTER_EDIT)
+        return labTestMaster.end(id, lastDay)
+    }
+
+    @GraphQLDescription("UC-011：検査項目のグループを登録する")
+    fun registerLabTestGroup(name: String, labTestIds: List<Long>): LabTestGroupWithTests {
+        requirePermission(MASTER_EDIT)
+        checkGroup(name, labTestIds)
+        return saveMembers(LabTestGroupTable.add(LabTestGroup(0, institutionId(), name)), labTestIds)
+    }
+
+    @GraphQLDescription("UC-011：検査項目のグループを変える")
+    fun updateLabTestGroup(id: Long, name: String, labTestIds: List<Long>): LabTestGroupWithTests {
+        requirePermission(MASTER_EDIT)
+        checkGroup(name, labTestIds)
+        val group = LabTestGroupTable.save(LabTestGroupTable.lock(id).copy(name = name))
+        return saveMembers(group, labTestIds)
+    }
+
+    private fun checkGroup(name: String, labTestIds: List<Long>) = validate {
+        check(name.isNotBlank()) { "グループ名を入力する" }
+        check(labTestIds.isNotEmpty() && labTestIds.distinct().size == labTestIds.size) { "検査項目を重複なく 1 件以上選ぶ" }
+    }
+
+    private fun saveMembers(group: LabTestGroup, labTestIds: List<Long>): LabTestGroupWithTests {
+        LabTestGroupMemberTable.list { LabTestGroupMemberTable.labTestGroupId eq group.id }.forEach { LabTestGroupMemberTable.remove(it.id) }
+        val tests = labTestIds.map(LabTestMasterTable::get)
+        tests.forEach { LabTestGroupMemberTable.add(LabTestGroupMember(0, group.id, it.id)) }
+        return LabTestGroupWithTests(group, tests)
+    }
+
+    /** 親が新しくなったら、使用中の子も新しい親の下に作り直す。過去の結果は古い親子のまま残る */
+    private fun moveChildren(old: LabTestMaster, new: LabTestMaster, effectiveFrom: LocalDate) {
+        LabTestMasterTable.list { LabTestMasterTable.parentTestId eq old.id }
+            .filter { it.validTo == null || it.validTo >= effectiveFrom }
+            .forEach { child ->
+                val isStarted = child.validFrom == null || child.validFrom < effectiveFrom
+                if (isStarted) {
+                    labTestMaster.change(child.id, effectiveFrom, child.copy(id = 0, parentTestId = new.id))
+                } else {
+                    LabTestMasterTable.save(child.copy(parentTestId = new.id))
+                }
+            }
+    }
+}

@@ -8,7 +8,7 @@
 | 領域 | 院内マスター |
 | 主アクター | 検査技師 |
 | ゴール | ベンダーを待たずに検査を追加・変更できる |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-013 検査マスター |
 | 書き込むエンティティ | LAB_TEST_MASTER、LAB_TEST_GROUP、LAB_TEST_GROUP_MEMBER |
 | 読み取るエンティティ | MEDICAL_PROCEDURE_MASTER |

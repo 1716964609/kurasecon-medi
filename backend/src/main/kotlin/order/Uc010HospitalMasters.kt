@@ -81,12 +81,12 @@ data class DosageUsageInput(
 
 val nonInsuredServiceMaster = VersionedMaster(
     NonInsuredServiceTable, { it.name }, { Period(it.validFrom, it.validTo) }, { r, p -> r.copy(validFrom = p.from, validTo = p.to) },
-    { check(it.taxRate in setOf(0, 8, 10)) { "税率は 0、8、10 のどれかにする" } },
+    check = { check(it.taxRate in setOf(0, 8, 10)) { "税率は 0、8、10 のどれかにする" } },
 )
 
 val facilityMedicineMaster = VersionedMaster(
     FacilityMedicineTable, { it.name }, { Period(it.validFrom, it.validTo) }, { r, p -> r.copy(validFrom = p.from, validTo = p.to) },
-    {
+    check = {
         check(it.unit.isNotBlank()) { "単位を入力する" }
         val forms = MedicineMasterDosageForm.entries.map { form -> form.name }
         check(it.dosageForms.split("、").all { form -> form in forms }) { "剤形は ${forms.joinToString("、")} から選ぶ" }

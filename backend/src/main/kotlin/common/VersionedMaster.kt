@@ -11,6 +11,8 @@ class VersionedMaster<R : Any>(
     private val name: (R) -> String,
     private val period: (R) -> Period,
     private val withPeriod: (R, Period) -> R,
+    /** 期間の重なりを調べる単位。ふつうは名称 */
+    private val key: (R) -> Any? = name,
     private val check: Problems.(R) -> Unit = {},
 ) {
     /** その日に使える内容 */
@@ -27,7 +29,7 @@ class VersionedMaster<R : Any>(
         validate {
             check(name(record).isNotBlank()) { "${label}の名称を入力する" }
             check(period(record).isOrdered) { "終了日が開始日より前である" }
-            check(table.listAll().none { name(it) == name(record) && period(it).overlaps(period(record)) }) {
+            check(table.listAll().none { key(it) == key(record) && period(it).overlaps(period(record)) }) {
                 "同じ名称の${label}と期間が重なる"
             }
             check(record)
