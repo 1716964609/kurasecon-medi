@@ -8,7 +8,7 @@
 | 領域 | 国のマスター・算定ルール |
 | 主アクター | マスター担当者 |
 | ゴール | 国が公表したらすぐに、新しい点数と薬価を登録できる |
-| 状態 | Open |
+| 状態 | In Progress |
 | 対応する要求 | FR-004 国のマスターの取り込み |
 | 書き込むエンティティ | SCORE_TABLE_REVISION、MEDICAL_PROCEDURE_MASTER、MEDICINE_MASTER、EQUIPMENT_MASTER、COMMENT_MASTER、DISEASE_MASTER |
 | 読み取るエンティティ | － |

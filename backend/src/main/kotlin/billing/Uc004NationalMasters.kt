@@ -1,0 +1,214 @@
+package com.sunlightjetrans.henrypoc.billing
+
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.server.operations.Mutation
+import com.expediagroup.graphql.server.operations.Query
+import com.sunlightjetrans.henrypoc.common.Problems
+import com.sunlightjetrans.henrypoc.common.RecordTable
+import com.sunlightjetrans.henrypoc.common.Timeline
+import com.sunlightjetrans.henrypoc.common.duplicatesBy
+import com.sunlightjetrans.henrypoc.common.reject
+import com.sunlightjetrans.henrypoc.common.requirePermission
+import com.sunlightjetrans.henrypoc.karte.DiseaseMaster
+import com.sunlightjetrans.henrypoc.karte.DiseaseMasterTable
+import com.sunlightjetrans.henrypoc.karte.MASTER_EDIT
+import com.sunlightjetrans.henrypoc.order.EquipmentMaster
+import com.sunlightjetrans.henrypoc.order.EquipmentMasterTable
+import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
+import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterPointType
+import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
+import com.sunlightjetrans.henrypoc.order.MedicineMaster
+import com.sunlightjetrans.henrypoc.order.MedicineMasterDosageForm
+import com.sunlightjetrans.henrypoc.order.MedicineMasterTable
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDate
+
+data class ProcedureRow(
+    val code: String,
+    val name: String,
+    val points: BigDecimal,
+    val pointType: MedicalProcedureMasterPointType = MedicalProcedureMasterPointType.点数,
+    val categoryCode: String,
+)
+
+data class MedicineRow(
+    val code: String,
+    val name: String,
+    val unit: String,
+    val price: BigDecimal,
+    val dosageForm: MedicineMasterDosageForm,
+    val isNarcotic: Boolean = false,
+    val isOriginalWithGeneric: Boolean = false,
+    val maxDays: Int? = null,
+    val isRefillable: Boolean = false,
+    val isSelfInjectable: Boolean = false,
+    val isBiosimilar: Boolean = false,
+)
+
+data class EquipmentRow(val code: String, val name: String, val unit: String? = null, val price: BigDecimal)
+data class CommentRow(val code: String, val text: String, val needsValue: Boolean = false)
+data class DiseaseRow(val code: String, val name: String, val icd10Code: String? = null, val isSpecificDisease: Boolean = false)
+
+@GraphQLDescription("国のファイル一式。渡さなかった種類は、前の版のまま続ける。渡した種類は、廃止するコードを除いて全件を入れる")
+data class NationalMasterFiles(
+    val name: String,
+    val effectiveFrom: LocalDate,
+    val procedures: List<ProcedureRow>? = null,
+    val medicines: List<MedicineRow>? = null,
+    val equipment: List<EquipmentRow>? = null,
+    val comments: List<CommentRow>? = null,
+    val diseases: List<DiseaseRow>? = null,
+    @GraphQLDescription("この版で廃止するコード") val abolishedCodes: List<String> = emptyList(),
+)
+
+data class MasterDifference(val master: String, val code: String, val change: String, val before: String?, val after: String?)
+data class ImportPreview(
+    @GraphQLDescription("登録できない理由。空なら登録できる") val problems: List<String>,
+    val differences: List<MasterDifference>,
+)
+
+/** 期間を持つ三つのマスターを同じ手順で扱う */
+private class DatedMaster<R : Any>(
+    val label: String,
+    val table: RecordTable<R>,
+    val timeline: Timeline<R, String>,
+    val code: (R) -> String,
+    val summary: (R) -> String,
+    val rows: List<R>?,
+) {
+    val existing: List<R> by lazy { table.listAll() }
+}
+
+class NationalMasterImport(private val files: NationalMasterFiles) {
+    private val from = files.effectiveFrom
+    private val dated = listOf<DatedMaster<*>>(
+        DatedMaster(
+            "点数", MedicalProcedureMasterTable, procedureTimeline, { it.code }, { "${it.name} ${it.points}（${it.pointType}）" },
+            files.procedures?.map { MedicalProcedureMaster(0, it.code, it.name, it.points.yen(), it.pointType, it.categoryCode, from) },
+        ),
+        DatedMaster(
+            "医薬品", MedicineMasterTable, medicineTimeline, { it.code }, { "${it.name} ${it.price}円/${it.unit}" },
+            files.medicines?.map {
+                MedicineMaster(
+                    0, it.code, it.name, it.unit, it.price.yen(), it.dosageForm, it.isNarcotic, it.isOriginalWithGeneric, it.maxDays,
+                    it.isRefillable, it.isSelfInjectable, it.isBiosimilar, from,
+                )
+            },
+        ),
+        DatedMaster(
+            "器材", EquipmentMasterTable, equipmentTimeline, { it.code }, { "${it.name} ${it.price}円" },
+            files.equipment?.map { EquipmentMaster(0, it.code, it.name, it.unit, it.price.yen(), from) },
+        ),
+    )
+
+    fun preview(): ImportPreview {
+        val problems = mutableListOf<String>()
+        val differences = mutableListOf<MasterDifference>()
+        dated.forEach { inspect(it, problems, differences) }
+        inspectUndated("コメント", files.comments, { it.code }, CommentMasterTable.listAll().associate { it.code to it.text }, { it.text }, problems, differences)
+        inspectUndated("病名", files.diseases, { it.code }, DiseaseMasterTable.listAll().associate { it.code to it.name }, { it.name }, problems, differences)
+        val confirmed = ScoreTableRevisionTable.listAll().any { it.effectiveFrom == from && it.status == ScoreTableRevisionStatus.確定 }
+        if (confirmed) problems += "適用開始日 $from の版は、すでに確定している"
+        return ImportPreview(problems, differences)
+    }
+
+    private fun <R : Any> inspect(master: DatedMaster<R>, problems: MutableList<String>, differences: MutableList<MasterDifference>) {
+        val rows = master.rows ?: return
+        rows.duplicatesBy(master.code).forEach { problems += "${master.label} $it：同じコードが 2 件以上ある" }
+        master.timeline.overlapping(master.existing, rows, from).forEach { problems += "${master.label} $it：$from より後に始まる内容と期間が重なる" }
+        val codes = rows.map(master.code).toSet()
+        val abolished = files.abolishedCodes.toSet()
+        for (code in codes intersect abolished) problems += "${master.label} $code：廃止するコードがファイルにも入っている"
+        for ((code, old) in currentBefore(master) - codes) {
+            if (code in abolished) differences += MasterDifference(master.label, code, "廃止", master.summary(old), null)
+            else problems += "${master.label} $code：前の版にあるコードが抜けている"
+        }
+        master.timeline.changes(master.existing, rows, from).forEach { (before, after) ->
+            differences += MasterDifference(
+                master.label, master.code(after!!), if (before == null) "追加" else "変更", before?.let(master.summary), master.summary(after),
+            )
+        }
+    }
+
+    private fun <R : Any> currentBefore(master: DatedMaster<R>): Map<String, R> =
+        master.timeline.currentOn(master.existing, from.minusDays(1))
+
+    private fun <I> inspectUndated(
+        label: String, rows: List<I>?, code: (I) -> String, existing: Map<String, String>, text: (I) -> String,
+        problems: MutableList<String>, differences: MutableList<MasterDifference>,
+    ) {
+        if (rows == null) return
+        rows.duplicatesBy(code).forEach { problems += "$label $it：同じコードが 2 件以上ある" }
+        for (row in rows) {
+            val before = existing[code(row)]
+            if (before != text(row)) {
+                differences += MasterDifference(label, code(row), if (before == null) "追加" else "変更", before, text(row))
+            }
+        }
+    }
+
+    fun register(): ScoreTableRevision {
+        if (files.name.isBlank()) reject("版の名称を入力する")
+        val preview = preview()
+        Problems().apply { preview.problems.forEach { add(it, "BR-009") } }.throwIfAny()
+        dated.forEach { store(it) }
+        files.comments?.let(::storeComments)
+        files.diseases?.let(::storeDiseases)
+        val waiting = ScoreTableRevisionTable.listAll().lastOrNull { it.effectiveFrom == from && it.name == files.name }
+        return waiting ?: ScoreTableRevisionTable.add(ScoreTableRevision(0, files.name, from, ScoreTableRevisionStatus.準備中))
+    }
+
+    private fun <R : Any> store(master: DatedMaster<R>) {
+        val rows = master.rows ?: return
+        val abolished = currentBefore(master).filterKeys { it in files.abolishedCodes }.values.toList()
+        master.timeline.end(abolished, from)
+        master.timeline.replace(master.existing, rows, from)
+    }
+
+    /** コメントと病名には期間がないので、コードごとに 1 件を保つ */
+    private fun storeComments(rows: List<CommentRow>) {
+        val existing = CommentMasterTable.listAll().associateBy { it.code }
+        rows.forEach { row ->
+            val record = CommentMaster(existing[row.code]?.id ?: 0, row.code, row.text, row.needsValue)
+            if (record.id == 0L) CommentMasterTable.add(record) else CommentMasterTable.save(record)
+        }
+    }
+
+    private fun storeDiseases(rows: List<DiseaseRow>) {
+        val existing = DiseaseMasterTable.listAll().associateBy { it.code }
+        val (known, new) = rows.map { DiseaseMaster(existing[it.code]?.id ?: 0, it.code, it.name, it.icd10Code, it.isSpecificDisease) }
+            .partition { it.id != 0L }
+        known.filter { it != existing[it.code] }.forEach(DiseaseMasterTable::save)
+        DiseaseMasterTable.addAll(new)
+    }
+}
+
+/** データベースの桁（小数 2 桁）にそろえる。桁が足りなくなる値は受け取らない */
+fun BigDecimal.yen(): BigDecimal =
+    runCatching { setScale(2, RoundingMode.UNNECESSARY) }.getOrElse { reject("金額と点数は、小数 2 桁までとする") }
+
+class NationalMasterQuery : Query {
+    @GraphQLDescription("UC-004：点数表の版の一覧")
+    fun scoreTableRevisions(): List<ScoreTableRevision> = ScoreTableRevisionTable.listAll()
+
+    @GraphQLDescription("UC-004：国のファイルを検査し、前の版との差分を見る。まだ登録しない")
+    fun previewNationalMasters(files: NationalMasterFiles): ImportPreview {
+        requirePermission(MASTER_EDIT)
+        return NationalMasterImport(files).preview()
+    }
+
+    @GraphQLDescription("その日に計算で使う点数。「準備中」の版の内容は出ない")
+    fun procedureOn(code: String, date: LocalDate): MedicalProcedureMaster? = MasterCatalog().procedureOn(code, date)
+
+    @GraphQLDescription("その日に計算で使う薬価。「準備中」の版の内容は出ない")
+    fun medicineOn(code: String, date: LocalDate): MedicineMaster? = MasterCatalog().medicineOn(code, date)
+}
+
+class NationalMasterMutation : Mutation {
+    @GraphQLDescription("UC-004：国のマスターを一つの版として登録する。状態は「準備中」になる。同じ適用開始日でもう一度登録すると、訂正になる")
+    fun importNationalMasters(files: NationalMasterFiles): ScoreTableRevision {
+        requirePermission(MASTER_EDIT)
+        return NationalMasterImport(files).register()
+    }
+}

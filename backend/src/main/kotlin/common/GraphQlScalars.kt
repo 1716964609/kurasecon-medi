@@ -9,8 +9,13 @@ import graphql.language.Value
 import graphql.schema.Coercing
 import graphql.schema.CoercingParseLiteralException
 import graphql.schema.CoercingParseValueException
+import graphql.schema.GraphQLFieldDefinition
+import graphql.schema.GraphQLInputObjectType
+import graphql.schema.GraphQLInputType
+import graphql.schema.GraphQLNonNull
 import graphql.schema.GraphQLScalarType
 import graphql.schema.GraphQLType
+import graphql.schema.GraphQLTypeUtil
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.time.LocalDate
@@ -18,7 +23,9 @@ import java.time.OffsetDateTime
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
+import kotlin.reflect.KFunction
 import kotlin.reflect.KType
+import kotlin.reflect.full.primaryConstructor
 
 private fun <T : Any> scalar(name: String, description: String, toOutput: (Any) -> Any, parse: (Any) -> T): GraphQLScalarType {
     val coercing = object : Coercing<T, Any> {
@@ -63,6 +70,44 @@ private fun enumScalar(type: KClass<*>): GraphQLScalarType {
 
 class HenrySchemaHooks : SchemaGeneratorHooks {
     private val enums = ConcurrentHashMap<KClass<*>, GraphQLScalarType>()
+    private val inputs = ConcurrentHashMap<String, GraphQLInputObjectType>()
+
+    /** Kotlin で既定値を付けた入力は、GraphQL でも省略できるようにする */
+    override fun didGenerateGraphQLType(type: KType, generatedType: GraphQLType): GraphQLType {
+        val input = GraphQLTypeUtil.unwrapNonNull(generatedType) as? GraphQLInputObjectType ?: return generatedType
+        val relaxed = inputs.computeIfAbsent(input.name) {
+            val optional = (type.classifier as KClass<*>).primaryConstructor.optionalNames()
+            input.transform { builder ->
+                builder.replaceFields(
+                    input.fields.map { field ->
+                        if (field.name in optional) field.transform { it.type(nullable(field.type)) } else field
+                    },
+                )
+            }
+        }
+        return if (generatedType is GraphQLNonNull) GraphQLNonNull.nonNull(relaxed) else relaxed
+    }
+
+    override fun didGenerateQueryField(kClass: KClass<*>, function: KFunction<*>, fieldDefinition: GraphQLFieldDefinition) =
+        withOptionalArguments(function, fieldDefinition)
+
+    override fun didGenerateMutationField(kClass: KClass<*>, function: KFunction<*>, fieldDefinition: GraphQLFieldDefinition) =
+        withOptionalArguments(function, fieldDefinition)
+
+    private fun withOptionalArguments(function: KFunction<*>, field: GraphQLFieldDefinition): GraphQLFieldDefinition {
+        val optional = function.optionalNames()
+        return field.transform { builder ->
+            builder.replaceArguments(
+                field.arguments.map { argument ->
+                    if (argument.name in optional) argument.transform { it.type(nullable(argument.type)) } else argument
+                },
+            )
+        }
+    }
+
+    private fun KFunction<*>?.optionalNames() = this?.parameters.orEmpty().filter { it.isOptional }.map { it.name }.toSet()
+
+    private fun nullable(type: GraphQLInputType): GraphQLInputType = GraphQLTypeUtil.unwrapNonNull(type) as GraphQLInputType
 
     override fun willGenerateGraphQLType(type: KType): GraphQLType? {
         val classifier = type.classifier as? KClass<*> ?: return null

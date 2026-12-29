@@ -1,0 +1,11 @@
+package com.sunlightjetrans.henrypoc.billing
+
+import com.expediagroup.graphql.server.operations.Mutation
+import com.expediagroup.graphql.server.operations.Query
+import org.koin.dsl.bind
+import org.koin.dsl.module
+
+val billingModule = module {
+    single { NationalMasterQuery() } bind Query::class
+    single { NationalMasterMutation() } bind Mutation::class
+}
