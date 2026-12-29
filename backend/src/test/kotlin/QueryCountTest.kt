@@ -268,6 +268,7 @@ class QueryCountTest : HenryTest() {
         val revision = Masters.register(
             admin, "2026-06-01", "procedures" to (1..4).map { procedure("$it") }, "medicines" to (1..4).map { medicine("$it", price = "100.00") },
         )
+        val service = admin.mutate("registerNonInsuredService", "input" to mapOf("name" to "架空の文書料", "priceWithTax" to "3300", "taxRate" to 10, "needsConsent" to false, "isPosted" to true), select = "id").recordId
         assertConstant(
             admin.reading("calculationRules", "scoreTableRevisionId" to revision, select = "id source"),
             admin.reading("chargeStandards", "on" to "2026-06-15", select = "longListedMedicines { id } copaymentLimits { id } mealFees { id }"),
@@ -279,8 +280,11 @@ class QueryCountTest : HenryTest() {
             admin.mutate("registerCalculationRule", "input" to rule, select = "id")
             val listed = (1..it).map { code -> mapOf("medicineCode" to "$code", "highestGenericPrice" to "49.30", "halfDifference" to "25.35", "insuredPrice" to "74.65") }
             admin.mutate("updateLongListedMedicines", "effectiveFrom" to "2026-06-0$it", "rows" to listed, select = "id")
-            clinic.admit(clinic.patient(), clinic.doctor())
+            // 計算済みのカレンダーだけが、計算し直す会計になる
+            val stay = clinic.admit(clinic.patient(), clinic.doctor())
             drainQueue()
+            val calendar = admin.query("costCalendars", "hospitalizationId" to stay, select = "id").rows.single().recordId
+            admin.mutate("addCalendarUnit", "calendarId" to calendar, "dates" to listOf("2026-06-15"), "input" to mapOf("items" to listOf(mapOf("nonInsuredServiceId" to service))), select = "totalPoints")
         }
     }
 
