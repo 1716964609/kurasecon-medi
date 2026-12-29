@@ -58,7 +58,7 @@ data class MeasurementItemChangeInput(
 
 data class MeasurementValueInput(
     val measurementItemId: Long,
-    @GraphQLDescription("値。選択肢は表示の文字で、複数のときは改行で区切る。ファイルは患者のファイルの番号") val value: String,
+    @GraphQLDescription("値。血糖は、1 人ずつの入力では「Hi」と「Lo」も受け付ける（BR-251）。選択肢は表示の文字で、複数のときは改行で区切る。ファイルは患者のファイルの番号") val value: String,
     val memo: String? = null,
 )
 
@@ -146,13 +146,13 @@ class MeasurementForm private constructor(
      */
     fun judge(
         problems: Problems, patient: Patient, at: OffsetDateTime, inputs: List<MeasurementValueInput>, hidden: Set<Long> = emptySet(), kept: List<MeasurementValue> = emptyList(),
+        isBulk: Boolean = false,
     ): List<MeasurementValue> {
         val today = AppClock.today()
         val byId = items.associateBy { it.id }
         val frozen = kept.filter { byId.getValue(it.measurementItemId).isAbolishedOn(today) }.map {
             val item = byId.getValue(it.measurementItemId)
-            val isNumber = item.inputType == MeasurementItemInputType.数字 || item.inputType == MeasurementItemInputType.合計
-            it.copy(id = 0, abnormalFlag = if (isNumber) flag(item, it.value.toBigDecimal(), patient, at.toJstDate()) else null)
+            it.copy(id = 0, abnormalFlag = flagOf(item, it.value, patient, at.toJstDate()))
         }
         val filled = inputs.filter { it.value.isNotBlank() }
         problems.check(filled.distinctBy { it.measurementItemId }.size == filled.size) { "同じ項目を二度入力しています" }
@@ -162,8 +162,8 @@ class MeasurementForm private constructor(
                 item == null -> problems.add("この分類にない項目が入っています")
                 item.isAbolishedOn(today) -> problems.add("「${item.name}」は廃止した項目なので、入力も変更もできません", "BR-070")
                 item.inputType == MeasurementItemInputType.合計 -> problems.add("「${item.name}」は自動で計算するので、入力できません")
-                else -> return@mapNotNull normalize(problems, item, input.value.trim(), patient.id)
-                    ?.let { MeasurementValue(0, 0, item.id, it, numberOf(item, it)?.let { n -> flag(item, n, patient, at.toJstDate()) }, input.memo?.ifBlank { null }) }
+                else -> return@mapNotNull normalize(problems, item, input.value.trim(), patient.id, isBulk)
+                    ?.let { MeasurementValue(0, 0, item.id, it, flagOf(item, it, patient, at.toJstDate()), input.memo?.ifBlank { null }) }
             }
             null
         }
@@ -192,10 +192,14 @@ class MeasurementForm private constructor(
         }
     }
 
-    private fun numberOf(item: MeasurementItem, value: String) = if (item.inputType == MeasurementItemInputType.数字) value.toBigDecimal() else null
+    /** BR-251：「Hi」と「Lo」は、正常範囲によらずに印が決まる */
+    private fun flagOf(item: MeasurementItem, value: String, patient: Patient, date: LocalDate): MeasurementValueAbnormalFlag? = when (item.inputType) {
+        MeasurementItemInputType.数字, MeasurementItemInputType.合計 -> OUT_OF_RANGE[value] ?: flag(item, value.toBigDecimal(), patient, date)
+        else -> null
+    }
 
     private fun scoreOf(item: MeasurementItem, value: String): BigDecimal? = when (item.inputType) {
-        MeasurementItemInputType.数字 -> value.toBigDecimal()
+        MeasurementItemInputType.数字 -> if (value in OUT_OF_RANGE) null else value.toBigDecimal()
         MeasurementItemInputType.単一選択, MeasurementItemInputType.複数選択 -> {
             val chosen = value.lines().toSet()
             optionsOf(item).filter { it.label in chosen }.mapNotNull { it.score }.takeIf { it.isNotEmpty() }?.sum()?.toBigDecimal()
@@ -203,14 +207,16 @@ class MeasurementForm private constructor(
         else -> null
     }
 
-    private fun normalize(problems: Problems, item: MeasurementItem, value: String, patientId: Long): String? {
+    private fun normalize(problems: Problems, item: MeasurementItem, value: String, patientId: Long, isBulk: Boolean): String? {
         fun wrong(reason: String): String? = null.also { problems.add("「${item.name}」$reason") }
         fun <T> parsed(example: String, parse: () -> T): String? = runCatching(parse).getOrNull()?.toString() ?: wrong("は「$example」の形で入力してください")
         return when (item.inputType) {
             MeasurementItemInputType.文字 -> value
             MeasurementItemInputType.数字 -> {
+                if (item.acceptsOutOfRange && !isBulk && value in OUT_OF_RANGE) return value
                 val places = item.decimalPlaces ?: 0
-                val number = value.takeIf { NUMBER.matches(it) }?.toBigDecimal() ?: return wrong("は数字で入力してください")
+                val number = value.takeIf { NUMBER.matches(it) }?.toBigDecimal()
+                    ?: return wrong(if (item.acceptsOutOfRange && !isBulk) "は数字か「Hi」「Lo」で入力してください" else "は数字で入力してください")
                 if (number.stripTrailingZeros().scale() > places) return wrong(if (places == 0) "は整数で入力してください" else "は小数 $places 桁までで入力してください")
                 number.setScale(places).toPlainString()
             }
@@ -229,6 +235,7 @@ class MeasurementForm private constructor(
     }
 
     companion object {
+        private val OUT_OF_RANGE = mapOf("Hi" to MeasurementValueAbnormalFlag.H, "Lo" to MeasurementValueAbnormalFlag.L)
         private val NUMBER = Regex("-?[0-9]{1,8}(\\.[0-9]+)?")
 
         fun MeasurementItem.isAbolishedOn(date: LocalDate) = abolishedOn != null && abolishedOn <= date
@@ -252,6 +259,7 @@ class MeasurementForm private constructor(
 object Measurements {
     private val AGE_GROUPS = listOf(NormalRangeAgeGroup.成人, NormalRangeAgeGroup.学童, NormalRangeAgeGroup.幼児, NormalRangeAgeGroup.乳児)
     const val VITALS = "バイタルサイン"
+    private const val GLUCOSE = "血糖"
     const val ADL = "ADL と医療区分"
 
     /** 初めの正常範囲は、どの日の記録にも使う */
@@ -274,14 +282,16 @@ object Measurements {
             number("脈拍", "回/分", "50" to "100", "60" to "110", "80" to "130", "100" to "150"),
             number("呼吸", "回/分", "12" to "20", "12" to "22", "25" to "40", "35" to "50"),
             number("SpO2", "%", "92" to null, "92" to null, "92" to null, "92" to null),
+            // 食事の前か後かで範囲が変わるので、正常範囲を持たない（BR-251）
+            number(GLUCOSE, "mg/dL"),
         )
         listOf(VITALS to vitals, ADL to listOf(grade("ADL 区分"), grade("医療区分"))).forEachIndexed { i, (name, items) ->
             val category = MeasurementCategoryTable.add(MeasurementCategory(0, institutionId(), name, true, i + 1))
-            items.forEach { addItem(category.id, it, INITIALLY) }
+            items.forEach { addItem(category.id, it, INITIALLY, acceptsOutOfRange = it.name == GLUCOSE) }
         }
     }
 
-    fun addItem(categoryId: Long, input: MeasurementItemInput, rangesFrom: LocalDate = AppClock.today()): MeasurementItem {
+    fun addItem(categoryId: Long, input: MeasurementItemInput, rangesFrom: LocalDate = AppClock.today(), acceptsOutOfRange: Boolean = false): MeasurementItem {
         val isChoice = input.inputType == MeasurementItemInputType.単一選択 || input.inputType == MeasurementItemInputType.複数選択
         val labels = input.options.map { it.label.trim() }
         validate {
@@ -293,7 +303,7 @@ object Measurements {
         val item = MeasurementItemTable.add(
             MeasurementItem(
                 0, categoryId, input.section?.trim()?.ifBlank { null }, input.name.trim(), input.inputType, input.unit, input.description, input.decimalPlaces,
-                input.aggregateMethod, input.isVisibleByDefault, input.isRequired,
+                acceptsOutOfRange, input.aggregateMethod, input.isVisibleByDefault, input.isRequired,
             ),
         )
         MeasurementItemOptionTable.addAll(input.options.map { MeasurementItemOption(0, item.id, it.label.trim(), it.score) })
@@ -336,7 +346,7 @@ object Measurements {
         }
     }
 
-    fun save(categoryId: Long, rows: List<WardMeasurementRow>): List<MeasurementView> {
+    fun save(categoryId: Long, rows: List<WardMeasurementRow>, isBulk: Boolean = false): List<MeasurementView> {
         val form = MeasurementForm.of(categoryId)
         val patients = PatientTable.getAll(rows.map { it.patientId }).associateBy { it.id }
         val isVisible = visibility(patients.keys, form.items)
@@ -349,7 +359,7 @@ object Measurements {
                 val problems = Problems()
                 problems.check(row.recordedAt?.isAfter(now) != true) { "まだ来ていない日時は記録できません" }
                 val hidden = form.items.filterNot { isVisible(patient.id, it) }.map { it.id }.toSet()
-                judged += row to form.judge(problems, patient, row.recordedAt ?: now, row.values, hidden)
+                judged += row to form.judge(problems, patient, row.recordedAt ?: now, row.values, hidden, isBulk = isBulk)
                 problems.forEachReason { reason, rule -> add(if (rows.size == 1) reason else "患者番号 ${patient.patientNumber}：$reason", rule) }
             }
         }
@@ -557,7 +567,8 @@ class MeasurementMutation : Mutation {
         Measurements.save(input.measurementCategoryId, listOf(WardMeasurementRow(patientId, input.recordedAt, input.values))).single()
 
     @GraphQLDescription("UC-030 A1：何人分もまとめて記録する。一つでも誤りがあれば、何も登録しない")
-    fun saveWardMeasurements(measurementCategoryId: Long, rows: List<WardMeasurementRow>): List<MeasurementView> = Measurements.save(measurementCategoryId, rows)
+    fun saveWardMeasurements(measurementCategoryId: Long, rows: List<WardMeasurementRow>): List<MeasurementView> =
+        Measurements.save(measurementCategoryId, rows, isBulk = true)
 
     @GraphQLDescription("UC-030 A5：記録した値、備考、記録日時を直す。記録日時を省けば変えない。廃止した項目の値は変えられない（BR-070）")
     fun updateMeasurement(id: Long, values: List<MeasurementValueInput>, recordedAt: OffsetDateTime? = null): MeasurementView = Measurements.update(id, values, recordedAt)

@@ -46,7 +46,7 @@ class Uc030MeasurementsTest : HenryTest() {
         val clinic = clinic()
         val patient = clinic.patient()
         val vitals = clinic.admin.category()
-        assertEquals(listOf<String?>("体温", "収縮期血圧", "拡張期血圧", "脈拍", "呼吸", "SpO2"), vitals["items"].rows.map { it["item"].text("name") })
+        assertEquals(listOf<String?>("体温", "収縮期血圧", "拡張期血圧", "脈拍", "呼吸", "SpO2", "血糖"), vitals["items"].rows.map { it["item"].text("name") })
         val (temperature, pulse, oxygen) = listOf("体温", "脈拍", "SpO2").map { vitals.item(it) }
         clinic.ranges(temperature, range("成人", "35.5", "37.5"))
         clinic.ranges(pulse, range("成人", "50", "100"))
@@ -323,5 +323,51 @@ class Uc030MeasurementsTest : HenryTest() {
         val stranger = clinic("別の架空病院").admin
         assertEquals("NOT_FOUND", stranger.refused("deleteMeasurement", "id" to record, select = edited).code)
         assertEquals("NOT_FOUND", stranger.refusedQuery("measurementRevisions", "measurementRecordId" to record, select = "editedBy").code)
+    }
+
+    @Test
+    fun `BR-251 血糖は標準の項目に入っていて、正常範囲を持たず、mg-dL の整数で入力する`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        val vitals = clinic.admin.category()
+        val glucose = vitals.item("血糖")
+        val shown = vitals["items"].rows.first { it["item"].recordId == glucose }
+        assertEquals("mg/dL" to 0, shown["item"].text("unit") to shown["normalRanges"].size())
+        val saved = clinic.admin.save(patient, input(vitals.id(), value(glucose, "350")))["values"][0]
+        assertEquals("350" to null, saved.text("value") to saved.text("abnormalFlag"))
+        clinic.admin.refused("saveMeasurement", "patientId" to patient, "input" to input(vitals.id(), value(glucose, "98.5")), select = view)
+        clinic.admin.refused("saveMeasurement", "patientId" to patient, "input" to input(vitals.id(), value(glucose, "高い")), select = view)
+        // 病院が範囲を決めれば、数字はその範囲で判定する
+        clinic.ranges(glucose, range("成人", "70", "200"))
+        assertEquals("H", clinic.admin.save(patient, input(vitals.id(), value(glucose, "201")))["values"][0].text("abnormalFlag"))
+    }
+
+    @Test
+    fun `BR-251 個別の入力では Hi と Lo をその文字のまま登録し、H と L の印を付ける`() {
+        val clinic = clinic()
+        val vitals = clinic.admin.category()
+        val glucose = vitals.item("血糖")
+        // 正常範囲のない項目で、生年月日がない患者にも印を付ける
+        val patient = clinic.patient(birthDate = null)
+        fun JsonNode.shown() = this["values"].rows.map { it.text("value") to it.text("abnormalFlag") }
+        val high = clinic.admin.save(patient, input(vitals.id(), value(glucose, "Hi")))
+        assertEquals(listOf<Pair<String?, String?>>("Hi" to "H"), high.shown())
+        assertEquals(listOf<Pair<String?, String?>>("Lo" to "L"), clinic.admin.save(patient, input(vitals.id(), value(glucose, "Lo"))).shown())
+        val corrected = clinic.admin.mutate("updateMeasurement", "id" to high["record"].recordId, "values" to listOf(value(glucose, "Lo")), select = view)
+        assertEquals(listOf<Pair<String?, String?>>("Lo" to "L"), corrected.shown())
+        clinic.admin.refused("saveMeasurement", "patientId" to patient, "input" to input(vitals.id(), value(vitals.item("体温"), "Hi")), select = view)
+        clinic.admin.mutate("abolishMeasurementItem", "id" to glucose, select = "id")
+        val kept = clinic.admin.mutate("updateMeasurement", "id" to high["record"].recordId, "values" to listOf(value(vitals.item("脈拍"), "60")), select = view)
+        assertEquals(setOf<Pair<String?, String?>>("60" to null, "Lo" to "L"), kept.shown().toSet(), "廃止した後に、同じ記録のほかの値を直しても残る")
+    }
+
+    @Test
+    fun `BR-251 UC-030 A1 一括入力の血糖は、数字だけを受け付ける`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        val vitals = clinic.admin.category()
+        fun rows(entered: String) = arrayOf<Pair<String, Any?>>("measurementCategoryId" to vitals.id(), "rows" to listOf(mapOf("patientId" to patient, "values" to listOf(value(vitals.item("血糖"), entered)))))
+        assertEquals(listOf("「血糖」は数字で入力してください"), clinic.admin.refused("saveWardMeasurements", *rows("Hi"), select = view).reasons)
+        assertEquals("120", clinic.admin.mutate("saveWardMeasurements", *rows("120"), select = view)[0]["values"][0].text("value"))
     }
 }

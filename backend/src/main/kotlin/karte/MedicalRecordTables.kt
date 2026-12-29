@@ -424,6 +424,7 @@ data class MeasurementItem(
     @GraphQLDescription("単位") val unit: String? = null,
     @GraphQLDescription("入力時の説明") val description: String? = null,
     @GraphQLDescription("小数点以下の桁数") val decimalPlaces: Int? = null,
+    @GraphQLDescription("測定器の「Hi」と「Lo」を受け付けるか。血糖だけに使う（BR-251）") val acceptsOutOfRange: Boolean,
     @GraphQLDescription("合計の方法") val aggregateMethod: MeasurementItemAggregateMethod? = null,
     @GraphQLDescription("初期状態で表示するか") val isVisibleByDefault: Boolean,
     @GraphQLDescription("必須かどうか") val isRequired: Boolean,
@@ -438,6 +439,7 @@ object MeasurementItemTable : RecordTable<MeasurementItem>("measurement_item", "
     val unit = varchar("unit", 20).nullable()
     val description = varchar("description", 500).nullable()
     val decimalPlaces = integer("decimal_places").nullable()
+    val acceptsOutOfRange = bool("accepts_out_of_range")
     val aggregateMethod = enumerationByName("aggregate_method", 10, MeasurementItemAggregateMethod::class).nullable()
     val isVisibleByDefault = bool("is_visible_by_default")
     val isRequired = bool("is_required")
@@ -453,6 +455,7 @@ object MeasurementItemTable : RecordTable<MeasurementItem>("measurement_item", "
         row[unit],
         row[description],
         row[decimalPlaces],
+        row[acceptsOutOfRange],
         row[aggregateMethod],
         row[isVisibleByDefault],
         row[isRequired],
@@ -466,6 +469,7 @@ object MeasurementItemTable : RecordTable<MeasurementItem>("measurement_item", "
         to[unit] = record.unit
         to[description] = record.description
         to[decimalPlaces] = record.decimalPlaces
+        to[acceptsOutOfRange] = record.acceptsOutOfRange
         to[aggregateMethod] = record.aggregateMethod
         to[isVisibleByDefault] = record.isVisibleByDefault
         to[isRequired] = record.isRequired

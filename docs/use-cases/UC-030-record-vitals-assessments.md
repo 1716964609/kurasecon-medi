@@ -9,7 +9,7 @@
 | 主アクター | 看護師 |
 | 協力者 | システム管理者 |
 | ゴール | 変化がすぐに目に入る |
-| 状態 | In Progress |
+| 状態 | Implemented |
 | 対応する要求 | FR-047 バイタルサイン、FR-048 バイタルの一括入力、FR-049 独自の評価表、FR-050 ADL と医療区分 |
 | 書き込むエンティティ | MEASUREMENT_CATEGORY、MEASUREMENT_ITEM、MEASUREMENT_ITEM_OPTION、NORMAL_RANGE、PATIENT_MEASUREMENT_ITEM_VISIBILITY、MEASUREMENT_RECORD、MEASUREMENT_VALUE、HOSPITALIZATION_MEDICAL_CATEGORY、MEASUREMENT_RECORD_REVISION |
 | 読み取るエンティティ | WARD、PATIENT、HOSPITALIZATION |
@@ -84,3 +84,4 @@
 - **BR-071 基準の変更**：検査の基準値は最新のものを表示し、H と L は実施当時の基準で判定する
 - **BR-235 数値の変更履歴**：誰がいつ直したかと、直す前の内容を残し、いつでも見られるようにする。直したことがない記録には、履歴の印を出さない。削除した記録も消さずに残す ※
 - **BR-236 異常の判定のやり直し ※**：値または記録日時を直したときは、直した後の記録日時の年齢と正常範囲（BR-066、BR-071）で判定する
+- **BR-251 血糖**：バイタルサインの標準の項目に含め、mg/dL の整数で入力する。食事の前か後かで範囲が変わるので、正常範囲の初期値は持たない ※。測定器が「Hi」または「Lo」と示したときは、個別の入力でその文字のまま登録し、H または L の印を付ける ※。一括入力（A1）では数字だけを受け付ける

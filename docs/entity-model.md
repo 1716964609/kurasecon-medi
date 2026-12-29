@@ -1799,6 +1799,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | unit | 単位 | String | 20 | Optional |
 | description | 入力時の説明 | String | 500 | Optional |
 | decimal_places | 小数点以下の桁数 | Integer | 10 | Optional, Min: 0, Max: 3 |
+| accepts_out_of_range | 測定器の「Hi」と「Lo」を受け付けるか。血糖だけに使う（BR-251） ※ | Boolean | 1 | Not Null |
 | aggregate_method | 合計の方法 | String | 10 | Optional, Values: 合計, 平均, 最大, 最小 |
 | is_visible_by_default | 初期状態で表示するか | Boolean | 1 | Not Null |
 | is_required | 必須かどうか | Boolean | 1 | Not Null |
