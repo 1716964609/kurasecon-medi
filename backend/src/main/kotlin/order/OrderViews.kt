@@ -30,7 +30,7 @@ data class OrderView(
 
 data class OrderRequest(val patient: Patient, val alerts: PatientAlerts, val wardName: String?, val roomName: String?, val request: OrderView)
 
-data class OrderHistoryEntry(val status: String, val changedBy: String, val changedAt: OffsetDateTime, val reason: String?)
+data class OrderHistoryEntry(val status: String, val changedBy: String, val changedAt: OffsetDateTime, val reason: String?, @GraphQLDescription("編集の前後の差分") val changes: String?)
 
 object OrderViews {
     fun of(order: Order): OrderView = of(listOf(order)).single()
@@ -47,6 +47,7 @@ object OrderViews {
         OrderKind.検体検査 -> LabTestOrders.of(ids)
         OrderKind.生体検査 -> PhysiologicalOrders.of(ids)
         OrderKind.照射 -> ImagingOrders.of(ids)
+        OrderKind.リハビリ -> Rehabilitations.of(ids)
         else -> reject("まだ使えない種類のオーダーです")
     }
 }
@@ -62,6 +63,14 @@ class OrderQuery : Query {
     }
 
     fun order(id: Long): OrderView = OrderViews.of(OrderTable.get(id))
+
+    @GraphQLDescription("オーダーの登録、編集、取消などの履歴。古い順")
+    fun orderHistory(orderId: Long): List<OrderHistoryEntry> {
+        OrderTable.get(orderId)
+        val entries = OrderStatusHistoryTable.list { OrderStatusHistoryTable.orderId eq orderId }.sortedBy { it.id }
+        val staff = StaffTable.listByIds(entries.map { it.changedBy })
+        return entries.map { OrderHistoryEntry(it.status, staff.getValue(it.changedBy).name, it.changedAt, it.reason, it.changes) }
+    }
 
     @GraphQLDescription("UC-046：依頼一覧。状態を省けば「未承認」と「取消未承認」だけを返す（BR-116）")
     fun orderRequests(

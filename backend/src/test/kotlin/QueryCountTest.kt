@@ -443,4 +443,26 @@ class QueryCountTest : HenryTest() {
             clinic.doctor().mutate("orderImaging", "header" to mapOf("hospitalizationId" to stay), "input" to mapOf("modality" to "架空CT", "bodyPart" to "部位$it"), select = "order { id }")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-041 リハビリのオーダーと履歴`() {
+        val clinic = clinic()
+        Masters.register(clinic.admin, "2026-06-01", "diseases" to listOf(disease("8000001")))
+        val doctor = clinic.doctor()
+        val patient = clinic.patient()
+        val stay = clinic.admit(patient, doctor)
+        fun input(): Map<String, Any?> {
+            val disease = mapOf("diseaseCode" to "8000001", "startDate" to "2026-06-01", "scope" to "入院")
+            val id = doctor.mutate("registerPatientDisease", "patientId" to patient, "input" to disease, select = "disease { id }")["disease"].recordId
+            return mapOf("diseaseCategory" to "運動器", "patientDiseaseId" to id, "startReason" to "手術日", "startDateForLimit" to "2026-06-15", "hasPt" to true)
+        }
+        val order = doctor.mutate("orderRehabilitation", "header" to mapOf("hospitalizationId" to stay), "input" to input(), select = "order { id }")["order"].recordId
+        assertConstant(
+            clinic.admin.reading("orders", "hospitalizationId" to stay, select = "order { id } content { ... on RehabilitationContent { disease { displayName } } }"),
+            clinic.admin.reading("orderHistory", "orderId" to order, select = "status changedBy"),
+        ) {
+            doctor.mutate("orderRehabilitation", "header" to mapOf("hospitalizationId" to stay), "input" to input(), select = "order { id }")
+            clinic.staff().mutate("updateRehabilitation", "orderId" to order, "startDate" to "2026-06-15", "input" to input(), select = "order { id }")
+        }
+    }
 }

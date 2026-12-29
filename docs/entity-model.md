@@ -1970,6 +1970,7 @@ Henry AI が音声または記録から作った下書き。
 | changed_by | 操作者 | Long | 19 | Not Null, Foreign Key (STAFF.id) |
 | changed_at | 日時 | DateTime | - | Not Null |
 | reason | 理由 | String | 500 | Optional |
+| changes | 編集したときの、前後の差分 ※ | String | - | Optional |
 
 ### ORDER_RP
 

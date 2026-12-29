@@ -124,8 +124,16 @@ object Orders {
         }
     }
 
-    fun recordStatus(order: Order, reason: String?) =
-        OrderStatusHistoryTable.add(OrderStatusHistory(0, order.id, order.status.name, actor().staffId, AppClock.now(), reason))
+    fun recordStatus(order: Order, reason: String?, changes: String? = null) =
+        OrderStatusHistoryTable.add(OrderStatusHistory(0, order.id, order.status.name, actor().staffId, AppClock.now(), reason, changes))
+
+    /** 状態を変え、理由を履歴に残し、会計に知らせる */
+    fun close(order: Order, status: OrderStatus, reason: String?): Order {
+        val saved = OrderTable.save(order.copy(status = status))
+        recordStatus(saved, reason)
+        notify(saved)
+        return saved
+    }
 
     /** 後ろのモジュール（会計）に、内容が変わったことを知らせる（C-002） */
     fun notify(order: Order) {

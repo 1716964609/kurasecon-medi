@@ -8,7 +8,7 @@
 | 領域 | オーダー |
 | 主アクター | 医師 |
 | ゴール | 療法士がリハビリを始められ、加算を自動で判断できる |
-| 状態 | Open |
+| 状態 | In Progress |
 | 対応する要求 | FR-062 リハビリオーダー |
 | 書き込むエンティティ | ORDER、ORDER_STATUS_HISTORY、REHABILITATION_ORDER_DETAIL |
 | 読み取るエンティティ | PATIENT、SESSION、HOSPITALIZATION、PATIENT_DISEASE、REHABILITATION_RECORD |

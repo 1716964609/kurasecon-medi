@@ -28,4 +28,5 @@ val orderModule = module {
     single { PhysiologicalOrderQuery() } bind Query::class
     single { PhysiologicalOrderMutation() } bind Mutation::class
     single { ImagingOrderMutation() } bind Mutation::class
+    single { RehabilitationMutation() } bind Mutation::class
 }

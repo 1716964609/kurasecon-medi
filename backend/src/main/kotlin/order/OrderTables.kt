@@ -99,6 +99,7 @@ data class OrderStatusHistory(
     @GraphQLDescription("操作者") val changedBy: Long,
     @GraphQLDescription("日時") val changedAt: OffsetDateTime,
     @GraphQLDescription("理由") val reason: String? = null,
+    @GraphQLDescription("編集したときの、前後の差分") val changes: String? = null,
 )
 
 object OrderStatusHistoryTable : RecordTable<OrderStatusHistory>("order_status_history", "承認、受諾、変更、取消の履歴") {
@@ -107,6 +108,7 @@ object OrderStatusHistoryTable : RecordTable<OrderStatusHistory>("order_status_h
     val changedBy = long("changed_by")
     val changedAt = timestampWithTimeZone("changed_at")
     val reason = varchar("reason", 500).nullable()
+    val changes = text("changes").nullable()
 
     override fun idOf(record: OrderStatusHistory) = record.id
     override fun read(row: ResultRow) = OrderStatusHistory(
@@ -116,6 +118,7 @@ object OrderStatusHistoryTable : RecordTable<OrderStatusHistory>("order_status_h
         row[changedBy],
         row[changedAt],
         row[reason],
+        row[changes],
     )
     override fun write(to: UpdateBuilder<*>, record: OrderStatusHistory) {
         to[orderId] = record.orderId
@@ -123,6 +126,7 @@ object OrderStatusHistoryTable : RecordTable<OrderStatusHistory>("order_status_h
         to[changedBy] = record.changedBy
         to[changedAt] = record.changedAt
         to[reason] = record.reason
+        to[changes] = record.changes
     }
 }
 
