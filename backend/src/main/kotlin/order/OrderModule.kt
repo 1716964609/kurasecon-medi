@@ -18,5 +18,8 @@ val orderModule = module {
     single { PrescriptionQuery() } bind Query::class
     single { PrescriptionMutation() } bind Mutation::class
     single { OtcSimilarQuery() } bind Query::class
-    single { OtcSimilarMutation() } bind Mutation::class
+    single { OtcSimilarMutation(get()) } bind Mutation::class
+    single { ElectronicPrescriptions(get(), get()) }
+    single { ElectronicPrescriptionQuery() } bind Query::class
+    single { ElectronicPrescriptionMutation(get()) } bind Mutation::class
 }

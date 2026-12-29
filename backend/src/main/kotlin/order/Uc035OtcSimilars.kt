@@ -268,7 +268,11 @@ class OtcSimilarQuery : Query {
         OtcSimilars.check(patientId, isInpatient, facilityMedicineIds, on ?: AppClock.today())
 }
 
-class OtcSimilarMutation : Mutation {
+class OtcSimilarMutation(private val prescriptions: ElectronicPrescriptions) : Mutation {
     @GraphQLDescription("UC-035：保存した処方の対象薬について、「○」か「―」を選ぶ")
-    fun judgeOtcSimilar(orderRpItemId: Long, input: OtcJudgementInput): OrderView = OrderViews.of(OtcSimilars.judge(orderRpItemId, input))
+    fun judgeOtcSimilar(orderRpItemId: Long, input: OtcJudgementInput): OrderView {
+        val order = OtcSimilars.judge(orderRpItemId, input)
+        prescriptions.reissue(order.id, order)
+        return OrderViews.of(order)
+    }
 }

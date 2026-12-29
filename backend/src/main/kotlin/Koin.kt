@@ -18,6 +18,10 @@ import com.sunlightjetrans.henrypoc.karte.SimulatedAiAssistant
 import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
 import com.sunlightjetrans.henrypoc.karte.SimulatedQualificationVerifier
 import com.sunlightjetrans.henrypoc.karte.karteModule
+import com.sunlightjetrans.henrypoc.order.ElectronicPrescriptionService
+import com.sunlightjetrans.henrypoc.order.HpkiAuthenticator
+import com.sunlightjetrans.henrypoc.order.SimulatedElectronicPrescriptionService
+import com.sunlightjetrans.henrypoc.order.SimulatedHpkiAuthenticator
 import com.sunlightjetrans.henrypoc.order.orderModule
 import io.ktor.server.application.*
 import io.ktor.server.config.ApplicationConfig
@@ -39,6 +43,9 @@ private fun outsideModule(config: ApplicationConfig) = module {
     single<QualificationVerifier> { get<SimulatedQualificationVerifier>() }
     single { SimulatedAiAssistant() }
     single<AiAssistant> { get<SimulatedAiAssistant>() }
+    single<HpkiAuthenticator> { SimulatedHpkiAuthenticator() }
+    single { SimulatedElectronicPrescriptionService() }
+    single<ElectronicPrescriptionService> { get<SimulatedElectronicPrescriptionService>() }
     single<FileStorage> {
         LocalFileStorage(Path.of(config.property("simulator.fileDirectory").getString()), config.property("simulator.maxFileBytes").getString().toLong())
     }

@@ -141,6 +141,8 @@ private val MAX_PATCHES = BigDecimal(63)
 
 @GraphQLDescription("処方箋に印字する内容")
 data class PrescriptionSheet(
+    @GraphQLDescription("「処方箋」。電子で発行したときは「処方内容（控え）」") val title: String,
+    @GraphQLDescription("引換番号（UC-036）") val exchangeNumber: String?,
     val institutionName: String,
     val institutionAddress: String,
     val institutionPhoneNumber: String,
@@ -173,7 +175,9 @@ object Prescriptions {
         val patient = PatientTable.get(order.patientId)
         val doctor = StaffTable.get(order.doctorId)
         val hasNarcotic = rps.any { rp -> rp.items.any { it.isNarcotic } }
+        val issue = ElectronicPrescriptions.activeOf(order.id)
         return PrescriptionSheet(
+            if (issue?.issueType == ElectronicPrescriptionIssueType.電子) "処方内容（控え）" else "処方箋", issue?.exchangeNumber,
             institution.name, institution.address, institution.phoneNumber, patient.name, patient.birthDate, patient.address.takeIf { hasNarcotic }, doctor.name,
             doctor.narcoticLicenseNumber.takeIf { hasNarcotic }, issuedOn, issuedOn.plusDays(3), order.refillCount, rps.flatMap(::linesOf), rps.flatMap(::remarksOf),
         )

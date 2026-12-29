@@ -4,6 +4,7 @@ import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.JST
 import com.sunlightjetrans.henrypoc.common.QueueWorker
 import com.sunlightjetrans.henrypoc.karte.SimulatedAiAssistant
+import com.sunlightjetrans.henrypoc.order.SimulatedElectronicPrescriptionService
 import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
 import com.sunlightjetrans.henrypoc.karte.SimulatedQualificationVerifier
 import io.ktor.client.request.get
@@ -270,6 +271,7 @@ abstract class HenryTest {
         TestApp.koin.get<SimulatedIdentityProvider>().reset()
         TestApp.koin.get<SimulatedQualificationVerifier>().reset()
         TestApp.koin.get<SimulatedAiAssistant>().reset()
+        TestApp.koin.get<SimulatedElectronicPrescriptionService>().reset()
         Tokens.clear()
         at("2026-06-15T09:00")
     }

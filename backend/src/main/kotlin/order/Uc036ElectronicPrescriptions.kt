@@ -1,0 +1,117 @@
+package com.sunlightjetrans.henrypoc.order
+
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.server.operations.Mutation
+import com.expediagroup.graphql.server.operations.Query
+import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.actor
+import com.sunlightjetrans.henrypoc.common.reject
+import com.sunlightjetrans.henrypoc.common.requireDoctor
+import com.sunlightjetrans.henrypoc.common.toJstDate
+import com.sunlightjetrans.henrypoc.karte.Staff
+import com.sunlightjetrans.henrypoc.karte.StaffTable
+import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+
+data class PrescriptionIssue(
+    val prescription: ElectronicPrescription,
+    @GraphQLDescription("発行形態を変えた理由、または失敗の原因（A2、BR-094）") val notice: String?,
+    @GraphQLDescription("印刷する処方箋または控え。失敗したときは空") val sheet: PrescriptionSheet?,
+)
+
+/** 電子処方箋の登録、登録し直し、取消 */
+class ElectronicPrescriptions(private val hpki: HpkiAuthenticator, private val service: ElectronicPrescriptionService) {
+    fun authenticate(pin: String): OffsetDateTime {
+        requireDoctor("HPKI 認証")
+        if (!hpki.verify(actor().staffId, pin)) reject("HPKI 認証に失敗しました")
+        val now = AppClock.now()
+        StaffTable.save(StaffTable.lock(actor().staffId).copy(hpkiVerifiedAt = now))
+        return now
+    }
+
+    fun issue(orderId: Long, issueType: ElectronicPrescriptionIssueType): PrescriptionIssue {
+        requireDoctor("処方箋の発行")
+        val order = OrderTable.lock(orderId)
+        if (activeOf(orderId) != null) reject("この処方は発行済みです。取り消してから発行してください")
+        return register(order, issueType)
+    }
+
+    /** BR-095：発行した後に処方を修正したら、登録し直す。古いものは薬局で使えなくする */
+    fun reissue(previousOrderId: Long, order: Order) {
+        val old = activeOf(previousOrderId) ?: return
+        old.exchangeNumber?.let { number -> service.cancel(number)?.let { reject("登録済みの処方を無効にできません：$it", "BR-095") } }
+        ElectronicPrescriptionTable.save(old.copy(status = ElectronicPrescriptionStatus.再登録により無効))
+        register(order, old.issueType)
+    }
+
+    fun cancel(id: Long): ElectronicPrescription {
+        requireDoctor("処方箋の登録の取消")
+        val prescription = ElectronicPrescriptionTable.lock(id)
+        if (prescription.status != ElectronicPrescriptionStatus.登録済) reject("取り消せるのは「登録済」のものだけです")
+        prescription.exchangeNumber?.let { number -> service.cancel(number)?.let { reject("登録を取り消せません：$it") } }
+        return ElectronicPrescriptionTable.save(prescription.copy(status = ElectronicPrescriptionStatus.取消済))
+    }
+
+    private fun register(order: Order, wanted: ElectronicPrescriptionIssueType): PrescriptionIssue {
+        val view = OrderViews.of(order)
+        val rps = (view.content as? Prescription)?.rps ?: reject("処方のオーダーを選んでください")
+        if (rps.any { it.rp.dispensing != OrderRpDispensing.院外 }) reject("処方箋を発行できるのは、院外の処方だけです")
+        val isElectronic = wanted == ElectronicPrescriptionIssueType.電子
+        if (isElectronic) requireSignable(order)
+        val sheet = Prescriptions.sheet(view)
+        if (wanted == ElectronicPrescriptionIssueType.`紙（引換番号なし）`) return onPaper(order, null)
+        return when (val result = service.register(PrescriptionRegistration(sheet, rps.flatMap { it.items }, isElectronic))) {
+            is RegistrationResult.Registered -> {
+                val signer = order.doctorId.takeIf { isElectronic }
+                val saved = ElectronicPrescriptionTable.add(ElectronicPrescription(0, order.id, wanted, result.exchangeNumber, signer, AppClock.now(), ElectronicPrescriptionStatus.登録済))
+                PrescriptionIssue(saved, null, Prescriptions.sheet(view))
+            }
+            is RegistrationResult.Unsupported -> onPaper(order, "登録できない薬を含むので、紙（引換番号なし）に変えました：${result.medicineNames.joinToString("、")}")
+            RegistrationResult.Interrupted -> onPaper(order, "登録の途中で取り消したので、紙（引換番号なし）に変えました")
+            is RegistrationResult.Failed ->
+                PrescriptionIssue(ElectronicPrescriptionTable.add(ElectronicPrescription(0, order.id, wanted, status = ElectronicPrescriptionStatus.失敗)), "登録に失敗しました：${result.cause}", null)
+        }
+    }
+
+    private fun onPaper(order: Order, notice: String?): PrescriptionIssue {
+        val saved = ElectronicPrescriptionTable.add(
+            ElectronicPrescription(0, order.id, ElectronicPrescriptionIssueType.`紙（引換番号なし）`, status = ElectronicPrescriptionStatus.登録済),
+        )
+        return PrescriptionIssue(saved, notice, Prescriptions.sheet(OrderViews.of(order)))
+    }
+
+    private fun requireSignable(order: Order) {
+        if (order.createdBy != order.doctorId || actor().staffId != order.doctorId) reject("電子処方箋は、医師本人が入力した処方だけで、その医師が発行できます", "BR-096")
+        if (!isAuthenticated(StaffTable.get(order.doctorId))) reject("HPKI 認証の期限が切れています。認証してください", "BR-093")
+    }
+
+    /** 認証した当日だけ有効とする（BR-093） */
+    private fun isAuthenticated(doctor: Staff) = doctor.hpkiVerifiedAt?.toJstDate() == AppClock.today()
+
+    companion object {
+        /** いま有効な発行 */
+        fun activeOf(orderId: Long): ElectronicPrescription? = ElectronicPrescriptionTable.list {
+            (ElectronicPrescriptionTable.orderId eq orderId) and (ElectronicPrescriptionTable.status eq ElectronicPrescriptionStatus.登録済)
+        }.singleOrNull()
+    }
+}
+
+class ElectronicPrescriptionQuery : Query {
+    @GraphQLDescription("UC-036 A3：処方の登録履歴。新しい順")
+    fun prescriptionIssues(orderId: Long): List<ElectronicPrescription> {
+        OrderTable.get(orderId)
+        return ElectronicPrescriptionTable.list { ElectronicPrescriptionTable.orderId eq orderId }.sortedByDescending { it.id }
+    }
+}
+
+class ElectronicPrescriptionMutation(private val prescriptions: ElectronicPrescriptions) : Mutation {
+    @GraphQLDescription("UC-036 A1：HPKI 認証をする。認証した日時を返す")
+    fun authenticateWithHpki(pin: String): OffsetDateTime = prescriptions.authenticate(pin)
+
+    @GraphQLDescription("UC-036：発行形態を選んで処方箋を発行する。失敗したら notice に原因を返すので、やり直すか、紙（引換番号なし）を選ぶ")
+    fun issuePrescription(orderId: Long, issueType: ElectronicPrescriptionIssueType): PrescriptionIssue = prescriptions.issue(orderId, issueType)
+
+    @GraphQLDescription("UC-036 A3：登録履歴から 1 件を選んで取り消す")
+    fun cancelPrescriptionIssue(id: Long): ElectronicPrescription = prescriptions.cancel(id)
+}
