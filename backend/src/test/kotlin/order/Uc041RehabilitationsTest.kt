@@ -140,4 +140,34 @@ class Uc041RehabilitationsTest : HenryTest() {
         assertEquals("NOT_FOUND", stranger.refused("updateRehabilitation", "orderId" to order, "startDate" to "2026-06-15", "input" to input, select = select).code)
         assertEquals("NOT_FOUND", stranger.refused("cancelRehabilitation", "orderId" to order, "reason" to "架空の理由", select = select).code)
     }
+
+    private val detail = "order { id } content { ... on RehabilitationContent { standardLimitOn detail { ptContent otContent stContent complication contraindication goal location planEvaluatedOn } } }"
+
+    @Test
+    fun `UC-041 PT、OT、ST の内容と、合併症、禁忌、方針、場所、計画評価の日を書いて出し、直すと差分が残る`(): Unit = with(scene()) {
+        val written = mapOf<String, Any?>(
+            "hasSt" to true, "ptContent" to "架空の歩行訓練", "stContent" to "架空の嚥下訓練", "complication" to "架空の合併症", "contraindication" to "架空の禁忌",
+            "goal" to "架空の目標", "location" to "架空の訓練室", "planEvaluatedOn" to "2026-06-20",
+        )
+        val saved = doctor.mutate("orderRehabilitation", "header" to header, "input" to input + written, select = detail)
+        val shown = saved["content"]["detail"]
+        for ((name, value) in written - "hasSt") assertEquals(value, shown.text(name), name)
+        assertContains(refuse("otContent" to "架空の作業").reasons.single(), "OT を選んで")
+        val id = saved["order"].recordId
+        doctor.mutate("updateRehabilitation", "orderId" to id, "startDate" to "2026-06-15", "input" to input + written + ("goal" to "新しい目標"), select = detail)
+        val history = doctor.query("orderHistory", "orderId" to id, select = "changes").rows.mapNotNull { it.text("changes") }
+        assertEquals(listOf("治療方針・ゴール：架空の目標 → 新しい目標"), history)
+    }
+
+    @Test
+    fun `BR-237 標準的算定日数に達する日を、起算日から数えて区分ごとに示し、終了日の初期値にはしない`(): Unit = with(scene()) {
+        // 出典：BR-237。起算日 6/15 を 1 日目と数える
+        val expected = mapOf("心大血管" to "2026-11-11", "脳血管" to "2026-12-11", "廃用症候群" to "2026-10-12", "運動器" to "2026-11-11", "呼吸器" to "2026-09-12")
+        for ((category, date) in expected) {
+            assertEquals(date, doctor.query("standardRehabilitationLimit", "diseaseCategory" to category, "startDateForLimit" to "2026-06-15", select = "").asString(), category)
+        }
+        val saved = doctor.mutate("orderRehabilitation", "header" to header, "input" to input, select = "order { endDate } $detail")
+        assertEquals("2026-11-11" to null, saved["content"].text("standardLimitOn") to saved["order"].text("endDate"))
+        doctor.mutate("orderRehabilitation", "header" to header, "input" to input + ("endDate" to "2027-01-31"), select = detail)
+    }
 }

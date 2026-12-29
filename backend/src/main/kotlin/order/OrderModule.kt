@@ -51,4 +51,5 @@ val orderModule = module {
     single { RehabilitationRecordQuery() } bind Query::class
     single { RehabilitationRecordMutation() } bind Mutation::class
     single { PatientCalendarQuery() } bind Query::class
+    single { StandardRehabilitationQuery() } bind Query::class
 }
