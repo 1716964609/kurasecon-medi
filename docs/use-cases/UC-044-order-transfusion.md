@@ -8,7 +8,7 @@
 | 領域 | オーダー |
 | 主アクター | 医師 |
 | ゴール | 輸血の前に、血液型、同意書、指示がすべてそろう |
-| 状態 | Open |
+| 状態 | In Progress |
 | 対応する要求 | FR-065 輸血オーダー |
 | 書き込むエンティティ | ORDER、ORDER_STATUS_HISTORY、TRANSFUSION_ORDER_DETAIL |
 | 読み取るエンティティ | PATIENT、PATIENT_FILE、SESSION、HOSPITALIZATION |

@@ -742,6 +742,8 @@ data class TransfusionOrderDetail(
     @GraphQLDescription("血液型が確定しているか") val bloodTypeConfirmed: Boolean,
     @GraphQLDescription("緊急かどうか") val isEmergency: Boolean,
     @GraphQLDescription("同意書") val consentFileId: Long? = null,
+    @GraphQLDescription("予定時刻") val scheduledTime: String? = null,
+    @GraphQLDescription("緊急の理由") val emergencyReason: String? = null,
 )
 
 object TransfusionOrderDetailTable : RecordTable<TransfusionOrderDetail>("transfusion_order_detail", "輸血オーダーの内容") {
@@ -751,6 +753,8 @@ object TransfusionOrderDetailTable : RecordTable<TransfusionOrderDetail>("transf
     val bloodTypeConfirmed = bool("blood_type_confirmed")
     val isEmergency = bool("is_emergency")
     val consentFileId = long("consent_file_id").nullable()
+    val scheduledTime = varchar("scheduled_time", 5).nullable()
+    val emergencyReason = varchar("emergency_reason", 500).nullable()
 
     override fun idOf(record: TransfusionOrderDetail) = record.id
     override fun read(row: ResultRow) = TransfusionOrderDetail(
@@ -761,6 +765,8 @@ object TransfusionOrderDetailTable : RecordTable<TransfusionOrderDetail>("transf
         row[bloodTypeConfirmed],
         row[isEmergency],
         row[consentFileId],
+        row[scheduledTime],
+        row[emergencyReason],
     )
     override fun write(to: UpdateBuilder<*>, record: TransfusionOrderDetail) {
         to[orderId] = record.orderId
@@ -769,5 +775,7 @@ object TransfusionOrderDetailTable : RecordTable<TransfusionOrderDetail>("transf
         to[bloodTypeConfirmed] = record.bloodTypeConfirmed
         to[isEmergency] = record.isEmergency
         to[consentFileId] = record.consentFileId
+        to[scheduledTime] = record.scheduledTime
+        to[emergencyReason] = record.emergencyReason
     }
 }

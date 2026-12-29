@@ -50,7 +50,7 @@ object OrderViews {
         OrderKind.リハビリ -> Rehabilitations.of(ids)
         OrderKind.食事 -> Meals.of(ids)
         OrderKind.会計依頼 -> AccountingRequests.of(ids)
-        else -> reject("まだ使えない種類のオーダーです")
+        OrderKind.輸血 -> Transfusions.of(ids)
     }
 }
 

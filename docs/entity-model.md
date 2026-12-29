@@ -2223,6 +2223,8 @@ Rp の中の薬品または器材。
 | blood_type_confirmed | 血液型が確定しているか | Boolean | 1 | Not Null |
 | is_emergency | 緊急かどうか | Boolean | 1 | Not Null |
 | consent_file_id | 同意書 | Long | 19 | Optional, Foreign Key (PATIENT_FILE.id) |
+| scheduled_time | 予定時刻 ※ | String | 5 | Optional |
+| emergency_reason | 緊急の理由 ※ | String | 500 | Optional |
 
 ## エンティティ：実施・部門
 
