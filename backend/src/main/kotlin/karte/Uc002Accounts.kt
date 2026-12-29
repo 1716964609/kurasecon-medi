@@ -1,0 +1,161 @@
+package com.sunlightjetrans.henrypoc.karte
+
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.server.operations.Mutation
+import com.expediagroup.graphql.server.operations.Query
+import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.ErrorCode
+import com.sunlightjetrans.henrypoc.common.Period
+import com.sunlightjetrans.henrypoc.common.PublicOperation
+import com.sunlightjetrans.henrypoc.common.actor
+import com.sunlightjetrans.henrypoc.common.institutionId
+import com.sunlightjetrans.henrypoc.common.reject
+import com.sunlightjetrans.henrypoc.common.requirePermission
+import com.sunlightjetrans.henrypoc.common.validate
+import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+
+data class StaffInput(
+    val name: String,
+    val kana: String? = null,
+    val email: String,
+    val role: StaffRole,
+    val occupation: String? = null,
+    val departmentId: Long? = null,
+    val narcoticLicenseNumber: String? = null,
+    val joinedOn: LocalDate? = null,
+)
+
+@GraphQLDescription("変更できる内容だけを持つ。メールアドレスとロールは変更できない（BR-004）")
+data class StaffChange(
+    val name: String,
+    val kana: String? = null,
+    val occupation: String? = null,
+    val departmentId: Long? = null,
+    val narcoticLicenseNumber: String? = null,
+    val joinedOn: LocalDate? = null,
+    val retiredOn: LocalDate? = null,
+)
+
+data class StaffWithPermissions(val staff: Staff, val permissions: List<StaffPermissionPermission>)
+
+private const val INVITE = "職員の招待"
+private val PHYSICIANS = setOf("医師", "歯科医師")
+private val EMAIL = Regex("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")
+
+val Staff.employment get() = Period(joinedOn, retiredOn)
+
+object StaffRegistry {
+    fun add(input: StaffInput): Staff {
+        validate {
+            check(input.name.isNotBlank()) { "氏名を入力する" }
+            check(EMAIL.matches(input.email)) { "メールアドレスの形が正しくない" }
+        }
+        val email = input.email.lowercase()
+        if (StaffTable.list { StaffTable.email eq email }.isNotEmpty()) {
+            reject("このメールアドレスは、すでに使われている", "BR-007", ErrorCode.CONFLICT)
+        }
+        input.departmentId?.let(DepartmentTable::get)
+        return StaffTable.add(
+            Staff(
+                medicalInstitutionId = institutionId(), departmentId = input.departmentId, name = input.name, kana = input.kana,
+                email = email, role = input.role, occupation = input.occupation,
+                narcoticLicenseNumber = input.narcoticLicenseNumber, joinedOn = input.joinedOn,
+            ),
+        )
+    }
+
+    fun permissionsOf(staffId: Long) =
+        StaffPermissionTable.list { StaffPermissionTable.staffId eq staffId }.map { it.permission }
+}
+
+class AccountQuery : Query {
+    @GraphQLDescription("UC-002：職員と、付与された権限の一覧")
+    fun staffMembers(): List<StaffWithPermissions> {
+        val permissions = StaffPermissionTable.listAll().groupBy({ it.staffId }, { it.permission })
+        return StaffTable.listAll().map { StaffWithPermissions(it, permissions[it.id].orEmpty()) }
+    }
+}
+
+class AccountMutation(private val identityProvider: IdentityProvider) : Mutation {
+    @GraphQLDescription("UC-002：職員を招待する。認証サービスが招待メールを送る")
+    fun inviteStaff(input: StaffInput): Staff {
+        requirePermission(INVITE)
+        val staff = StaffRegistry.add(input)
+        identityProvider.invite(staff.email, staff.medicalInstitutionId)
+        return staff
+    }
+
+    @PublicOperation
+    @GraphQLDescription("UC-002：招待された職員がパスワードを決める。ワンタイムパスワードのアプリに登録する鍵を返す")
+    fun acceptInvitation(email: String, invitationCode: String, password: String): String {
+        requireStrong(password)
+        return identityProvider.acceptInvitation(email, invitationCode, password) ?: reject("招待の確認コードが正しくない")
+    }
+
+    @PublicOperation
+    @GraphQLDescription("UC-002：最初のワンタイムパスワードを確かめ、アカウントを有効にする")
+    fun activateAccount(email: String, otp: String): Boolean {
+        if (!identityProvider.activate(email, otp)) reject("ワンタイムパスワードが正しくない")
+        return true
+    }
+
+    @GraphQLDescription("UC-002 A1・A2：職員の内容を変える。氏名を変えると、過去の記録の表示も変わる（NFR-035 の例外）")
+    fun updateStaff(staffId: Long, input: StaffChange): Staff {
+        requirePermission(INVITE)
+        val staff = StaffTable.lock(staffId)
+        validate {
+            check(input.name.isNotBlank()) { "氏名を入力する" }
+            check(Period(input.joinedOn, input.retiredOn).isOrdered) { "退職日が入職日より前である" }
+            check((staff.occupation in PHYSICIANS) == (input.occupation in PHYSICIANS), "BR-005") {
+                "医師・歯科医師と、その他の職種の間では変更できない"
+            }
+        }
+        input.departmentId?.let(DepartmentTable::get)
+        return StaffTable.save(
+            staff.copy(
+                name = input.name, kana = input.kana, occupation = input.occupation, departmentId = input.departmentId,
+                narcoticLicenseNumber = input.narcoticLicenseNumber, joinedOn = input.joinedOn, retiredOn = input.retiredOn,
+            ),
+        )
+    }
+
+    @GraphQLDescription("UC-002 A1：アカウントを削除する。ログインを止め、過去の記録は残す")
+    fun deleteStaffAccount(staffId: Long): Staff {
+        requirePermission(INVITE)
+        if (staffId == actor().staffId) reject("自分のアカウントは削除できない")
+        val staff = StaffTable.lock(staffId)
+        val today = AppClock.today()
+        val saved = StaffTable.save(staff.copy(retiredOn = minOf(staff.retiredOn ?: today, maxOf(today, staff.joinedOn ?: today))))
+        identityProvider.removeFrom(staff.email, staff.medicalInstitutionId)
+        return saved
+    }
+
+    @GraphQLDescription("UC-002：権限を付与する")
+    fun grantPermission(staffId: Long, permission: StaffPermissionPermission): StaffWithPermissions {
+        requirePermission(INVITE)
+        val staff = StaffTable.lock(staffId)
+        if (permission !in StaffRegistry.permissionsOf(staffId)) {
+            StaffPermissionTable.add(StaffPermission(0, staffId, permission, actor().staffId))
+        }
+        return StaffWithPermissions(staff, StaffRegistry.permissionsOf(staffId))
+    }
+
+    @GraphQLDescription("UC-002：権限を取り消す")
+    fun revokePermission(staffId: Long, permission: StaffPermissionPermission): StaffWithPermissions {
+        requirePermission(INVITE)
+        val staff = StaffTable.lock(staffId)
+        StaffPermissionTable
+            .list { (StaffPermissionTable.staffId eq staffId) and (StaffPermissionTable.permission eq permission) }
+            .forEach { StaffPermissionTable.remove(it.id) }
+        return StaffWithPermissions(staff, StaffRegistry.permissionsOf(staffId))
+    }
+}
+
+/** Cognito の標準の条件と同じにする（8 文字以上で、英大文字・英小文字・数字・記号を含む） */
+internal fun requireStrong(password: String) {
+    val isStrong = password.length >= 8 && password.any { it in 'A'..'Z' } && password.any { it in 'a'..'z' } &&
+        password.any { it in '0'..'9' } && password.any { !it.isLetterOrDigit() }
+    if (!isStrong) reject("パスワードは 8 文字以上で、英大文字、英小文字、数字、記号を含める")
+}
