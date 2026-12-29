@@ -66,8 +66,8 @@ class Uc030MeasurementsTest : HenryTest() {
         val vitals = clinic.admin.category()
         val pulse = vitals.item("脈拍")
         clinic.ranges(pulse, range("成人", "50", "90"), range("学童", "60", "110"), range("幼児", "70", "130"), range("乳児", "121", "160"))
-        // 出典：Q-050 の境。左から乳児の最後の日、幼児の最初の日、幼児の最後の日、学童の最初の日、学童の最後の日、成人の最初の日
-        val births = listOf("2025-06-17", "2025-06-16", "2020-06-17", "2020-06-16", "2011-06-17", "2011-06-16")
+        // 出典：BR-066 の境。左から乳児の最後の日、幼児の最初の日、幼児の最後の日、学童の最初の日、学童の最後の日、成人の最初の日
+        val births = listOf("2025-06-17", "2025-06-16", "2019-06-17", "2019-06-16", "2013-06-17", "2013-06-16")
         val flags = births.map { clinic.admin.save(clinic.patient(birthDate = it), input(vitals.id(), value(pulse, "120")))["values"][0].text("abnormalFlag") }
         assertEquals(listOf("L", null, null, "H", "H", "H"), flags)
     }
@@ -234,5 +234,94 @@ class Uc030MeasurementsTest : HenryTest() {
         assertEquals("NOT_FOUND", other.admin.refused("updateMeasurement", "id" to record, "values" to listOf(temperature), select = view).code)
         assertEquals("NOT_FOUND", other.admin.refused("saveMeasurement", "patientId" to other.patient(), "input" to input(vitals.id(), temperature), select = view).code)
         assertTrue(other.admin.categories().none { it.id() == vitals.id() })
+    }
+
+    @Test
+    fun `BR-066 バイタルサインには、年齢区分ごとの初期値が入っている`() {
+        val vitals = clinic().admin.query("measurementCategories", select = "category { name } items { item { name } normalRanges { ageGroup lowerLimit upperLimit } }").rows.first { it["category"].text("name") == "バイタルサイン" }
+        fun ranges(name: String) = vitals["items"].rows.first { it["item"].text("name") == name }["normalRanges"].rows
+            .associate { it.text("ageGroup") to (it.text("lowerLimit")?.toBigDecimal()?.stripTrailingZeros()?.toPlainString() to it.text("upperLimit")?.toBigDecimal()?.stripTrailingZeros()?.toPlainString()) }
+        val groups = listOf("成人", "学童", "幼児", "乳児")
+        fun expected(vararg values: Pair<String?, String?>) = groups.zip(values).toMap()
+        assertEquals<Map<*, *>>(expected("35.8" to "37.2", "35.6" to "37.3", "35.8" to "37.5", "36.3" to "37.5"), ranges("体温"))
+        assertEquals<Map<*, *>>(expected("80" to "140", "70" to "120", "70" to "110", "70" to "110"), ranges("収縮期血圧"))
+        assertEquals<Map<*, *>>(expected(null to "100"), ranges("拡張期血圧"))
+        assertEquals<Map<*, *>>(expected("50" to "100", "60" to "110", "80" to "130", "100" to "150"), ranges("脈拍"))
+        assertEquals<Map<*, *>>(expected("12" to "20", "12" to "22", "25" to "40", "35" to "50"), ranges("呼吸"))
+        assertEquals<Map<*, *>>(expected("92" to null, "92" to null, "92" to null, "92" to null), ranges("SpO2"))
+    }
+
+    private val edited = "record { id recordedAt updatedAt isDeleted } recordedBy updatedBy values { value abnormalFlag memo }"
+    private fun User.revisions(record: Long) = query("measurementRevisions", "measurementRecordId" to record, select = "editedBy revision { editedAt content }").rows
+
+    @Test
+    fun `UC-030 A5 BR-235 値、備考、記録日時を直すと、最後に編集した職員と日時を示し、直す前の内容が履歴に残る`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        val vitals = clinic.admin.category()
+        val temperature = vitals.item("体温")
+        val (first, second) = listOf("看護師甲", "看護師乙").map { clinic.staff(occupation = "看護師", input = mapOf("name" to it)) }
+        val record = first.save(patient, input(vitals.id(), value(temperature, "38.6", "架空の備考"), at = "2026-06-15T08:00:00+09:00"))["record"].recordId
+        val before = first.query("measurements", "patientId" to patient, "from" to "2026-06-15", "to" to "2026-06-15", select = edited)[0]
+        assertEquals(null to 0, before.text("updatedBy") to first.revisions(record).size)
+        second.mutate("updateMeasurement", "id" to record, "values" to listOf(value(temperature, "38.6", "架空の備考")), select = edited)
+        assertEquals(0, first.revisions(record).size, "何も変わらなければ、直したことにしない")
+
+        at("2026-06-15T09:30")
+        val saved = second.mutate("updateMeasurement", "id" to record, "values" to listOf(value(temperature, "36.8")), "recordedAt" to "2026-06-15T08:30:00+09:00", select = edited)
+        assertEquals(listOf<String?>("2026-06-15T08:30+09:00", "2026-06-15T09:30+09:00"), listOf("recordedAt", "updatedAt").map(saved["record"]::text))
+        assertEquals("看護師甲" to "看護師乙", saved.text("recordedBy") to saved.text("updatedBy"))
+        assertEquals("36.8" to null, saved["values"][0].let { it.text("value") to it.text("abnormalFlag") })
+        val revision = first.revisions(record).single()
+        assertEquals("看護師乙" to "記録日時：2026-06-15 08:00\n体温：38.6 H（架空の備考）", revision.text("editedBy") to revision["revision"].text("content"))
+        first.mutate("updateMeasurement", "id" to record, "values" to listOf(value(temperature, "36.9")), select = edited)
+        assertEquals(listOf<String?>("看護師甲", "看護師乙"), first.revisions(record).map { it.text("editedBy") }, "新しい順")
+        first.refused("updateMeasurement", "id" to record, "values" to listOf(value(temperature, "36.9")), "recordedAt" to "2026-06-16T08:00:00+09:00", select = edited)
+    }
+
+    @Test
+    fun `BR-236 記録日時を直すと、直した後の日の年齢と正常範囲で判定し直す`() {
+        val clinic = clinic()
+        val vitals = clinic.admin.category()
+        val (pulse, breath) = listOf("脈拍", "呼吸").map { vitals.item(it) }
+        // 6/14 に 13 歳になる（誕生日の前日。BR-027）。脈拍 105 は、学童では範囲内、成人では高い
+        val patient = clinic.patient(birthDate = "2013-06-15")
+        val record = clinic.admin.save(patient, input(vitals.id(), value(pulse, "105"), value(breath, "21"), at = "2026-06-14T08:00:00+09:00"))
+        assertEquals(listOf<String?>("H", "H"), record["values"].texts("abnormalFlag"))
+        clinic.admin.mutate("abolishMeasurementItem", "id" to breath, select = "id")
+        fun move(to: String) = clinic.admin.mutate("updateMeasurement", "id" to record["record"].recordId, "values" to listOf(value(pulse, "105")), "recordedAt" to to, select = view)["values"].texts("abnormalFlag")
+        assertEquals(listOf<String?>(null, null), move("2026-06-13T08:00:00+09:00"), "廃止した項目も、値は変えずに判定し直す")
+        clinic.ranges(pulse, range("成人", "50", "110"), from = "2026-06-15")
+        assertEquals(listOf<String?>("H", "H"), move("2026-06-14T08:00:00+09:00"))
+        assertEquals(listOf<String?>(null, "H"), move("2026-06-15T08:00:00+09:00"))
+    }
+
+    @Test
+    fun `UC-030 A6 BR-235 間違えた記録を削除すると一覧とカレンダーに出ず、記録と履歴は残る`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        val vitals = clinic.admin.category()
+        val temperature = vitals.item("体温")
+        val record = clinic.admin.save(patient, input(vitals.id(), value(temperature, "36.5")))["record"].recordId
+        clinic.admin.mutate("updateMeasurement", "id" to record, "values" to listOf(value(temperature, "36.6")), select = view)
+        val deleted = clinic.admin.mutate("deleteMeasurement", "id" to record, select = edited)
+        assertEquals("true" to "36.6", deleted["record"].text("isDeleted") to deleted["values"][0].text("value"))
+        assertEquals(0, clinic.admin.list(patient).size())
+        fun calendar(from: String, to: String) = clinic.admin.query("patientCalendar", "patientId" to patient, "from" to from, "to" to to, select = "measurements { categoryName } latestBefore { name }")
+        assertEquals(0, calendar("2026-06-10", "2026-06-16")["measurements"].size())
+        assertEquals(0, calendar("2026-06-20", "2026-06-22")["latestBefore"].size())
+        assertEquals(1, clinic.admin.revisions(record).size)
+        assertContains(clinic.admin.refused("updateMeasurement", "id" to record, "values" to listOf(value(temperature, "36.7")), select = view).reasons.single(), "削除済")
+        clinic.admin.refused("deleteMeasurement", "id" to record, select = edited)
+    }
+
+    @Test
+    fun `UC-030 ほかの医療機関の記録は、削除も、履歴の表示もできない`() {
+        val clinic = clinic()
+        val vitals = clinic.admin.category()
+        val record = clinic.admin.save(clinic.patient(), input(vitals.id(), value(vitals.item("体温"), "36.5")))["record"].recordId
+        val stranger = clinic("別の架空病院").admin
+        assertEquals("NOT_FOUND", stranger.refused("deleteMeasurement", "id" to record, select = edited).code)
+        assertEquals("NOT_FOUND", stranger.refusedQuery("measurementRevisions", "measurementRecordId" to record, select = "editedBy").code)
     }
 }

@@ -10,6 +10,7 @@ import com.sunlightjetrans.henrypoc.common.Topic
 import com.sunlightjetrans.henrypoc.common.actor
 import com.sunlightjetrans.henrypoc.common.atJst
 import com.sunlightjetrans.henrypoc.common.enqueue
+import com.sunlightjetrans.henrypoc.common.JST
 import com.sunlightjetrans.henrypoc.common.institutionId
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.requirePermission
@@ -20,6 +21,7 @@ import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.compoundAnd
 import org.jetbrains.exposed.v1.core.eq
@@ -93,7 +95,15 @@ data class MeasurementSheetItem(
 @GraphQLDescription("1 人の患者の、入力する項目")
 data class MeasurementSheet(val patient: Patient, val items: List<MeasurementSheetItem>)
 
-data class MeasurementView(val record: MeasurementRecord, val recordedBy: String, val values: List<MeasurementValue>)
+data class MeasurementView(
+    val record: MeasurementRecord,
+    val recordedBy: String,
+    val values: List<MeasurementValue>,
+    @GraphQLDescription("最後に編集した職員。直したことがなければ空で、履歴の印を出さない（BR-235）") val updatedBy: String?,
+)
+
+@GraphQLDescription("直す前の内容（BR-235）")
+data class MeasurementRevisionView(val revision: MeasurementRecordRevision, val editedBy: String)
 
 /** 一つの分類の項目、選択肢、正常範囲。何人分を入力しても、一度だけ読む */
 class MeasurementForm private constructor(
@@ -109,8 +119,8 @@ class MeasurementForm private constructor(
     private fun groupOn(patient: Patient, date: LocalDate): NormalRangeAgeGroup? = patient.birthDate?.let { Ages.yearsOn(it, date) }?.let {
         when {
             it < 1 -> NormalRangeAgeGroup.乳児
-            it < 6 -> NormalRangeAgeGroup.幼児
-            it < 15 -> NormalRangeAgeGroup.学童
+            it < 7 -> NormalRangeAgeGroup.幼児
+            it < 13 -> NormalRangeAgeGroup.学童
             else -> NormalRangeAgeGroup.成人
         }
     }
@@ -132,14 +142,18 @@ class MeasurementForm private constructor(
 
     /**
      * 入力を確かめ、判定と合計を付けて返す。
-     * [kept] は、直す前の値。廃止した項目の値は変えずに残す（BR-070）
+     * [kept] は、直す前の値。廃止した項目の値は変えずに残し（BR-070）、判定だけをやり直す（BR-236）
      */
     fun judge(
         problems: Problems, patient: Patient, at: OffsetDateTime, inputs: List<MeasurementValueInput>, hidden: Set<Long> = emptySet(), kept: List<MeasurementValue> = emptyList(),
     ): List<MeasurementValue> {
         val today = AppClock.today()
         val byId = items.associateBy { it.id }
-        val frozen = kept.filter { byId.getValue(it.measurementItemId).isAbolishedOn(today) }
+        val frozen = kept.filter { byId.getValue(it.measurementItemId).isAbolishedOn(today) }.map {
+            val item = byId.getValue(it.measurementItemId)
+            val isNumber = item.inputType == MeasurementItemInputType.数字 || item.inputType == MeasurementItemInputType.合計
+            it.copy(id = 0, abnormalFlag = if (isNumber) flag(item, it.value.toBigDecimal(), patient, at.toJstDate()) else null)
+        }
         val filled = inputs.filter { it.value.isNotBlank() }
         problems.check(filled.distinctBy { it.measurementItemId }.size == filled.size) { "同じ項目を二度入力しています" }
         val entered = filled.mapNotNull { input ->
@@ -236,24 +250,38 @@ class MeasurementForm private constructor(
 }
 
 object Measurements {
+    private val AGE_GROUPS = listOf(NormalRangeAgeGroup.成人, NormalRangeAgeGroup.学童, NormalRangeAgeGroup.幼児, NormalRangeAgeGroup.乳児)
     const val VITALS = "バイタルサイン"
     const val ADL = "ADL と医療区分"
 
-    /** 医療機関を登録したときに作る標準分類。正常範囲は病院が登録する */
+    /** 初めの正常範囲は、どの日の記録にも使う */
+    private val INITIALLY: LocalDate = LocalDate.of(1900, 1, 1)
+    private val EDITED_AT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
+    /** 医療機関を登録したときに作る標準分類。正常範囲の初期値は BR-066 による */
     fun addStandard() {
-        fun number(name: String, unit: String, places: Int = 0) = MeasurementItemInput(name = name, inputType = MeasurementItemInputType.数字, unit = unit, decimalPlaces = places)
+        /** [ranges] は、成人、学童、幼児、乳児の順 */
+        fun number(name: String, unit: String, vararg ranges: Pair<String?, String?>, places: Int = 0) = MeasurementItemInput(
+            name = name, inputType = MeasurementItemInputType.数字, unit = unit, decimalPlaces = places,
+            normalRanges = AGE_GROUPS.zip(ranges).map { (group, range) -> NormalRangeInput(group, range.first?.toBigDecimal(), range.second?.toBigDecimal()) },
+        )
         fun grade(name: String) =
             MeasurementItemInput(name = name, inputType = MeasurementItemInputType.単一選択, options = (1..3).map { MeasurementOptionInput("$it") })
         val vitals = listOf(
-            number("体温", "℃", 1), number("収縮期血圧", "mmHg"), number("拡張期血圧", "mmHg"), number("脈拍", "回/分"), number("呼吸", "回/分"), number("SpO2", "%"),
+            number("体温", "℃", "35.8" to "37.2", "35.6" to "37.3", "35.8" to "37.5", "36.3" to "37.5", places = 1),
+            number("収縮期血圧", "mmHg", "80" to "140", "70" to "120", "70" to "110", "70" to "110"),
+            number("拡張期血圧", "mmHg", null to "100"),
+            number("脈拍", "回/分", "50" to "100", "60" to "110", "80" to "130", "100" to "150"),
+            number("呼吸", "回/分", "12" to "20", "12" to "22", "25" to "40", "35" to "50"),
+            number("SpO2", "%", "92" to null, "92" to null, "92" to null, "92" to null),
         )
         listOf(VITALS to vitals, ADL to listOf(grade("ADL 区分"), grade("医療区分"))).forEachIndexed { i, (name, items) ->
             val category = MeasurementCategoryTable.add(MeasurementCategory(0, institutionId(), name, true, i + 1))
-            items.forEach { addItem(category.id, it) }
+            items.forEach { addItem(category.id, it, INITIALLY) }
         }
     }
 
-    fun addItem(categoryId: Long, input: MeasurementItemInput): MeasurementItem {
+    fun addItem(categoryId: Long, input: MeasurementItemInput, rangesFrom: LocalDate = AppClock.today()): MeasurementItem {
         val isChoice = input.inputType == MeasurementItemInputType.単一選択 || input.inputType == MeasurementItemInputType.複数選択
         val labels = input.options.map { it.label.trim() }
         validate {
@@ -269,7 +297,7 @@ object Measurements {
             ),
         )
         MeasurementItemOptionTable.addAll(input.options.map { MeasurementItemOption(0, item.id, it.label.trim(), it.score) })
-        if (input.normalRanges.isNotEmpty()) setRanges(item, input.normalRanges, AppClock.today())
+        if (input.normalRanges.isNotEmpty()) setRanges(item, input.normalRanges, rangesFrom)
         return item
     }
 
@@ -334,19 +362,56 @@ object Measurements {
         return view(records)
     }
 
-    fun update(id: Long, inputs: List<MeasurementValueInput>): MeasurementView {
-        val record = MeasurementRecordTable.lock(id)
+    private fun lockExisting(id: Long): MeasurementRecord =
+        MeasurementRecordTable.lock(id).also { if (it.isDeleted) reject("この記録は削除済です") }
+
+    private fun valuesOf(recordId: Long) = MeasurementValueTable.list { MeasurementValueTable.measurementRecordId eq recordId }
+
+    /** A5：直す前の内容を履歴に残し、直した後の記録日時の年齢と正常範囲で判定し直す（BR-235、BR-236） */
+    fun update(id: Long, inputs: List<MeasurementValueInput>, recordedAt: OffsetDateTime?): MeasurementView {
+        val record = lockExisting(id)
+        val at = recordedAt ?: record.recordedAt
         val patient = PatientTable.get(record.patientId)
         val form = MeasurementForm.of(record.measurementCategoryId)
-        val old = MeasurementValueTable.list { MeasurementValueTable.measurementRecordId eq id }
+        val old = valuesOf(id)
         val isVisible = visibility(listOf(patient.id), form.items)
         lateinit var values: List<MeasurementValue>
-        validate { values = form.judge(this, patient, record.recordedAt, inputs, form.items.filterNot { isVisible(patient.id, it) }.map { it.id }.toSet(), old) }
-        val keptIds = values.map { it.id }.filter { it != 0L }.toSet()
-        old.filter { it.id !in keptIds }.forEach { MeasurementValueTable.remove(it.id) }
-        MeasurementValueTable.addAll(values.filter { it.id == 0L }.map { it.copy(measurementRecordId = id) })
-        notifyBilling(listOf(record))
-        return view(listOf(record)).single()
+        validate {
+            check(!at.isAfter(AppClock.now())) { "まだ来ていない日時は記録できません" }
+            values = form.judge(this, patient, at, inputs, form.items.filterNot { isVisible(patient.id, it) }.map { it.id }.toSet(), old)
+        }
+        fun contents(list: List<MeasurementValue>) = list.map { Triple(it.measurementItemId, it.value, it.memo) }.toSet()
+        if (at.isEqual(record.recordedAt) && contents(values) == contents(old)) return view(listOf(record)).single()
+        addRevision(record, form, old)
+        old.forEach { MeasurementValueTable.remove(it.id) }
+        MeasurementValueTable.addAll(values.map { it.copy(measurementRecordId = id) })
+        val saved = MeasurementRecordTable.save(record.copy(recordedAt = at, updatedBy = actor().staffId, updatedAt = AppClock.now()))
+        notifyBilling(listOf(record, saved))
+        return view(listOf(saved)).single()
+    }
+
+    /** A6：値も履歴も消さずに残し、カレンダーと一覧に出さない */
+    fun delete(id: Long): MeasurementView {
+        val record = lockExisting(id)
+        val saved = MeasurementRecordTable.save(record.copy(isDeleted = true, updatedBy = actor().staffId, updatedAt = AppClock.now()))
+        notifyBilling(listOf(saved))
+        return view(listOf(saved)).single()
+    }
+
+    private fun addRevision(record: MeasurementRecord, form: MeasurementForm, values: List<MeasurementValue>) {
+        val names = form.items.associate { it.id to it.name }
+        val lines = values.sortedBy { it.measurementItemId }.map { v ->
+            "${names[v.measurementItemId]}：${v.value.replace("\n", "、")}${v.abnormalFlag?.let { " $it" }.orEmpty()}${v.memo?.let { "（$it）" }.orEmpty()}"
+        }
+        val content = listOf("記録日時：${record.recordedAt.atZoneSameInstant(JST).format(EDITED_AT)}") + lines
+        MeasurementRecordRevisionTable.add(MeasurementRecordRevision(0, record.id, actor().staffId, AppClock.now(), content.joinToString("\n")))
+    }
+
+    fun revisions(recordId: Long): List<MeasurementRevisionView> {
+        MeasurementRecordTable.get(recordId)
+        val revisions = MeasurementRecordRevisionTable.list { MeasurementRecordRevisionTable.measurementRecordId eq recordId }.sortedByDescending { it.id }
+        val staff = StaffTable.listByIds(revisions.map { it.editedBy })
+        return revisions.map { MeasurementRevisionView(it, staff.getValue(it.editedBy).name) }
     }
 
     /** BR-068：ADL と医療区分の評価は、入院料に関わる */
@@ -360,8 +425,10 @@ object Measurements {
 
     fun view(records: List<MeasurementRecord>): List<MeasurementView> {
         val values = MeasurementValueTable.list { MeasurementValueTable.measurementRecordId inList records.map { it.id } }.groupBy { it.measurementRecordId }
-        val staff = StaffTable.listByIds(records.map { it.recordedBy })
-        return records.map { record -> MeasurementView(record, staff.getValue(record.recordedBy).name, values[record.id].orEmpty().sortedBy { it.measurementItemId }) }
+        val staff = StaffTable.listByIds(records.flatMap { listOfNotNull(it.recordedBy, it.updatedBy) })
+        return records.map { record ->
+            MeasurementView(record, staff.getValue(record.recordedBy).name, values[record.id].orEmpty().sortedBy { it.measurementItemId }, record.updatedBy?.let(staff::getValue)?.name)
+        }
     }
 }
 
@@ -413,12 +480,15 @@ class MeasurementQuery : Query {
         }
         val records = MeasurementRecordTable.list {
             listOfNotNull(
-                MeasurementRecordTable.patientId eq patientId, MeasurementRecordTable.recordedAt greaterEq from.atJst(),
+                MeasurementRecordTable.patientId eq patientId, MeasurementRecordTable.isDeleted eq false, MeasurementRecordTable.recordedAt greaterEq from.atJst(),
                 MeasurementRecordTable.recordedAt less to.plusDays(1).atJst(), measurementCategoryId?.let { MeasurementRecordTable.measurementCategoryId eq it },
             ).compoundAnd()
         }
         return Measurements.view(records.sortedWith(compareBy({ it.recordedAt }, { it.id })))
     }
+
+    @GraphQLDescription("UC-030 A5：記録の変更履歴。新しい順。削除した記録のものも見られる（BR-235）")
+    fun measurementRevisions(measurementRecordId: Long): List<MeasurementRevisionView> = Measurements.revisions(measurementRecordId)
 
     @GraphQLDescription("UC-030 A4：入院の医療区分")
     fun medicalCategories(hospitalizationId: Long): List<HospitalizationMedicalCategory> {
@@ -489,8 +559,11 @@ class MeasurementMutation : Mutation {
     @GraphQLDescription("UC-030 A1：何人分もまとめて記録する。一つでも誤りがあれば、何も登録しない")
     fun saveWardMeasurements(measurementCategoryId: Long, rows: List<WardMeasurementRow>): List<MeasurementView> = Measurements.save(measurementCategoryId, rows)
 
-    @GraphQLDescription("UC-030：記録した値を直す。廃止した項目の値は変えられない（BR-070）")
-    fun updateMeasurement(id: Long, values: List<MeasurementValueInput>): MeasurementView = Measurements.update(id, values)
+    @GraphQLDescription("UC-030 A5：記録した値、備考、記録日時を直す。記録日時を省けば変えない。廃止した項目の値は変えられない（BR-070）")
+    fun updateMeasurement(id: Long, values: List<MeasurementValueInput>, recordedAt: OffsetDateTime? = null): MeasurementView = Measurements.update(id, values, recordedAt)
+
+    @GraphQLDescription("UC-030 A6：間違えて登録した記録を削除する。履歴は残る")
+    fun deleteMeasurement(id: Long): MeasurementView = Measurements.delete(id)
 
     @GraphQLDescription("UC-030 A4：医療区分を登録する")
     fun registerMedicalCategory(hospitalizationId: Long, input: MedicalCategoryInput): HospitalizationMedicalCategory =

@@ -69,7 +69,7 @@ object PatientTimeline {
     /** BR-230：この患者に非表示にした項目は出さない */
     fun measurements(patient: Patient, from: LocalDate, to: LocalDate): List<TimelineMeasurement> {
         val records = MeasurementRecordTable.list {
-            (MeasurementRecordTable.patientId eq patient.id) and (MeasurementRecordTable.recordedAt greaterEq from.atJst()) and (MeasurementRecordTable.recordedAt less to.plusDays(1).atJst())
+            (MeasurementRecordTable.patientId eq patient.id) and (MeasurementRecordTable.isDeleted eq false) and (MeasurementRecordTable.recordedAt greaterEq from.atJst()) and (MeasurementRecordTable.recordedAt less to.plusDays(1).atJst())
         }.sortedWith(compareBy({ it.recordedAt }, { it.id }))
         val views = Measurements.view(records)
         val categories = MeasurementCategoryTable.listByIds(records.map { it.measurementCategoryId }).values.sortedWith(compareBy({ it.sortOrder }, { it.id }))
@@ -99,7 +99,7 @@ object PatientTimeline {
         val latest = MeasurementRecordTable.recordedAt.max()
         val dates = MeasurementRecordTable.join(MeasurementValueTable, JoinType.INNER, MeasurementRecordTable.id, MeasurementValueTable.measurementRecordId)
             .select(MeasurementValueTable.measurementItemId, latest)
-            .where { (MeasurementRecordTable.patientId eq patientId) and (MeasurementRecordTable.recordedAt less before.atJst()) }
+            .where { (MeasurementRecordTable.patientId eq patientId) and (MeasurementRecordTable.isDeleted eq false) and (MeasurementRecordTable.recordedAt less before.atJst()) }
             .groupBy(MeasurementValueTable.measurementItemId).associate { it[MeasurementValueTable.measurementItemId] to it[latest]!!.toJstDate() }
         val items = MeasurementItemTable.list { MeasurementItemTable.id inList dates.keys }
         val isVisible = Measurements.visibility(listOf(patientId), items)
