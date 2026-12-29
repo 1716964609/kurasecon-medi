@@ -46,6 +46,7 @@ data class PrescriptionInput(
         checkPatches(problems, rps.flatMap { rp -> rp.items.mapNotNull(items::get).map { rp to it } })
         checkNarcotics(problems, items.values, context)
         checkRefill(problems, items.values)
+        val judgements = judgeOtcSimilars(problems, context, items, asNeeded)
         val type = typeFor(problems, context)
         val endDate = context.date?.let { start -> rps.mapNotNull { rp -> rp.days?.takeIf { it > 0 }?.let { OrderRps.lastDay(start, it, rp.intervalDays) } }.maxOrNull() }
         return OrderPlan(OrderKind.処方, endDate, refillCount) { orderId ->
@@ -55,7 +56,25 @@ data class PrescriptionInput(
                     rp.intervalDays, rp.dispensingInstruction, rp.bodySite, null, rp.repeatCount, SELF_INJECTION.takeIf { rp.dosageForm == OrderRpDosageForm.注射 },
                     isSlidingScale = false, excessReason = rp.excessReason?.ifBlank { null },
                 )
-                OrderRps.store(record, rp.timings) { rpId -> rp.items.map { items.getValue(it).run { toRecord(rpId, substitutionOf(this)) } } }
+                val saved = OrderRps.store(record, rp.timings) { rpId -> rp.items.map { items.getValue(it).run { toRecord(rpId, substitutionOf(this)) } } }
+                OtcSimilars.store(saved.id, judgements[i])
+            }
+        }
+    }
+
+    /** UC-034 A2、UC-035：対象薬の判断。入力がなければ、処方箋を発行するまでに入力する */
+    private fun judgeOtcSimilars(problems: Problems, context: OrderContext, items: Map<RpItemInput, OrderedItem>, asNeeded: List<Boolean>): List<List<OtcSimilarJudgement?>> {
+        val targets = OtcSimilars.targetsOn(items.values.mapNotNull { it.medicine?.code }, context.masterDate)
+        val case = OtcSimilarCase(context.patient, context.scope == OrderScope.入院, context.masterDate)
+        return rps.mapIndexed { i, rp ->
+            rp.items.map { input ->
+                val item = items[input] ?: return@map null
+                val target = item.medicine?.let { targets[it.code] }
+                if (target == null) {
+                    problems.check(input.otcJudgement == null, "BR-092") { "${context.masterDate} の一部保険外療養の対象薬ではありません：${item.name}" }
+                    return@map null
+                }
+                case.judge(problems, target, OtcUse(item.name, item.medicine.code, rp.dosageForm, asNeeded[i], rp.days), input.otcJudgement, context.doctor.id)
             }
         }
     }
@@ -149,6 +168,7 @@ object Prescriptions {
         val rps = (view.content as? Prescription)?.rps ?: reject("処方のオーダーを選んでください")
         if (order.status == OrderStatus.未承認 || order.status in Orders.CLOSED) reject("医師が承認した処方だけを印刷できます")
         val issuedOn = order.startDate ?: reject("日付を決めてから印刷してください")
+        OtcSimilars.requireJudged(rps, issuedOn)
         val institution = MedicalInstitutionTable.get(actor().medicalInstitutionId)
         val patient = PatientTable.get(order.patientId)
         val doctor = StaffTable.get(order.doctorId)
@@ -167,7 +187,7 @@ object Prescriptions {
             else -> null
         }
         return listOf("Rp ${rp.rpNumber}") +
-            view.items.map { listOfNotNull(it.item.genericSubstitution?.let { s -> "［$s］" }, it.name, it.item.dose.stripTrailingZeros().toPlainString() + it.item.unit).joinToString(" ") } +
+            view.items.map { listOfNotNull(it.item.genericSubstitution?.let { s -> "［$s］" }, it.name, it.item.dose.stripTrailingZeros().toPlainString() + it.item.unit, it.otcSimilarJudgement?.let { j -> "［一部保険外療養 ${j.result}］" }).joinToString(" ") } +
             listOfNotNull(view.usageName, rp.usageNote, rp.bodySite, rp.dispensingInstruction?.name, amount).joinToString("　")
     }
 

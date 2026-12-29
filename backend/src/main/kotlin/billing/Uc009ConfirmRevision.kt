@@ -15,6 +15,7 @@ import com.sunlightjetrans.henrypoc.karte.MASTER_EDIT
 import com.sunlightjetrans.henrypoc.karte.SessionTable
 import com.sunlightjetrans.henrypoc.order.MedicineMasterTable
 import com.sunlightjetrans.henrypoc.order.OtcSimilarMedicineTable
+import com.sunlightjetrans.henrypoc.order.OtcSimilars
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
@@ -93,7 +94,7 @@ class ExampleVerifier(private val revision: ScoreTableRevision) {
         }
         ExampleKind.一部保険外療養 -> {
             val medicine = medicineOf(example, date)
-            val otc = SpecialChargeMedicines.otcSimilarOn(listOf(medicine.code), date)[medicine.code]
+            val otc = OtcSimilars.targetsOn(listOf(medicine.code), date)[medicine.code]
                 ?: reject("${example.source}：一部保険外療養の対象薬ではありません")
             val charged = charged(example, otc.quarterPrice, otc.insuredPrice)
             amounts(SpecialCharges.otcSimilar(listOf(charged)), charged, example) to "薬価 ${medicine.price}、四分の一 ${otc.quarterPrice}、保険 ${otc.insuredPrice}"

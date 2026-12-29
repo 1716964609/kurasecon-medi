@@ -372,4 +372,26 @@ class QueryCountTest : HenryTest() {
             }
         }
     }
+
+    @Test
+    fun `NFR-005 UC-035 一部保険外療養の判断に使う情報`() {
+        at("2027-03-01T09:00")
+        val clinic = clinic()
+        Masters.register(clinic.admin, "2026-06-01", "medicines" to listOf(medicine("1")), "diseases" to (1..4).map { disease("800000$it") })
+        clinic.admin.mutate(
+            "updateOtcSimilarMedicines", "effectiveFrom" to "2027-03-01", "rows" to listOf(mapOf("medicineCode" to "1", "quarterPrice" to "2.50", "insuredPrice" to "7.50")), select = "id",
+        )
+        val doctor = clinic.doctor()
+        val patient = clinic.patient()
+        val medicine = clinic.medicine("1")
+        val select = "diseaseNames nationalSubsidyNames medicines { usedSince previous { prescribedOn } }"
+        assertConstant(doctor.reading("otcSimilarCheck", "patientId" to patient, "facilityMedicineIds" to listOf(medicine), "on" to "2027-03-30", select = select)) {
+            val disease = mapOf("diseaseCode" to "800000$it", "startDate" to "2027-03-01", "scope" to "外来")
+            doctor.mutate("registerPatientDisease", "patientId" to patient, "input" to disease, select = "disease { id }")
+            val item = mapOf("facilityMedicineId" to medicine, "dose" to "1", "otcJudgement" to mapOf("result" to "○"))
+            val rp = mapOf("dosageForm" to "内用", "usageNote" to "架空の用法", "days" to 7, "items" to listOf(item))
+            val session = clinic.session(patient, doctor, "2027-03-0${it}T10:00:00+09:00")
+            doctor.mutate("orderPrescription", "header" to mapOf("sessionId" to session), "input" to mapOf("dispensing" to "院外", "rps" to listOf(rp)), select = "order { id }")
+        }
+    }
 }

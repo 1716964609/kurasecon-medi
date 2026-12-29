@@ -27,6 +27,7 @@ data class RpItemInput(
     @GraphQLDescription("医療上必要な理由") val selectedTreatmentReason: String? = null,
     @GraphQLDescription("自由コメント。一包化などを書く（BR-085）") val comment: String? = null,
     @GraphQLDescription("自由コメントを処方箋の備考欄に印字するか（BR-085）") val isCommentPrinted: Boolean = false,
+    @GraphQLDescription("処方の対象薬で、一部保険外療養の判断（UC-035）。後から入力してもよい") val otcJudgement: OtcJudgementInput? = null,
 )
 
 data class RpItemView(
@@ -34,6 +35,7 @@ data class RpItemView(
     val name: String,
     @GraphQLDescription("国のマスターのコード") val code: String,
     val isNarcotic: Boolean,
+    @GraphQLDescription("一部保険外療養の、最後の判断（UC-035）") val otcSimilarJudgement: OtcSimilarJudgement?,
 )
 
 data class RpView(val rp: OrderRp, val usageName: String?, val timings: List<OrderRpTiming>, val items: List<RpItemView>)
@@ -103,11 +105,12 @@ object OrderRps {
         val medicines = MedicineMasterTable.listByIds(facilities.values.map { it.medicineMasterId })
         val equipment = EquipmentMasterTable.listByIds(items.mapNotNull { it.equipmentMasterId })
         val usages = DosageUsageTable.listByIds(rps.mapNotNull { it.dosageUsageId })
+        val judgements = OtcSimilars.latestOf(items.map { it.id })
         val views = items.map { item ->
             val facility = item.facilityMedicineId?.let(facilities::getValue)
             val medicine = facility?.let { medicines.getValue(it.medicineMasterId) }
             val tool = item.equipmentMasterId?.let(equipment::getValue)
-            RpItemView(item, facility?.name ?: tool!!.name, medicine?.code ?: tool!!.code, medicine?.isNarcotic ?: false)
+            RpItemView(item, facility?.name ?: tool!!.name, medicine?.code ?: tool!!.code, medicine?.isNarcotic ?: false, judgements[item.id])
         }.groupBy { it.item.orderRpId }
         val byOrder = rps.groupBy({ it.orderId }) { rp -> RpView(rp, rp.dosageUsageId?.let { usages.getValue(it).name }, timings[rp.id].orEmpty(), views[rp.id].orEmpty()) }
         return orderIds.associateWith { byOrder[it].orEmpty() }

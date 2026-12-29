@@ -95,13 +95,6 @@ private fun longListedTimeline(codes: MedicineCodes) = Timeline(
 
 /** 薬のコードで、その日に有効な特別の料金を探す。薬価の改定で番号が変わった薬も、同じコードなら同じ薬とする */
 object SpecialChargeMedicines {
-    fun otcSimilarOn(codes: Collection<String>, date: LocalDate): Map<String, OtcSimilarMedicine> {
-        val medicines = medicineCodes(codes)
-        return OtcSimilarMedicineTable.list {
-            (OtcSimilarMedicineTable.medicineMasterId inList medicines.keys) and isValidOn(OtcSimilarMedicineTable.effectiveFrom, OtcSimilarMedicineTable.effectiveTo, date)
-        }.associateBy { medicines.getValue(it.medicineMasterId) }
-    }
-
     fun longListedOn(codes: Collection<String>, date: LocalDate): Map<String, LongListedMedicine> {
         val medicines = medicineCodes(codes)
         return LongListedMedicineTable.list {
