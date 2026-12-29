@@ -1,0 +1,254 @@
+package com.sunlightjetrans.henrypoc.karte
+
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.server.operations.Mutation
+import com.expediagroup.graphql.server.operations.Query
+import com.sunlightjetrans.henrypoc.common.ErrorCode
+import com.sunlightjetrans.henrypoc.common.Period
+import com.sunlightjetrans.henrypoc.common.PublicOperation
+import com.sunlightjetrans.henrypoc.common.actor
+import com.sunlightjetrans.henrypoc.common.institutionId
+import com.sunlightjetrans.henrypoc.common.notFound
+import com.sunlightjetrans.henrypoc.common.reject
+import com.sunlightjetrans.henrypoc.common.requirePermission
+import com.sunlightjetrans.henrypoc.common.validate
+import com.sunlightjetrans.henrypoc.common.withInstitution
+import java.math.BigDecimal
+import java.security.MessageDigest
+import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
+
+data class MedicalInstitutionInput(
+    val institutionCode: String,
+    val name: String,
+    val address: String,
+    val phoneNumber: String,
+    val accidentInsuranceCode: String? = null,
+    val isTaxExempt: Boolean,
+    val taxExemptFrom: LocalDate? = null,
+    val administratorName: String? = null,
+)
+
+data class WardInput(
+    val name: String,
+    val wardType: WardWardType,
+    val isCommunityCare: Boolean,
+    val validFrom: LocalDate? = null,
+    val validTo: LocalDate? = null,
+)
+
+data class RoomInput(
+    val name: String,
+    val bedCount: Int,
+    val roomCharge: BigDecimal? = null,
+    val memo: String? = null,
+    val validFrom: LocalDate? = null,
+    val validTo: LocalDate? = null,
+)
+
+data class WardWithRooms(val ward: Ward, val rooms: List<Room>)
+data class HospitalSettings(val medicalInstitution: MedicalInstitution, val wards: List<WardWithRooms>)
+
+val Ward.period get() = Period(validFrom, validTo)
+val Room.period get() = Period(validFrom, validTo)
+
+/** 病棟と病室。内容を変えるときは上書きせず、適用日から新しい 1 件を作る（NFR-035） */
+object WardCatalog {
+    fun wards(): List<Ward> = WardTable.listAll()
+
+    /** BR-001：有効期間内の病棟と病室だけを使う */
+    fun requireUsable(wardId: Long, roomId: Long?, on: LocalDate) {
+        val ward = WardTable.get(wardId)
+        if (on !in ward.period) reject("病棟が有効期間外である", "BR-001")
+        if (roomId == null) return
+        val room = RoomTable.get(roomId)
+        if (room.wardId != ward.id) reject("病室が、選んだ病棟のものではない")
+        if (on !in room.period) reject("病室が有効期間外である", "BR-001")
+    }
+
+    /** 病棟の内容が変わった後は、同じ名前の新しい 1 件を使う */
+    fun wardOn(wardId: Long, on: LocalDate): Ward {
+        val ward = WardTable.get(wardId)
+        if (on in ward.period) return ward
+        return WardTable.list { WardTable.name eq ward.name }.firstOrNull { on in it.period } ?: ward
+    }
+
+    fun roomOn(roomId: Long, on: LocalDate): Room {
+        val room = RoomTable.get(roomId)
+        if (on in room.period) return room
+        val ward = wardOn(room.wardId, on)
+        return RoomTable.list { (RoomTable.wardId eq ward.id) and (RoomTable.name eq room.name) }
+            .firstOrNull { on in it.period } ?: room
+    }
+}
+
+class HospitalSettingsQuery : Query {
+    @GraphQLDescription("UC-001：医療機関と、すべての病棟・病室を見る")
+    fun hospitalSettings() = HospitalSettings(
+        MedicalInstitutionTable.get(actor().medicalInstitutionId),
+        withRooms(WardTable.listAll()) { true },
+    )
+
+    @GraphQLDescription("UC-001 BR-001：その日に患者を入れられる病棟と病室")
+    fun availableWards(on: LocalDate): List<WardWithRooms> =
+        withRooms(WardTable.listAll().filter { on in it.period }) { on in it.period }
+
+    private fun withRooms(wards: List<Ward>, isShown: (Room) -> Boolean): List<WardWithRooms> {
+        val rooms = RoomTable.listAll().filter(isShown).groupBy { it.wardId }
+        return wards.map { WardWithRooms(it, rooms[it.id].orEmpty()) }
+    }
+}
+
+class HospitalSettingsMutation(private val setupKey: SetupKey, private val identityProvider: IdentityProvider) : Mutation {
+    @PublicOperation
+    @GraphQLDescription("UC-001：最初の医療機関と、そのシステム管理者を登録する。環境変数で渡した鍵が必要")
+    fun setUpMedicalInstitution(
+        setupKey: String,
+        medicalInstitution: MedicalInstitutionInput,
+        administrator: StaffInput,
+    ): MedicalInstitution {
+        this.setupKey.verify(setupKey)
+        checkInstitution(medicalInstitution)
+        val id = nextInstitutionId()
+        return withInstitution(id) {
+            MedicalInstitutionTable.insert {
+                it[MedicalInstitutionTable.id] = id
+                MedicalInstitutionTable.write(it, medicalInstitution.toRecord(id))
+            }
+            val staff = StaffRegistry.add(administrator)
+            StaffPermissionPermission.entries.forEach { StaffPermissionTable.add(StaffPermission(0, staff.id, it, staff.id)) }
+            identityProvider.invite(staff.email, id)
+            MedicalInstitutionTable.get(id)
+        }
+    }
+
+    @GraphQLDescription("UC-001：医療機関の情報を変える")
+    fun updateMedicalInstitution(input: MedicalInstitutionInput): MedicalInstitution {
+        requirePermission(MASTER_EDIT)
+        checkInstitution(input)
+        return MedicalInstitutionTable.save(input.toRecord(institutionId()))
+    }
+
+    @GraphQLDescription("UC-001：病棟を登録する")
+    fun registerWard(input: WardInput): Ward {
+        requirePermission(MASTER_EDIT)
+        return addWard(input)
+    }
+
+    @GraphQLDescription("UC-001：病棟の内容を、適用日から変える。元の内容は適用日の前日で終わる")
+    fun changeWard(wardId: Long, effectiveFrom: LocalDate, input: WardInput): Ward {
+        requirePermission(MASTER_EDIT)
+        val old = WardTable.lock(wardId)
+        requireLaterThanStart(old.validFrom, effectiveFrom)
+        val rooms = RoomTable.list { RoomTable.wardId eq wardId }.filter { it.validTo == null || it.validTo >= effectiveFrom }
+        WardTable.save(old.copy(validTo = effectiveFrom.minusDays(1)))
+        val new = addWard(input.copy(validFrom = effectiveFrom))
+        for (room in rooms) {
+            val isStarted = room.validFrom == null || room.validFrom < effectiveFrom
+            if (isStarted) RoomTable.save(room.copy(validTo = effectiveFrom.minusDays(1)))
+            RoomTable.add(room.copy(id = 0, wardId = new.id, validFrom = if (isStarted) effectiveFrom else room.validFrom))
+            if (!isStarted) RoomTable.remove(room.id)
+        }
+        return new
+    }
+
+    @GraphQLDescription("UC-001：病棟の使用を終える。終了日までは使える")
+    fun endWard(wardId: Long, lastDay: LocalDate): Ward {
+        requirePermission(MASTER_EDIT)
+        val ward = WardTable.lock(wardId)
+        if (ward.validFrom != null && lastDay < ward.validFrom) reject("終了日が開始日より前である")
+        RoomTable.list { RoomTable.wardId eq wardId }
+            .filter { it.validTo == null || it.validTo > lastDay }
+            .forEach { RoomTable.save(it.copy(validTo = maxOf(lastDay, it.validFrom ?: lastDay))) }
+        return WardTable.save(ward.copy(validTo = lastDay))
+    }
+
+    @GraphQLDescription("UC-001：病室を登録する")
+    fun registerRoom(wardId: Long, input: RoomInput): Room {
+        requirePermission(MASTER_EDIT)
+        return addRoom(wardId, input)
+    }
+
+    @GraphQLDescription("UC-001：病室の病床数や差額を、適用日から変える。元の内容は適用日の前日で終わる")
+    fun changeRoom(roomId: Long, effectiveFrom: LocalDate, input: RoomInput): Room {
+        requirePermission(MASTER_EDIT)
+        val old = RoomTable.lock(roomId)
+        requireLaterThanStart(old.validFrom, effectiveFrom)
+        RoomTable.save(old.copy(validTo = effectiveFrom.minusDays(1)))
+        return addRoom(old.wardId, input.copy(validFrom = effectiveFrom))
+    }
+
+    @GraphQLDescription("UC-001 A1：病室の使用を停止する。終了日の翌日から患者を入れない")
+    fun endRoom(roomId: Long, lastDay: LocalDate): Room {
+        requirePermission(MASTER_EDIT)
+        val room = RoomTable.lock(roomId)
+        if (room.validFrom != null && lastDay < room.validFrom) reject("終了日が開始日より前である")
+        return RoomTable.save(room.copy(validTo = lastDay))
+    }
+
+    private fun addWard(input: WardInput): Ward {
+        val period = Period(input.validFrom, input.validTo)
+        validate {
+            check(input.name.isNotBlank()) { "病棟名を入力する" }
+            check(period.isOrdered) { "終了日が開始日より前である" }
+            check(WardTable.list { WardTable.name eq input.name }.none { it.period.overlaps(period) }) {
+                "同じ名前の病棟と期間が重なる"
+            }
+        }
+        return WardTable.add(
+            Ward(0, institutionId(), input.name, input.isCommunityCare, input.wardType, input.validFrom, input.validTo),
+        )
+    }
+
+    private fun addRoom(wardId: Long, input: RoomInput): Room {
+        val ward = WardTable.lock(wardId)
+        val period = Period(input.validFrom, input.validTo)
+        validate {
+            check(input.name.isNotBlank()) { "病室名を入力する" }
+            check(input.bedCount in 1..99) { "病床数は 1～99 とする" }
+            check(input.roomCharge == null || input.roomCharge >= BigDecimal.ZERO) { "差額は 0 円以上とする" }
+            check(period.isOrdered) { "終了日が開始日より前である" }
+            check(period.overlaps(ward.period)) { "病室の期間が、病棟の期間と重ならない" }
+            val sameName = RoomTable.list { (RoomTable.wardId eq wardId) and (RoomTable.name eq input.name) }
+            check(sameName.none { it.period.overlaps(period) }) { "同じ名前の病室と期間が重なる" }
+        }
+        return RoomTable.add(
+            Room(0, wardId, input.name, input.bedCount, input.roomCharge, input.memo, input.validFrom, input.validTo),
+        )
+    }
+
+    private fun requireLaterThanStart(validFrom: LocalDate?, effectiveFrom: LocalDate) {
+        if (validFrom != null && effectiveFrom <= validFrom) reject("適用日は、いまの内容の開始日より後にする")
+    }
+
+    private fun checkInstitution(input: MedicalInstitutionInput) = validate {
+        check(input.institutionCode.isNotBlank()) { "医療機関番号を入力する" }
+        check(input.name.isNotBlank()) { "医療機関名を入力する" }
+        check(input.address.isNotBlank()) { "住所を入力する" }
+        check(isPhoneNumber(input.phoneNumber)) { "電話番号の形が正しくない" }
+    }
+
+    private fun MedicalInstitutionInput.toRecord(id: Long) = MedicalInstitution(
+        id, institutionCode, name, address, phoneNumber, accidentInsuranceCode, isTaxExempt, taxExemptFrom, administratorName,
+    )
+
+    private fun nextInstitutionId(): Long = TransactionManager.current().exec(
+        "SELECT nextval(pg_get_serial_sequence('medical_institution', 'id'))",
+    ) { rs -> rs.next(); rs.getLong(1) } ?: notFound("番号")
+}
+
+const val MASTER_EDIT = "マスター編集"
+
+private val PHONE = Regex("[0-9][0-9-]{8,18}[0-9]")
+fun isPhoneNumber(value: String) = PHONE.matches(value)
+
+/** 最初の医療機関を登録するための鍵。設定が空なら、誰も登録できない */
+class SetupKey(private val expected: String) {
+    fun verify(given: String) {
+        val isValid = expected.isNotEmpty() && MessageDigest.isEqual(expected.toByteArray(), given.toByteArray())
+        if (!isValid) reject("設定用の鍵が正しくない", code = ErrorCode.FORBIDDEN)
+    }
+}
