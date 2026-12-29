@@ -48,4 +48,6 @@ val orderModule = module {
     single { SkipMutation() } bind Mutation::class
     single { DepartmentReceptionQuery() } bind Query::class
     single { DepartmentReceptionMutation() } bind Mutation::class
+    single { RehabilitationRecordQuery() } bind Query::class
+    single { RehabilitationRecordMutation() } bind Mutation::class
 }

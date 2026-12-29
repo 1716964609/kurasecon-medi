@@ -602,4 +602,22 @@ class QueryCountTest : HenryTest() {
             technician.mutate("performAtDepartment", "orderId" to order, select = "wardName")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-052 リハビリの記録`() {
+        val clinic = clinic()
+        val doctor = clinic.doctor()
+        val patient = clinic.patient()
+        Masters.register(clinic.admin, "2026-06-01", "diseases" to listOf(disease("8000001")), "procedures" to (1..4).map { procedure("$it") })
+        val diseaseId = doctor.mutate(
+            "registerPatientDisease", "patientId" to patient, "input" to mapOf("diseaseCode" to "8000001", "startDate" to "2026-06-15", "scope" to "入院・外来"), select = "disease { id }",
+        )["disease"].recordId
+        val input = mapOf("diseaseCategory" to "運動器", "patientDiseaseId" to diseaseId, "startReason" to "手術日", "startDateForLimit" to "2026-06-15", "hasPt" to true)
+        val order = doctor.mutate("orderRehabilitation", "header" to mapOf("hospitalizationId" to clinic.admit(patient, doctor)), "input" to input, select = "order { id }")["order"].recordId
+        clinic.admin.mutate("acceptOrders", "ids" to listOf(order), select = "order { id }")
+        assertConstant(clinic.admin.reading("rehabilitationProgress", "orderId" to order, select = "records { therapistName procedure { name } record { units } }")) {
+            val record = mapOf("startedAt" to "2026-06-15T08:0$it:00+09:00", "endedAt" to "2026-06-15T08:30:00+09:00", "content" to "架空の訓練", "procedureCode" to "$it", "units" to 1)
+            clinic.staff().mutate("recordRehabilitation", "orderId" to order, "input" to record, select = "therapistName")
+        }
+    }
 }

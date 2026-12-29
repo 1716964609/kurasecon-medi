@@ -8,7 +8,7 @@
 | 領域 | 実施・部門 |
 | 主アクター | 療法士 |
 | ゴール | 実施、単位数、請求が一致する |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-077 リハビリの実施記録 |
 | 書き込むエンティティ | REHABILITATION_RECORD |
 | 読み取るエンティティ | PATIENT、ORDER、REHABILITATION_ORDER_DETAIL |
