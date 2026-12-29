@@ -2,6 +2,7 @@ package com.sunlightjetrans.henrypoc.order
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.sunlightjetrans.henrypoc.common.Problems
+import com.sunlightjetrans.henrypoc.common.actor
 import com.sunlightjetrans.henrypoc.common.isValidOn
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -78,6 +79,13 @@ object OrderRps {
                 else -> input to OrderedItem(input, facility, medicine, tool)
             }
         }.toMap()
+    }
+
+    /** BR-080 */
+    fun checkNarcotics(problems: Problems, items: Collection<OrderedItem>, context: OrderContext) {
+        if (items.none { it.medicine?.isNarcotic == true }) return
+        problems.check(actor().isDoctor, "BR-080") { "麻薬は、職員が代行入力できません" }
+        problems.check(!context.doctor.narcoticLicenseNumber.isNullOrBlank(), "BR-080") { "麻薬施用者免許番号を登録した医師だけが、麻薬をオーダーできます" }
     }
 
     fun checkTimings(problems: Problems, timings: List<RpTimingInput>, max: Int) {

@@ -394,4 +394,21 @@ class QueryCountTest : HenryTest() {
             doctor.mutate("orderPrescription", "header" to mapOf("sessionId" to session), "input" to mapOf("dispensing" to "院外", "rps" to listOf(rp)), select = "order { id }")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-037 注射のオーダーと投与の予定`() {
+        val clinic = clinic()
+        Masters.register(clinic.admin, "2026-06-01", "medicines" to (1..4).map { medicine("$it", form = "注射") })
+        val stay = clinic.admit(clinic.patient(), clinic.doctor())
+        val content = "order { id } content { ... on Injection { rps { timings { timing } items { name } } } }"
+        assertConstant(
+            clinic.admin.reading("orders", "hospitalizationId" to stay, select = content),
+            clinic.admin.reading("scheduledTasks", "from" to "2026-06-15", select = "task { id } patient { name } alerts { hasInfection } wardName rp { items { name } } record { id }"),
+        ) {
+            val rp = mapOf("injectionTechnique" to "点滴", "timings" to listOf(mapOf("timing" to "朝")), "items" to listOf(mapOf("facilityMedicineId" to clinic.medicine("$it", form = "注射"), "dose" to "1")))
+            for (id in listOf(stay, clinic.admit(clinic.patient(), clinic.doctor()))) {
+                clinic.doctor().mutate("orderInjection", "header" to mapOf("hospitalizationId" to id), "input" to mapOf("rps" to listOf(rp)), select = "order { id }")
+            }
+        }
+    }
 }

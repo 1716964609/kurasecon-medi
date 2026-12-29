@@ -44,7 +44,7 @@ data class PrescriptionInput(
         val asNeeded = rps.map { rp -> rp.dosageUsageId?.let(usages::get)?.isAsNeeded ?: rp.isAsNeeded }
         rps.forEachIndexed { i, rp -> checkRp(problems, "Rp ${i + 1}", rp, usages[rp.dosageUsageId], asNeeded[i], rp.items.mapNotNull(items::get), context.masterDate) }
         checkPatches(problems, rps.flatMap { rp -> rp.items.mapNotNull(items::get).map { rp to it } })
-        checkNarcotics(problems, items.values, context)
+        OrderRps.checkNarcotics(problems, items.values, context)
         checkRefill(problems, items.values)
         val judgements = judgeOtcSimilars(problems, context, items, asNeeded)
         val type = typeFor(problems, context)
@@ -108,12 +108,6 @@ data class PrescriptionInput(
         val patches = items.filter { (rp, item) -> rp.dosageForm == OrderRpDosageForm.外用 && item.unit == "枚" }
         val total = patches.sumOf { (rp, item) -> item.input.dose * BigDecimal(rp.days ?: 1) }
         problems.check(total <= MAX_PATCHES || patches.any { !it.first.excessReason.isNullOrBlank() }, "BR-086") { "貼付剤が $MAX_PATCHES 枚を超える理由を入力してください" }
-    }
-
-    private fun checkNarcotics(problems: Problems, items: Collection<OrderedItem>, context: OrderContext) {
-        if (items.none { it.medicine?.isNarcotic == true }) return
-        problems.check(actor().isDoctor, "BR-080") { "麻薬は、職員が代行入力できません" }
-        problems.check(!context.doctor.narcoticLicenseNumber.isNullOrBlank(), "BR-080") { "麻薬施用者免許番号を登録した医師だけが、麻薬を処方できます" }
     }
 
     private fun checkRefill(problems: Problems, items: Collection<OrderedItem>) {

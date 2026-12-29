@@ -8,7 +8,7 @@
 | 領域 | オーダー |
 | 主アクター | 医師 |
 | ゴール | 看護師が指示どおりに準備し、投薬できる |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-057 注射オーダー |
 | 書き込むエンティティ | ORDER、ORDER_STATUS_HISTORY、ORDER_RP、ORDER_RP_TIMING、ORDER_RP_ITEM、TASK、ADMINISTRATION_RECORD |
 | 読み取るエンティティ | FACILITY_MEDICINE、PATIENT、SESSION、HOSPITALIZATION、PATIENT_ALLERGY |
