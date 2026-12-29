@@ -14,4 +14,6 @@ val billingModule = module {
     single { ChargeStandardMutation() } bind Mutation::class
     single { DpcMasterQuery() } bind Query::class
     single { DpcMasterMutation() } bind Mutation::class
+    single { RevisionConfirmationQuery() } bind Query::class
+    single { RevisionConfirmationMutation() } bind Mutation::class
 }
