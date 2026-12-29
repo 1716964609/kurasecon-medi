@@ -4,6 +4,8 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.Period
+import com.sunlightjetrans.henrypoc.common.Topic
+import com.sunlightjetrans.henrypoc.common.enqueue
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.validate
 import java.math.BigDecimal
@@ -135,6 +137,7 @@ class PatientSubsidyMutation : Mutation {
         PatientTable.lock(patientId)
         val record = PatientPublicSubsidyTable.add(checked(input, patientId, 0))
         InsuranceCombinations.sync(patientId)
+        enqueue(Topic.患者の負担の変更, patientId)
         return PatientSubsidies.view(record)
     }
 
@@ -144,6 +147,7 @@ class PatientSubsidyMutation : Mutation {
         if (old.publicSubsidyId != input.publicSubsidyId) reject("制度は変えられません。期間を終えて、別の公費として登録してください")
         val record = PatientPublicSubsidyTable.save(checked(input, old.patientId, id))
         InsuranceCombinations.sync(old.patientId)
+        enqueue(Topic.患者の負担の変更, old.patientId)
         return PatientSubsidies.view(record)
     }
 
@@ -154,12 +158,15 @@ class PatientSubsidyMutation : Mutation {
             check(amount > BigDecimal.ZERO) { "支払済み額は 0 円より大きくしてください" }
             check(paidOn in record.period) { "日付が、公費の期間の外です" }
         }
+        enqueue(Topic.患者の負担の変更, record.patientId)
         return OtherInstitutionPaymentTable.add(OtherInstitutionPayment(0, record.id, paidOn, amount))
     }
 
     @GraphQLDescription("UC-020 A2：間違えて入力した、ほかの医療機関での支払いを消す")
     fun removeOtherInstitutionPayment(id: Long): Boolean {
+        val payment = OtherInstitutionPaymentTable.lock(id)
         OtherInstitutionPaymentTable.remove(id)
+        enqueue(Topic.患者の負担の変更, PatientPublicSubsidyTable.get(payment.patientPublicSubsidyId).patientId)
         return true
     }
 

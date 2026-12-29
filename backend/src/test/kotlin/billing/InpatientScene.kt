@@ -15,6 +15,8 @@ import tools.jackson.databind.JsonNode
 const val CALENDAR = "calendar { id yearMonth isLocked } rows { unit { id points times claimType categoryCode isAutoCalculated } insuranceName departmentName items { name isExcluded item { id quantity bundledBy origin unitPrice } } " +
     "days { date count } totalPoints orderId } conflicts { conflict { id reason } serviceDate orderKind } problems { id severity message serviceDate isDismissed } missingDates totalPoints mealAmount privateAmount patientAmount burdenProblems charges { insuranceName points burdenRate isLimited insuranceAmount mealAmount privateAmount limitAmount subsidies { name burden } }"
 
+const val INPATIENT_INVOICE = "invoice { amount balance invoice { id status issuedOn totalPoints insuranceAmount mealAmount privateAmount overriddenAmount } } burdens { totalPoints insuranceBurden mealBurden privateBurden }"
+
 /** 架空の点数表とルールを持つ病院の入院。点数と薬価は、すべて架空の値。食事の金額だけは C-035 の値 */
 class InpatientScene(private val test: HenryTest, extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) {
     val clinic: Clinic = test.clinic()
@@ -127,6 +129,61 @@ class InpatientScene(private val test: HenryTest, extraRules: (Long) -> List<Map
     fun calendarId(stay: Long, month: String = "2026-06", user: User = clerk): Long = user.query("costCalendars", "hospitalizationId" to stay, select = "id yearMonth").rows.first { it.text("yearMonth") == month }.recordId
     fun calendar(stay: Long, month: String = "2026-06"): JsonNode = clerk.query("costCalendar", "id" to calendarId(stay, month), select = CALENDAR)
     fun import(stay: Long, from: String? = null, to: String? = null): JsonNode = clerk.mutate("importInpatientCosts", "hospitalizationId" to stay, "from" to from, "to" to to, select = "id")
+
+    fun discharge(stay: Long) {
+        clerk.mutate("completeDischarge", "hospitalizationId" to stay, "dischargeDestination" to "家庭", select = "hospitalization { id }")
+        test.drainQueue()
+    }
+
+    fun add(stay: Long, code: String, on: String, quantity: Int = 1) =
+        clerk.mutate("addCalendarUnit", "calendarId" to calendarId(stay, on.take(7)), "dates" to listOf(on), "input" to mapOf("items" to listOf(mapOf("procedureCode" to code, "quantity" to "$quantity"))), select = "totalPoints")
+
+    /** 3 割負担の患者が、[on] に入院し、その日に退院して、費用を取り込んだ */
+    fun finished(on: String = "2026-06-15", patient: Long = clinic.patient().also { clinic.insurance(it) }, insurance: String? = null): Long {
+        test.at("${on}T10:00")
+        return admit(patient, on).also {
+            if (insurance != null) insure(it, patient, insurance, on)
+            discharge(it)
+            import(it, on, on)
+        }
+    }
+
+    fun create(stay: Long, month: String = "2026-06", vararg more: Pair<String, Any?>): JsonNode = clerk.mutate("createInpatientInvoice", "costCalendarId" to calendarId(stay, month), *more, select = INPATIENT_INVOICE)
+    fun confirm(vararg invoices: Long) = clerk.mutate("confirmInpatientInvoices", "invoiceIds" to invoices.toList(), select = INPATIENT_INVOICE)
+    fun print(vararg invoices: Long) = clerk.mutate(
+        "printInpatientInvoices", "invoiceIds" to invoices.toList(),
+        select = "documents { patientName yearMonth from to departmentName issuedOn sections { section points } totalPoints insuranceAmount mealAmount privateLines { name amount } totalAmount } skippedInvoiceIds",
+    )
+    fun billings(month: String = "2026-06", vararg states: String) =
+        clerk.query("inpatientBillings", "yearMonth" to month, "states" to states.toList().ifEmpty { null }, select = "state patient { patientNumber } hospitalization { id } redProblems invoice { amount }").rows
+    fun stateOf(stay: Long, month: String = "2026-06") = billings(month).single { it["hospitalization"].recordId == stay }.text("state")
+    fun JsonNode.invoiceId() = this["invoice"]["invoice"].recordId
+    fun JsonNode.amount() = this["invoice"].yen("amount")
+
+    /** 保存した後は「300.00」のように出るので、整数の形にそろえる。円未満があれば、そのまま残る */
+    fun JsonNode.yen(name: String): String = text(name)!!.toBigDecimal().stripTrailingZeros().toPlainString()
+
+    fun insure(stay: Long, patient: Long, name: String, on: String = "2026-06-15") =
+        clerk.mutate("setHospitalizationInsurance", "hospitalizationId" to stay, "insuranceCombinationId" to clinic.combination(patient, name, on), "startDate" to on, select = "hospitalization { id }")
+
+    fun ceiling(patient: Long, category: String = "区分ウ", vararg more: Pair<String, Any?>) =
+        clerk.mutate("saveCeilingAmount", "patientId" to patient, "input" to mapOf("incomeCategory" to category, "validFrom" to "2026-04-01") + more, select = "id")
+
+    fun limits(from: String, base: Int, cost: Int?, multiple: Int?) = clerk.mutate(
+        "updateCopaymentLimits", "effectiveFrom" to from,
+        "rows" to listOf(mapOf("ageGroup" to "70歳未満", "incomeCategory" to "区分ウ", "baseAmount" to "$base", "baseMedicalCost" to cost?.toString(), "multipleAmount" to multiple?.toString())), select = "id",
+    )
+
+    /** 架空の公費を、患者に登録する。会計で使う保険組合せの名前を返す */
+    fun subsidy(patient: Long, name: String, meal: String, vararg rules: Map<String, Any?>): String {
+        val rounding = mapOf("counterRounding" to "10円未満四捨五入", "claimRounding" to "1円未満四捨五入")
+        val program = mapOf(
+            "name" to name, "issuer" to "架空", "appliesToOutpatient" to true, "appliesToInpatient" to true, "mealSubsidy" to meal, "validFrom" to "2026-04-01", "burdenRules" to rules.map { it + rounding },
+        )
+        val id = clerk.mutate("registerPublicSubsidy", "input" to program, select = "subsidy { id }")["subsidy"].recordId
+        clerk.mutate("registerPatientSubsidy", "patientId" to patient, "input" to mapOf("publicSubsidyId" to id, "payerNumber" to "99999997", "validFrom" to "2026-04-01"), select = "patientSubsidy { id }")
+        return "協会 + $name"
+    }
 
     fun JsonNode.unitId(name: String) = row(name)["unit"].recordId
     fun JsonNode.itemId(name: String) = row(name)["items"].rows.first { it.text("name") == name }["item"].recordId

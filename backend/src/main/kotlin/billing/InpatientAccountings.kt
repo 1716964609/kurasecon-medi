@@ -61,7 +61,10 @@ object InpatientAccountings {
         val before = snapshot(calendarId)
         return Work(calendar).block().also {
             val after = snapshot(calendarId)
-            if (after != before) AccountingRevisions.add(null, trigger, before, after, calendarId)
+            if (after != before) {
+                AccountingRevisions.add(null, trigger, before, after, calendarId)
+                InpatientInvoices.markChanged(calendar)
+            }
         }
     }
 

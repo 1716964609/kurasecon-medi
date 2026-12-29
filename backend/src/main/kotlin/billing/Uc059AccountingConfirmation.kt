@@ -46,8 +46,10 @@ object Invoices {
     /** 取り消していない請求。外来会計に一つだけある */
     fun ofAccounting(accountingId: Long): Invoice? = InvoiceTable.list { (InvoiceTable.sessionAccountingId eq accountingId) and (InvoiceTable.status neq InvoiceStatus.取消済) }.singleOrNull()
 
-    /** 保険診療、保険外、特別の料金を足し、割引を引く */
-    private fun amountOf(invoice: Invoice, specials: BigDecimal): BigDecimal = (invoice.overriddenAmount ?: invoice.insuranceAmount) + invoice.privateAmount + specials - invoice.discountAmount
+    fun ofCalendar(calendarId: Long): Invoice? = InvoiceTable.list { (InvoiceTable.costCalendarId eq calendarId) and (InvoiceTable.status neq InvoiceStatus.取消済) }.singleOrNull()
+
+    /** 保険診療、食事、保険外、特別の料金を足し、割引を引く */
+    private fun amountOf(invoice: Invoice, specials: BigDecimal): BigDecimal = (invoice.overriddenAmount ?: invoice.insuranceAmount) + (invoice.overriddenMealAmount ?: invoice.mealAmount) + invoice.privateAmount + specials - invoice.discountAmount
 
     fun view(invoices: List<Invoice>): List<InvoiceView> {
         val payments = PaymentTable.list { PaymentTable.invoiceId inList invoices.map { it.id } }.groupBy { it.invoiceId }
@@ -110,7 +112,7 @@ object Invoices {
         if (accounting.status == SessionAccountingStatus.確定 && isSame(old?.overriddenAmount, overriddenAmount)) reject("この会計は確定済みで、変わったところがありません")
         val session = view.session
         val oldAmount = old?.let { view(listOf(it)).single().amount }
-        val base = old ?: Invoice(0, session.patientId, accountingId, null, AppClock.today(), 0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null, null, InvoiceStatus.確定済, false)
+        val base = old ?: Invoice(0, session.patientId, accountingId, null, AppClock.today(), 0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null, null, InvoiceStatus.確定済, false)
         val invoice = base.copy(totalPoints = view.totalPoints, insuranceAmount = view.insuranceAmount, privateAmount = view.privateAmount, overriddenAmount = overriddenAmount, status = InvoiceStatus.確定済)
         val saved = if (old == null) InvoiceTable.add(invoice) else InvoiceTable.save(invoice)
         PartialUninsuredChargeTable.list { PartialUninsuredChargeTable.invoiceId eq saved.id }.forEach { PartialUninsuredChargeTable.remove(it.id) }
@@ -131,10 +133,14 @@ object Invoices {
         if (red.isNotEmpty()) reject("赤の問題があるので、確定できません：${red.joinToString("、") { it.message }}", "BR-151")
     }
 
+    fun requireWholeYen(amount: BigDecimal?) {
+        if (amount != null && (amount.signum() < 0 || amount > BigDecimal(99999999) || amount.stripTrailingZeros().scale() > 0)) reject("負担額は、0 円以上 99,999,999 円以下の整数にしてください")
+    }
+
     /** 書き換えた会計を確定し直すとき、前の書き換えを黙って残したり、消したりしない */
     private fun checkOverride(old: Invoice?, overriddenAmount: BigDecimal?, usesCalculatedAmount: Boolean) {
         if (overriddenAmount != null && usesCalculatedAmount) reject("負担額を書き換えるか、計算した額を使うかの、どちらかを選んでください")
-        if (overriddenAmount != null && (overriddenAmount.signum() < 0 || overriddenAmount > BigDecimal(99999999) || overriddenAmount.stripTrailingZeros().scale() > 0)) reject("負担額は、0 円以上 99,999,999 円以下の整数にしてください")
+        requireWholeYen(overriddenAmount)
         if (old?.overriddenAmount != null && overriddenAmount == null && !usesCalculatedAmount) {
             reject("前回は、負担額を ${old.overriddenAmount.stripTrailingZeros().toPlainString()} 円に書き換えています。もう一度書き換えるか、計算した額を使うかを選んでください")
         }

@@ -7,6 +7,8 @@ import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.Problems
 import com.sunlightjetrans.henrypoc.common.RecordTable
+import com.sunlightjetrans.henrypoc.common.Topic
+import com.sunlightjetrans.henrypoc.common.enqueue
 import com.sunlightjetrans.henrypoc.common.notFound
 import com.sunlightjetrans.henrypoc.common.validate
 import com.sunlightjetrans.henrypoc.karte.HealthInsurances.checkPeriod
@@ -122,6 +124,7 @@ class PatientLimitMutation : Mutation {
         PatientTable.lock(patientId)
         if (id != null && patientOf(table.lock(id)) != patientId) notFound(table.recordLabel)
         validate(check)
+        enqueue(Topic.患者の負担の変更, patientId)
         return if (id == null) table.add(record) else table.save(record)
     }
 }

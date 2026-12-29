@@ -7,13 +7,16 @@ import com.sunlightjetrans.henrypoc.billing.billingModule
 import com.sunlightjetrans.henrypoc.billing.checkFacilityCriteria
 import com.sunlightjetrans.henrypoc.billing.importInpatientCosts
 import com.sunlightjetrans.henrypoc.billing.prepareCostCalendar
+import com.sunlightjetrans.henrypoc.billing.processInvoiceBatchItem
 import com.sunlightjetrans.henrypoc.billing.recalculateInpatientCosts
-import com.sunlightjetrans.henrypoc.billing.requestInpatientCosts
-import com.sunlightjetrans.henrypoc.billing.reviewInpatientOrder
-import com.sunlightjetrans.henrypoc.billing.reviewDpcCoding
 import com.sunlightjetrans.henrypoc.billing.recordAdministrationCost
+import com.sunlightjetrans.henrypoc.billing.requestInpatientCosts
 import com.sunlightjetrans.henrypoc.billing.requestOutpatientCosts
+import com.sunlightjetrans.henrypoc.billing.reviewDpcCoding
+import com.sunlightjetrans.henrypoc.billing.reviewInpatientInvoices
+import com.sunlightjetrans.henrypoc.billing.reviewInpatientOrder
 import com.sunlightjetrans.henrypoc.billing.reviewOutpatientAccounting
+import com.sunlightjetrans.henrypoc.billing.reviewPatientInvoices
 import com.sunlightjetrans.henrypoc.billing.writeOutsideVisitRemarks
 import com.sunlightjetrans.henrypoc.billing.writePrescriptionRemarks
 import com.sunlightjetrans.henrypoc.common.FileStorage
@@ -71,12 +74,14 @@ private fun outsideModule(config: ApplicationConfig) = module {
                 Topic.診察終了 to listOf(requestOutpatientCosts),
                 Topic.外来会計の内容変更 to listOf(reviewOutpatientAccounting),
                 Topic.オーダーの内容変更 to listOf(writePrescriptionRemarks, reviewInpatientOrder),
-                Topic.入院の内容変更 to listOf(adjustMealsToDischarge, prepareCostCalendar, reviewDpcCoding, writeOutsideVisitRemarks),
+                Topic.入院の内容変更 to listOf(adjustMealsToDischarge, prepareCostCalendar, reviewDpcCoding, writeOutsideVisitRemarks, reviewInpatientInvoices),
                 Topic.投与の実施 to listOf(recordAdministrationCost),
                 Topic.施設基準の毎月の確認 to listOf(checkFacilityCriteria),
                 Topic.入院費用の毎日の取り込み to listOf(requestInpatientCosts),
                 Topic.入院費用の取り込み to listOf(importInpatientCosts),
-                Topic.入院費用の再計算 to listOf(recalculateInpatientCosts),
+                Topic.入院費用の再計算 to listOf(recalculateInpatientCosts, reviewInpatientInvoices),
+                Topic.患者の負担の変更 to listOf(reviewPatientInvoices),
+                Topic.入院一括処理 to listOf(processInvoiceBatchItem),
             ),
         )
     }

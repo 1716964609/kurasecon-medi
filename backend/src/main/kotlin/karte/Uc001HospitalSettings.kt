@@ -34,6 +34,7 @@ data class MedicalInstitutionInput(
     @GraphQLDescription("予定時刻から何分過ぎた投与に、予定超過の印を付けるか（UC-049 BR-126）。空なら、日が過ぎたものだけに付ける") val overdueAfterMinutes: Int? = null,
     @GraphQLDescription("直近 1 年間の救急搬送の受入件数。入院しなかった場合を含む（UC-054 BR-139）") val annualAmbulanceCount: Int? = null,
     @GraphQLDescription("外来の会計で最初に印刷する帳票（UC-061）") val outpatientDocuments: List<OutpatientDocumentKind> = OutpatientDocumentKind.entries,
+    @GraphQLDescription("0 円の入院の請求書を印刷しないか（UC-066 BR-191）") val skipsZeroInvoice: Boolean = false,
 )
 
 @GraphQLDescription("外来の会計で患者に渡す帳票")
@@ -249,7 +250,7 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
 
     private fun MedicalInstitutionInput.toRecord(id: Long) = MedicalInstitution(
         id, institutionCode, name, address, phoneNumber, accidentInsuranceCode, isTaxExempt, taxExemptFrom, administratorName, isRefillEnabled, overdueAfterMinutes, annualAmbulanceCount,
-        outpatientDocuments.distinct().joinToString(DOCUMENT_SEPARATOR),
+        outpatientDocuments.distinct().joinToString(DOCUMENT_SEPARATOR), skipsZeroInvoice,
     )
 
     private fun nextInstitutionId(): Long = TransactionManager.current().exec(

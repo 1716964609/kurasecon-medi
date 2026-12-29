@@ -984,4 +984,15 @@ class QueryCountTest : HenryTest() {
         day.assertConstant(before.first)
         revisions.assertConstant(before.second)
     }
+
+    @Test
+    fun `NFR-005 UC-066 入院請求の一覧と一括処理の結果`(): Unit = with(InpatientScene(this)) {
+        fun start(stays: List<Long>) = clerk.mutate("startInpatientInvoiceBatch", "costCalendarIds" to stays.map { calendarId(it) }, select = "batch { id }")["batch"].recordId.also { drainQueue() }
+        fun lines(batch: Long) = clerk.reading("invoiceBatch", "id" to batch, select = "lines { item { result errorMessage } patient { patientNumber } yearMonth }")
+        val billings = clerk.reading("inpatientBillings", "yearMonth" to "2026-06", select = "state patient { patientNumber } hospitalization { id } redProblems invoice { amount }")
+        val few = lines(start(listOf(finished()))).run()
+        val before = billings.run()
+        lines(start((1..3).map { finished() })).assertConstant(few)
+        billings.assertConstant(before)
+    }
 }

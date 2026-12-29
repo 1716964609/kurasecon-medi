@@ -4,6 +4,8 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.Topic
+import com.sunlightjetrans.henrypoc.common.enqueue
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.validate
 import java.time.LocalDate
@@ -82,12 +84,18 @@ private fun saved(insurance: PatientHealthInsurance) =
     SavedHealthInsurance(insurance, HealthInsurances.warnings(insurance), HealthInsurances.isClaimable(insurance.insuranceSystem))
 
 class InsuranceMutation : Mutation {
+    /** 会計で選べる組合せをそろえ、作成済みの請求に関わることを知らせる */
+    private fun changed(patientId: Long) {
+        InsuranceCombinations.sync(patientId)
+        enqueue(Topic.患者の負担の変更, patientId)
+    }
+
     @GraphQLDescription("UC-019：医療保険を登録し、会計で選べる組合せを作る")
     fun registerHealthInsurance(patientId: Long, input: HealthInsuranceInput): SavedHealthInsurance {
         PatientTable.lock(patientId)
         val record = input.toRecord(0, patientId)
         HealthInsurances.check(record)
-        return saved(PatientHealthInsuranceTable.add(record)).also { InsuranceCombinations.sync(patientId) }
+        return saved(PatientHealthInsuranceTable.add(record)).also { changed(patientId) }
     }
 
     @GraphQLDescription("UC-019：登録した医療保険の誤りを直す")
@@ -95,7 +103,7 @@ class InsuranceMutation : Mutation {
         val old = PatientHealthInsuranceTable.lock(id)
         val record = input.toRecord(id, old.patientId)
         HealthInsurances.check(record)
-        return saved(PatientHealthInsuranceTable.save(record)).also { InsuranceCombinations.sync(old.patientId) }
+        return saved(PatientHealthInsuranceTable.save(record)).also { changed(old.patientId) }
     }
 
     @GraphQLDescription("UC-019 BR-037：負担割合を、適用日から手動で変える。それより前の会計は古い割合のまま")
@@ -105,21 +113,21 @@ class InsuranceMutation : Mutation {
         PatientHealthInsuranceTable.save(old.copy(validTo = effectiveFrom.minusDays(1)))
         val new = HealthInsurances.normalized(old.copy(id = 0, burdenRate = burdenRate, validFrom = effectiveFrom))
         HealthInsurances.check(new)
-        return saved(PatientHealthInsuranceTable.add(new)).also { InsuranceCombinations.sync(old.patientId) }
+        return saved(PatientHealthInsuranceTable.add(new)).also { changed(old.patientId) }
     }
 
     @GraphQLDescription("UC-019：労災保険を登録する。番号は後で補える（A1）")
     fun registerAccidentInsurance(patientId: Long, input: AccidentInsuranceInput): PatientAccidentInsurance {
         PatientTable.lock(patientId)
         check(input)
-        return PatientAccidentInsuranceTable.add(input.toRecord(0, patientId)).also { InsuranceCombinations.sync(patientId) }
+        return PatientAccidentInsuranceTable.add(input.toRecord(0, patientId)).also { changed(patientId) }
     }
 
     @GraphQLDescription("UC-019 A1：労災保険の番号などを補う")
     fun updateAccidentInsurance(id: Long, input: AccidentInsuranceInput): PatientAccidentInsurance {
         val old = PatientAccidentInsuranceTable.lock(id)
         check(input)
-        return PatientAccidentInsuranceTable.save(input.toRecord(id, old.patientId))
+        return PatientAccidentInsuranceTable.save(input.toRecord(id, old.patientId)).also { changed(old.patientId) }
     }
 
     @GraphQLDescription("UC-019 A1：労災ではなかったので、健康保険に戻す。会計で使っていれば消せない")

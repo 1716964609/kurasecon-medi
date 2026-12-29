@@ -488,6 +488,7 @@ data class Invoice(
     @GraphQLDescription("請求日") val issuedOn: LocalDate,
     @GraphQLDescription("合計点数") val totalPoints: Int,
     @GraphQLDescription("保険診療の請求額") val insuranceAmount: BigDecimal,
+    @GraphQLDescription("食事と生活療養の標準負担額。外来では 0") val mealAmount: BigDecimal,
     @GraphQLDescription("保険外の請求額") val privateAmount: BigDecimal,
     @GraphQLDescription("割引") val discountAmount: BigDecimal,
     @GraphQLDescription("手動で書き換えた負担額。レセプトには影響しない") val overriddenAmount: BigDecimal? = null,
@@ -503,6 +504,7 @@ object InvoiceTable : RecordTable<Invoice>("invoice", "患者への請求") {
     val issuedOn = date("issued_on")
     val totalPoints = integer("total_points")
     val insuranceAmount = decimal("insurance_amount", 10, 2)
+    val mealAmount = decimal("meal_amount", 10, 2)
     val privateAmount = decimal("private_amount", 10, 2)
     val discountAmount = decimal("discount_amount", 10, 2)
     val overriddenAmount = decimal("overridden_amount", 10, 2).nullable()
@@ -519,6 +521,7 @@ object InvoiceTable : RecordTable<Invoice>("invoice", "患者への請求") {
         row[issuedOn],
         row[totalPoints],
         row[insuranceAmount],
+        row[mealAmount],
         row[privateAmount],
         row[discountAmount],
         row[overriddenAmount],
@@ -533,6 +536,7 @@ object InvoiceTable : RecordTable<Invoice>("invoice", "患者への請求") {
         to[issuedOn] = record.issuedOn
         to[totalPoints] = record.totalPoints
         to[insuranceAmount] = record.insuranceAmount
+        to[mealAmount] = record.mealAmount
         to[privateAmount] = record.privateAmount
         to[discountAmount] = record.discountAmount
         to[overriddenAmount] = record.overriddenAmount

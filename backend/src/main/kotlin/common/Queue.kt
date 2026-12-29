@@ -33,6 +33,9 @@ enum class Topic {
     オーダーの内容変更,
     入院の内容変更,
     投与の実施,
+
+    /** 保険、公費、限度額、減免の変更。対象は患者 */
+    患者の負担の変更,
     入院費用の取り込み,
     入院費用の再計算,
     入院一括処理,
@@ -73,6 +76,9 @@ class QueueWorker(private val handlers: JobHandlers) {
         while (runNext()) count++
         return count
     }
+
+    /** 待っている仕事を、一つだけ処理する */
+    fun step(): Boolean = runNext()
 
     private data class Job(val id: Long, val institutionId: Long, val topic: String, val targetId: Long, val attempts: Int)
 
