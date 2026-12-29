@@ -1,0 +1,98 @@
+package com.sunlightjetrans.henrypoc.karte
+
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.server.operations.Mutation
+import com.expediagroup.graphql.server.operations.Query
+import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.atJst
+import com.sunlightjetrans.henrypoc.common.reject
+import com.sunlightjetrans.henrypoc.common.serialize
+import com.sunlightjetrans.henrypoc.common.toJstDate
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.greaterEq
+import org.jetbrains.exposed.v1.core.less
+
+data class SessionInput(
+    val visitPurposeId: Long,
+    val doctorId: Long,
+    val scheduledAt: OffsetDateTime,
+    @GraphQLDescription("当日の備考。この受付だけで有効（BR-031）") val patientMemo: String? = null,
+    @GraphQLDescription("実日数に数えるか") val countsAsVisitDay: Boolean = true,
+)
+
+data class SessionView(val session: Session, val patient: Patient, val visitPurpose: VisitPurpose, val doctor: Staff)
+
+object Sessions {
+    fun on(date: LocalDate): List<Session> =
+        SessionTable.list { (SessionTable.scheduledAt greaterEq date.atJst()) and (SessionTable.scheduledAt less date.plusDays(1).atJst()) }
+
+    fun view(sessions: List<Session>): List<SessionView> {
+        val patients = PatientTable.listByIds(sessions.map { it.patientId })
+        val purposes = VisitPurposeTable.listByIds(sessions.map { it.visitPurposeId })
+        val doctors = StaffTable.listByIds(sessions.map { it.doctorId })
+        return sessions.map { SessionView(it, patients.getValue(it.patientId), purposes.getValue(it.visitPurposeId), doctors.getValue(it.doctorId)) }
+    }
+}
+
+class SessionQuery : Query {
+    @GraphQLDescription("UC-016：受付一覧。医師を渡すと、その医師の患者だけを返す")
+    fun sessions(
+        on: LocalDate? = null,
+        doctorId: Long? = null,
+        patientId: Long? = null,
+        status: SessionStatus? = null,
+    ): List<SessionView> = Sessions.on(on ?: AppClock.today())
+        .filter { (doctorId == null || it.doctorId == doctorId) && (patientId == null || it.patientId == patientId) && (status == null || it.status == status) }
+        .sortedWith(compareBy({ it.scheduledAt }, { it.id })).let(Sessions::view)
+}
+
+class SessionMutation : Mutation {
+    @GraphQLDescription("UC-016：外来患者を受け付ける。診療科が複数あるときは 1 件ずつ作る（BR-030）")
+    fun registerSession(patientId: Long, input: SessionInput): SessionView {
+        PatientTable.get(patientId)
+        check(patientId, input, 0)
+        return view(
+            SessionTable.add(
+                Session(0, patientId, input.visitPurposeId, input.doctorId, input.scheduledAt, SessionStatus.受付, input.patientMemo, input.countsAsVisitDay),
+            ),
+        )
+    }
+
+    @GraphQLDescription("UC-016：受付の内容を変える。診察が始まった後は、備考と実日数だけを変えられる")
+    fun updateSession(id: Long, input: SessionInput): SessionView {
+        val old = SessionTable.lock(id)
+        val new = old.copy(
+            visitPurposeId = input.visitPurposeId, doctorId = input.doctorId, scheduledAt = input.scheduledAt,
+            patientMemo = input.patientMemo, countsAsVisitDay = input.countsAsVisitDay,
+        )
+        val isMoved = new.visitPurposeId != old.visitPurposeId || new.doctorId != old.doctorId || !new.scheduledAt.isEqual(old.scheduledAt)
+        if (isMoved) {
+            if (old.status != SessionStatus.受付) reject("診察が始まった受付の、日時、来院目的、担当医は変えられない")
+            check(old.patientId, input, id)
+        }
+        return view(SessionTable.save(new))
+    }
+
+    @GraphQLDescription("UC-016 A2：間違えた受付を取り消す。診察が始まっていれば取り消せない")
+    fun cancelSession(id: Long): Boolean {
+        val session = SessionTable.lock(id)
+        if (session.status != SessionStatus.受付) reject("診察が始まった受付は取り消せない")
+        SessionTable.remove(id)
+        return true
+    }
+
+    private fun check(patientId: Long, input: SessionInput, id: Long) {
+        val date = input.scheduledAt.toJstDate()
+        val purpose = visitPurposeMaster.requireUsable(input.visitPurposeId, date)
+        val doctor = StaffTable.get(input.doctorId)
+        if (doctor.role != StaffRole.医師 || date !in doctor.employment) reject("担当医には、その日に在籍している医師を選ぶ")
+        serialize("session:$patientId")
+        if (Sessions.on(date).any { it.patientId == patientId && it.visitPurposeId == purpose.id && it.id != id }) {
+            reject("この患者は、同じ日に「${purpose.name}」で受付済みである", "BR-030")
+        }
+    }
+
+    private fun view(session: Session) = Sessions.view(listOf(session)).single()
+}
