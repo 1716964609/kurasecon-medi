@@ -8,7 +8,7 @@
 | 領域 | オーダー |
 | 主アクター | 医師 |
 | ゴール | 検査科が心電図、超音波などの検査の段取りを組める |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-059 生体検査オーダー、FR-060 日付未定オーダー |
 | 書き込むエンティティ | ORDER、ORDER_STATUS_HISTORY、PHYSIOLOGICAL_ORDER_ITEM |
 | 読み取るエンティティ | MEDICAL_PROCEDURE_MASTER、PATIENT、SESSION、HOSPITALIZATION |

@@ -423,4 +423,15 @@ class QueryCountTest : HenryTest() {
             clinic.doctor().mutate("orderLabTests", "header" to mapOf("hospitalizationId" to stay), "input" to mapOf("items" to listOf(mapOf("labTestId" to child))), select = "order { id }")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-039 生体検査のオーダー`() {
+        val clinic = clinic()
+        Masters.register(clinic.admin, "2026-06-01", "procedures" to (1..4).map { procedure("16000000$it", category = "60") })
+        val stay = clinic.admit(clinic.patient(), clinic.doctor())
+        assertConstant(clinic.admin.reading("orders", "hospitalizationId" to stay, select = "order { id } content { ... on PhysiologicalContent { items { procedure { name } } } }")) {
+            val input = mapOf("items" to listOf(mapOf("procedureCode" to "16000000$it")))
+            clinic.doctor().mutate("orderPhysiologicalTests", "header" to mapOf("hospitalizationId" to stay), "input" to input, select = "order { id }")
+        }
+    }
 }

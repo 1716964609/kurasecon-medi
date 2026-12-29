@@ -1,0 +1,63 @@
+package com.sunlightjetrans.henrypoc.order
+
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.server.operations.Mutation
+import com.expediagroup.graphql.server.operations.Query
+import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.Problems
+import com.sunlightjetrans.henrypoc.common.contains
+import com.sunlightjetrans.henrypoc.common.isValidOn
+import com.sunlightjetrans.henrypoc.common.reject
+import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
+
+data class PhysiologicalOrderItemInput(@GraphQLDescription("診療行為コード") val procedureCode: String, @GraphQLDescription("備考") val comment: String? = null)
+
+@GraphQLDescription("心電図、超音波などの生体検査")
+data class PhysiologicalOrderInput(val items: List<PhysiologicalOrderItemInput>) : OrderInput {
+    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
+        val procedures = NationalMasterLookup.proceduresOn(items.map { it.procedureCode }, context.masterDate)
+        problems.check(items.isNotEmpty()) { "検査項目を一つ以上選んでください" }
+        items.filter { it.procedureCode !in procedures }.forEach { problems.add("${context.masterDate} に有効な検査項目がありません：${it.procedureCode}") }
+        return OrderPlan(OrderKind.生体検査, context.date) { orderId ->
+            PhysiologicalOrderItemTable.addAll(items.map { PhysiologicalOrderItem(0, orderId, procedures.getValue(it.procedureCode).id, it.comment?.ifBlank { null }) })
+        }
+    }
+}
+
+data class PhysiologicalOrderItemView(val item: PhysiologicalOrderItem, val procedure: MedicalProcedureMaster)
+
+data class PhysiologicalContent(val items: List<PhysiologicalOrderItemView>) : OrderContent
+
+object PhysiologicalOrders {
+    private const val TEST_CATEGORY = "60"
+    private const val MAX_FOUND = 50
+
+    /** 診療識別 60（検査）の診療行為から探す */
+    fun search(keyword: String, date: LocalDate): List<MedicalProcedureMaster> = MedicalProcedureMasterTable.list(MAX_FOUND) {
+        (MedicalProcedureMasterTable.categoryCode eq TEST_CATEGORY) and (MedicalProcedureMasterTable.name contains keyword) and
+            isValidOn(MedicalProcedureMasterTable.validFrom, MedicalProcedureMasterTable.validTo, date)
+    }
+
+    fun of(orderIds: List<Long>): Map<Long, PhysiologicalContent> {
+        val items = PhysiologicalOrderItemTable.list { PhysiologicalOrderItemTable.orderId inList orderIds }
+        val procedures = MedicalProcedureMasterTable.listByIds(items.map { it.medicalProcedureMasterId })
+        val byOrder = items.groupBy({ it.orderId }) { PhysiologicalOrderItemView(it, procedures.getValue(it.medicalProcedureMasterId)) }
+        return orderIds.associateWith { PhysiologicalContent(byOrder[it].orEmpty()) }
+    }
+}
+
+class PhysiologicalOrderQuery : Query {
+    @GraphQLDescription("UC-039：生体検査の項目を名称で探す。50 件まで返す")
+    fun searchPhysiologicalTests(keyword: String, on: LocalDate? = null): List<MedicalProcedureMaster> {
+        if (keyword.isBlank()) reject("検査の名称を入力してください")
+        return PhysiologicalOrders.search(keyword.trim(), on ?: AppClock.today())
+    }
+}
+
+class PhysiologicalOrderMutation : Mutation {
+    @GraphQLDescription("UC-039：生体検査をオーダーする。日付が決まっていなければ、isDateUndecided を選ぶ（A1）")
+    fun orderPhysiologicalTests(header: OrderHeaderInput, input: PhysiologicalOrderInput): OrderView = OrderViews.of(Orders.place(header, input))
+}
