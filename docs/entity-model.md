@@ -3035,7 +3035,7 @@ Rp の中の薬品または器材。
 
 請求ファイル（UKE）。
 
-所管：レセコン。書き込み：UC-069、UC-072。
+所管：レセコン。書き込み：UC-069、UC-071、UC-072。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -3053,6 +3053,7 @@ Rp の中の薬品または器材。
 | total_points | 入れたレセプトの合計点数 ※ | Long | 19 | Not Null, Min: 0 |
 | submitted_at | オンライン請求システムで提出した日時 ※ | DateTime | - | Optional |
 | result_message | 作成に失敗した理由、または受理の検査の結果 ※ | String | 1000 | Optional |
+| return_file_id | 再請求のもとになった返戻ファイル。最初の請求では空 ※ | Long | 19 | Optional, Foreign Key (RETURN_FILE.id) |
 | generated_at | 作成日時 | DateTime | - | Not Null |
 
 #### Constraints
@@ -3084,8 +3085,11 @@ UKE の作成時に見つかった問題。
 | id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
 | medical_institution_id | 医療機関 | Long | 19 | Not Null, Foreign Key (MEDICAL_INSTITUTION.id) |
 | kind | 種類 | String | 10 | Not Null, Values: 原審査（HEN）, 再審査（SAH） |
-| treatment_month | 診療月 | String | 7 | Not Null |
+| treatment_month | 診療月。いくつもあるときは、最も古い月 ※ | String | 7 | Not Null |
 | payer | 保険 | String | 20 | Not Null, Values: 社会保険, 国民健康保険 |
+| processed_month | 審査支払機関が返戻した年月 ※ | String | 7 | Not Null |
+| content_hash | 同じファイルを見分けるための、内容のハッシュ（SHA-256） ※ | String | 64 | Not Null, Unique（医療機関ごと） |
+| storage_key | S3 での元のファイルの場所。再請求で、履歴をそのまま書き写す ※ | String | 500 | Not Null |
 | uploaded_at | アップロード日時 | DateTime | - | Not Null |
 | submitted_at | 再請求の提出日時 | DateTime | - | Optional |
 
@@ -3107,6 +3111,11 @@ UKE の作成時に見つかった問題。
 | scope | 入外 | String | 10 | Not Null, Values: 外来, 入院 |
 | reason | 理由 | String | 1000 | Not Null |
 | is_fixed | 修正済かどうか | Boolean | 1 | Not Null |
+| receipt_number | 返戻ファイルの中のレセプト番号 ※ | Integer | 10 | Not Null, Min: 1 |
+| treatment_month | レセプトの診療月 ※ | String | 7 | Not Null |
+| patient_name | ファイルに書かれた氏名。元のレセプトが見つからないときに示す ※ | String | 100 | Not Null |
+| code | 返戻事由コード ※ | String | 5 | Optional |
+| uke_file_id | 最後に出力した再請求ファイル ※ | Long | 19 | Optional, Foreign Key (UKE_FILE.id) |
 
 #### Constraints
 

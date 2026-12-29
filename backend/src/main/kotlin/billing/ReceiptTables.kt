@@ -234,6 +234,7 @@ data class UkeFile(
     @GraphQLDescription("入れたレセプトの合計点数") val totalPoints: Long,
     @GraphQLDescription("オンライン請求システムで提出した日時") val submittedAt: OffsetDateTime? = null,
     @GraphQLDescription("作成に失敗した理由、または受理の検査の結果") val resultMessage: String? = null,
+    @GraphQLDescription("再請求のもとになった返戻ファイル。最初の請求では空") val returnFileId: Long? = null,
     @GraphQLDescription("作成日時") val generatedAt: OffsetDateTime,
 )
 
@@ -251,6 +252,7 @@ object UkeFileTable : RecordTable<UkeFile>("uke_file", "請求ファイル") {
     val totalPoints = long("total_points")
     val submittedAt = timestampWithTimeZone("submitted_at").nullable()
     val resultMessage = varchar("result_message", 1000).nullable()
+    val returnFileId = long("return_file_id").nullable()
     val generatedAt = timestampWithTimeZone("generated_at")
 
     override fun idOf(record: UkeFile) = record.id
@@ -269,6 +271,7 @@ object UkeFileTable : RecordTable<UkeFile>("uke_file", "請求ファイル") {
         row[totalPoints],
         row[submittedAt],
         row[resultMessage],
+        row[returnFileId],
         row[generatedAt],
     )
     override fun write(to: UpdateBuilder<*>, record: UkeFile) {
@@ -285,6 +288,7 @@ object UkeFileTable : RecordTable<UkeFile>("uke_file", "請求ファイル") {
         to[totalPoints] = record.totalPoints
         to[submittedAt] = record.submittedAt
         to[resultMessage] = record.resultMessage
+        to[returnFileId] = record.returnFileId
         to[generatedAt] = record.generatedAt
     }
 }
@@ -334,8 +338,11 @@ data class ReturnFile(
     val id: Long = 0,
     @GraphQLDescription("医療機関") val medicalInstitutionId: Long,
     @GraphQLDescription("種類") val kind: ReturnFileKind,
-    @GraphQLDescription("診療月") val treatmentMonth: String,
+    @GraphQLDescription("診療月。いくつもあるときは、最も古い月") val treatmentMonth: String,
     @GraphQLDescription("保険") val payer: ReturnFilePayer,
+    @GraphQLDescription("審査支払機関が返戻した年月") val processedMonth: String,
+    @GraphQLDescription("同じファイルを見分けるための、内容のハッシュ（SHA-256）") val contentHash: String,
+    @GraphQLDescription("S3 での元のファイルの場所。再請求で、履歴をそのまま書き写す") val storageKey: String,
     @GraphQLDescription("アップロード日時") val uploadedAt: OffsetDateTime,
     @GraphQLDescription("再請求の提出日時") val submittedAt: OffsetDateTime? = null,
 )
@@ -345,6 +352,9 @@ object ReturnFileTable : RecordTable<ReturnFile>("return_file", "審査支払機
     val kind = enumerationByName("kind", 10, ReturnFileKind::class)
     val treatmentMonth = varchar("treatment_month", 7)
     val payer = enumerationByName("payer", 20, ReturnFilePayer::class)
+    val processedMonth = varchar("processed_month", 7)
+    val contentHash = varchar("content_hash", 64)
+    val storageKey = varchar("storage_key", 500)
     val uploadedAt = timestampWithTimeZone("uploaded_at")
     val submittedAt = timestampWithTimeZone("submitted_at").nullable()
 
@@ -355,6 +365,9 @@ object ReturnFileTable : RecordTable<ReturnFile>("return_file", "審査支払機
         row[kind],
         row[treatmentMonth],
         row[payer],
+        row[processedMonth],
+        row[contentHash],
+        row[storageKey],
         row[uploadedAt],
         row[submittedAt],
     )
@@ -363,6 +376,9 @@ object ReturnFileTable : RecordTable<ReturnFile>("return_file", "審査支払機
         to[kind] = record.kind
         to[treatmentMonth] = record.treatmentMonth
         to[payer] = record.payer
+        to[processedMonth] = record.processedMonth
+        to[contentHash] = record.contentHash
+        to[storageKey] = record.storageKey
         to[uploadedAt] = record.uploadedAt
         to[submittedAt] = record.submittedAt
     }
@@ -379,6 +395,11 @@ data class ReturnReason(
     @GraphQLDescription("入外") val scope: ReturnReasonScope,
     @GraphQLDescription("理由") val reason: String,
     @GraphQLDescription("修正済かどうか") val isFixed: Boolean,
+    @GraphQLDescription("返戻ファイルの中のレセプト番号") val receiptNumber: Int,
+    @GraphQLDescription("レセプトの診療月") val treatmentMonth: String,
+    @GraphQLDescription("ファイルに書かれた氏名。元のレセプトが見つからないときに示す") val patientName: String,
+    @GraphQLDescription("返戻事由コード") val code: String? = null,
+    @GraphQLDescription("最後に出力した再請求ファイル") val ukeFileId: Long? = null,
 )
 
 object ReturnReasonTable : RecordTable<ReturnReason>("return_reason", "差し戻されたレセプトの理由 1 件分") {
@@ -387,6 +408,11 @@ object ReturnReasonTable : RecordTable<ReturnReason>("return_reason", "差し戻
     val scope = enumerationByName("scope", 10, ReturnReasonScope::class)
     val reason = varchar("reason", 1000)
     val isFixed = bool("is_fixed")
+    val receiptNumber = integer("receipt_number")
+    val treatmentMonth = varchar("treatment_month", 7)
+    val patientName = varchar("patient_name", 100)
+    val code = varchar("code", 5).nullable()
+    val ukeFileId = long("uke_file_id").nullable()
 
     override fun idOf(record: ReturnReason) = record.id
     override fun read(row: ResultRow) = ReturnReason(
@@ -396,6 +422,11 @@ object ReturnReasonTable : RecordTable<ReturnReason>("return_reason", "差し戻
         row[scope],
         row[reason],
         row[isFixed],
+        row[receiptNumber],
+        row[treatmentMonth],
+        row[patientName],
+        row[code],
+        row[ukeFileId],
     )
     override fun write(to: UpdateBuilder<*>, record: ReturnReason) {
         to[returnFileId] = record.returnFileId
@@ -403,6 +434,11 @@ object ReturnReasonTable : RecordTable<ReturnReason>("return_reason", "差し戻
         to[scope] = record.scope
         to[reason] = record.reason
         to[isFixed] = record.isFixed
+        to[receiptNumber] = record.receiptNumber
+        to[treatmentMonth] = record.treatmentMonth
+        to[patientName] = record.patientName
+        to[code] = record.code
+        to[ukeFileId] = record.ukeFileId
     }
 }
 

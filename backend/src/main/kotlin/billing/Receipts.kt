@@ -144,8 +144,10 @@ object Receipts {
         val groups = ClaimGroups(days.map { it.combinationId } + existing.map { it.insuranceCombinationId })
         // 提出したファイルに入れたものは、返戻か取下げまで変えない（UC-069）
         val submitted = submittedOf(existing)
-        val fixed = submitted.map { groups.keyOf(it.insuranceCombinationId) to it.scope }.toSet()
-        val drafts = draftsOf(month, days.filter { groups.isClaimed(it.combinationId) }, groups).filter { it.key to it.scope !in fixed }
+        val fixed = submitted.groupBy { groups.keyOf(it.insuranceCombinationId) to it.scope }
+        val drafts = draftsOf(month, days.filter { groups.isClaimed(it.combinationId) }, groups).filter { draft ->
+            fixed[draft.key to draft.scope].orEmpty().none { it.periodStart <= draft.period.endInclusive && it.periodEnd >= draft.period.start }
+        }
         val old = (existing - submitted.toSet()).associateBy { Triple(groups.keyOf(it.insuranceCombinationId), it.scope, it.periodStart) }.toMutableMap()
         val wanted = drafts.map { Triple(it.key, it.scope, it.period.start) }.toSet()
         val new = mutableListOf<Receipt>()
@@ -173,6 +175,12 @@ object Receipts {
     /** 提出して、受理の結果を待っているか、受理されたレセプト */
     fun submittedOf(receipts: List<Receipt>): List<Receipt> {
         val files = UkeFileTable.listByIds(receipts.mapNotNull { it.ukeFileId }.toSet()).filterValues { it.status == UkeFileStatus.提出済 || it.status == UkeFileStatus.受理 }
+        return receipts.filter { it.ukeFileId in files }
+    }
+
+    /** 返戻の再請求ファイルに入れたレセプト。最初の請求のファイルには入れない（UC-071） */
+    fun reclaimedOf(receipts: List<Receipt>): List<Receipt> {
+        val files = UkeFileTable.listByIds(receipts.mapNotNull { it.ukeFileId }.toSet()).filterValues { it.returnFileId != null }
         return receipts.filter { it.ukeFileId in files }
     }
 

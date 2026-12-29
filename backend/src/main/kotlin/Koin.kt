@@ -70,7 +70,8 @@ private fun outsideModule(config: ApplicationConfig) = module {
     single<ElectronicPrescriptionService> { get<SimulatedElectronicPrescriptionService>() }
     single { SimulatedPaymentMachine() }
     single<PaymentMachine> { get<SimulatedPaymentMachine>() }
-    single<OnlineClaims> { SimulatedOnlineClaims() }
+    single { SimulatedOnlineClaims() }
+    single<OnlineClaims> { get<SimulatedOnlineClaims>() }
     single<FileStorage> {
         LocalFileStorage(Path.of(config.property("simulator.fileDirectory").getString()), config.property("simulator.maxFileBytes").getString().toLong())
     }

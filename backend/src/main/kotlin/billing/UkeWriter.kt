@@ -31,6 +31,9 @@ import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.neq
 
 /** ファイルに書けない理由。そのレセプトだけを外す */
+/** 再請求で引き継ぐ、返戻ファイルの内容。履歴は、審査支払機関が書いたままにする */
+class ReturnedOrigin(val searchNumber: String?, val history: List<String>)
+
 class UnwritableReceipt(message: String) : Exception(message)
 
 /** レセプトの内容のほかに、請求ファイルに書くもの */
@@ -94,14 +97,15 @@ class UkeWriter(private val institution: MedicalInstitution, private val claimMo
     private fun record(fields: List<String?>) { records += fields.joinToString(",") { it.orEmpty() } }
 
     /** 書けない内容があれば、何も足さずに [UnwritableReceipt] を投げる */
-    fun add(content: ReceiptContent, details: ClaimDetails, outside: List<OutsidePrescription>) {
+    fun add(content: ReceiptContent, details: ClaimDetails, outside: List<OutsidePrescription>, origin: ReturnedOrigin? = null) {
         val birthDate = content.patient.birthDate ?: throw UnwritableReceipt("生年月日が登録されていません")
         if (content.patient.sex == PatientSex.不明) throw UnwritableReceipt("性別が登録されていません")
         if (content.dpcPoints != 0) throw UnwritableReceipt("DPC の包括評価のレセプトは、別の記録条件仕様で請求します。このファイルには入れられません")
         if (content.insurance == null && content.subsidies.isEmpty()) throw UnwritableReceipt("請求先の保険または公費がありません")
         count++
-        val single = Single(content, details, birthDate)
+        val single = Single(content, details, birthDate, origin?.searchNumber)
         single.write(outside)
+        records += origin?.history.orEmpty()
         totalPoints += single.claimedPoints
     }
 
@@ -112,7 +116,7 @@ class UkeWriter(private val institution: MedicalInstitution, private val claimMo
     }
 
     /** 一つのレセプト */
-    private inner class Single(private val content: ReceiptContent, private val details: ClaimDetails, private val birthDate: LocalDate) {
+    private inner class Single(private val content: ReceiptContent, private val details: ClaimDetails, private val birthDate: LocalDate, private val searchNumber: String?) {
         private val receipt = content.receipt
         private val isInpatient = receipt.scope == ReceiptScope.入院
         private val subsidies = content.subsidies.take(MAX_SUBSIDIES)
@@ -161,7 +165,7 @@ class UkeWriter(private val institution: MedicalInstitution, private val claimMo
                 listOf(
                     "RE", "$count", kind(), YearMonth.parse(receipt.treatmentMonth).format(MONTH), UkeText.wide(content.patientName.trim().replace(SPACES, " "), 20), if (content.patient.sex == PatientSex.男) "1" else "2", birthDate.format(DAY),
                     if (isNational) "${100 - content.burdenRate!! * 10}" else null, details.admittedOn?.takeIf { isInpatient }?.format(DAY), details.wardCodes.joinToString("").takeIf { isInpatient }, limitCategory(),
-                    content.specialNotes.take(SpecialNotes.MAX).joinToString("") { it.take(2) }, null, content.patient.patientNumber.takeIf { it.matches(PATIENT_NUMBER) }, null, null, null, null, null, null, null,
+                    content.specialNotes.take(SpecialNotes.MAX).joinToString("") { it.take(2) }, null, content.patient.patientNumber.takeIf { it.matches(PATIENT_NUMBER) }, null, null, null, null, searchNumber, null, null,
                 ) + departments + listOf(UkeText.wide(PatientRules.toKatakana(content.patient.kana).replace(SPACES, ""), 40), null),
             )
         }

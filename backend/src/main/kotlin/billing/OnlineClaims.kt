@@ -1,15 +1,92 @@
 package com.sunlightjetrans.henrypoc.billing
 
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.server.operations.Mutation
+import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.FileStorage
+import com.sunlightjetrans.henrypoc.common.get
+import com.sunlightjetrans.henrypoc.common.institutionId
+import com.sunlightjetrans.henrypoc.common.notFound
+import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.karte.CheckDigit
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
-/** オンライン請求システム（審査支払機関）。ファイルを受け取り、受理のときの検査の結果を返す */
+@GraphQLDescription("審査支払機関に置いてある返戻ファイル")
+data class ReturnFileOffer(
+    val id: Long, val fileName: String, val kind: ReturnFileKind, val payer: ReturnFilePayer, val processedOn: LocalDate,
+    @GraphQLDescription("この日までダウンロードできる（BR-207）") val downloadableUntil: LocalDate,
+)
+
+/** オンライン請求システム（審査支払機関）。ファイルを受け取り、受理のときの検査の結果と、返戻ファイルを返す */
 interface OnlineClaims {
     /** 検査で見つかったエラー。なければ受理される */
     fun examine(file: ByteArray): List<String>
+
+    /** 医療機関に返戻されたファイル */
+    fun returnFiles(): List<ReturnFileOffer>
+
+    /** 期限を過ぎたものは断る（BR-207） */
+    fun download(returnFileId: Long): ByteArray
 }
 
 /** 本物には接続せず、ファイルの形式だけを検査する（C-003） */
 class SimulatedOnlineClaims : OnlineClaims {
+    private class Returned(val offer: ReturnFileOffer, val content: ByteArray)
+
+    private val ids = AtomicLong()
+    private val returned = ConcurrentHashMap<Long, List<Returned>>()
+    fun reset() = returned.clear()
+
+    override fun returnFiles(): List<ReturnFileOffer> = returned[institutionId()].orEmpty().map { it.offer }
+
+    override fun download(returnFileId: Long): ByteArray {
+        val file = returned[institutionId()].orEmpty().find { it.offer.id == returnFileId } ?: notFound("返戻ファイル")
+        if (AppClock.today() > file.offer.downloadableUntil) reject("返戻ファイルをダウンロードできるのは、3 か月以内だけです", "BR-207")
+        return file.content
+    }
+
+    /** 受け取った請求ファイルから、選んだレセプトを返戻する */
+    fun giveBack(claimFile: ByteArray, claims: List<SimulatedReturnInput>): ReturnFileOffer {
+        val today = AppClock.today()
+        val lines = claimFile.toString(UkeText.CHARSET).removeSuffix("\u001A").trimEnd().split("\r\n")
+        val institution = lines.first().split(",")
+        val receipts = lines.drop(1).dropLast(1).fold(mutableListOf<MutableList<String>>()) { all, line ->
+            if (line.startsWith("RE,")) all += mutableListOf(line) else all.last() += line
+            all
+        }
+        val month = today.format(MONTH)
+        val chosen = claims.mapIndexed { i, claim ->
+            val lines = receipts.getOrNull(claim.receiptNumber - 1) ?: notFound("レセプト")
+            // 1 桁の履歴の番号と合わせて、17～30 桁の数字にする
+            val search = "$month%014d".format(ids.incrementAndGet())
+            val (old, own) = lines.partition { it.first().isDigit() }
+            val data = own.map { line ->
+                if (!line.startsWith("RE,")) return@map line
+                line.split(",").toMutableList().also {
+                    it[1] = "${i + 1}"
+                    it[18] = search
+                }.joinToString(",")
+            }
+            val reasons = claim.reasons.map { "HR,$month,${it.category},,${it.code},${UkeText.wide(it.text)},${UkeText.wide(it.supplement.orEmpty())},,,$search,,,," }
+            data + reasons + old + (data + reasons + "RC,$search").mapIndexed { row, line -> "8,${old.size + row + 1},0,$line" }
+        }
+        val points = chosen.sumOf { claim -> claim.first { it.startsWith("HO,") || it.startsWith("KO,") }.split(",")[5].toLong() }
+        val header = listOf("HI", institution[1], month, institution[2], institution[3], institution[4], "", "00").joinToString(",")
+        val content = (listOf(header) + chosen.flatten() + "HG,${chosen.size},$points,99").joinToString("") { "$it\r\n" } + "\u001A"
+        val bytes = content.toByteArray(UkeText.CHARSET)
+        val parsed = ReturnFileFormat.parse(bytes)
+        val offer = ReturnFileOffer(ids.incrementAndGet(), if (parsed.kind == ReturnFileKind.`原審査（HEN）`) "RECEIPTC.HEN" else "RECEIPTC.SAH", parsed.kind, parsed.payer, today, today.plusMonths(3))
+        returned.merge(institutionId(), listOf(Returned(offer, bytes))) { before, new -> before + new }
+        return offer
+    }
+
+    private companion object {
+        val MONTH: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMM")
+    }
+
     override fun examine(file: ByteArray): List<String> {
         val text = file.toString(UkeText.CHARSET)
         if (!text.endsWith("\r\n\u001A")) return listOf("ファイルの終わりの記号がありません")
@@ -35,5 +112,20 @@ class SimulatedOnlineClaims : OnlineClaims {
             "保険者番号の検証番号が合いません".takeIf { all("HO").any { !CheckDigit.isValid(it[1].trim()) } },
             "公費の負担者番号の検証番号が合いません".takeIf { all("KO").any { !CheckDigit.isValid(it[1].trim()) } },
         )
+    }
+}
+
+data class SimulatedReturnReasonInput(
+    @GraphQLDescription("返戻区分。1～3 は原審査、4～9 は再審査") val category: Int, @GraphQLDescription("返戻事由コード") val code: String, val text: String, val supplement: String? = null,
+)
+
+data class SimulatedReturnInput(val receiptNumber: Int, val reasons: List<SimulatedReturnReasonInput>)
+
+class OnlineClaimsSimulatorMutation(private val simulator: SimulatedOnlineClaims, private val storage: FileStorage) : Mutation {
+    @GraphQLDescription("シミュレーター：審査支払機関が、受理したファイルの中のレセプトを返戻する")
+    fun returnSimulatedReceipts(claimFileId: Long, claims: List<SimulatedReturnInput>): ReturnFileOffer {
+        val file = UkeFileTable.get(claimFileId)
+        if (file.status != UkeFileStatus.受理) reject("受理したファイルではありません")
+        return simulator.giveBack(storage.open(storage.get(file.storageKey!!)).use { it.readBytes() }, claims)
     }
 }

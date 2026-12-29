@@ -1051,4 +1051,19 @@ class QueryCountTest : HenryTest() {
             receipts().filter { row -> row["receipt"]["status"].asString() == "通常" }.forEach { row -> clerk.mutate("holdReceipt", "id" to row["receipt"].recordId, select = "claimMonth") }
         }
     }
+    @Test
+    fun `NFR-005 UC-071 返戻ファイルの一覧と詳細`(): Unit = with(ClaimScene(this)) {
+        fun giveBack(patients: Int): Long {
+            repeat(patients) { settled() }
+            val claims = (1..patients).map { mapOf("receiptNumber" to it, "reasons" to listOf(mapOf("category" to 1, "code" to "S1011", "text" to "架空の理由"))) }
+            val offer = clerk.mutate("returnSimulatedReceipts", "claimFileId" to accepted()["file"].recordId, "claims" to claims, select = "id").recordId
+            val key = clerk.mutate("downloadReturnFile", "id" to offer, select = "storageKey").text("storageKey")
+            return clerk.mutate("importReturnFile", "storageKey" to key, select = "file { id }")["file"].recordId
+        }
+        val select = "file { id } receipts { patient { patientNumber } receipt { status } state reasons { reason } }"
+        val one = clerk.reading("returnFile", "id" to giveBack(1), select = select).run()
+        val many = clerk.reading("returnFile", "id" to giveBack(2), select = select)
+        many.assertConstant(one)
+        assertConstant(clerk.reading("returnFiles", "from" to "2026-07", "to" to "2026-07", select = select)) { giveBack(1) }
+    }
 }

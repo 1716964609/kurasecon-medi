@@ -4,6 +4,7 @@ import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.JST
 import com.sunlightjetrans.henrypoc.common.QueueWorker
 import com.sunlightjetrans.henrypoc.common.Scheduler
+import com.sunlightjetrans.henrypoc.billing.SimulatedOnlineClaims
 import com.sunlightjetrans.henrypoc.billing.SimulatedPaymentMachine
 import com.sunlightjetrans.henrypoc.karte.SimulatedAiAssistant
 import com.sunlightjetrans.henrypoc.order.SimulatedElectronicPrescriptionService
@@ -299,6 +300,7 @@ abstract class HenryTest {
         TestApp.koin.get<SimulatedQualificationVerifier>().reset()
         TestApp.koin.get<SimulatedAiAssistant>().reset()
         TestApp.koin.get<SimulatedPaymentMachine>().reset()
+        TestApp.koin.get<SimulatedOnlineClaims>().reset()
         TestApp.koin.get<SimulatedElectronicPrescriptionService>().reset()
         Tokens.clear()
         at("2026-06-15T09:00")

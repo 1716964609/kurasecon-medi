@@ -42,17 +42,17 @@ class ClaimFiles(private val storage: FileStorage, private val online: OnlineCla
         requireInstitutionCode()
         serialize("claim-files")
         if (UkeFileTable.exists { UkeFileTable.status eq UkeFileStatus.作成中 }) reject("ほかの職員が請求ファイルを作成しています。しばらくしてから、やり直してください")
-        val file = UkeFileTable.add(UkeFile(0, institutionId(), claimMonth.toString(), payer, purpose, scope, null, FILE_NAME, null, UkeFileStatus.作成中, 0, 0, null, null, AppClock.now()))
+        val file = UkeFileTable.add(UkeFile(0, institutionId(), claimMonth.toString(), payer, purpose, scope, null, FILE_NAME, null, UkeFileStatus.作成中, 0, 0, null, null, null, AppClock.now()))
         enqueue(Topic.請求ファイル作成, file.id)
         return file
     }
 
     /** 記録条件仕様では、都道府県 2 桁、点数表 1 桁、医療機関コード 7 桁に分けて書く */
-    private fun requireInstitutionCode() = MedicalInstitutionTable.get(institutionId()).also {
+    fun requireInstitutionCode() = MedicalInstitutionTable.get(institutionId()).also {
         if (!it.institutionCode.matches(INSTITUTION_CODE)) reject("医療機関番号を、都道府県、点数表、医療機関コードの順の 10 桁の数字で登録してください")
     }
 
-    private class Made(val content: ByteArray?, val receipts: List<Receipt>, val points: Long, val errors: List<Pair<Long?, ReceiptProblem>>)
+    class Made(val content: ByteArray?, val receipts: List<Receipt>, val points: Long, val errors: List<Pair<Long?, ReceiptProblem>>)
 
     /** 裏側の処理。失敗しても「作成中」のまま残さず、次の作成を妨げない */
     fun make(fileId: Long) {
@@ -64,14 +64,21 @@ class ClaimFiles(private val storage: FileStorage, private val online: OnlineCla
             UkeFileTable.overwrite(file.copy(status = UkeFileStatus.失敗, resultMessage = (error as? BusinessException)?.reasons?.joinToString("／")?.take(MAX_RESULT) ?: "システムの中で問題が起きました。やり直してください"))
             return
         }
-        UkeGenerationErrorTable.addAll(made.errors.map { (patientId, problem) -> UkeGenerationError(0, fileId, patientId, kindOf(problem.kind), problem.message.take(MAX_ERROR)) })
-        if (made.content == null) {
-            UkeFileTable.overwrite(file.copy(status = UkeFileStatus.失敗, resultMessage = "ファイルに入れられるレセプトがありません"))
-            return
-        }
-        val stored = storage.save(file.medicalInstitutionId, MIME_TYPE, made.content.inputStream())
-        UkeFileTable.overwrite(file.copy(status = UkeFileStatus.作成済, storageKey = stored.key, receiptCount = made.receipts.size, totalPoints = made.points, generatedAt = AppClock.now()))
+        store(file, made)
         if (file.purpose == UkeFilePurpose.請求用) ReceiptTable.getAll(made.receipts.map { it.id }).forEach { ReceiptTable.overwrite(it.copy(ukeFileId = fileId)) }
+    }
+
+    /** 作った内容と、見つかった問題を保存する */
+    fun store(file: UkeFile, made: Made): UkeFile {
+        UkeGenerationErrorTable.addAll(made.errors.map { (patientId, problem) -> UkeGenerationError(0, file.id, patientId, kindOf(problem.kind), problem.message.take(MAX_ERROR)) })
+        val saved = if (made.content == null) {
+            file.copy(status = UkeFileStatus.失敗, resultMessage = "ファイルに入れられるレセプトがありません")
+        } else {
+            val stored = storage.save(file.medicalInstitutionId, MIME_TYPE, made.content.inputStream())
+            file.copy(status = UkeFileStatus.作成済, storageKey = stored.key, receiptCount = made.receipts.size, totalPoints = made.points, generatedAt = AppClock.now())
+        }
+        UkeFileTable.overwrite(saved)
+        return saved
     }
 
     /** 知らせるだけの、UKE にない問題は記録しない */
@@ -89,17 +96,22 @@ class ClaimFiles(private val storage: FileStorage, private val online: OnlineCla
             UkeFileScope.入院のみ -> listOf(ReceiptScope.入院)
             UkeFileScope.外来のみ -> listOf(ReceiptScope.外来)
         }
-        val targets = (all - Receipts.submittedOf(all).toSet())
+        val targets = (all - Receipts.submittedOf(all).toSet() - Receipts.reclaimedOf(all).toSet())
             // BR-205：テスト患者は、請求ファイルに入れない
             .filter { it.scope in scopes && it.status !in ReceiptHolds.HELD && groups.payerOf(it.insuranceCombinationId) == file.payer && !PatientRules.isExcludedFromClaim(patients.getValue(it.patientId)) }
             .sortedWith(compareBy({ patients.getValue(it.patientId).patientNumber }, { it.scope }, { it.treatmentMonth }, { it.periodStart }))
-        val problems = ReceiptChecks.of(targets).mapValues { (_, found) -> found.filter { it.kind in RECORDED } }
-        val errors = targets.flatMap { receipt -> problems.getValue(receipt.id).map<ReceiptProblem, Pair<Long?, ReceiptProblem>> { receipt.patientId to it } }.toMutableList()
+        val made = write(file, targets, emptyMap())
         val withoutReceipt = ReceiptChecks.withoutReceipt(treated, all).filter { it.scope in scopes }
         val others = PatientTable.listByIds(withoutReceipt.map { it.patientId }.toSet())
-        errors += withoutReceipt.filterNot { PatientRules.isExcludedFromClaim(others.getValue(it.patientId)) }.map { it.patientId to it.problem }
+        return Made(made.content, made.receipts, made.points, made.errors + withoutReceipt.filterNot { PatientRules.isExcludedFromClaim(others.getValue(it.patientId)) }.map { it.patientId to it.problem })
+    }
+
+    /** レセプトを点検し、問題のないものを書く。再請求では、元の返戻の内容を [origins] で渡す */
+    fun write(file: UkeFile, targets: List<Receipt>, origins: Map<Long, ReturnedOrigin>): Made {
+        val problems = ReceiptChecks.of(targets).mapValues { (_, found) -> found.filter { it.kind in RECORDED } }
+        val errors = targets.flatMap { receipt -> problems.getValue(receipt.id).map<ReceiptProblem, Pair<Long?, ReceiptProblem>> { receipt.patientId to it } }.toMutableList()
         val isForClaim = file.purpose == UkeFilePurpose.請求用
-        val writer = UkeWriter(requireInstitutionCode(), claimMonth, file.payer)
+        val writer = UkeWriter(requireInstitutionCode(), YearMonth.parse(file.claimMonth), file.payer)
         val written = mutableListOf<Receipt>()
         // 点検用は、直す前の内容を確かめるためのものなので、問題のあるレセプトも入れる
         for (chunk in targets.filter { receipt -> !isForClaim || problems.getValue(receipt.id).none { it.blocksClaim } }.chunked(CHUNK)) {
@@ -107,7 +119,7 @@ class ClaimFiles(private val storage: FileStorage, private val online: OnlineCla
             val details = ClaimDetails.of(contents.values.toList())
             for (receipt in chunk) {
                 try {
-                    writer.add(contents.getValue(receipt.id), details.getValue(receipt.id), if (isForClaim) emptyList() else ReceiptContents.outsidePrescriptionsOf(receipt))
+                    writer.add(contents.getValue(receipt.id), details.getValue(receipt.id), if (isForClaim) emptyList() else ReceiptContents.outsidePrescriptionsOf(receipt), origins[receipt.id])
                     written += receipt
                 } catch (e: UnwritableReceipt) {
                     errors += receipt.patientId to ReceiptProblem(ReceiptProblemKind.記録不可, e.message!!)
@@ -130,6 +142,8 @@ class ClaimFiles(private val storage: FileStorage, private val online: OnlineCla
         val current = ReceiptTable.list { ReceiptTable.ukeFileId eq fileId }
         val isChanged = current.size != file.receiptCount || current.sumOf { it.totalPoints.toLong() } != file.totalPoints || current.any { it.status in ReceiptHolds.HELD }
         if (isChanged) reject("ファイルを作成した後に、会計、保留、または新しいファイルの作成で、内容が変わっています。作り直してください")
+        // UC-071 手順 8：返戻の再請求なら、返戻ファイルにも提出した日時を残す
+        file.returnFileId?.let { ReturnFileTable.save(ReturnFileTable.lock(it).copy(submittedAt = AppClock.now())) }
         return UkeFileTable.save(file.copy(status = UkeFileStatus.提出済, submittedAt = AppClock.now()))
     }
 
@@ -153,8 +167,8 @@ class ClaimFiles(private val storage: FileStorage, private val online: OnlineCla
     }
 
     companion object {
-        private const val FILE_NAME = "RECEIPTC.UKE"
-        private const val MIME_TYPE = "application/octet-stream"
+        const val FILE_NAME = "RECEIPTC.UKE"
+        const val MIME_TYPE = "application/octet-stream"
         private const val DEADLINE_DAY = 10
         private const val CHUNK = 200
         private const val MAX_RESULT = 1000
