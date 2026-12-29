@@ -12,4 +12,6 @@ val orderModule = module {
     single { LabTestMutation() } bind Mutation::class
     single { OrderSetQuery() } bind Query::class
     single { OrderSetMutation() } bind Mutation::class
+    single { RegularPrescriptionQuery() } bind Query::class
+    single { RegularPrescriptionMutation() } bind Mutation::class
 }

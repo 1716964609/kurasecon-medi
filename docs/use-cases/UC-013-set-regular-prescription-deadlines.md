@@ -8,7 +8,7 @@
 | 領域 | 院内マスター |
 | 主アクター | 薬剤師、医師 |
 | ゴール | 病院全体が同じ日、同じ時刻までに定期処方を出し終える |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-015 定期処方の締切 |
 | 書き込むエンティティ | REGULAR_PRESCRIPTION_SCHEDULE、REGULAR_PRESCRIPTION_SCHEDULE_WARD、REGULAR_PRESCRIPTION_DATE |
 | 読み取るエンティティ | WARD、STAFF_PERMISSION |
