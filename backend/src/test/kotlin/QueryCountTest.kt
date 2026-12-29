@@ -465,4 +465,13 @@ class QueryCountTest : HenryTest() {
             clinic.staff().mutate("updateRehabilitation", "orderId" to order, "startDate" to "2026-06-15", "input" to input(), select = "order { id }")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-042 食事のオーダー`() {
+        val clinic = clinic()
+        val stay = clinic.admit(clinic.patient(), clinic.doctor())
+        assertConstant(clinic.admin.reading("orders", "hospitalizationId" to stay, select = "order { id } content { ... on MealContent { detail { stapleFood } } }")) {
+            clinic.doctor().mutate("orderMeal", "header" to mapOf("hospitalizationId" to stay), "input" to mapOf("startTiming" to "朝", "stapleFood" to "架空の米飯"), select = "order { id }")
+        }
+    }
 }

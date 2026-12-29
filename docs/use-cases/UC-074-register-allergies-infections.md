@@ -9,7 +9,7 @@
 | 主アクター | 医師、看護師 |
 | 協力者 | その他の職員 |
 | ゴール | 危険な薬や食事と、感染の広がりを、だれもが先に気づける |
-| 状態 | In Progress |
+| 状態 | Implemented |
 | 対応する要求 | FR-130 アレルギーと感染症 |
 | 書き込むエンティティ | PATIENT_ALLERGY、PATIENT_ALLERGY_CONFIRMATION、PATIENT_INFECTION |
 | 読み取るエンティティ | PATIENT、STAFF |

@@ -22,6 +22,7 @@ import com.sunlightjetrans.henrypoc.order.ElectronicPrescriptionService
 import com.sunlightjetrans.henrypoc.order.HpkiAuthenticator
 import com.sunlightjetrans.henrypoc.order.SimulatedElectronicPrescriptionService
 import com.sunlightjetrans.henrypoc.order.SimulatedHpkiAuthenticator
+import com.sunlightjetrans.henrypoc.order.adjustMealsToDischarge
 import com.sunlightjetrans.henrypoc.order.orderModule
 import io.ktor.server.application.*
 import io.ktor.server.config.ApplicationConfig
@@ -54,7 +55,7 @@ private fun outsideModule(config: ApplicationConfig) = module {
             mapOf(
                 Topic.診察終了 to listOf(requestOutpatientCosts),
                 Topic.オーダーの内容変更 to listOf(writePrescriptionRemarks),
-                Topic.入院の内容変更 to listOf(prepareCostCalendar, writeOutsideVisitRemarks),
+                Topic.入院の内容変更 to listOf(adjustMealsToDischarge, prepareCostCalendar, writeOutsideVisitRemarks),
             ),
         )
     }

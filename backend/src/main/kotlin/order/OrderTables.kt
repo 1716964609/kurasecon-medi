@@ -638,6 +638,7 @@ data class MealOrderDetail(
     @GraphQLDescription("経管食") val tubeFeeding: String? = null,
     @GraphQLDescription("飲料") val drink: String? = null,
     @GraphQLDescription("注意事項") val caution: String? = null,
+    @GraphQLDescription("退院によって終了日を入れたか。退院を取り消すと、終了日を空に戻す") val isEndedByDischarge: Boolean,
 )
 
 object MealOrderDetailTable : RecordTable<MealOrderDetail>("meal_order_detail", "食事オーダーの内容") {
@@ -653,6 +654,7 @@ object MealOrderDetailTable : RecordTable<MealOrderDetail>("meal_order_detail", 
     val tubeFeeding = varchar("tube_feeding", 100).nullable()
     val drink = varchar("drink", 100).nullable()
     val caution = varchar("caution", 500).nullable()
+    val isEndedByDischarge = bool("is_ended_by_discharge")
 
     override fun idOf(record: MealOrderDetail) = record.id
     override fun read(row: ResultRow) = MealOrderDetail(
@@ -669,6 +671,7 @@ object MealOrderDetailTable : RecordTable<MealOrderDetail>("meal_order_detail", 
         row[tubeFeeding],
         row[drink],
         row[caution],
+        row[isEndedByDischarge],
     )
     override fun write(to: UpdateBuilder<*>, record: MealOrderDetail) {
         to[orderId] = record.orderId
@@ -683,6 +686,7 @@ object MealOrderDetailTable : RecordTable<MealOrderDetail>("meal_order_detail", 
         to[tubeFeeding] = record.tubeFeeding
         to[drink] = record.drink
         to[caution] = record.caution
+        to[isEndedByDischarge] = record.isEndedByDischarge
     }
 }
 

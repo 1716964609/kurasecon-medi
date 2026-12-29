@@ -2181,6 +2181,7 @@ Rp の中の薬品または器材。
 | tube_feeding | 経管食 | String | 100 | Optional |
 | drink | 飲料 | String | 100 | Optional |
 | caution | 注意事項 | String | 500 | Optional |
+| is_ended_by_discharge | 退院によって終了日を入れたか。退院を取り消すと、終了日を空に戻す ※ | Boolean | 1 | Not Null |
 
 #### Constraints
 

@@ -48,6 +48,7 @@ object OrderViews {
         OrderKind.生体検査 -> PhysiologicalOrders.of(ids)
         OrderKind.照射 -> ImagingOrders.of(ids)
         OrderKind.リハビリ -> Rehabilitations.of(ids)
+        OrderKind.食事 -> Meals.of(ids)
         else -> reject("まだ使えない種類のオーダーです")
     }
 }
