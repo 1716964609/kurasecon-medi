@@ -23,4 +23,6 @@ val karteModule = module {
     single { RecordTemplateMutation() } bind Mutation::class
     single { PatientQuery() } bind Query::class
     single { PatientMutation() } bind Mutation::class
+    single { PatientFileQuery() } bind Query::class
+    single { PatientFileMutation(get()) } bind Mutation::class
 }

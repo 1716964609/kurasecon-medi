@@ -4,10 +4,14 @@ import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.JST
 import com.sunlightjetrans.henrypoc.common.QueueWorker
 import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.content.ByteArrayContent
 import io.ktor.server.testing.TestApplication
 import java.sql.DriverManager
 import java.time.Clock
@@ -127,7 +131,25 @@ open class Api(private val token: () -> String?, private val institutionId: Long
 }
 
 class User(val staffId: Long, val email: String, val institutionId: Long, val password: String, val otpSecret: String) :
-    Api({ Tokens.of(email, password, otpSecret) }, institutionId)
+    Api({ Tokens.of(email, password, otpSecret) }, institutionId) {
+    /** ファイルを送り、状態コードと答えを返す */
+    fun upload(content: ByteArray, mimeType: String): Pair<Int, JsonNode> = runBlocking {
+        val response = TestApp.client.post("/files") {
+            header("Authorization", "Bearer ${Tokens.of(email, password, otpSecret)}")
+            header("X-Medical-Institution-Id", institutionId.toString())
+            setBody(ByteArrayContent(content, ContentType.parse(mimeType)))
+        }
+        response.status.value to TestApp.json.readTree(response.bodyAsText())
+    }
+
+    fun download(key: String): Pair<Int, ByteArray> = runBlocking {
+        val response = TestApp.client.get("/files/$key") {
+            header("Authorization", "Bearer ${Tokens.of(email, password, otpSecret)}")
+            header("X-Medical-Institution-Id", institutionId.toString())
+        }
+        response.status.value to response.bodyAsBytes()
+    }
+}
 
 /** 時計を動かすとログインの期限が切れるので、そのときはログインし直す */
 private object Tokens {
@@ -161,6 +183,25 @@ class Clinic(val id: Long, val admin: User) {
         permissions.forEach { admin.mutate("grantPermission", "staffId" to staffId, "permission" to it, select = "permissions") }
         return HenryTest.activate(staffId, email, id)
     }
+
+    private var patients = 0
+
+    /** 架空の患者を登録し、番号を返す */
+    fun patient(name: String = "架空 患者${patients + 1}", birthDate: String? = "1980-04-01", vararg more: Pair<String, Any?>): Long {
+        val number = ++patients
+        val input = mapOf("patientNumber" to "P$number", "name" to name, "kana" to "カクウ カンジャ$number", "birthDate" to birthDate, "sex" to "女") + more
+        return admin.mutate("registerPatient", "input" to input, select = "patient { id }")["patient"].recordId
+    }
+
+    fun visitPurpose(name: String = "内科"): Long =
+        admin.query("visitPurposes", select = "id name").rows.firstOrNull { it.text("name") == name }?.recordId
+            ?: admin.mutate("registerVisitPurpose", "input" to mapOf("name" to name, "sortOrder" to 1), select = "id").recordId
+
+    /** 受付を作り、番号を返す */
+    fun session(patientId: Long, doctor: User, at: String = "2026-06-15T10:00:00+09:00", purpose: String = "内科"): Long = admin.mutate(
+        "registerSession", "patientId" to patientId,
+        "input" to mapOf("visitPurposeId" to visitPurpose(purpose), "doctorId" to doctor.staffId, "scheduledAt" to at), select = "session { id }",
+    )["session"].recordId
 
     fun doctor(vararg permissions: String, input: Map<String, Any?> = emptyMap()) =
         staff("医師", "医師", *permissions, input = input)

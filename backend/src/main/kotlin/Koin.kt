@@ -1,7 +1,9 @@
 package com.sunlightjetrans.henrypoc
 
 import com.sunlightjetrans.henrypoc.billing.billingModule
+import com.sunlightjetrans.henrypoc.common.FileStorage
 import com.sunlightjetrans.henrypoc.common.JobHandlers
+import com.sunlightjetrans.henrypoc.common.LocalFileStorage
 import com.sunlightjetrans.henrypoc.common.QueueWorker
 import com.sunlightjetrans.henrypoc.karte.IdentityProvider
 import com.sunlightjetrans.henrypoc.karte.SetupKey
@@ -24,6 +26,9 @@ private fun outsideModule(config: ApplicationConfig) = module {
         SimulatedIdentityProvider(file, iterations)
     }
     single<IdentityProvider> { get<SimulatedIdentityProvider>() }
+    single<FileStorage> {
+        LocalFileStorage(Path.of(config.property("simulator.fileDirectory").getString()), config.property("simulator.maxFileBytes").getString().toLong())
+    }
     single { JobHandlers(emptyMap()) }
     single { QueueWorker(get()) }
 }

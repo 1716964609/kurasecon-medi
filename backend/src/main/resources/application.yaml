@@ -19,3 +19,6 @@ setup:
 # 外部のサービスの代わりに、アプリの中で動くもの
 simulator:
   identityFile: "local-data/identity.json"
+  fileDirectory: "local-data/files"
+  # 1 ファイルの最大は 5 GB（BR-029）
+  maxFileBytes: "5368709120"
