@@ -253,6 +253,24 @@ class Clinic(val id: Long, val admin: User) {
         "registerFacilityMedicine", "input" to mapOf("medicineCode" to code, "name" to name, "dosageForms" to form, "unit" to unit), select = "id",
     ).recordId
 
+    fun injectionInput(medicineId: Long, vararg times: String, days: Int = 1, dose: Int = 100) = mapOf(
+        "days" to days,
+        "rps" to listOf(
+            mapOf(
+                "injectionTechnique" to "点滴", "timings" to times.ifEmpty { arrayOf("09:00") }.map { mapOf("scheduledTime" to it) },
+                "items" to listOf(mapOf("facilityMedicineId" to medicineId, "dose" to "$dose")),
+            ),
+        ),
+    )
+
+    /** 入院の注射をオーダーし、職員が受諾する。番号を返す */
+    fun inject(doctor: User, stayId: Long, medicineId: Long, vararg times: String, days: Int = 1): Long {
+        val header = mapOf("hospitalizationId" to stayId, "acceptsWarnings" to true)
+        val order = doctor.mutate("orderInjection", "header" to header, "input" to injectionInput(medicineId, *times, days = days), select = "order { id }")["order"].recordId
+        admin.mutate("acceptOrders", "ids" to listOf(order), select = "order { id }")
+        return order
+    }
+
     fun usage(name: String = "1 日 3 回毎食後", isAsNeeded: Boolean = false): Long =
         admin.query("dosageUsages", select = "id name").rows.firstOrNull { it.text("name") == name }?.recordId
             ?: admin.mutate("registerDosageUsage", "input" to mapOf("name" to name, "isAsNeeded" to isAsNeeded), select = "id").recordId

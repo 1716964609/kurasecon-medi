@@ -539,4 +539,17 @@ class QueryCountTest : HenryTest() {
             doctor.mutate("changeInjection", "id" to order, "change" to mapOf("acceptsWarnings" to true), "input" to input(200), select = "order { id }")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-048 注射ラベルのプレビュー`() {
+        val clinic = clinic()
+        val doctor = clinic.doctor()
+        val patient = clinic.patient()
+        val stay = clinic.admit(patient, doctor)
+        assertConstant(clinic.admin.reading("labelPreview", "kind" to "注射ラベル", "patientId" to patient, select = "patient { name } task { rp { items { name } } } isAlreadyPrinted")) {
+            Masters.register(clinic.admin, "2026-06-0$it", "medicines" to (1..it).map { n -> Masters.medicine("$n", form = "注射") })
+            clinic.inject(doctor, stay, clinic.medicine("$it", "架空の注射薬$it", form = "注射", unit = "mL"))
+            clinic.admin.mutate("printLabels", "kind" to "注射ラベル", "patientId" to patient, select = "label { code }")
+        }
+    }
 }

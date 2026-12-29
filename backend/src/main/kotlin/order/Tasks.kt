@@ -42,12 +42,13 @@ object Tasks {
             timings.sortedBy { it.timingNumber }.map { Task(0, rp.orderId, rp.id, start.plusDays(offset.toLong()), it.scheduledTime, it.timing?.name, TaskStatus.未投与) }
         }
 
-    /** 1 日分か、一つの入院の期間だけを読む */
-    fun list(from: LocalDate, to: LocalDate, hospitalizationId: Long?, wardId: Long?): List<TaskView> {
+    /** 1 日分か、一つの入院または患者の期間だけを読む */
+    fun list(from: LocalDate, to: LocalDate, hospitalizationId: Long? = null, wardId: Long? = null, patientId: Long? = null): List<TaskView> {
         val columns = TaskTable.columns
         val tasks = TaskTable.join(OrderTable, JoinType.INNER, TaskTable.orderId, OrderTable.id).select(columns)
             .where { (TaskTable.scheduledDate greaterEq from) and (TaskTable.scheduledDate lessEq to) and (OrderTable.status notInList Orders.CLOSED) }
             .apply { if (hospitalizationId != null) andWhere { OrderTable.hospitalizationId eq hospitalizationId } }
+            .apply { if (patientId != null) andWhere { OrderTable.patientId eq patientId } }
             .map { row: ResultRow -> TaskTable.read(row) }
         return view(tasks).filter { wardId == null || it.second == wardId }.map { it.first }
             .filter { view -> view.rp?.rp?.discontinuedFrom.let { it == null || view.task.scheduledDate < it } }

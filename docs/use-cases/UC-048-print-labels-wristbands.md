@@ -8,7 +8,7 @@
 | 領域 | 実施・部門 |
 | 主アクター | 薬剤師、看護師 |
 | ゴール | 薬も患者もバーコードで識別できる |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-071 ラベルとリストバンド |
 | 書き込むエンティティ | BARCODE_LABEL |
 | 読み取るエンティティ | PATIENT、HOSPITALIZATION、ORDER_RP、TASK |

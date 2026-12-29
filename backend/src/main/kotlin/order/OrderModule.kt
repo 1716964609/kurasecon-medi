@@ -40,4 +40,6 @@ val orderModule = module {
     single { OrderApprovals(get()) }
     single { OrderApprovalMutation(get()) } bind Mutation::class
     single { OrderChangeMutation(get()) } bind Mutation::class
+    single { BarcodeLabelQuery() } bind Query::class
+    single { BarcodeLabelMutation() } bind Mutation::class
 }

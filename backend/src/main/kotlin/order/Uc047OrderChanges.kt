@@ -96,6 +96,7 @@ class OrderChanges(private val prescriptions: ElectronicPrescriptions) {
             }
             OrderKind.検体検査, OrderKind.生体検査, OrderKind.照射, OrderKind.会計依頼, OrderKind.輸血 -> error("期間のないオーダー")
         }
+        BarcodeLabels.invalidate(orderId, from, chosen?.id)
         val saved = OrderTable.save(order.copy(endDate = endDate, status = Orders.pending()))
         Orders.recordStatus(saved, "$from から中止${reason?.let { "：$it" }.orEmpty()}", OrderDescriptions.differences(before, OrderViews.of(saved)))
         Orders.notify(saved)

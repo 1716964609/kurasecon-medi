@@ -173,6 +173,7 @@ object Orders {
     /** 状態を変え、理由を履歴に残し、会計に知らせる */
     fun close(order: Order, status: OrderStatus, reason: String?): Order {
         val saved = OrderTable.save(order.copy(status = status))
+        if (status in CLOSED) BarcodeLabels.invalidate(order.id)
         recordStatus(saved, reason)
         notify(saved)
         return saved
