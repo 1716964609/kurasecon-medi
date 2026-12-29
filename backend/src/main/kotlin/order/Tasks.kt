@@ -2,14 +2,20 @@ package com.sunlightjetrans.henrypoc.order
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Query
+import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.JST
+import com.sunlightjetrans.henrypoc.common.institutionId
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.karte.HospitalizationTable
 import com.sunlightjetrans.henrypoc.karte.Hospitalizations
+import com.sunlightjetrans.henrypoc.karte.MedicalInstitutionTable
 import com.sunlightjetrans.henrypoc.karte.Patient
 import com.sunlightjetrans.henrypoc.karte.PatientAlerts
 import com.sunlightjetrans.henrypoc.karte.PatientTable
 import com.sunlightjetrans.henrypoc.karte.Precautions
+import com.sunlightjetrans.henrypoc.karte.StaffTable
 import java.time.LocalDate
+import java.time.LocalTime
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
@@ -33,6 +39,9 @@ data class TaskView(
     val wardName: String?,
     val roomName: String?,
     @GraphQLDescription("取り消していない、実施またはスキップの記録") val record: AdministrationRecord?,
+    val performerName: String?,
+    @GraphQLDescription("いまの状態。予定日を過ぎても行っていなければ「予定日超過」（UC-050 A1）") val status: TaskStatus,
+    @GraphQLDescription("予定超過の印。予定日か、予定時刻から病院の決めた時間を過ぎた（BR-126）") val isOverdue: Boolean,
 )
 
 object Tasks {
@@ -50,24 +59,41 @@ object Tasks {
             .apply { if (hospitalizationId != null) andWhere { OrderTable.hospitalizationId eq hospitalizationId } }
             .apply { if (patientId != null) andWhere { OrderTable.patientId eq patientId } }
             .map { row: ResultRow -> TaskTable.read(row) }
-        return view(tasks).filter { wardId == null || it.second == wardId }.map { it.first }
+        return viewWithWard(tasks).filter { wardId == null || it.second == wardId }.map { it.first }
             .filter { view -> view.rp?.rp?.discontinuedFrom.let { it == null || view.task.scheduledDate < it } }
             .sortedWith(compareBy({ it.task.scheduledDate }, { it.task.scheduledTime ?: "99" }, { it.task.timing?.let { t -> OrderRpTimingTiming.valueOf(t).ordinal } }, { it.task.id }))
     }
 
+    fun view(task: Task): TaskView = viewWithWard(listOf(task)).single().first
+
     /** いまの病棟の番号を添えて返す */
-    private fun view(tasks: List<Task>): List<Pair<TaskView, Long?>> {
+    private fun viewWithWard(tasks: List<Task>): List<Pair<TaskView, Long?>> {
         val orders = OrderTable.listByIds(tasks.map { it.orderId })
         val rps = OrderRps.of(tasks.filter { it.orderRpId != null }.map { it.orderId }.distinct()).values.flatten().associateBy { it.rp.id }
         val patients = PatientTable.listByIds(orders.values.map { it.patientId })
         val alerts = Precautions.alerts(patients.keys)
         val stays = Hospitalizations.view(HospitalizationTable.listByIds(orders.values.mapNotNull { it.hospitalizationId }).values.toList()).associateBy { it.hospitalization.id }
         val records = recordsOf(tasks.map { it.id })
+        val performers = StaffTable.listByIds(records.values.map { it.performerId })
+        val limit = MedicalInstitutionTable.get(institutionId()).overdueAfterMinutes
         return tasks.map { task ->
             val order = orders.getValue(task.orderId)
             val stay = order.hospitalizationId?.let(stays::get)
-            TaskView(task, order, task.orderRpId?.let(rps::get), patients.getValue(order.patientId), alerts.getValue(order.patientId), stay?.ward?.name, stay?.room?.name, records[task.id]) to stay?.ward?.id
+            val record = records[task.id]
+            TaskView(
+                task, order, task.orderRpId?.let(rps::get), patients.getValue(order.patientId), alerts.getValue(order.patientId), stay?.ward?.name, stay?.room?.name,
+                record, record?.let { performers.getValue(it.performerId).name }, statusOf(task), isOverdue(task, limit),
+            ) to stay?.ward?.id
         }
+    }
+
+    private fun isPastDay(task: Task) = task.status == TaskStatus.未投与 && task.scheduledDate < AppClock.today()
+
+    fun statusOf(task: Task): TaskStatus = if (isPastDay(task)) TaskStatus.予定日超過 else task.status
+
+    private fun isOverdue(task: Task, limitMinutes: Int?): Boolean {
+        if (task.status != TaskStatus.未投与 || limitMinutes == null || task.scheduledTime == null) return isPastDay(task)
+        return isPastDay(task) || AppClock.now() > task.scheduledDate.atTime(LocalTime.parse(task.scheduledTime)).atZone(JST).toOffsetDateTime().plusMinutes(limitMinutes.toLong())
     }
 
     /** 取り消していない記録 */

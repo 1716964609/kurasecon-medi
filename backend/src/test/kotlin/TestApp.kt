@@ -271,6 +271,10 @@ class Clinic(val id: Long, val admin: User) {
         return order
     }
 
+    /** ラベルを印刷し、バーコードの中身を返す */
+    fun print(kind: String, patientId: Long, vararg more: Pair<String, Any?>): List<String> =
+        admin.mutate("printLabels", "kind" to kind, "patientId" to patientId, *more, select = "label { code }").rows.map { it["label"].text("code")!! }
+
     fun usage(name: String = "1 日 3 回毎食後", isAsNeeded: Boolean = false): Long =
         admin.query("dosageUsages", select = "id name").rows.firstOrNull { it.text("name") == name }?.recordId
             ?: admin.mutate("registerDosageUsage", "input" to mapOf("name" to name, "isAsNeeded" to isAsNeeded), select = "id").recordId

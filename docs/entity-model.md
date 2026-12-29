@@ -364,7 +364,7 @@ erDiagram
 
 医療機関そのもの。テナントの単位でもある（医療機関、施設ID）。
 
-所管：カルテ。書き込み：UC-001。読み取り：UC-002、UC-008、UC-010、UC-014、UC-072。
+所管：カルテ。書き込み：UC-001。読み取り：UC-002、UC-008、UC-010、UC-014、UC-049、UC-072。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -378,6 +378,7 @@ erDiagram
 | tax_exempt_from | 非課税の適用開始日 | Date | - | Optional |
 | administrator_name | 医療機関の責任者 | String | 100 | Optional |
 | is_refill_enabled | リフィル処方を使うか ※ | Boolean | 1 | Not Null |
+| overdue_after_minutes | 予定時刻から何分過ぎたら、予定超過の印を付けるか（BR-126） ※ | Integer | 10 | Optional, Min: 0, Max: 1440 |
 
 ### WARD
 
@@ -417,7 +418,7 @@ erDiagram
 
 Henry を使う職員（ユーザー）。
 
-所管：カルテ。書き込み：UC-002、UC-036。読み取り：UC-003、UC-016、UC-034、UC-046、UC-049、UC-050、UC-053、UC-073、UC-074、UC-075。
+所管：カルテ。書き込み：UC-002、UC-036、UC-049。読み取り：UC-003、UC-016、UC-034、UC-046、UC-049、UC-050、UC-053、UC-073、UC-074、UC-075。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -431,6 +432,7 @@ Henry を使う職員（ユーザー）。
 | occupation | 職種（29 種類。看護師、薬剤師、医療事務など） | String | 50 | Optional |
 | narcotic_license_number | 麻薬施用者免許番号 | String | 20 | Optional |
 | hpki_verified_at | 直近の HPKI 認証の日時。1 日有効 ※ | DateTime | - | Optional |
+| performer_verified_at | 直近に、実施者としてパスワードを確かめた日時。5 分有効（NFR-016） ※ | DateTime | - | Optional |
 | joined_on | 入職日 | Date | - | Optional |
 | retired_on | 退職日 | Date | - | Optional |
 

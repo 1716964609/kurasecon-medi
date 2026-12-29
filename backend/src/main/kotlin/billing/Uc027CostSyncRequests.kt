@@ -22,4 +22,10 @@ class CostSyncQuery : Query {
         PatientTable.get(patientId)
         return CostSyncRequestTable.list { CostSyncRequestTable.patientId eq patientId }
     }
+
+    @GraphQLDescription("UC-049 BR-125：一つの依頼で取り込んだ、計上すべき費用")
+    fun costInvocations(costSyncRequestId: Long): List<CostInvocation> {
+        CostSyncRequestTable.get(costSyncRequestId)
+        return CostInvocationTable.list { CostInvocationTable.costSyncRequestId eq costSyncRequestId }
+    }
 }

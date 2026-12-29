@@ -2,6 +2,7 @@ package com.sunlightjetrans.henrypoc
 
 import com.sunlightjetrans.henrypoc.billing.billingModule
 import com.sunlightjetrans.henrypoc.billing.prepareCostCalendar
+import com.sunlightjetrans.henrypoc.billing.recordAdministrationCost
 import com.sunlightjetrans.henrypoc.billing.requestOutpatientCosts
 import com.sunlightjetrans.henrypoc.billing.writeOutsideVisitRemarks
 import com.sunlightjetrans.henrypoc.billing.writePrescriptionRemarks
@@ -56,6 +57,7 @@ private fun outsideModule(config: ApplicationConfig) = module {
                 Topic.診察終了 to listOf(requestOutpatientCosts),
                 Topic.オーダーの内容変更 to listOf(writePrescriptionRemarks),
                 Topic.入院の内容変更 to listOf(adjustMealsToDischarge, prepareCostCalendar, writeOutsideVisitRemarks),
+                Topic.投与の実施 to listOf(recordAdministrationCost),
             ),
         )
     }

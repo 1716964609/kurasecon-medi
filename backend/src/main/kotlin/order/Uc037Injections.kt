@@ -4,7 +4,6 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.Problems
-import com.sunlightjetrans.henrypoc.common.actor
 import com.sunlightjetrans.henrypoc.common.toJstDate
 import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.eq
@@ -88,7 +87,7 @@ object Injections {
         val performedAt = input.performedAt ?: AppClock.now()
         val timing = OrderRpTimingTable.list { OrderRpTimingTable.orderRpId eq rp.id }.singleOrNull()
         val task = TaskTable.add(Task(0, rp.orderId, rp.id, performedAt.toJstDate(), timing?.scheduledTime, timing?.timing?.name, TaskStatus.実施済))
-        AdministrationRecordTable.add(AdministrationRecord(0, task.id, AdministrationRecordResult.実施, actor().staffId, performedAt, verifiedByBarcode = false, comment = input.comment))
+        Administrations.record(task, performedAt, verifiedByBarcode = false, comment = input.comment)
     }
 }
 

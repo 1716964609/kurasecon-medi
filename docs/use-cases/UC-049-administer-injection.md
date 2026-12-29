@@ -8,7 +8,7 @@
 | 領域 | 実施・部門 |
 | 主アクター | 看護師 |
 | ゴール | 正しい薬を、正しい時間に、正しい人へ |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-072 三点認証、FR-073 スキャンできないときの実施、FR-074 投与の状況 |
 | 書き込むエンティティ | TASK、ADMINISTRATION_RECORD、COST_INVOCATION |
 | 読み取るエンティティ | STAFF、ORDER、ORDER_RP_ITEM、BARCODE_LABEL、COST_SYNC_REQUEST |

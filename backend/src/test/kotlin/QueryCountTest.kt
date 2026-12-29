@@ -552,4 +552,25 @@ class QueryCountTest : HenryTest() {
             clinic.admin.mutate("printLabels", "kind" to "注射ラベル", "patientId" to patient, select = "label { code }")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-049 リストバンドから開く投与の一覧`() {
+        val clinic = clinic()
+        val doctor = clinic.doctor()
+        val patient = clinic.patient()
+        val stay = clinic.admit(patient, doctor)
+        Masters.register(clinic.admin, "2026-06-01", "medicines" to (1..4).map { Masters.medicine("$it", form = "注射") })
+        val wristband = clinic.print("リストバンド", patient).single()
+        val tasks = "task { id } status isOverdue performerName record { performedAt } rp { items { name } }"
+        assertConstant(
+            clinic.admin.reading("patientByWristband", "code" to wristband, select = "tasks { $tasks }"),
+            clinic.admin.reading("scheduledTasks", "from" to "2026-06-15", select = tasks),
+        ) {
+            val nurse = clinic.staff(occupation = "看護師")
+            clinic.inject(doctor, stay, clinic.medicine("$it", "架空の注射薬$it", form = "注射", unit = "mL"))
+            val task = clinic.admin.query("scheduledTasks", "from" to "2026-06-15", select = tasks).rows.first { it["record"].isNull }["task"].recordId
+            nurse.mutate("verifyPerformer", "password" to PASSWORD)
+            nurse.mutate("administerManually", "taskId" to task, "input" to mapOf("patientNumber" to "P1", "rpNumber" to 1, "reason" to "架空の故障"), select = "status")
+        }
+    }
 }

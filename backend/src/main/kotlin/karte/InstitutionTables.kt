@@ -23,6 +23,7 @@ data class MedicalInstitution(
     @GraphQLDescription("非課税の適用開始日") val taxExemptFrom: LocalDate? = null,
     @GraphQLDescription("医療機関の責任者") val administratorName: String? = null,
     @GraphQLDescription("リフィル処方を使うか") val isRefillEnabled: Boolean,
+    @GraphQLDescription("予定時刻から何分過ぎたら、予定超過の印を付けるか（BR-126）") val overdueAfterMinutes: Int? = null,
 )
 
 object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_institution", "医療機関そのもの") {
@@ -35,6 +36,7 @@ object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_instit
     val taxExemptFrom = date("tax_exempt_from").nullable()
     val administratorName = varchar("administrator_name", 100).nullable()
     val isRefillEnabled = bool("is_refill_enabled")
+    val overdueAfterMinutes = integer("overdue_after_minutes").nullable()
 
     override fun idOf(record: MedicalInstitution) = record.id
     override fun read(row: ResultRow) = MedicalInstitution(
@@ -48,6 +50,7 @@ object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_instit
         row[taxExemptFrom],
         row[administratorName],
         row[isRefillEnabled],
+        row[overdueAfterMinutes],
     )
     override fun write(to: UpdateBuilder<*>, record: MedicalInstitution) {
         to[institutionCode] = record.institutionCode
@@ -59,6 +62,7 @@ object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_instit
         to[taxExemptFrom] = record.taxExemptFrom
         to[administratorName] = record.administratorName
         to[isRefillEnabled] = record.isRefillEnabled
+        to[overdueAfterMinutes] = record.overdueAfterMinutes
     }
 }
 
@@ -166,6 +170,7 @@ data class Staff(
     @GraphQLDescription("職種（29 種類。看護師、薬剤師、医療事務など）") val occupation: String? = null,
     @GraphQLDescription("麻薬施用者免許番号") val narcoticLicenseNumber: String? = null,
     @GraphQLDescription("直近の HPKI 認証の日時。1 日有効") val hpkiVerifiedAt: OffsetDateTime? = null,
+    @GraphQLDescription("直近に、実施者としてパスワードを確かめた日時。5 分有効（NFR-016）") val performerVerifiedAt: OffsetDateTime? = null,
     @GraphQLDescription("入職日") val joinedOn: LocalDate? = null,
     @GraphQLDescription("退職日") val retiredOn: LocalDate? = null,
 )
@@ -180,6 +185,7 @@ object StaffTable : RecordTable<Staff>("staff", "Henry を使う職員") {
     val occupation = varchar("occupation", 50).nullable()
     val narcoticLicenseNumber = varchar("narcotic_license_number", 20).nullable()
     val hpkiVerifiedAt = timestampWithTimeZone("hpki_verified_at").nullable()
+    val performerVerifiedAt = timestampWithTimeZone("performer_verified_at").nullable()
     val joinedOn = date("joined_on").nullable()
     val retiredOn = date("retired_on").nullable()
 
@@ -195,6 +201,7 @@ object StaffTable : RecordTable<Staff>("staff", "Henry を使う職員") {
         row[occupation],
         row[narcoticLicenseNumber],
         row[hpkiVerifiedAt],
+        row[performerVerifiedAt],
         row[joinedOn],
         row[retiredOn],
     )
@@ -208,6 +215,7 @@ object StaffTable : RecordTable<Staff>("staff", "Henry を使う職員") {
         to[occupation] = record.occupation
         to[narcoticLicenseNumber] = record.narcoticLicenseNumber
         to[hpkiVerifiedAt] = record.hpkiVerifiedAt
+        to[performerVerifiedAt] = record.performerVerifiedAt
         to[joinedOn] = record.joinedOn
         to[retiredOn] = record.retiredOn
     }
