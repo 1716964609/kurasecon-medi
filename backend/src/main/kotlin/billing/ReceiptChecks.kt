@@ -46,6 +46,9 @@ enum class ReceiptProblemKind(internal val blocks: Boolean) {
     /** 入院は、確定しなくてもカレンダーの内容を請求できる（BR-203） */
     入院請求未確定(false),
     未取込オーダー(true), 入院保険組合せ未登録(true), 保険無効(true), 公費無効(true), 算定日なし(true), 必須コメントなし(true), 病名なし(false), 会計の問題(false),
+
+    /** 請求用のファイルに書けない内容がある（UC-069） */
+    記録不可(true),
 }
 
 data class ReceiptProblem(val kind: ReceiptProblemKind, val message: String, @GraphQLDescription("直すまで、請求用のファイルに入れられないか") val blocksClaim: Boolean = kind.blocks)

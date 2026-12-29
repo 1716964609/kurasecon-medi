@@ -11,6 +11,7 @@ import com.sunlightjetrans.henrypoc.billing.ACCOUNTING
 import com.sunlightjetrans.henrypoc.billing.DPC
 import com.sunlightjetrans.henrypoc.billing.DpcScene
 import com.sunlightjetrans.henrypoc.billing.CALENDAR
+import com.sunlightjetrans.henrypoc.billing.ClaimScene
 import com.sunlightjetrans.henrypoc.billing.InpatientScene
 import com.sunlightjetrans.henrypoc.billing.OutpatientScene
 import java.util.concurrent.CopyOnWriteArrayList
@@ -1027,5 +1028,20 @@ class QueryCountTest : HenryTest() {
             treat(another, 1)
             clerk.mutate("openReceipts", "claimMonth" to "2026-07", select = "claimMonth")
         }
+    }
+    @Test
+    fun `NFR-005 UC-069 請求ファイルの一覧と詳細`(): Unit = with(ClaimScene(this)) {
+        visit(patient())
+        val problems = "file { id status } problems { patient { patientNumber } error { kind message } }"
+        val before = make()["file"].recordId
+        val list = clerk.reading("claimFiles", "claimMonth" to "2026-07", select = problems)
+        val first = clerk.reading("claimFile", "id" to before, select = problems).run()
+        assertConstant(list) {
+            visit(patient())
+            visit(patient())
+            make()
+        }
+        val last = clerk.query("claimFiles", "claimMonth" to "2026-07", select = "file { id }")[0]["file"].recordId
+        clerk.reading("claimFile", "id" to last, select = problems).assertConstant(first)
     }
 }

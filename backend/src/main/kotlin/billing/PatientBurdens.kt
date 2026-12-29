@@ -50,6 +50,9 @@ data class InsuranceCharge(
     @GraphQLDescription("窓口で受け取る額") val amount: BigDecimal,
 )
 
+/** レセプトに書く負担額。[subsidies] は、給付のある公費ごとの患者の負担額 */
+class ReceiptBurden(val combinationId: Long, val date: LocalDate, val insured: BigDecimal, val isLimited: Boolean, val subsidies: Map<Long, BigDecimal>)
+
 /** 外来の自己負担額。月の上限があるので、その月の初めの受診から順に計算する */
 object PatientBurdens {
     /** 1 回の受診の、一つの保険組合せの分 */
@@ -61,6 +64,9 @@ object PatientBurdens {
         var counter: BigDecimal = BigDecimal.ZERO
         var isLimited = false
         val subsidies = mutableListOf<SubsidyCharge>()
+
+        /** 公費を使う前の、医療保険の負担額 */
+        var insured: BigDecimal = BigDecimal.ZERO
 
         /** 公費ごとの、窓口で受け取った額 */
         val collected = mutableMapOf<Long, BigDecimal>()
@@ -77,10 +83,17 @@ object PatientBurdens {
         val entries = entriesUntil(patient.id, until)
         applyInsurance(patient, entries)
         applyLimits(patient, entries)
-        entries.forEach { it.counter = Calculators.roundToTen(it.burden) }
+        entries.forEach {
+            it.insured = it.burden
+            it.counter = Calculators.roundToTen(it.burden)
+        }
         applySubsidies(entries)
         return entries
     }
+
+    /** その月の外来の、受診と保険組合せごとの負担額（UC-069） */
+    fun monthly(patient: Patient, month: YearMonth): List<ReceiptBurden> =
+        calculate(patient, month.plusMonths(1).atDay(1).atJst().minusNanos(1000)).map { ReceiptBurden(it.combination.id, it.date, it.insured, it.isLimited, it.collected) }
 
     /** その月の外来で、公費ごとに受け取った額。入院と同じ上限を使う公費（BR-040、入外通算）の計算に使う */
     fun collectedIn(patient: Patient, month: YearMonth): Map<Long, List<Pair<LocalDate, BigDecimal>>> =

@@ -3047,7 +3047,12 @@ Rp の中の薬品または器材。
 | scope | 範囲 | String | 20 | Not Null, Values: 入外両方, 入院のみ, 外来のみ |
 | labor_office | 労災の提出先（労働基準監督署） | String | 100 | Optional |
 | file_name | ファイル名（例：RECEIPTC.UKE） | String | 100 | Not Null |
-| storage_key | S3 でのファイル（Shift_JIS）の場所 ※ | String | 500 | Not Null |
+| storage_key | S3 でのファイル（Shift_JIS）の場所。作成が終わるまで空 ※ | String | 500 | Optional |
+| status | 状態。差戻しは、受理のときにエラーが見つかったもの ※ | String | 10 | Not Null, Values: 作成中, 作成済, 失敗, 提出済, 受理, 差戻し |
+| receipt_count | 入れたレセプトの件数 ※ | Integer | 10 | Not Null, Min: 0 |
+| total_points | 入れたレセプトの合計点数 ※ | Long | 19 | Not Null, Min: 0 |
+| submitted_at | オンライン請求システムで提出した日時 ※ | DateTime | - | Optional |
+| result_message | 作成に失敗した理由、または受理の検査の結果 ※ | String | 1000 | Optional |
 | generated_at | 作成日時 | DateTime | - | Not Null |
 
 #### Constraints
@@ -3065,7 +3070,7 @@ UKE の作成時に見つかった問題。
 | id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
 | uke_file_id | ファイル | Long | 19 | Not Null, Foreign Key (UKE_FILE.id) |
 | patient_id | 患者 | Long | 19 | Optional, Foreign Key (PATIENT.id) |
-| kind | 種類 | String | 50 | Not Null, Values: 外来請求未確定, 入院請求未確定, 未取込オーダー, 入院保険組合せ未登録, 保険無効, 公費無効, 算定日なし, 必須コメントなし |
+| kind | 種類。「記録不可」は、ファイルに書けない内容があるもの ※ | String | 50 | Not Null, Values: 外来請求未確定, 入院請求未確定, 未取込オーダー, 入院保険組合せ未登録, 保険無効, 公費無効, 算定日なし, 必須コメントなし, 記録不可 |
 | message | 内容 | String | 500 | Not Null |
 
 ### RETURN_FILE

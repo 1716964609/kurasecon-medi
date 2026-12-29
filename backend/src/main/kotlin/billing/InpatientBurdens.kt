@@ -48,7 +48,7 @@ data class InpatientCharge(
 )
 
 /** 1 か月の負担額と、計算できなかった理由 */
-class InpatientBurden(val charges: List<InpatientCharge>, val problems: List<String>) {
+class InpatientBurden(val charges: List<InpatientCharge>, val problems: List<String>, val receiptBurdens: List<ReceiptBurden>) {
     val points = charges.sumOf { it.points }
     val dpcPoints = charges.sumOf { it.dpcPoints }
     val insuranceAmount = charges.fold(BigDecimal.ZERO) { sum, it -> sum + it.insuranceAmount }
@@ -83,6 +83,10 @@ object InpatientBurdens {
         var limit: BigDecimal? = null
         var isLimited = false
         val subsidies = mutableListOf<SubsidyCharge>()
+
+        /** 公費を使う前の、医療保険の負担額 */
+        var insuredBurden: BigDecimal = BigDecimal.ZERO
+        val collected = mutableMapOf<Long, BigDecimal>()
     }
 
     private const val SCALE = 6
@@ -93,7 +97,10 @@ object InpatientBurdens {
         val entries = entriesOf(patient, calendar)
         applyInsurance(patient, entries)
         applyLimits(patient, entries, month, problems)
-        entries.forEach { it.counter = Calculators.roundToTen(it.burden) }
+        entries.forEach {
+            it.insuredBurden = it.burden
+            it.counter = Calculators.roundToTen(it.burden)
+        }
         val links = InsuranceCombinationSubsidyTable.list { InsuranceCombinationSubsidyTable.insuranceCombinationId inList entries.map { it.combination.id }.toSet() }
             .groupBy({ it.insuranceCombinationId }, { it.patientPublicSubsidyId })
         val subsidies = InsuranceCombinations.inOrder(PatientPublicSubsidyTable.listByIds(links.values.flatten()).values.toList())
@@ -109,7 +116,7 @@ object InpatientBurdens {
                 CostCalendarViews.mealAmountOf(entry.units), meals.of(entry.units, entry.days, masters, entry.combination, used), Invoices.privateAmountOf(entry.units, masters),
             )
         }
-        return InpatientBurden(charges, problems.distinct())
+        return InpatientBurden(charges, problems.distinct(), own.map { ReceiptBurden(it.combination.id, it.date, it.insuredBurden, it.isLimited, it.collected) })
     }
 
     /** 同じ患者の、同じ月のカレンダー。[calendar] の入院までを、入院した順に並べる */
@@ -190,6 +197,7 @@ object InpatientBurdens {
                 entry.burden = amounts.fold(BigDecimal.ZERO) { sum, it -> sum + it.claim }
                 entry.counter = amounts.fold(BigDecimal.ZERO) { sum, it -> sum + it.counter }
                 entry.subsidies += SubsidyCharge(name, true, entry.counter)
+                entry.collected[subsidy.id] = entry.counter
             }
         }
     }

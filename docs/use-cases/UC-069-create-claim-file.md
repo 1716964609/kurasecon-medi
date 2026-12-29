@@ -8,7 +8,7 @@
 | 領域 | レセプト・請求 |
 | 主アクター | 医事課職員 |
 | ゴール | 毎月 10 日までに審査支払機関へ請求する |
-| 状態 | Open |
+| 状態 | In Progress |
 | 対応する要求 | FR-122 点検エラー、FR-123 UKE の作成 |
 | 書き込むエンティティ | RECEIPT、UKE_FILE、UKE_GENERATION_ERROR |
 | 読み取るエンティティ | PATIENT、PATIENT_HEALTH_INSURANCE、INSURANCE_COMBINATION、SESSION_ACCOUNTING、CALCULATION_UNIT、CALCULATION_ITEM、COST_CALENDAR |

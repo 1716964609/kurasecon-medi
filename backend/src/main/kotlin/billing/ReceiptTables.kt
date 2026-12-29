@@ -215,6 +215,9 @@ enum class UkeFilePurpose { 請求用, 点検用 }
 /** 請求ファイル（UKE）：範囲 */
 enum class UkeFileScope { 入外両方, 入院のみ, 外来のみ }
 
+/** 請求ファイル（UKE）：状態。差戻しは、受理のときにエラーが見つかったもの */
+enum class UkeFileStatus { 作成中, 作成済, 失敗, 提出済, 受理, 差戻し }
+
 @GraphQLDescription("請求ファイル（UKE）。")
 data class UkeFile(
     val id: Long = 0,
@@ -225,7 +228,12 @@ data class UkeFile(
     @GraphQLDescription("範囲") val scope: UkeFileScope,
     @GraphQLDescription("労災の提出先（労働基準監督署）") val laborOffice: String? = null,
     @GraphQLDescription("ファイル名（例：RECEIPTC.UKE）") val fileName: String,
-    @GraphQLDescription("S3 でのファイル（Shift_JIS）の場所") val storageKey: String,
+    @GraphQLDescription("S3 でのファイル（Shift_JIS）の場所。作成が終わるまで空") val storageKey: String? = null,
+    @GraphQLDescription("状態。差戻しは、受理のときにエラーが見つかったもの") val status: UkeFileStatus,
+    @GraphQLDescription("入れたレセプトの件数") val receiptCount: Int,
+    @GraphQLDescription("入れたレセプトの合計点数") val totalPoints: Long,
+    @GraphQLDescription("オンライン請求システムで提出した日時") val submittedAt: OffsetDateTime? = null,
+    @GraphQLDescription("作成に失敗した理由、または受理の検査の結果") val resultMessage: String? = null,
     @GraphQLDescription("作成日時") val generatedAt: OffsetDateTime,
 )
 
@@ -237,7 +245,12 @@ object UkeFileTable : RecordTable<UkeFile>("uke_file", "請求ファイル") {
     val scope = enumerationByName("scope", 20, UkeFileScope::class)
     val laborOffice = varchar("labor_office", 100).nullable()
     val fileName = varchar("file_name", 100)
-    val storageKey = varchar("storage_key", 500)
+    val storageKey = varchar("storage_key", 500).nullable()
+    val status = enumerationByName("status", 10, UkeFileStatus::class)
+    val receiptCount = integer("receipt_count")
+    val totalPoints = long("total_points")
+    val submittedAt = timestampWithTimeZone("submitted_at").nullable()
+    val resultMessage = varchar("result_message", 1000).nullable()
     val generatedAt = timestampWithTimeZone("generated_at")
 
     override fun idOf(record: UkeFile) = record.id
@@ -251,6 +264,11 @@ object UkeFileTable : RecordTable<UkeFile>("uke_file", "請求ファイル") {
         row[laborOffice],
         row[fileName],
         row[storageKey],
+        row[status],
+        row[receiptCount],
+        row[totalPoints],
+        row[submittedAt],
+        row[resultMessage],
         row[generatedAt],
     )
     override fun write(to: UpdateBuilder<*>, record: UkeFile) {
@@ -262,19 +280,24 @@ object UkeFileTable : RecordTable<UkeFile>("uke_file", "請求ファイル") {
         to[laborOffice] = record.laborOffice
         to[fileName] = record.fileName
         to[storageKey] = record.storageKey
+        to[status] = record.status
+        to[receiptCount] = record.receiptCount
+        to[totalPoints] = record.totalPoints
+        to[submittedAt] = record.submittedAt
+        to[resultMessage] = record.resultMessage
         to[generatedAt] = record.generatedAt
     }
 }
 
-/** UKE の作成時に見つかった問題：種類 */
-enum class UkeGenerationErrorKind { 外来請求未確定, 入院請求未確定, 未取込オーダー, 入院保険組合せ未登録, 保険無効, 公費無効, 算定日なし, 必須コメントなし }
+/** UKE の作成時に見つかった問題：種類。「記録不可」は、ファイルに書けない内容があるもの */
+enum class UkeGenerationErrorKind { 外来請求未確定, 入院請求未確定, 未取込オーダー, 入院保険組合せ未登録, 保険無効, 公費無効, 算定日なし, 必須コメントなし, 記録不可 }
 
 @GraphQLDescription("UKE の作成時に見つかった問題。")
 data class UkeGenerationError(
     val id: Long = 0,
     @GraphQLDescription("ファイル") val ukeFileId: Long,
     @GraphQLDescription("患者") val patientId: Long? = null,
-    @GraphQLDescription("種類") val kind: UkeGenerationErrorKind,
+    @GraphQLDescription("種類。「記録不可」は、ファイルに書けない内容があるもの") val kind: UkeGenerationErrorKind,
     @GraphQLDescription("内容") val message: String,
 )
 

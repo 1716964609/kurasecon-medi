@@ -1,7 +1,10 @@
 package com.sunlightjetrans.henrypoc
 
 import com.sunlightjetrans.henrypoc.billing.InpatientCostSyncs
+import com.sunlightjetrans.henrypoc.billing.ClaimFiles
+import com.sunlightjetrans.henrypoc.billing.OnlineClaims
 import com.sunlightjetrans.henrypoc.billing.PaymentMachine
+import com.sunlightjetrans.henrypoc.billing.SimulatedOnlineClaims
 import com.sunlightjetrans.henrypoc.billing.SimulatedPaymentMachine
 import com.sunlightjetrans.henrypoc.billing.billingModule
 import com.sunlightjetrans.henrypoc.billing.checkFacilityCriteria
@@ -20,6 +23,7 @@ import com.sunlightjetrans.henrypoc.billing.reviewPatientInvoices
 import com.sunlightjetrans.henrypoc.billing.writeOutsideVisitRemarks
 import com.sunlightjetrans.henrypoc.billing.writePrescriptionRemarks
 import com.sunlightjetrans.henrypoc.common.FileStorage
+import com.sunlightjetrans.henrypoc.common.JobHandler
 import com.sunlightjetrans.henrypoc.common.JobHandlers
 import com.sunlightjetrans.henrypoc.common.LocalFileStorage
 import com.sunlightjetrans.henrypoc.common.QueueWorker
@@ -65,6 +69,7 @@ private fun outsideModule(config: ApplicationConfig) = module {
     single<ElectronicPrescriptionService> { get<SimulatedElectronicPrescriptionService>() }
     single { SimulatedPaymentMachine() }
     single<PaymentMachine> { get<SimulatedPaymentMachine>() }
+    single<OnlineClaims> { SimulatedOnlineClaims() }
     single<FileStorage> {
         LocalFileStorage(Path.of(config.property("simulator.fileDirectory").getString()), config.property("simulator.maxFileBytes").getString().toLong())
     }
@@ -82,6 +87,7 @@ private fun outsideModule(config: ApplicationConfig) = module {
                 Topic.入院費用の再計算 to listOf(recalculateInpatientCosts, reviewInpatientInvoices),
                 Topic.患者の負担の変更 to listOf(reviewPatientInvoices),
                 Topic.入院一括処理 to listOf(processInvoiceBatchItem),
+                Topic.請求ファイル作成 to listOf(JobHandler { id -> get<ClaimFiles>().make(id) }),
             ),
         )
     }

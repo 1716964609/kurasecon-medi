@@ -142,8 +142,11 @@ object Receipts {
         val days = ReceiptLedger.of(month, patientId)
         val existing = ReceiptTable.list { (ReceiptTable.treatmentMonth eq month.toString()).let { if (patientId == null) it else it and (ReceiptTable.patientId eq patientId) } }
         val groups = ClaimGroups(days.map { it.combinationId } + existing.map { it.insuranceCombinationId })
-        val drafts = draftsOf(month, days.filter { groups.isClaimed(it.combinationId) }, groups)
-        val old = existing.associateBy { Triple(groups.keyOf(it.insuranceCombinationId), it.scope, it.periodStart) }.toMutableMap()
+        // 提出したファイルに入れたものは、返戻か取下げまで変えない（UC-069）
+        val submitted = submittedOf(existing)
+        val fixed = submitted.map { groups.keyOf(it.insuranceCombinationId) to it.scope }.toSet()
+        val drafts = draftsOf(month, days.filter { groups.isClaimed(it.combinationId) }, groups).filter { it.key to it.scope !in fixed }
+        val old = (existing - submitted.toSet()).associateBy { Triple(groups.keyOf(it.insuranceCombinationId), it.scope, it.periodStart) }.toMutableMap()
         val new = mutableListOf<Receipt>()
         val changed = mutableListOf<Receipt>()
         for (draft in drafts) {
@@ -157,6 +160,17 @@ object Receipts {
         removed.forEach { ReceiptTable.remove(it.id) }
         (changed + kept.filter { it.totalPoints != 0 || it.actualDays != 0 }.map { it.copy(actualDays = 0, totalPoints = 0) }).forEach(ReceiptTable::overwrite)
         ReceiptTable.addAll(new)
+    }
+
+    /** 提出して、受理の結果を待っているか、受理されたレセプト */
+    fun submittedOf(receipts: List<Receipt>): List<Receipt> {
+        val files = UkeFileTable.listByIds(receipts.mapNotNull { it.ukeFileId }.toSet()).filterValues { it.status == UkeFileStatus.提出済 || it.status == UkeFileStatus.受理 }
+        return receipts.filter { it.ukeFileId in files }
+    }
+
+    /** 請求月のレセプト。保留したものも含む */
+    fun ofClaimMonth(claimMonth: YearMonth): List<Receipt> = ReceiptTable.list {
+        (ReceiptTable.claimMonth eq claimMonth.toString()) or (ReceiptTable.claimMonth.isNull() and (ReceiptTable.treatmentMonth eq claimMonth.minusMonths(1).toString()))
     }
 
     /** 特記事項が変わったときに、その患者の、作ってあるレセプトを分け直す */
@@ -181,7 +195,7 @@ object Receipts {
 
     fun list(claimMonth: YearMonth, scope: ReceiptScope?, payer: UkeFilePayer?): ReceiptList {
         val treated = claimMonth.minusMonths(1)
-        val receipts = ReceiptTable.list { (ReceiptTable.claimMonth eq claimMonth.toString()) or (ReceiptTable.claimMonth.isNull() and (ReceiptTable.treatmentMonth eq treated.toString())) }
+        val receipts = ofClaimMonth(claimMonth)
         val groups = ClaimGroups(receipts.map { it.insuranceCombinationId })
         val shown = receipts.filter { (scope == null || it.scope == scope) && (payer == null || groups.payerOf(it.insuranceCombinationId) == payer) }
         val checks = ReceiptChecks.of(shown)
