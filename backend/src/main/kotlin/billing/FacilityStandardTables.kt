@@ -211,6 +211,9 @@ object FacilityCriterionResultTable : RecordTable<FacilityCriterionResult>("faci
     }
 }
 
+/** 医療機関が地方厚生局に届け出る施設基準。特定の加算を算定できるかどうかを決める：看護必要度の評価票の種類。切り替えは 4 月と 10 月だけにできる（BR-138） */
+enum class FacilityStandardNursingNeedType { `Ⅰ`, `Ⅱ` }
+
 /** 医療機関が地方厚生局に届け出る施設基準。特定の加算を算定できるかどうかを決める：届出の状態 */
 enum class FacilityStandardStatus { 準備中, 審査中, 受理, 停止中, 辞退 }
 
@@ -222,6 +225,7 @@ data class FacilityStandard(
     @GraphQLDescription("施設基準の名称") val name: String,
     @GraphQLDescription("略称（例：「療養１」「感染対策１」）") val notation: String? = null,
     @GraphQLDescription("看護配置の区分。患者何人に看護職員 1 人か（7 対 1 なら 7）") val nursingRatio: Int? = null,
+    @GraphQLDescription("看護必要度の評価票の種類。切り替えは 4 月と 10 月だけにできる（BR-138）") val nursingNeedType: FacilityStandardNursingNeedType? = null,
     @GraphQLDescription("受理番号") val acceptanceNumber: String? = null,
     @GraphQLDescription("受理日") val acceptedOn: LocalDate? = null,
     @GraphQLDescription("届出の状態") val status: FacilityStandardStatus? = null,
@@ -238,6 +242,7 @@ object FacilityStandardTable : RecordTable<FacilityStandard>("facility_standard"
     val name = varchar("name", 200)
     val notation = varchar("notation", 50).nullable()
     val nursingRatio = integer("nursing_ratio").nullable()
+    val nursingNeedType = enumerationByName("nursing_need_type", 1, FacilityStandardNursingNeedType::class).nullable()
     val acceptanceNumber = varchar("acceptance_number", 20).nullable()
     val acceptedOn = date("accepted_on").nullable()
     val status = enumerationByName("status", 20, FacilityStandardStatus::class).nullable()
@@ -255,6 +260,7 @@ object FacilityStandardTable : RecordTable<FacilityStandard>("facility_standard"
         row[name],
         row[notation],
         row[nursingRatio],
+        row[nursingNeedType],
         row[acceptanceNumber],
         row[acceptedOn],
         row[status],
@@ -270,6 +276,7 @@ object FacilityStandardTable : RecordTable<FacilityStandard>("facility_standard"
         to[name] = record.name
         to[notation] = record.notation
         to[nursingRatio] = record.nursingRatio
+        to[nursingNeedType] = record.nursingNeedType
         to[acceptanceNumber] = record.acceptanceNumber
         to[acceptedOn] = record.acceptedOn
         to[status] = record.status

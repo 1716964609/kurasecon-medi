@@ -9,7 +9,7 @@
 | 主アクター | 看護師 |
 | 協力者 | 看護部長 |
 | ゴール | 最小限の入力で毎日の評価を得る |
-| 状態 | Open |
+| 状態 | In Progress |
 | 対応する要求 | FR-079 看護必要度の評価※、FR-080 看護必要度の集計※ |
 | 書き込むエンティティ | NURSING_NEED_ASSESSMENT、FACILITY_CRITERION_RESULT |
 | 読み取るエンティティ | WARD、FACILITY_CRITERION、NURSING_NEED_ITEM、HOSPITALIZATION、ORDER、ADMINISTRATION_RECORD |

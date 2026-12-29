@@ -24,6 +24,7 @@ data class MedicalInstitution(
     @GraphQLDescription("医療機関の責任者") val administratorName: String? = null,
     @GraphQLDescription("リフィル処方を使うか") val isRefillEnabled: Boolean,
     @GraphQLDescription("予定時刻から何分過ぎたら、予定超過の印を付けるか（BR-126）") val overdueAfterMinutes: Int? = null,
+    @GraphQLDescription("直近 1 年間の救急搬送の受入件数。入院しなかった場合を含む。看護必要度の指数に使う（BR-139）") val annualAmbulanceCount: Int? = null,
 )
 
 object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_institution", "医療機関そのもの") {
@@ -37,6 +38,7 @@ object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_instit
     val administratorName = varchar("administrator_name", 100).nullable()
     val isRefillEnabled = bool("is_refill_enabled")
     val overdueAfterMinutes = integer("overdue_after_minutes").nullable()
+    val annualAmbulanceCount = integer("annual_ambulance_count").nullable()
 
     override fun idOf(record: MedicalInstitution) = record.id
     override fun read(row: ResultRow) = MedicalInstitution(
@@ -51,6 +53,7 @@ object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_instit
         row[administratorName],
         row[isRefillEnabled],
         row[overdueAfterMinutes],
+        row[annualAmbulanceCount],
     )
     override fun write(to: UpdateBuilder<*>, record: MedicalInstitution) {
         to[institutionCode] = record.institutionCode
@@ -63,6 +66,7 @@ object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_instit
         to[administratorName] = record.administratorName
         to[isRefillEnabled] = record.isRefillEnabled
         to[overdueAfterMinutes] = record.overdueAfterMinutes
+        to[annualAmbulanceCount] = record.annualAmbulanceCount
     }
 }
 

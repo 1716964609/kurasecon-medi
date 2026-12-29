@@ -745,4 +745,23 @@ class QueryCountTest : HenryTest() {
             clinic.plan(clinic.patient(), doctor, "2026-06-20", *place)
         }
     }
+
+    @Test
+    fun `NFR-005 UC-054 看護必要度の一覧と割合`() {
+        val clinic = clinic()
+        Masters.register(clinic.admin, "2026-06-01", "procedures" to (1..4).map { procedure("15000000$it") })
+        val ward = clinic.ward()
+        val period = arrayOf<Pair<String, Any?>>("from" to "2026-06-10", "to" to "2026-06-15")
+        assertConstant(
+            clinic.admin.reading("nursingNeeds", "wardId" to ward, select = "patient { name } state items"),
+            clinic.admin.reading("nursingNeedSummary", "wardId" to ward, *period, select = "matchingDays unassessedDays ratio index"),
+        ) {
+            clinic.admin.mutate("registerNursingNeedItem", "input" to mapOf("itemCode" to "C$it", "points" to 1, "procedureCode" to "15000000$it", "maxDays" to 5, "effectiveFrom" to "2026-06-01"), select = "id")
+            val stay = clinic.admit(clinic.patient(), clinic.doctor(), "2026-06-10")
+            val items = mapOf("items" to listOf(mapOf("procedureCode" to "15000000$it")))
+            clinic.doctor().mutate("requestAccounting", "header" to mapOf("hospitalizationId" to stay), "input" to items, select = "order { id }")
+                .let { order -> clinic.admin.mutate("acceptOrders", "ids" to listOf(order["order"].recordId), select = "order { id }") }
+            clinic.admin.mutate("excludeFromNursingNeed", "hospitalizationId" to clinic.admit(clinic.patient(), clinic.doctor(), "2026-06-12"), "date" to "2026-06-13", "reason" to "その他", select = "state")
+        }
+    }
 }

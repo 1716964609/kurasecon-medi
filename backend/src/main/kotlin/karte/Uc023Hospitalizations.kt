@@ -69,6 +69,9 @@ object Hospitalizations {
         HospitalizationDepartmentTable.list { HospitalizationDepartmentTable.hospitalizationId eq hospitalizationId }
             .sortedWith(DEPARTMENT_ORDER)
 
+    fun departmentsOf(ids: Collection<Long>): Map<Long, List<HospitalizationDepartment>> =
+        HospitalizationDepartmentTable.list { HospitalizationDepartmentTable.hospitalizationId inList ids }.sortedWith(DEPARTMENT_ORDER).groupBy { it.hospitalizationId }
+
     /** BR-053：完了した移動だけが、居場所を決める */
     fun List<HospitalizationLocation>.at(time: OffsetDateTime): HospitalizationLocation? = lastOrNull { it.isCompleted && !it.movedAt!!.isAfter(time) }
     fun List<HospitalizationDepartment>.on(date: LocalDate): HospitalizationDepartment? = lastOrNull { it.isCompleted && it.startDate!! <= date }

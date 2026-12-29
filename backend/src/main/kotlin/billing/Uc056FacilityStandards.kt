@@ -5,9 +5,13 @@ import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.institutionId
+import com.sunlightjetrans.henrypoc.common.isValidOn
+import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.requirePermission
 import com.sunlightjetrans.henrypoc.common.validate
 import com.sunlightjetrans.henrypoc.karte.MASTER_EDIT
+import com.sunlightjetrans.henrypoc.karte.Ward
+import com.sunlightjetrans.henrypoc.karte.WardCensus
 import com.sunlightjetrans.henrypoc.karte.WardTable
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and
@@ -20,6 +24,7 @@ data class AcceptedStandardInput(
     val notation: String? = null,
     val wardId: Long? = null,
     @GraphQLDescription("看護配置の区分。7 対 1 なら 7") val nursingRatio: Int? = null,
+    @GraphQLDescription("看護必要度の評価票の種類") val nursingNeedType: FacilityStandardNursingNeedType? = null,
     val acceptanceNumber: String,
     val acceptedOn: LocalDate,
     val validFrom: LocalDate,
@@ -38,16 +43,31 @@ object FacilityStandards {
         input.wardId?.let(WardTable::get)
         return FacilityStandardTable.add(
             FacilityStandard(
-                0, institutionId(), input.wardId, input.name.trim(), input.notation?.ifBlank { null }, input.nursingRatio, input.acceptanceNumber.trim(), input.acceptedOn,
+                0, institutionId(), input.wardId, input.name.trim(), input.notation?.ifBlank { null }, input.nursingRatio, input.nursingNeedType, input.acceptanceNumber.trim(), input.acceptedOn,
                 FacilityStandardStatus.受理, input.transitionalUntil, null, null, input.validFrom, input.validTo,
             ),
         )
     }
 
-    /** その日に有効な、病棟の看護配置 */
-    fun nursingRatioOn(wardIds: List<Long>, date: LocalDate): Int? = FacilityStandardTable.list {
-        (FacilityStandardTable.wardId inList wardIds) and (FacilityStandardTable.status eq FacilityStandardStatus.受理)
-    }.filter { it.nursingRatio != null && date in Period(it.validFrom, it.validTo) }.maxByOrNull { it.validFrom }?.nursingRatio
+    /** その日に有効な、病棟の届出 */
+    fun acceptedOn(wardIds: List<Long>, date: LocalDate): List<FacilityStandard> = FacilityStandardTable.list {
+        (FacilityStandardTable.wardId inList wardIds) and (FacilityStandardTable.status eq FacilityStandardStatus.受理) and isValidOn(FacilityStandardTable.validFrom, FacilityStandardTable.validTo, date)
+    }.sortedByDescending { it.validFrom }
+
+    fun nursingRatioOn(wardIds: List<Long>, date: LocalDate): Int? = acceptedOn(wardIds, date).firstNotNullOfOrNull { it.nursingRatio }
+
+    fun nursingNeedTypeOn(wardIds: List<Long>, date: LocalDate): FacilityStandardNursingNeedType? = acceptedOn(wardIds, date).firstNotNullOfOrNull { it.nursingNeedType }
+
+    /** BR-138：切り替えた日から、新しい 1 件にする */
+    fun changeNursingNeedType(ward: Ward, type: FacilityStandardNursingNeedType, from: LocalDate): FacilityStandard {
+        if (from.dayOfMonth != 1 || (from.monthValue != 4 && from.monthValue != 10)) reject("Ⅰ と Ⅱ の切り替えは、4 月 1 日か 10 月 1 日からにしてください", "BR-138")
+        val found = acceptedOn(WardCensus.sameWards(ward).map { it.id }, from).firstOrNull { it.nursingNeedType != null || it.nursingRatio != null } ?: reject("${ward.name}の届出が、施設基準の台帳にありません")
+        val old = FacilityStandardTable.lock(found.id)
+        if (old.nursingNeedType == type) reject("すでに $type で評価しています")
+        if (old.validFrom >= from) return FacilityStandardTable.save(old.copy(nursingNeedType = type))
+        FacilityStandardTable.overwrite(old.copy(validTo = from.minusDays(1)))
+        return FacilityStandardTable.add(old.copy(id = 0, nursingNeedType = type, validFrom = from))
+    }
 }
 
 class FacilityStandardQuery : Query {

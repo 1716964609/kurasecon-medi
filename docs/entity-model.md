@@ -382,6 +382,7 @@ erDiagram
 | administrator_name | 医療機関の責任者 | String | 100 | Optional |
 | is_refill_enabled | リフィル処方を使うか ※ | Boolean | 1 | Not Null |
 | overdue_after_minutes | 予定時刻から何分過ぎたら、予定超過の印を付けるか（BR-126） ※ | Integer | 10 | Optional, Min: 0, Max: 1440 |
+| annual_ambulance_count | 直近 1 年間の救急搬送の受入件数。入院しなかった場合を含む。看護必要度の指数に使う（BR-139） ※ | Integer | 10 | Optional, Min: 0, Max: 999999 |
 
 ### WARD
 
@@ -2488,6 +2489,7 @@ Rp の中の薬品または器材。
 | name | 施設基準の名称 | String | 200 | Not Null |
 | notation | 略称（例：「療養１」「感染対策１」） ※ | String | 50 | Optional |
 | nursing_ratio | 看護配置の区分。患者何人に看護職員 1 人か（7 対 1 なら 7） ※ | Integer | 10 | Optional, Min: 1, Max: 30 |
+| nursing_need_type | 看護必要度の評価票の種類。切り替えは 4 月と 10 月だけにできる（BR-138） ※ | String | 1 | Optional, Values: Ⅰ, Ⅱ |
 | acceptance_number | 受理番号 ※ | String | 20 | Optional |
 | accepted_on | 受理日 ※ | Date | - | Optional |
 | status | 届出の状態 ※ | String | 20 | Optional, Values: 準備中, 審査中, 受理, 停止中, 辞退 |
