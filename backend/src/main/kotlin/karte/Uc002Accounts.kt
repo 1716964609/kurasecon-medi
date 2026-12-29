@@ -10,6 +10,7 @@ import com.sunlightjetrans.henrypoc.common.PublicOperation
 import com.sunlightjetrans.henrypoc.common.actor
 import com.sunlightjetrans.henrypoc.common.institutionId
 import com.sunlightjetrans.henrypoc.common.reject
+import com.sunlightjetrans.henrypoc.common.requireDoctor
 import com.sunlightjetrans.henrypoc.common.requirePermission
 import com.sunlightjetrans.henrypoc.common.validate
 import java.time.LocalDate
@@ -135,6 +136,8 @@ class AccountMutation(private val identityProvider: IdentityProvider) : Mutation
     @GraphQLDescription("UC-002：権限を付与する")
     fun grantPermission(staffId: Long, permission: StaffPermissionPermission): StaffWithPermissions {
         requirePermission(INVITE)
+        // UC-013 の事前条件：定期処方の締切の権限は、医師が付与する
+        if (permission == StaffPermissionPermission.定期処方締切の設定) requireDoctor("「$permission」の権限の付与", "BR-003")
         val staff = StaffTable.lock(staffId)
         if (permission !in StaffRegistry.permissionsOf(staffId)) {
             StaffPermissionTable.add(StaffPermission(0, staffId, permission, actor().staffId))

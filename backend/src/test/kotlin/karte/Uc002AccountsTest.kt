@@ -133,4 +133,14 @@ class Uc002AccountsTest : HenryTest() {
         assertEquals("NOT_FOUND", b.admin.refused("updateStaff", "staffId" to nurse.staffId, "input" to change(), select = "id").code)
         assertNull(b.admin.query("staffMembers", select = "staff { id }").find { it["staff"]["id"].asLong() == nurse.staffId })
     }
+
+    @Test
+    fun `BR-003 定期処方締切の設定の権限は、医師だけが付与できる`() {
+        val clinic = clinic()
+        val pharmacist = clinic.staff(occupation = "薬剤師")
+        val args = arrayOf<Pair<String, Any?>>("staffId" to pharmacist.staffId, "permission" to "定期処方締切の設定")
+        assertRule("BR-003", clinic.admin.refused("grantPermission", *args, select = "permissions"))
+        val granted = clinic.doctor("職員の招待").mutate("grantPermission", *args, select = "permissions")
+        assertEquals("定期処方締切の設定", granted["permissions"][0].asString())
+    }
 }
