@@ -147,7 +147,9 @@ object NursingNeeds {
     private fun meets(ward: Ward, a: Int, b: Int, c: Int): Boolean =
         if (ward.wardType == WardWardType.地域包括ケア) a >= 1 || c >= 1 else (a >= 2 && b >= 3) || a >= 3 || c >= 1
 
-    fun requireTarget(wardId: Long): Ward = WardTable.get(wardId).also { if (it.wardType !in TARGETS) reject("${it.name}は、看護必要度を評価する病棟ではありません") }
+    fun isTarget(ward: Ward): Boolean = ward.wardType in TARGETS
+
+    fun requireTarget(wardId: Long): Ward = WardTable.get(wardId).also { if (!isTarget(it)) reject("${it.name}は、看護必要度を評価する病棟ではありません") }
 
     private data class Performed(val hospitalizationId: Long, val code: String, val isMedicine: Boolean, val date: LocalDate)
     private data class Code(val code: String, val isMedicine: Boolean)

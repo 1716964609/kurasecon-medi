@@ -3,6 +3,7 @@ package com.sunlightjetrans.henrypoc
 import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.JST
 import com.sunlightjetrans.henrypoc.common.QueueWorker
+import com.sunlightjetrans.henrypoc.common.Scheduler
 import com.sunlightjetrans.henrypoc.karte.SimulatedAiAssistant
 import com.sunlightjetrans.henrypoc.order.SimulatedElectronicPrescriptionService
 import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
@@ -301,6 +302,12 @@ abstract class HenryTest {
     /** 日本時間で時計を合わせる */
     fun at(dateTime: String) {
         AppClock.clock = Clock.fixed(LocalDateTime.parse(dateTime).atZone(JST).toInstant(), JST)
+    }
+
+    /** 決まった日時の仕事を始め、終わるまで進める */
+    fun runSchedules() {
+        TestApp.koin.get<Scheduler>().run()
+        drainQueue()
     }
 
     fun drainQueue() = TestApp.koin.get<QueueWorker>().drain()

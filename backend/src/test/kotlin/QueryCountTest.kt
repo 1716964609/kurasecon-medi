@@ -764,4 +764,29 @@ class QueryCountTest : HenryTest() {
             clinic.admin.mutate("excludeFromNursingNeed", "hospitalizationId" to clinic.admit(clinic.patient(), clinic.doctor(), "2026-06-12"), "date" to "2026-06-13", "reason" to "その他", select = "state")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-055 施設基準の状態と用件`() {
+        val clinic = clinic()
+        at("2026-07-01T09:00")
+        assertConstant(
+            clinic.admin.reading("facilityCriteriaStatus", "yearMonth" to "2026-06", select = "standard { name } ward { name } mark criteria { result { value } } tasks { kind }"),
+            clinic.admin.reading("facilityTaskNotices", select = "task { kind } standard { name }"),
+        ) {
+            val standard = clinic.admin.mutate(
+                "registerAcceptedStandard",
+                "input" to mapOf(
+                    "name" to "架空の基準$it", "notation" to "架空$it", "wardId" to clinic.ward("架空の病棟$it"), "acceptanceNumber" to "架空$it", "acceptedOn" to "2026-03-20", "validFrom" to "2026-04-01",
+                    "transitionalUntil" to "2026-07-31",
+                ),
+                select = "id",
+            ).recordId
+            val criterion = clinic.admin.mutate(
+                "registerFacilityCriterion", "input" to mapOf(
+                    "notation" to "架空$it", "name" to "架空の条件", "formula" to "架空の率", "periodType" to "直近１月", "threshold" to "50", "comparison" to "以上", "rounding" to "なし", "effectiveFrom" to "2026-04-01",
+                ), select = "id",
+            ).recordId
+            clinic.admin.mutate("enterCriterionResult", "facilityStandardId" to standard, "facilityCriterionId" to criterion, "yearMonth" to "2026-06", "numerator" to "10", "denominator" to "100", select = "id")
+        }
+    }
 }

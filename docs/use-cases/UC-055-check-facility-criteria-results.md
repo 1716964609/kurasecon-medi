@@ -9,7 +9,7 @@
 | 主アクター | 時間（毎月 1 日） |
 | 協力者 | 医事課職員 |
 | ゴール | 基準を満たさなくなる前に気づき、過剰に算定しない |
-| 状態 | Open |
+| 状態 | In Progress |
 | 対応する要求 | FR-081 施設基準の毎月の確認※、FR-082 変更の届出と停止※、FR-083 期限と再届出の通知※ |
 | 書き込むエンティティ | FACILITY_CRITERION_RESULT、FACILITY_STANDARD、FACILITY_TASK |
 | 読み取るエンティティ | FACILITY_CRITERION、HOSPITALIZATION、WARD_STAFFING_REPORT、NURSING_NEED_ASSESSMENT |

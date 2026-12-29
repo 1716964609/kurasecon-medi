@@ -1,6 +1,7 @@
 package com.sunlightjetrans.henrypoc
 
 import com.sunlightjetrans.henrypoc.billing.billingModule
+import com.sunlightjetrans.henrypoc.billing.checkFacilityCriteria
 import com.sunlightjetrans.henrypoc.billing.prepareCostCalendar
 import com.sunlightjetrans.henrypoc.billing.recordAdministrationCost
 import com.sunlightjetrans.henrypoc.billing.requestOutpatientCosts
@@ -10,6 +11,8 @@ import com.sunlightjetrans.henrypoc.common.FileStorage
 import com.sunlightjetrans.henrypoc.common.JobHandlers
 import com.sunlightjetrans.henrypoc.common.LocalFileStorage
 import com.sunlightjetrans.henrypoc.common.QueueWorker
+import com.sunlightjetrans.henrypoc.common.Schedule
+import com.sunlightjetrans.henrypoc.common.Scheduler
 import com.sunlightjetrans.henrypoc.common.Topic
 import com.sunlightjetrans.henrypoc.karte.AiAssistant
 import com.sunlightjetrans.henrypoc.karte.IdentityProvider
@@ -58,10 +61,12 @@ private fun outsideModule(config: ApplicationConfig) = module {
                 Topic.オーダーの内容変更 to listOf(writePrescriptionRemarks),
                 Topic.入院の内容変更 to listOf(adjustMealsToDischarge, prepareCostCalendar, writeOutsideVisitRemarks),
                 Topic.投与の実施 to listOf(recordAdministrationCost),
+                Topic.施設基準の毎月の確認 to listOf(checkFacilityCriteria),
             ),
         )
     }
     single { QueueWorker(get()) }
+    single { Scheduler(listOf(Schedule(Topic.施設基準の毎月の確認) { it.toLocalDate().withDayOfMonth(1) })) }
 }
 
 fun Application.configureKoin() {

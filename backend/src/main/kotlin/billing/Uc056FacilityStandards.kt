@@ -3,6 +3,7 @@ package com.sunlightjetrans.henrypoc.billing
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
+import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.institutionId
 import com.sunlightjetrans.henrypoc.common.isValidOn
@@ -14,9 +15,9 @@ import com.sunlightjetrans.henrypoc.karte.Ward
 import com.sunlightjetrans.henrypoc.karte.WardCensus
 import com.sunlightjetrans.henrypoc.karte.WardTable
 import java.time.LocalDate
+import java.time.YearMonth
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.core.inList
 
 @GraphQLDescription("すでに受理されている届出")
 data class AcceptedStandardInput(
@@ -41,18 +42,28 @@ object FacilityStandards {
             check(input.nursingRatio == null || input.nursingRatio in 1..30) { "看護配置の区分は 1～30 で入力してください" }
         }
         input.wardId?.let(WardTable::get)
-        return FacilityStandardTable.add(
+        val added = FacilityStandardTable.add(
             FacilityStandard(
                 0, institutionId(), input.wardId, input.name.trim(), input.notation?.ifBlank { null }, input.nursingRatio, input.nursingNeedType, input.acceptanceNumber.trim(), input.acceptedOn,
                 FacilityStandardStatus.受理, input.transitionalUntil, null, null, input.validFrom, input.validTo,
             ),
         )
+        FacilityTasks.prepare(AppClock.today())
+        return added
     }
 
-    /** その日に有効な、病棟の届出 */
-    fun acceptedOn(wardIds: List<Long>, date: LocalDate): List<FacilityStandard> = FacilityStandardTable.list {
-        (FacilityStandardTable.wardId inList wardIds) and (FacilityStandardTable.status eq FacilityStandardStatus.受理) and isValidOn(FacilityStandardTable.validFrom, FacilityStandardTable.validTo, date)
-    }.sortedByDescending { it.validFrom }
+    /** その日に算定できる届出。算定を止めている月のものは含まない */
+    fun acceptedOn(date: LocalDate): List<FacilityStandard> = FacilityStandardTable.list {
+        (FacilityStandardTable.status eq FacilityStandardStatus.受理) and isValidOn(FacilityStandardTable.validFrom, FacilityStandardTable.validTo, date)
+    }.filterNot { it.isSuspendedOn(date) }.sortedByDescending { it.validFrom }
+
+    /** その日に算定できる、病棟の届出 */
+    fun acceptedOn(wardIds: List<Long>, date: LocalDate): List<FacilityStandard> = acceptedOn(date).filter { it.wardId in wardIds }
+
+    private fun FacilityStandard.isSuspendedOn(date: LocalDate): Boolean {
+        val month = YearMonth.from(date).toString()
+        return suspendedFrom != null && suspendedFrom <= month && (suspendedTo == null || month <= suspendedTo)
+    }
 
     fun nursingRatioOn(wardIds: List<Long>, date: LocalDate): Int? = acceptedOn(wardIds, date).firstNotNullOfOrNull { it.nursingRatio }
 

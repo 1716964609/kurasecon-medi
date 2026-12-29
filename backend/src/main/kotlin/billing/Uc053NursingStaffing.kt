@@ -79,6 +79,11 @@ object NursingStaffing {
     private fun reportOf(wardId: Long, yearMonth: String): WardStaffingReport? =
         WardStaffingReportTable.list { (WardStaffingReportTable.wardId eq wardId) and (WardStaffingReportTable.yearMonth eq yearMonth) }.singleOrNull()
 
+    /** 確定した様式9。同じ名前の病棟が二つあるときは、新しいほう */
+    fun confirmed(wardIds: List<Long>, yearMonth: String): WardStaffingReport? = WardStaffingReportTable.list {
+        (WardStaffingReportTable.wardId inList wardIds) and (WardStaffingReportTable.yearMonth eq yearMonth) and (WardStaffingReportTable.status eq WardStaffingReportStatus.確定)
+    }.maxByOrNull { it.wardId }
+
     private fun requireOpen(wardId: Long, yearMonth: String) {
         // 同じ病棟の取り込みと確定を、順番に行う
         WardTable.lock(wardId)
