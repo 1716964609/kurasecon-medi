@@ -8,7 +8,7 @@
 | 領域 | 施設基準 |
 | 主アクター | 看護部長 |
 | ゴール | 手作業の集計をせずに、届出と毎月の確認ができる |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-078 様式9※ |
 | 書き込むエンティティ | NURSING_SHIFT_RECORD、WARD_STAFFING_REPORT |
 | 読み取るエンティティ | WARD、STAFF、HOSPITALIZATION_LOCATION、FACILITY_STANDARD |

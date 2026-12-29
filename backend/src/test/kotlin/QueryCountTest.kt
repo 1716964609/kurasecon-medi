@@ -664,4 +664,19 @@ class QueryCountTest : HenryTest() {
         }
         assertEquals(reading("2026-06-15").run().second.size, reading("2026-06-28").run().second.size, "日数が増えても、SQL の本数は同じである")
     }
+
+    @Test
+    fun `NFR-005 UC-053 様式9 の計算`() {
+        val clinic = clinic()
+        val ward = clinic.ward()
+        val doctor = clinic.doctor()
+        val standard = mapOf("name" to "架空の入院基本料", "wardId" to ward, "nursingRatio" to 10, "acceptanceNumber" to "架空1", "acceptedOn" to "2026-04-20", "validFrom" to "2026-05-01")
+        clinic.admin.mutate("registerAcceptedStandard", "input" to standard, select = "id")
+        val lines = mutableListOf("職員のメールアドレス,開始,終了,算入できない分,うち夜勤帯の分,夜勤専従")
+        assertConstant(clinic.admin.reading("wardStaffing", "wardId" to ward, "yearMonth" to "2026-06", select = "report { averagePatients nursesPerDay } people { staff { name } nightHours shifts { id } }")) {
+            clinic.admit(clinic.patient(), doctor)
+            lines += "${clinic.staff(occupation = "看護師").email},2026-06-01 17:00,2026-06-02 09:00,0,0,いいえ"
+            clinic.admin.mutate("importNursingShifts", "wardId" to ward, "yearMonth" to "2026-06", "nightStartsAt" to "17:00", "csv" to lines.joinToString("\n"), select = "registered")
+        }
+    }
 }

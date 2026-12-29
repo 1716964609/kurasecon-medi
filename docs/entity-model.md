@@ -2487,6 +2487,7 @@ Rp の中の薬品または器材。
 | ward_id | 適用する病棟 | Long | 19 | Optional, Foreign Key (WARD.id) |
 | name | 施設基準の名称 | String | 200 | Not Null |
 | notation | 略称（例：「療養１」「感染対策１」） ※ | String | 50 | Optional |
+| nursing_ratio | 看護配置の区分。患者何人に看護職員 1 人か（7 対 1 なら 7） ※ | Integer | 10 | Optional, Min: 1, Max: 30 |
 | acceptance_number | 受理番号 ※ | String | 20 | Optional |
 | accepted_on | 受理日 ※ | Date | - | Optional |
 | status | 届出の状態 ※ | String | 20 | Optional, Values: 準備中, 審査中, 受理, 停止中, 辞退 |

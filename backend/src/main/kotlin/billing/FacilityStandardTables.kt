@@ -221,6 +221,7 @@ data class FacilityStandard(
     @GraphQLDescription("適用する病棟") val wardId: Long? = null,
     @GraphQLDescription("施設基準の名称") val name: String,
     @GraphQLDescription("略称（例：「療養１」「感染対策１」）") val notation: String? = null,
+    @GraphQLDescription("看護配置の区分。患者何人に看護職員 1 人か（7 対 1 なら 7）") val nursingRatio: Int? = null,
     @GraphQLDescription("受理番号") val acceptanceNumber: String? = null,
     @GraphQLDescription("受理日") val acceptedOn: LocalDate? = null,
     @GraphQLDescription("届出の状態") val status: FacilityStandardStatus? = null,
@@ -236,6 +237,7 @@ object FacilityStandardTable : RecordTable<FacilityStandard>("facility_standard"
     val wardId = long("ward_id").nullable()
     val name = varchar("name", 200)
     val notation = varchar("notation", 50).nullable()
+    val nursingRatio = integer("nursing_ratio").nullable()
     val acceptanceNumber = varchar("acceptance_number", 20).nullable()
     val acceptedOn = date("accepted_on").nullable()
     val status = enumerationByName("status", 20, FacilityStandardStatus::class).nullable()
@@ -252,6 +254,7 @@ object FacilityStandardTable : RecordTable<FacilityStandard>("facility_standard"
         row[wardId],
         row[name],
         row[notation],
+        row[nursingRatio],
         row[acceptanceNumber],
         row[acceptedOn],
         row[status],
@@ -266,6 +269,7 @@ object FacilityStandardTable : RecordTable<FacilityStandard>("facility_standard"
         to[wardId] = record.wardId
         to[name] = record.name
         to[notation] = record.notation
+        to[nursingRatio] = record.nursingRatio
         to[acceptanceNumber] = record.acceptanceNumber
         to[acceptedOn] = record.acceptedOn
         to[status] = record.status
