@@ -15,6 +15,7 @@ import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.karte.HospitalizationTable
 import com.sunlightjetrans.henrypoc.karte.Patient
 import com.sunlightjetrans.henrypoc.karte.PatientTable
+import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.slf4j.LoggerFactory
@@ -29,12 +30,12 @@ object InvoiceBatches {
     private const val MAX_ITEMS = 1000
     private const val MAX_MESSAGE = 500
 
-    fun start(kind: InvoiceBatchKind, calendarIds: List<Long>): InvoiceBatch {
+    fun start(kind: InvoiceBatchKind, calendarIds: List<Long>, paymentMethodId: Long? = null, paidAt: OffsetDateTime? = null): InvoiceBatch {
         val ids = calendarIds.distinct()
         if (ids.isEmpty()) reject("患者を一人以上選んでください")
         if (ids.size > MAX_ITEMS) reject("一度に処理できるのは $MAX_ITEMS 件までです")
         CostCalendarTable.getAll(ids)
-        val batch = InvoiceBatchTable.add(InvoiceBatch(0, institutionId(), actor().staffId, kind, InvoiceBatchStatus.処理中, AppClock.now()))
+        val batch = InvoiceBatchTable.add(InvoiceBatch(0, institutionId(), actor().staffId, kind, InvoiceBatchStatus.処理中, AppClock.now(), null, paymentMethodId, paidAt))
         ids.forEach { enqueue(Topic.入院一括処理, InvoiceBatchItemTable.add(InvoiceBatchItem(0, batch.id, it, InvoiceBatchItemResult.未処理)).id) }
         return batch
     }
@@ -49,7 +50,8 @@ object InvoiceBatches {
             institutionTransaction(institutionId()) {
                 when (batch.kind) {
                     InvoiceBatchKind.請求 -> InpatientInvoices.create(item.costCalendarId)
-                    InvoiceBatchKind.領収, InvoiceBatchKind.印刷 -> error("この種類の一括処理は、ここでは行わない")
+                    InvoiceBatchKind.領収 -> Payments.payInFull(item.costCalendarId, batch.paymentMethodId, batch.paidAt!!, batch.requestedBy)
+                    InvoiceBatchKind.印刷 -> error("この種類の一括処理は、ここでは行わない")
                 }
             }
         }.exceptionOrNull()

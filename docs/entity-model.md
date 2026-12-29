@@ -334,6 +334,7 @@ erDiagram
     CALCULATION_UNIT ||--o{ CALCULATION_DAILY_COUNT : "calculation_unit_id"
     COST_CALENDAR ||--o{ MONTHLY_BURDEN_AMOUNT : "cost_calendar_id"
     INSURANCE_COMBINATION ||--o{ MONTHLY_BURDEN_AMOUNT : "insurance_combination_id"
+    PAYMENT_METHOD |o--o{ INVOICE_BATCH : "payment_method_id"
     INVOICE_BATCH ||--o{ INVOICE_BATCH_ITEM : "invoice_batch_id"
     COST_CALENDAR ||--o{ INVOICE_BATCH_ITEM : "cost_calendar_id"
 ```
@@ -2926,6 +2927,8 @@ Rp の中の薬品または器材。
 | status | 状態 | String | 20 | Not Null, Values: 処理中, 完了, 中断 |
 | started_at | 開始日時 | DateTime | - | Not Null |
 | finished_at | 終了日時 | DateTime | - | Optional |
+| payment_method_id | 一括領収の支払方法。0 円だけの領収ではなくてもよい ※ | Long | 19 | Optional, Foreign Key (PAYMENT_METHOD.id) |
+| paid_at | 一括領収の領収日時 ※ | DateTime | - | Optional |
 
 ### INVOICE_BATCH_ITEM
 

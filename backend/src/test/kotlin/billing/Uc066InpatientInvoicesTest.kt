@@ -67,6 +67,37 @@ class Uc066InpatientInvoicesTest : HenryTest() {
     }
 
     @Test
+    fun `UC-025 退院日までの費用を取り込むと、退院請求の金額を表示する`(): Unit = with(InpatientScene(this)) {
+        val patient = clinic.patient()
+        clinic.insurance(patient)
+        val stay = admit(patient)
+        treat(stay, "6")
+        night("2026-06-16")
+        at("2026-06-16T10:00")
+        discharge(stay)
+        assertContains(clerk.refused("createInpatientInvoice", "costCalendarId" to calendarId(stay), select = "calendar { id }").reasons.single(), "費用を取り込んでいない日があります：2026-06-16")
+        import(stay, "2026-06-16", "2026-06-16")
+        assertEquals("6210", calendar(stay).yen("patientAmount"), "2 日分の入院料と処置で 2,070 点。3 割")
+        assertEquals("退院請求の対象", stateOf(stay))
+        assertEquals("6210", create(stay).amount())
+    }
+
+    @Test
+    fun `UC-025 A2 同じ日に再び入院した費用は競合になり、医事課が処理するまで請求できない`(): Unit = with(InpatientScene(this)) {
+        val patient = clinic.patient()
+        clinic.insurance(patient)
+        val first = finished("2026-06-15", patient)
+        val second = admit(patient)
+        import(second)
+        val conflict = clerk.query("openInpatientCostConflicts", select = "conflict { id } patient { patientNumber } serviceDate").rows.single()
+        assertEquals("2026-06-15", conflict.text("serviceDate"))
+        discharge(second)
+        val waiting = listOf(first, second).filter { calendar(it)["conflicts"].rows.any() }
+        assertTrue(waiting.isNotEmpty())
+        for (stay in waiting) assertContains(clerk.refused("createInpatientInvoice", "costCalendarId" to calendarId(stay), select = "calendar { id }").reasons.joinToString(), "処理していない競合")
+    }
+
+    @Test
     fun `UC-066 赤い問題、取り込んでいない日、月の途中では、請求を作成できない`(): Unit = with(InpatientScene(this)) {
         fun reason(stay: Long) = clerk.refused("createInpatientInvoice", "costCalendarId" to calendarId(stay), select = "calendar { id }").reasons.joinToString()
         val staying = admit(clinic.patient())

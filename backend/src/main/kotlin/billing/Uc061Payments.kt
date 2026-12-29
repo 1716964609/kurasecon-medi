@@ -32,7 +32,7 @@ data class PaymentView(
     @GraphQLDescription("後で取り消したか") val isCanceled: Boolean,
 )
 
-@GraphQLDescription("受け取った額を、保険診療の分から充てた結果（BR-168）")
+@GraphQLDescription("受け取った額を、保険診療の分から充てた結果（BR-168）。入院の保険診療の分には、食事の標準負担額を含む")
 data class PaymentAllocation(val insurancePaid: BigDecimal, val insuranceUnpaid: BigDecimal, val privatePaid: BigDecimal, val privateUnpaid: BigDecimal)
 
 @GraphQLDescription("請求と領収の画面")
@@ -40,6 +40,7 @@ data class PaymentScreen(
     val patient: Patient,
     val invoice: InvoiceView,
     @GraphQLDescription("保険診療の負担額。書き換えていれば、その額") val insuranceAmount: BigDecimal,
+    @GraphQLDescription("食事と生活療養の標準負担額。外来では 0") val mealAmount: BigDecimal,
     @GraphQLDescription("保険外の費用") val privateAmount: BigDecimal,
     val allocation: PaymentAllocation,
     @GraphQLDescription("古い順。取消はマイナスの領収になる") val payments: List<PaymentView>,
@@ -49,17 +50,6 @@ data class PaymentScreen(
 )
 
 class Payments(private val machine: PaymentMachine) {
-    /** 領収は、請求ごとに順番に行う */
-    private fun lockInvoice(invoiceId: Long): Invoice {
-        val invoice = InvoiceTable.lock(invoiceId)
-        when (invoice.status) {
-            InvoiceStatus.確定済 -> Unit
-            InvoiceStatus.請求後変更 -> reject("会計が変わっています。もう一度確定してから領収してください")
-            else -> reject("確定した請求だけを領収できます")
-        }
-        return invoice
-    }
-
     fun register(invoiceId: Long, input: PaymentInput): PaymentScreen {
         val invoice = lockInvoice(invoiceId)
         requireNotSettled(paymentsOf(invoiceId))
@@ -97,6 +87,7 @@ class Payments(private val machine: PaymentMachine) {
     /** A6：間違えた領収を直す */
     fun update(paymentId: Long, input: PaymentInput): PaymentScreen = change(paymentId) { payment ->
         if (payment.receivedBy == null) reject("自動精算機の領収は直せません。取り消してください")
+        if (InvoiceTable.get(payment.invoiceId).costCalendarId != null && input.paymentMethodId != payment.paymentMethodId) reject("入院の領収の支払方法は変えられません。領収を削除してから、登録し直してください", "BR-195")
         check(input)
         PaymentTable.overwrite(payment.copy(amount = input.amount, paymentMethodId = input.paymentMethodId, paidAt = input.paidAt ?: payment.paidAt))
     }
@@ -121,6 +112,13 @@ class Payments(private val machine: PaymentMachine) {
         if (payment.canceledPaymentId != null || all.any { it.canceledPaymentId == paymentId }) reject("取り消した領収は、変えられません。間違えて登録したときは、削除してください")
         action(payment)
         return screenOf(invoice)
+    }
+
+    /** UC-067 A3：以後の回収と返金をしない印。未収と過入金の一覧に出さない */
+    fun exclude(invoiceId: Long, isExcluded: Boolean): PaymentScreen {
+        val invoice = InvoiceTable.lock(invoiceId)
+        if (invoice.status == InvoiceStatus.取消済) reject("取り消した請求です")
+        return screenOf(InvoiceTable.save(invoice.copy(excludedFromCollection = isExcluded)))
     }
 
     private fun requireNotSettled(payments: List<Payment>) {
@@ -156,6 +154,27 @@ class Payments(private val machine: PaymentMachine) {
     companion object {
         private val MAX = BigDecimal(99999999)
 
+        /** 領収は、請求ごとに順番に行う */
+        private fun lockInvoice(invoiceId: Long): Invoice {
+            val invoice = InvoiceTable.lock(invoiceId)
+            when (invoice.status) {
+                InvoiceStatus.確定済 -> Unit
+                InvoiceStatus.請求後変更 -> reject(if (invoice.costCalendarId == null) "会計が変わっています。もう一度確定してから領収してください" else "費用が変わっています。請求を取り消して作り直してから領収してください")
+                else -> reject("確定した請求だけを領収できます")
+            }
+            if (invoice.excludedFromCollection) reject("回収対象外の請求です。印を外してから領収してください")
+            return invoice
+        }
+
+        /** UC-067 A2：残りの全額を領収する。0 円の請求には、0 円の領収を付ける（BR-194） */
+        fun payInFull(calendarId: Long, methodId: Long?, paidAt: OffsetDateTime, staffId: Long) {
+            val invoice = lockInvoice(Invoices.ofCalendar(calendarId)?.id ?: reject("請求が取り消されています"))
+            val view = Invoices.view(listOf(invoice)).single()
+            if (view.balance.signum() < 0) reject("過入金があるので、一括では登録できません", "BR-194")
+            if (view.balance.signum() == 0 && PaymentTable.exists { PaymentTable.invoiceId eq invoice.id }) reject("すでに全額を領収しています")
+            PaymentTable.add(Payment(0, invoice.id, methodId.takeIf { view.balance.signum() > 0 }, null, view.balance, paidAt, staffId))
+        }
+
         fun paymentsOf(invoiceId: Long): List<Payment> = PaymentTable.list { PaymentTable.invoiceId eq invoiceId }.sortedBy { it.id }
 
         fun screenOf(invoice: Invoice): PaymentScreen {
@@ -167,11 +186,12 @@ class Payments(private val machine: PaymentMachine) {
             val receivers = StaffTable.listByIds(payments.mapNotNull { it.receivedBy })
             val canceled = payments.mapNotNull { it.canceledPaymentId }.toSet()
             val insured = invoice.overriddenAmount ?: invoice.insuranceAmount
+            val meal = invoice.overriddenMealAmount ?: invoice.mealAmount
             return PaymentScreen(
-                PatientTable.get(invoice.patientId), view, insured, invoice.privateAmount, allocationOf(insured, view),
+                PatientTable.get(invoice.patientId), view, insured, meal, invoice.privateAmount, allocationOf(insured + meal, view),
                 payments.map { PaymentView(it, it.paymentMethodId?.let(methods::getValue)?.name, it.receivedBy?.let(receivers::getValue)?.name, it.id in canceled) },
                 others.filter { it.signum() > 0 }.fold(BigDecimal.ZERO, BigDecimal::add), others.filter { it.signum() < 0 }.fold(BigDecimal.ZERO, BigDecimal::add).negate(),
-                paymentMethodMaster.list(AppClock.today(), false).firstOrNull { it.isDefaultOutpatient }?.id,
+                paymentMethodMaster.list(AppClock.today(), false).firstOrNull { if (invoice.costCalendarId == null) it.isDefaultOutpatient else it.isDefaultInpatient }?.id,
             )
         }
 
@@ -193,7 +213,7 @@ class PaymentQuery : Query {
 }
 
 class PaymentMutation(private val payments: Payments) : Mutation {
-    @GraphQLDescription("UC-061 手順 3・4、A3：領収を登録し、未収または過入金を求める")
+    @GraphQLDescription("UC-061 手順 3・4、A3、UC-067 手順 3・4：領収を登録し、未収または過入金を求める")
     fun registerPayment(invoiceId: Long, input: PaymentInput): PaymentScreen = payments.register(invoiceId, input)
 
     @GraphQLDescription("UC-061 A4：領収の前に、税込の割引額を入力する")

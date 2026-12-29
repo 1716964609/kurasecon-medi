@@ -242,6 +242,8 @@ data class InvoiceBatch(
     @GraphQLDescription("状態") val status: InvoiceBatchStatus,
     @GraphQLDescription("開始日時") val startedAt: OffsetDateTime,
     @GraphQLDescription("終了日時") val finishedAt: OffsetDateTime? = null,
+    @GraphQLDescription("一括領収の支払方法。0 円だけの領収ではなくてもよい") val paymentMethodId: Long? = null,
+    @GraphQLDescription("一括領収の領収日時") val paidAt: OffsetDateTime? = null,
 )
 
 object InvoiceBatchTable : RecordTable<InvoiceBatch>("invoice_batch", "入院の請求、領収、印刷の一括処理") {
@@ -251,6 +253,8 @@ object InvoiceBatchTable : RecordTable<InvoiceBatch>("invoice_batch", "入院の
     val status = enumerationByName("status", 20, InvoiceBatchStatus::class)
     val startedAt = timestampWithTimeZone("started_at")
     val finishedAt = timestampWithTimeZone("finished_at").nullable()
+    val paymentMethodId = long("payment_method_id").nullable()
+    val paidAt = timestampWithTimeZone("paid_at").nullable()
 
     override fun idOf(record: InvoiceBatch) = record.id
     override fun read(row: ResultRow) = InvoiceBatch(
@@ -261,6 +265,8 @@ object InvoiceBatchTable : RecordTable<InvoiceBatch>("invoice_batch", "入院の
         row[status],
         row[startedAt],
         row[finishedAt],
+        row[paymentMethodId],
+        row[paidAt],
     )
     override fun write(to: UpdateBuilder<*>, record: InvoiceBatch) {
         to[medicalInstitutionId] = record.medicalInstitutionId
@@ -269,6 +275,8 @@ object InvoiceBatchTable : RecordTable<InvoiceBatch>("invoice_batch", "入院の
         to[status] = record.status
         to[startedAt] = record.startedAt
         to[finishedAt] = record.finishedAt
+        to[paymentMethodId] = record.paymentMethodId
+        to[paidAt] = record.paidAt
     }
 }
 

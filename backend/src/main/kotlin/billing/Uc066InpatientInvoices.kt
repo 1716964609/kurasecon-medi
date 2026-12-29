@@ -218,14 +218,20 @@ object InpatientInvoices {
 
     fun print(invoiceIds: List<Long>): PrintedInvoices {
         if (invoiceIds.isEmpty()) reject("請求を選んでください")
-        val institution = MedicalInstitutionTable.get(actor().medicalInstitutionId)
         val views = view(InvoiceTable.getAll(invoiceIds.distinct()).onEach { if (it.costCalendarId == null) reject("入院の請求ではありません") })
         if (views.any { it.invoice.invoice.status != InvoiceStatus.確定済 }) reject("請求を確定してから印刷してください")
-        val (skipped, printed) = views.partition { institution.skipsZeroInvoice && it.invoice.amount.signum() == 0 }
+        val skipsZero = MedicalInstitutionTable.get(actor().medicalInstitutionId).skipsZeroInvoice
+        val (skipped, printed) = views.partition { skipsZero && it.invoice.amount.signum() == 0 }
+        return PrintedInvoices(documentsOf(printed), skipped.map { it.invoice.invoice.id })
+    }
+
+    /** 請求書と領収書に共通する内容 */
+    fun documentsOf(printed: List<InpatientInvoiceView>): List<InpatientInvoiceDocument> {
+        val institution = MedicalInstitutionTable.get(actor().medicalInstitutionId)
         val stays = HospitalizationTable.listByIds(printed.map { it.calendar.hospitalizationId })
         val departments = Hospitalizations.departmentsOf(stays.keys)
         val names = DepartmentTable.listByIds(departments.values.flatten().map { it.departmentId })
-        val documents = printed.map { view ->
+        return printed.map { view ->
             val month = YearMonth.parse(view.calendar.yearMonth)
             val stay = stays.getValue(view.calendar.hospitalizationId)
             val end = endOf(stay, month)
@@ -244,7 +250,6 @@ object InpatientInvoices {
                 invoice.overriddenAmount ?: invoice.insuranceAmount, invoice.overriddenMealAmount ?: invoice.mealAmount, private, invoice.discountAmount, view.invoice.amount,
             )
         }
-        return PrintedInvoices(documents, skipped.map { it.invoice.invoice.id })
     }
 }
 

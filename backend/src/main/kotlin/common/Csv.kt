@@ -26,6 +26,14 @@ class CsvRow(val line: Int, private val values: Map<String, String>, private val
 }
 
 object Csv {
+    /** コンマ、引用符、改行を含む値だけを、引用符で囲む */
+    fun format(rows: List<List<Any?>>): String = rows.joinToString("") { row ->
+        row.joinToString(",", postfix = "\r\n") { value ->
+            val text = value?.toString().orEmpty()
+            if (text.any { it in ",\"\r\n" }) "\"${text.replace("\"", "\"\"")}\"" else text
+        }
+    }
+
     /** 引用符で囲んだ値の中では、改行とコンマも使える */
     fun parse(text: String): List<List<String>> {
         val rows = mutableListOf<List<String>>()

@@ -8,7 +8,7 @@
 | 領域 | 入院会計 |
 | 主アクター | 医事課職員 |
 | ゴール | 入院費用の未収と過入金に漏れなく対応する |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-096 領収、FR-118 一括領収、FR-119 未収と過入金の一覧 |
 | 書き込むエンティティ | INVOICE、PAYMENT、INVOICE_BATCH、INVOICE_BATCH_ITEM |
 | 読み取るエンティティ | PAYMENT_METHOD、PATIENT、COST_CALENDAR |

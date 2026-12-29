@@ -9,7 +9,7 @@
 | 主アクター | 病棟職員 |
 | 協力者 | 医事課職員 |
 | ゴール | 食事、費用、統計が正しい時点で止まる |
-| 状態 | In Progress |
+| 状態 | Implemented |
 | 対応する要求 | FR-036 退院 |
 | 書き込むエンティティ | HOSPITALIZATION、ORDER |
 | 読み取るエンティティ | PATIENT、MEAL_ORDER_DETAIL、COST_CALENDAR |

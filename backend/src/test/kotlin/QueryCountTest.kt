@@ -62,7 +62,7 @@ class QueryCountTest : HenryTest() {
         }
     }
 
-    private fun User.reading(name: String, vararg args: Pair<String, Any?>, select: String) = Reading(this, name, select, args)
+    private fun User.reading(name: String, vararg args: Pair<String, Any?>, select: String = "") = Reading(this, name, select, args)
 
     /** [add] で 1 件作ったときと、さらに 3 件増やしたときの本数を比べる */
     private fun assertConstant(vararg readings: Reading, add: (Int) -> Unit) {
@@ -994,5 +994,19 @@ class QueryCountTest : HenryTest() {
         val before = billings.run()
         lines(start((1..3).map { finished() })).assertConstant(few)
         billings.assertConstant(before)
+    }
+
+    @Test
+    fun `NFR-005 UC-067 入院の請求と領収の一覧と、未収の CSV`(): Unit = with(InpatientScene(this)) {
+        val method = clerk.mutate("registerPaymentMethod", "input" to mapOf("name" to "架空の現金", "sortOrder" to 1), select = "id").recordId
+        fun billed() = create(finished()).invoiceId().also {
+            confirm(it)
+            clerk.mutate("registerPayment", "invoiceId" to it, "input" to mapOf("amount" to "1000", "paymentMethodId" to method), select = "pastUnpaid")
+        }
+        billed()
+        assertConstant(
+            clerk.reading("inpatientCollections", "yearMonth" to "2026-06", select = "state patient { patientNumber } calendar { yearMonth } invoice { amount paidAmount }"),
+            clerk.reading("exportInvoiceBalances", "scope" to "入院", "from" to "2026-06-01", "to" to "2026-06-30"),
+        ) { billed() }
     }
 }
