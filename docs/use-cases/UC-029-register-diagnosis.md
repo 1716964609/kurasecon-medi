@@ -9,7 +9,7 @@
 | 主アクター | 医師 |
 | 協力者 | 医事課職員 |
 | ゴール | 診断をカルテに残し、請求の裏付けにする |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-046 傷病名 |
 | 書き込むエンティティ | PATIENT_DISEASE、PATIENT_DISEASE_MODIFIER、CONFIRMATION_REQUEST |
 | 読み取るエンティティ | DISEASE_MASTER、PATIENT、INSURANCE_COMBINATION |
