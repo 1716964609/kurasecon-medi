@@ -8,7 +8,7 @@
 | 領域 | 保険・資格 |
 | 主アクター | 医事課職員 |
 | ゴール | 患者に全額を払わせず、請求もできる |
-| 状態 | Open |
+| 状態 | In Progress |
 | 対応する要求 | FR-022 資格情報がない場合の請求※ |
 | 書き込むエンティティ | QUALIFICATION_CHECK、QUALIFICATION_DECLARATION、PATIENT_HEALTH_INSURANCE |
 | 読み取るエンティティ | PATIENT |

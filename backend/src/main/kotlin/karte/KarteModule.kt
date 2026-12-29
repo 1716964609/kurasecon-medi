@@ -30,4 +30,6 @@ val karteModule = module {
     single { QualificationQuery() } bind Query::class
     single { QualificationMutation(get()) } bind Mutation::class
     single { QualificationSimulatorMutation(get()) } bind Mutation::class
+    single { QualificationDeclarationQuery() } bind Query::class
+    single { QualificationDeclarationMutation() } bind Mutation::class
 }
