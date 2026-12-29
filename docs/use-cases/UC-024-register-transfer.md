@@ -8,7 +8,7 @@
 | 領域 | 入退院 |
 | 主アクター | 病棟職員 |
 | ゴール | 居場所と責任医師が常に正しい |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-034 転棟と転室、FR-035 転科と担当医の変更 |
 | 書き込むエンティティ | HOSPITALIZATION_LOCATION、HOSPITALIZATION_DEPARTMENT |
 | 読み取るエンティティ | WARD、ROOM、DEPARTMENT、HOSPITALIZATION |
