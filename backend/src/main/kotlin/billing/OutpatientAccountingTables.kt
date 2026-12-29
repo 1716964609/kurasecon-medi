@@ -17,6 +17,8 @@ data class UninsuredConsent(
     @GraphQLDescription("患者") val patientId: Long,
     @GraphQLDescription("費用") val nonInsuredServiceId: Long,
     @GraphQLDescription("入院") val hospitalizationId: Long? = null,
+    @GraphQLDescription("差額ベッドの病室") val roomId: Long? = null,
+    @GraphQLDescription("説明した金額（税込）。変わると、同意は無効になる") val amount: BigDecimal,
     @GraphQLDescription("説明した日時") val explainedAt: OffsetDateTime,
     @GraphQLDescription("説明した人") val explainedBy: Long,
     @GraphQLDescription("同意日") val consentedOn: LocalDate? = null,
@@ -29,6 +31,8 @@ object UninsuredConsentTable : RecordTable<UninsuredConsent>("uninsured_consent"
     val patientId = long("patient_id")
     val nonInsuredServiceId = long("non_insured_service_id")
     val hospitalizationId = long("hospitalization_id").nullable()
+    val roomId = long("room_id").nullable()
+    val amount = decimal("amount", 10, 2)
     val explainedAt = timestampWithTimeZone("explained_at")
     val explainedBy = long("explained_by")
     val consentedOn = date("consented_on").nullable()
@@ -42,6 +46,8 @@ object UninsuredConsentTable : RecordTable<UninsuredConsent>("uninsured_consent"
         row[patientId],
         row[nonInsuredServiceId],
         row[hospitalizationId],
+        row[roomId],
+        row[amount],
         row[explainedAt],
         row[explainedBy],
         row[consentedOn],
@@ -53,6 +59,8 @@ object UninsuredConsentTable : RecordTable<UninsuredConsent>("uninsured_consent"
         to[patientId] = record.patientId
         to[nonInsuredServiceId] = record.nonInsuredServiceId
         to[hospitalizationId] = record.hospitalizationId
+        to[roomId] = record.roomId
+        to[amount] = record.amount
         to[explainedAt] = record.explainedAt
         to[explainedBy] = record.explainedBy
         to[consentedOn] = record.consentedOn

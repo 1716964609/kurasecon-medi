@@ -47,6 +47,7 @@ data class WardInput(
 data class RoomInput(
     val name: String,
     val bedCount: Int,
+    @GraphQLDescription("一人あたりの面積（㎡）。差額ベッドにする病室では必要（UC-057 BR-146）") val areaPerBed: BigDecimal? = null,
     val roomCharge: BigDecimal? = null,
     val memo: String? = null,
     val validFrom: LocalDate? = null,
@@ -224,7 +225,7 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
             check(sameName.none { it.period.overlaps(period) }) { "同じ名前の病室と期間が重なります" }
         }
         return RoomTable.add(
-            Room(0, wardId, input.name, input.bedCount, input.roomCharge, input.memo, input.validFrom, input.validTo),
+            Room(0, wardId, input.name, input.bedCount, input.areaPerBed, input.roomCharge, input.memo, input.validFrom, input.validTo),
         )
     }
 

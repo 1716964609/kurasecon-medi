@@ -413,6 +413,7 @@ erDiagram
 | ward_id | 病棟 | Long | 19 | Not Null, Foreign Key (WARD.id) |
 | name | 病室名 | String | 50 | Not Null |
 | bed_count | 病床数 | Integer | 10 | Not Null, Min: 1, Max: 99 |
+| area_per_bed | 一人あたりの面積（㎡）。差額ベッドにできるかの判定に使う（BR-146） ※ | Decimal | 5,2 | Optional, Min: 0, Max: 999 |
 | room_charge | 室料差額（税抜） | Decimal | 10,2 | Optional, Min: 0, Max: 99999999 |
 | memo | 病室の備考 | String | 500 | Optional |
 | valid_from | 開始日 | Date | - | Optional |
@@ -2543,6 +2544,8 @@ Rp の中の薬品または器材。
 | patient_id | 患者 | Long | 19 | Not Null, Foreign Key (PATIENT.id) |
 | non_insured_service_id | 費用 | Long | 19 | Not Null, Foreign Key (NON_INSURED_SERVICE.id) |
 | hospitalization_id | 入院 | Long | 19 | Optional, Foreign Key (HOSPITALIZATION.id) |
+| room_id | 差額ベッドの病室 ※ | Long | 19 | Optional, Foreign Key (ROOM.id) |
+| amount | 説明した金額（税込）。変わると、同意は無効になる ※ | Decimal | 10,2 | Not Null, Min: 0, Max: 99999999 |
 | explained_at | 説明した日時 | DateTime | - | Not Null |
 | explained_by | 説明した人 | Long | 19 | Not Null, Foreign Key (STAFF.id) |
 | consented_on | 同意日 | Date | - | Optional |

@@ -803,4 +803,21 @@ class QueryCountTest : HenryTest() {
             clinic.admin.mutate("enterCriterionResult", "facilityStandardId" to filing, "facilityCriterionId" to criterion, "yearMonth" to "2026-05", "numerator" to "10", "denominator" to "100", select = "id")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-057 保険外費用の同意`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        assertConstant(
+            clinic.admin.reading("uninsuredConsents", "patientId" to patient, select = "serviceName roomName explainedByName state"),
+            clinic.admin.reading("collectibleConsents", "patientId" to patient, "date" to "2026-06-15", select = "id"),
+        ) {
+            val service = clinic.admin.mutate("registerNonInsuredService", "input" to mapOf("name" to "架空の費用$it", "priceWithTax" to "100", "taxRate" to 10, "isPosted" to true), select = "id").recordId
+            val staff = clinic.staff()
+            val consent = staff.mutate("explainUninsuredCharges", "input" to mapOf("patientId" to patient, "charges" to listOf(mapOf("nonInsuredServiceId" to service))), select = "consent { id }").rows.single()["consent"].recordId
+            val key = staff.upload("架空の同意書".toByteArray(), "application/pdf").second.text("key")!!
+            val file = staff.mutate("savePatientFile", "patientId" to patient, "storageKey" to key, "input" to mapOf("title" to "架空"), select = "id").recordId
+            staff.mutate("recordUninsuredConsent", "ids" to listOf(consent), "patientFileId" to file, select = "state")
+        }
+    }
 }

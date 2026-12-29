@@ -8,7 +8,7 @@
 | 領域 | 外来会計 |
 | 主アクター | 医事課職員、病棟職員 |
 | ゴール | 患者が事前に知って同意したときだけ、保険外の費用を徴収する |
-| 状態 | Open |
+| 状態 | In Progress |
 | 対応する要求 | FR-085 保険外費用の同意※ |
 | 書き込むエンティティ | PATIENT_FILE、UNINSURED_CONSENT |
 | 読み取るエンティティ | ROOM、NON_INSURED_SERVICE、PATIENT、HOSPITALIZATION |

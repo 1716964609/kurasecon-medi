@@ -122,6 +122,7 @@ data class Room(
     @GraphQLDescription("病棟") val wardId: Long,
     @GraphQLDescription("病室名") val name: String,
     @GraphQLDescription("病床数") val bedCount: Int,
+    @GraphQLDescription("一人あたりの面積（㎡）。差額ベッドにできるかの判定に使う（BR-146）") val areaPerBed: BigDecimal? = null,
     @GraphQLDescription("室料差額（税抜）") val roomCharge: BigDecimal? = null,
     @GraphQLDescription("病室の備考") val memo: String? = null,
     @GraphQLDescription("開始日") val validFrom: LocalDate? = null,
@@ -132,6 +133,7 @@ object RoomTable : RecordTable<Room>("room", "病室") {
     val wardId = long("ward_id")
     val name = varchar("name", 50)
     val bedCount = integer("bed_count")
+    val areaPerBed = decimal("area_per_bed", 5, 2).nullable()
     val roomCharge = decimal("room_charge", 10, 2).nullable()
     val memo = varchar("memo", 500).nullable()
     val validFrom = date("valid_from").nullable()
@@ -143,6 +145,7 @@ object RoomTable : RecordTable<Room>("room", "病室") {
         row[wardId],
         row[name],
         row[bedCount],
+        row[areaPerBed],
         row[roomCharge],
         row[memo],
         row[validFrom],
@@ -152,6 +155,7 @@ object RoomTable : RecordTable<Room>("room", "病室") {
         to[wardId] = record.wardId
         to[name] = record.name
         to[bedCount] = record.bedCount
+        to[areaPerBed] = record.areaPerBed
         to[roomCharge] = record.roomCharge
         to[memo] = record.memo
         to[validFrom] = record.validFrom
