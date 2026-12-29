@@ -1,0 +1,94 @@
+package com.sunlightjetrans.henrypoc.order
+
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.server.operations.Query
+import com.sunlightjetrans.henrypoc.common.reject
+import com.sunlightjetrans.henrypoc.karte.AllergyStatus
+import com.sunlightjetrans.henrypoc.karte.HospitalizationTable
+import com.sunlightjetrans.henrypoc.karte.Hospitalizations
+import com.sunlightjetrans.henrypoc.karte.Patient
+import com.sunlightjetrans.henrypoc.karte.PatientAlerts
+import com.sunlightjetrans.henrypoc.karte.PatientAllergyCategory
+import com.sunlightjetrans.henrypoc.karte.PatientTable
+import com.sunlightjetrans.henrypoc.karte.Precautions
+import com.sunlightjetrans.henrypoc.karte.StaffTable
+import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.core.compoundAnd
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
+
+/** 種類ごとの内容（NFR-041）。GraphQL では union になる */
+@GraphQLDescription("オーダーの種類ごとの内容")
+sealed interface OrderContent
+
+data class OrderView(
+    val order: Order,
+    val content: OrderContent,
+    val doctorName: String,
+    @GraphQLDescription("入力した職員") val createdByName: String,
+)
+
+data class OrderRequest(val patient: Patient, val alerts: PatientAlerts, val wardName: String?, val roomName: String?, val request: OrderView)
+
+data class OrderHistoryEntry(val status: String, val changedBy: String, val changedAt: OffsetDateTime, val reason: String?)
+
+object OrderViews {
+    fun of(order: Order): OrderView = of(listOf(order)).single()
+
+    fun of(orders: List<Order>): List<OrderView> {
+        val contents = orders.groupBy { it.kind }.flatMap { (kind, group) -> contentsOf(kind, group.map { it.id }).entries }.associate { it.key to it.value }
+        val staff = StaffTable.listByIds(orders.flatMap { listOf(it.doctorId, it.createdBy) })
+        return orders.map { OrderView(it, contents.getValue(it.id), staff.getValue(it.doctorId).name, staff.getValue(it.createdBy).name) }
+    }
+
+    fun contentsOf(kind: OrderKind, ids: List<Long>): Map<Long, OrderContent> = when (kind) {
+        OrderKind.処方 -> OrderRps.of(ids).mapValues { Prescription(it.value) }
+        else -> reject("まだ使えない種類のオーダーです")
+    }
+}
+
+class OrderQuery : Query {
+    @GraphQLDescription("UC-027、UC-034～UC-044：受付または入院のオーダー。取り消したものは、includesCancelled のときだけ返す")
+    fun orders(sessionId: Long? = null, hospitalizationId: Long? = null, kind: OrderKind? = null, includesCancelled: Boolean = false): List<OrderView> {
+        if ((sessionId == null) == (hospitalizationId == null)) reject("受付か入院の、どちらか一つを選んでください")
+        val orders = OrderTable.list {
+            listOfNotNull(sessionId?.let { OrderTable.sessionId eq it }, hospitalizationId?.let { OrderTable.hospitalizationId eq it }, kind?.let { OrderTable.kind eq it }).compoundAnd()
+        }
+        return OrderViews.of(orders.filter { includesCancelled || it.status !in Orders.CLOSED })
+    }
+
+    fun order(id: Long): OrderView = OrderViews.of(OrderTable.get(id))
+
+    @GraphQLDescription("UC-046：依頼一覧。状態を省けば「未承認」と「取消未承認」だけを返す（BR-116）")
+    fun orderRequests(
+        kinds: List<OrderKind>? = null, statuses: List<OrderStatus>? = null, doctorId: Long? = null, wardId: Long? = null, roomId: Long? = null,
+    ): List<OrderRequest> {
+        val shown = statuses ?: listOf(OrderStatus.未承認, OrderStatus.取消未承認)
+        if (shown.any { it == OrderStatus.有効 || it in Orders.CLOSED }) reject("依頼一覧で選べるのは、未処理の状態だけです")
+        val orders = OrderTable.list {
+            listOfNotNull(OrderTable.status inList shown, kinds?.let { OrderTable.kind inList it }, doctorId?.let { OrderTable.doctorId eq it }).compoundAnd()
+        }
+        val stays = Hospitalizations.view(HospitalizationTable.listByIds(orders.mapNotNull { it.hospitalizationId }).values.toList()).associateBy { it.hospitalization.id }
+        val selected = orders.filter { order ->
+            val stay = order.hospitalizationId?.let(stays::get)
+            (wardId == null || stay?.ward?.id == wardId) && (roomId == null || stay?.room?.id == roomId)
+        }
+        val patients = PatientTable.listByIds(selected.map { it.patientId })
+        val alerts = Precautions.alerts(patients.keys)
+        return OrderViews.of(selected).map { view ->
+            val stay = view.order.hospitalizationId?.let(stays::get)
+            OrderRequest(patients.getValue(view.order.patientId), alerts.getValue(view.order.patientId), stay?.ward?.name, stay?.room?.name, view)
+        }
+    }
+
+    @GraphQLDescription("UC-074 BR-224：処方と注射では薬剤、食事では食品のアレルギーと、「未確認」であることを返す。薬や食材との照合はしない")
+    fun allergiesForOrder(patientId: Long, kind: OrderKind): AllergyStatus {
+        PatientTable.get(patientId)
+        val category = when (kind) {
+            OrderKind.処方, OrderKind.注射 -> PatientAllergyCategory.薬剤
+            OrderKind.食事 -> PatientAllergyCategory.食品
+            else -> reject("アレルギーを示すのは、処方、注射、食事のオーダーだけです")
+        }
+        return Precautions.statuses(patientId).first { it.category == category }
+    }
+}

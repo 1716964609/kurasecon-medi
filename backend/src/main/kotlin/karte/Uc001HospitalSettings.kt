@@ -30,6 +30,7 @@ data class MedicalInstitutionInput(
     val isTaxExempt: Boolean,
     val taxExemptFrom: LocalDate? = null,
     val administratorName: String? = null,
+    @GraphQLDescription("リフィル処方を使うか（UC-034 BR-084）") val isRefillEnabled: Boolean = false,
 )
 
 data class WardInput(
@@ -237,7 +238,7 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
     }
 
     private fun MedicalInstitutionInput.toRecord(id: Long) = MedicalInstitution(
-        id, institutionCode, name, address, phoneNumber, accidentInsuranceCode, isTaxExempt, taxExemptFrom, administratorName,
+        id, institutionCode, name, address, phoneNumber, accidentInsuranceCode, isTaxExempt, taxExemptFrom, administratorName, isRefillEnabled,
     )
 
     private fun nextInstitutionId(): Long = TransactionManager.current().exec(

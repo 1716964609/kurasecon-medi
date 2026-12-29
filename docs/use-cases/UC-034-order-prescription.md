@@ -8,7 +8,7 @@
 | 領域 | オーダー |
 | 主アクター | 医師 |
 | ゴール | 患者が正しい薬を受け取る |
-| 状態 | Open |
+| 状態 | In Progress |
 | 対応する要求 | FR-054 処方オーダー |
 | 書き込むエンティティ | ORDER、ORDER_STATUS_HISTORY、ORDER_RP、ORDER_RP_TIMING、ORDER_RP_ITEM |
 | 読み取るエンティティ | STAFF、MEDICINE_MASTER、FACILITY_MEDICINE、DOSAGE_USAGE、REGULAR_PRESCRIPTION_DATE、PATIENT、SESSION、HOSPITALIZATION、PATIENT_ALLERGY |

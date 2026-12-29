@@ -377,6 +377,7 @@ erDiagram
 | is_tax_exempt | 非課税の医療機関かどうか（労災の単価が異なる） | Boolean | 1 | Not Null |
 | tax_exempt_from | 非課税の適用開始日 | Date | - | Optional |
 | administrator_name | 医療機関の責任者 | String | 100 | Optional |
+| is_refill_enabled | リフィル処方を使うか ※ | Boolean | 1 | Not Null |
 
 ### WARD
 
@@ -1948,6 +1949,7 @@ Henry AI が音声または記録から作った下書き。
 | end_date | 終了日 | Date | - | Optional |
 | note | 備考 | String | 1000 | Optional |
 | previous_order_id | 変更前のオーダー | Long | 19 | Optional, Foreign Key (ORDER.id) |
+| refill_count | 処方箋をリフィルで使える回数 ※ | Integer | 10 | Optional, Min: 1, Max: 3 |
 
 #### Constraints
 
@@ -1997,6 +1999,7 @@ Henry AI が音声または記録から作った下書き。
 | infusion_rate | 速度 | String | 50 | Optional |
 | is_sliding_scale | スケールによる指示かどうか | Boolean | 1 | Not Null |
 | discontinued_from | この日から中止 | Date | - | Optional |
+| excess_reason | 貼付剤の枚数または日数が、上限を超える理由 ※ | String | 500 | Optional |
 
 #### Constraints
 
@@ -2040,6 +2043,8 @@ Rp の中の薬品または器材。
 | generic_substitution | 後発品の指定 | String | 20 | Optional, Values: 変更不可, 患者希望 |
 | no_substitution_reason | 後発品に変更できない理由（標準仕様 別紙4） ※ | String | 20 | Optional, Values: 効能効果, 副作用・相互作用, ガイドライン, 剤形, 在庫状況等 |
 | selected_treatment_reason | 医療上必要な理由 | String | 500 | Optional |
+| comment | 自由コメント。一包化などを書く ※ | String | 500 | Optional |
+| is_comment_printed | 自由コメントを処方箋の備考欄に印字するか ※ | Boolean | 1 | Not Null |
 
 #### Constraints
 
@@ -2889,6 +2894,7 @@ Rp の中の薬品または器材。
 | month_from | 開始月 | String | 7 | Not Null |
 | month_to | 終了月 | String | 7 | Optional |
 | hospitalization_id | 他医療機関受診（UC-026）から自動で作ったときの入院 ※ | Long | 19 | Optional, Foreign Key (HOSPITALIZATION.id) |
+| order_id | 処方（UC-034 A4）から自動で作ったときのオーダー ※ | Long | 19 | Optional, Foreign Key (ORDER.id) |
 
 ### SYMPTOM_DESCRIPTION
 

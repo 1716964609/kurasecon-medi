@@ -2,7 +2,8 @@ package com.sunlightjetrans.henrypoc.common
 
 import java.sql.SQLException
 
-enum class ErrorCode { UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, INVALID, CONFLICT }
+/** NEEDS_CONFIRMATION は、利用者が注意を確かめて送り直せば続けられることを示す */
+enum class ErrorCode { UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, INVALID, CONFLICT, NEEDS_CONFIRMATION }
 
 /** 利用者に理由を示して操作を断る。患者の氏名などの個人情報を入れない（NFR-022） */
 class BusinessException(

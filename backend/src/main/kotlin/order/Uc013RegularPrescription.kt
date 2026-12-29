@@ -18,6 +18,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.OffsetDateTime
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -32,6 +33,12 @@ data class RegularPrescriptionScheduleInput(
     @GraphQLDescription("締切時刻（例：17:00）") val deadlineTime: String,
     val appliedFrom: LocalDate,
     @GraphQLDescription("適用する病棟。複数の病棟を一度に選べる（A1）") val wardIds: List<Long>,
+)
+
+data class PrescriptionDefaults(
+    val prescriptionType: OrderRpPrescriptionType,
+    val startDate: LocalDate,
+    @GraphQLDescription("日数。次の定期処方日が決まっていなければ空") val days: Int?,
 )
 
 data class RegularPrescriptionPlan(val schedule: RegularPrescriptionSchedule, val wardIds: List<Long>, val dates: List<RegularPrescriptionDate>)
@@ -52,14 +59,26 @@ object RegularPrescriptions {
     private fun List<RegularPrescriptionSchedule>.on(date: LocalDate) = filter { it.appliedFrom <= date }.maxByOrNull { it.appliedFrom }
 
     /** 締切に間に合う、次の定期処方日。医師が処方するときの初期値になる */
-    fun nextFor(wardId: Long, now: OffsetDateTime): Pair<RegularPrescriptionSchedule, RegularPrescriptionDate>? {
+    fun nextFor(wardId: Long, now: OffsetDateTime): Pair<RegularPrescriptionSchedule, RegularPrescriptionDate>? = openDates(wardId, now.toJstDate(), now).firstOrNull()
+
+    /** [from] 以後の定期処方日のうち、締切に間に合うもの */
+    private fun openDates(wardId: Long, from: LocalDate, now: OffsetDateTime): Sequence<Pair<RegularPrescriptionSchedule, RegularPrescriptionDate>> {
         val schedules = schedulesOf(wardId)
         return RegularPrescriptionDateTable.list {
             (RegularPrescriptionDateTable.regularPrescriptionScheduleId inList schedules.map { it.id }) and
-                (RegularPrescriptionDateTable.prescriptionDate greaterEq now.toJstDate()) and (RegularPrescriptionDateTable.deadlineAt greaterEq now)
-        }.sortedBy { it.prescriptionDate }.firstNotNullOfOrNull { date ->
+                (RegularPrescriptionDateTable.prescriptionDate greaterEq from) and (RegularPrescriptionDateTable.deadlineAt greaterEq now)
+        }.sortedBy { it.prescriptionDate }.asSequence().mapNotNull { date ->
             schedules.on(date.prescriptionDate)?.takeIf { it.id == date.regularPrescriptionScheduleId }?.let { it to date }
         }
+    }
+
+    /** BR-082：入院の処方の区分、開始日、日数の初期値。[start] は、医師が決めた開始日 */
+    fun defaultsFor(wardId: Long, start: LocalDate?, now: OffsetDateTime): PrescriptionDefaults {
+        val open = openDates(wardId, start ?: now.toJstDate(), now).take(2).toList()
+        val regular = open.firstOrNull()?.takeIf { start == null || it.second.prescriptionDate == start }
+        if (regular != null) return PrescriptionDefaults(OrderRpPrescriptionType.定期, regular.second.prescriptionDate, regular.first.cycleDays)
+        val from = start ?: now.toJstDate()
+        return PrescriptionDefaults(OrderRpPrescriptionType.臨時, from, open.firstOrNull()?.let { ChronoUnit.DAYS.between(from, it.second.prescriptionDate).toInt() })
     }
 
     fun deadline(schedule: RegularPrescriptionSchedule, date: LocalDate): OffsetDateTime =

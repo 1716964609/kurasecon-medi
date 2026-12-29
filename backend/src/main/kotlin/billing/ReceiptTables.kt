@@ -77,6 +77,7 @@ data class ReceiptRemarksColumn(
     @GraphQLDescription("開始月") val monthFrom: String,
     @GraphQLDescription("終了月") val monthTo: String? = null,
     @GraphQLDescription("他医療機関受診（UC-026）から自動で作ったときの入院") val hospitalizationId: Long? = null,
+    @GraphQLDescription("処方（UC-034 A4）から自動で作ったときのオーダー") val orderId: Long? = null,
 )
 
 object ReceiptRemarksColumnTable : RecordTable<ReceiptRemarksColumn>("receipt_remarks_column", "摘要欄のコメント") {
@@ -88,6 +89,7 @@ object ReceiptRemarksColumnTable : RecordTable<ReceiptRemarksColumn>("receipt_re
     val monthFrom = varchar("month_from", 7)
     val monthTo = varchar("month_to", 7).nullable()
     val hospitalizationId = long("hospitalization_id").nullable()
+    val orderId = long("order_id").nullable()
 
     override fun idOf(record: ReceiptRemarksColumn) = record.id
     override fun read(row: ResultRow) = ReceiptRemarksColumn(
@@ -100,6 +102,7 @@ object ReceiptRemarksColumnTable : RecordTable<ReceiptRemarksColumn>("receipt_re
         row[monthFrom],
         row[monthTo],
         row[hospitalizationId],
+        row[orderId],
     )
     override fun write(to: UpdateBuilder<*>, record: ReceiptRemarksColumn) {
         to[patientId] = record.patientId
@@ -110,6 +113,7 @@ object ReceiptRemarksColumnTable : RecordTable<ReceiptRemarksColumn>("receipt_re
         to[monthFrom] = record.monthFrom
         to[monthTo] = record.monthTo
         to[hospitalizationId] = record.hospitalizationId
+        to[orderId] = record.orderId
     }
 }
 

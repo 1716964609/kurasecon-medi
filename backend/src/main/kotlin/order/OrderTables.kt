@@ -36,6 +36,7 @@ data class Order(
     @GraphQLDescription("終了日") val endDate: LocalDate? = null,
     @GraphQLDescription("備考") val note: String? = null,
     @GraphQLDescription("変更前のオーダー") val previousOrderId: Long? = null,
+    @GraphQLDescription("処方箋をリフィルで使える回数") val refillCount: Int? = null,
 )
 
 object OrderTable : RecordTable<Order>("orders", "医師の指示") {
@@ -52,6 +53,7 @@ object OrderTable : RecordTable<Order>("orders", "医師の指示") {
     val endDate = date("end_date").nullable()
     val note = varchar("note", 1000).nullable()
     val previousOrderId = long("previous_order_id").nullable()
+    val refillCount = integer("refill_count").nullable()
 
     override fun idOf(record: Order) = record.id
     override fun read(row: ResultRow) = Order(
@@ -69,6 +71,7 @@ object OrderTable : RecordTable<Order>("orders", "医師の指示") {
         row[endDate],
         row[note],
         row[previousOrderId],
+        row[refillCount],
     )
     override fun write(to: UpdateBuilder<*>, record: Order) {
         to[patientId] = record.patientId
@@ -84,6 +87,7 @@ object OrderTable : RecordTable<Order>("orders", "医師の指示") {
         to[endDate] = record.endDate
         to[note] = record.note
         to[previousOrderId] = record.previousOrderId
+        to[refillCount] = record.refillCount
     }
 }
 
@@ -156,6 +160,7 @@ data class OrderRp(
     @GraphQLDescription("速度") val infusionRate: String? = null,
     @GraphQLDescription("スケールによる指示かどうか") val isSlidingScale: Boolean,
     @GraphQLDescription("この日から中止") val discontinuedFrom: LocalDate? = null,
+    @GraphQLDescription("貼付剤の枚数または日数が、上限を超える理由") val excessReason: String? = null,
 )
 
 object OrderRpTable : RecordTable<OrderRp>("order_rp", "処方と注射の一つの Rp") {
@@ -178,6 +183,7 @@ object OrderRpTable : RecordTable<OrderRp>("order_rp", "処方と注射の一つ
     val infusionRate = varchar("infusion_rate", 50).nullable()
     val isSlidingScale = bool("is_sliding_scale")
     val discontinuedFrom = date("discontinued_from").nullable()
+    val excessReason = varchar("excess_reason", 500).nullable()
 
     override fun idOf(record: OrderRp) = record.id
     override fun read(row: ResultRow) = OrderRp(
@@ -201,6 +207,7 @@ object OrderRpTable : RecordTable<OrderRp>("order_rp", "処方と注射の一つ
         row[infusionRate],
         row[isSlidingScale],
         row[discontinuedFrom],
+        row[excessReason],
     )
     override fun write(to: UpdateBuilder<*>, record: OrderRp) {
         to[orderId] = record.orderId
@@ -222,6 +229,7 @@ object OrderRpTable : RecordTable<OrderRp>("order_rp", "処方と注射の一つ
         to[infusionRate] = record.infusionRate
         to[isSlidingScale] = record.isSlidingScale
         to[discontinuedFrom] = record.discontinuedFrom
+        to[excessReason] = record.excessReason
     }
 }
 
@@ -279,6 +287,8 @@ data class OrderRpItem(
     @GraphQLDescription("後発品の指定") val genericSubstitution: OrderRpItemGenericSubstitution? = null,
     @GraphQLDescription("後発品に変更できない理由（標準仕様 別紙4）") val noSubstitutionReason: OrderRpItemNoSubstitutionReason? = null,
     @GraphQLDescription("医療上必要な理由") val selectedTreatmentReason: String? = null,
+    @GraphQLDescription("自由コメント。一包化などを書く") val comment: String? = null,
+    @GraphQLDescription("自由コメントを処方箋の備考欄に印字するか") val isCommentPrinted: Boolean,
 )
 
 object OrderRpItemTable : RecordTable<OrderRpItem>("order_rp_item", "Rp の中の薬品または器材") {
@@ -293,6 +303,8 @@ object OrderRpItemTable : RecordTable<OrderRpItem>("order_rp_item", "Rp の中�
     val genericSubstitution = enumerationByName("generic_substitution", 20, OrderRpItemGenericSubstitution::class).nullable()
     val noSubstitutionReason = enumerationByName("no_substitution_reason", 20, OrderRpItemNoSubstitutionReason::class).nullable()
     val selectedTreatmentReason = varchar("selected_treatment_reason", 500).nullable()
+    val comment = varchar("comment", 500).nullable()
+    val isCommentPrinted = bool("is_comment_printed")
 
     override fun idOf(record: OrderRpItem) = record.id
     override fun read(row: ResultRow) = OrderRpItem(
@@ -308,6 +320,8 @@ object OrderRpItemTable : RecordTable<OrderRpItem>("order_rp_item", "Rp の中�
         row[genericSubstitution],
         row[noSubstitutionReason],
         row[selectedTreatmentReason],
+        row[comment],
+        row[isCommentPrinted],
     )
     override fun write(to: UpdateBuilder<*>, record: OrderRpItem) {
         to[orderRpId] = record.orderRpId
@@ -321,6 +335,8 @@ object OrderRpItemTable : RecordTable<OrderRpItem>("order_rp_item", "Rp の中�
         to[genericSubstitution] = record.genericSubstitution
         to[noSubstitutionReason] = record.noSubstitutionReason
         to[selectedTreatmentReason] = record.selectedTreatmentReason
+        to[comment] = record.comment
+        to[isCommentPrinted] = record.isCommentPrinted
     }
 }
 

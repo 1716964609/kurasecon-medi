@@ -22,6 +22,7 @@ data class MedicalInstitution(
     @GraphQLDescription("非課税の医療機関かどうか（労災の単価が異なる）") val isTaxExempt: Boolean,
     @GraphQLDescription("非課税の適用開始日") val taxExemptFrom: LocalDate? = null,
     @GraphQLDescription("医療機関の責任者") val administratorName: String? = null,
+    @GraphQLDescription("リフィル処方を使うか") val isRefillEnabled: Boolean,
 )
 
 object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_institution", "医療機関そのもの") {
@@ -33,6 +34,7 @@ object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_instit
     val isTaxExempt = bool("is_tax_exempt")
     val taxExemptFrom = date("tax_exempt_from").nullable()
     val administratorName = varchar("administrator_name", 100).nullable()
+    val isRefillEnabled = bool("is_refill_enabled")
 
     override fun idOf(record: MedicalInstitution) = record.id
     override fun read(row: ResultRow) = MedicalInstitution(
@@ -45,6 +47,7 @@ object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_instit
         row[isTaxExempt],
         row[taxExemptFrom],
         row[administratorName],
+        row[isRefillEnabled],
     )
     override fun write(to: UpdateBuilder<*>, record: MedicalInstitution) {
         to[institutionCode] = record.institutionCode
@@ -55,6 +58,7 @@ object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_instit
         to[isTaxExempt] = record.isTaxExempt
         to[taxExemptFrom] = record.taxExemptFrom
         to[administratorName] = record.administratorName
+        to[isRefillEnabled] = record.isRefillEnabled
     }
 }
 

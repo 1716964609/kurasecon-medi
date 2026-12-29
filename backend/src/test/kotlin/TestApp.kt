@@ -247,6 +247,15 @@ class Clinic(val id: Long, val admin: User) {
         admin.mutate("completeAdmission", "id" to it, "admittedAt" to "${on}T09:00:00+09:00", select = "hospitalization { id }")
     }
 
+    /** 国のマスターにある薬を、施設薬剤として登録し、番号を返す */
+    fun medicine(code: String, name: String = "架空の薬$code", form: String = "内用", unit: String = "錠"): Long = admin.mutate(
+        "registerFacilityMedicine", "input" to mapOf("medicineCode" to code, "name" to name, "dosageForms" to form, "unit" to unit), select = "id",
+    ).recordId
+
+    fun usage(name: String = "1 日 3 回毎食後", isAsNeeded: Boolean = false): Long =
+        admin.query("dosageUsages", select = "id name").rows.firstOrNull { it.text("name") == name }?.recordId
+            ?: admin.mutate("registerDosageUsage", "input" to mapOf("name" to name, "isAsNeeded" to isAsNeeded), select = "id").recordId
+
     fun doctor(vararg permissions: String, input: Map<String, Any?> = emptyMap()) =
         staff("医師", "医師", *permissions, input = input)
 }

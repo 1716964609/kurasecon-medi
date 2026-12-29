@@ -30,6 +30,7 @@ object JobQueueTable : Table("job_queue") {
 enum class Topic {
     診察終了,
     外来会計の内容変更,
+    オーダーの内容変更,
     入院の内容変更,
     入院費用の取り込み,
     入院一括処理,

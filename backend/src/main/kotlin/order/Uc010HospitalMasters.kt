@@ -102,16 +102,8 @@ val dosageUsageMaster = VersionedMaster(
 
 data class UsableMedicine(val facilityMedicine: FacilityMedicine, val medicine: MedicineMaster)
 
-class HospitalOrderMasterQuery : Query {
-    @GraphQLDescription("UC-010：保険外診療。その日（省けば今日）に使えるものだけを返す")
-    fun nonInsuredServices(on: LocalDate? = null, includesAll: Boolean = false): List<NonInsuredService> = nonInsuredServiceMaster.list(on, includesAll)
-
-    @GraphQLDescription("UC-010：用法。その日（省けば今日）に使えるものだけを返す")
-    fun dosageUsages(on: LocalDate? = null, includesAll: Boolean = false): List<DosageUsage> = dosageUsageMaster.list(on, includesAll)
-
-    @GraphQLDescription("UC-010：採用薬。院内の名称、読み、キーワードで探せる。国のマスターで廃止された薬は返さない")
-    fun facilityMedicines(on: LocalDate? = null, search: String? = null): List<UsableMedicine> {
-        val date = on ?: AppClock.today()
+object FacilityMedicines {
+    fun usable(date: LocalDate, search: String?): List<UsableMedicine> {
         val usable = facilityMedicineMaster.usableOn(date) {
             if (search.isNullOrBlank()) Op.TRUE
             else (FacilityMedicineTable.name contains search) or (FacilityMedicineTable.kana contains search) or (FacilityMedicineTable.searchKeyword contains search)
@@ -120,6 +112,17 @@ class HospitalOrderMasterQuery : Query {
         val medicines = NationalMasterLookup.medicinesOn(codes.values, date)
         return usable.mapNotNull { m -> medicines[codes[m.medicineMasterId]]?.let { UsableMedicine(m, it) } }
     }
+}
+
+class HospitalOrderMasterQuery : Query {
+    @GraphQLDescription("UC-010：保険外診療。その日（省けば今日）に使えるものだけを返す")
+    fun nonInsuredServices(on: LocalDate? = null, includesAll: Boolean = false): List<NonInsuredService> = nonInsuredServiceMaster.list(on, includesAll)
+
+    @GraphQLDescription("UC-010：用法。その日（省けば今日）に使えるものだけを返す")
+    fun dosageUsages(on: LocalDate? = null, includesAll: Boolean = false): List<DosageUsage> = dosageUsageMaster.list(on, includesAll)
+
+    @GraphQLDescription("UC-010：採用薬。院内の名称、読み、キーワードで探せる。国のマスターで廃止された薬は返さない")
+    fun facilityMedicines(on: LocalDate? = null, search: String? = null): List<UsableMedicine> = FacilityMedicines.usable(on ?: AppClock.today(), search)
 }
 
 class HospitalOrderMasterMutation : Mutation {
