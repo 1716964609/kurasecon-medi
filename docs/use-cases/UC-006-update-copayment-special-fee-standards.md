@@ -8,7 +8,7 @@
 | 領域 | 国のマスター・算定ルール |
 | 主アクター | マスター担当者 |
 | ゴール | 患者が支払う金額が制度の変化に追いつく |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-007 自己負担と特別の料金の基準の更新※ |
 | 書き込むエンティティ | COPAYMENT_LIMIT、MEAL_FEE、OTC_SIMILAR_MEDICINE、OTC_EXEMPT_INDICATION、LONG_LISTED_MEDICINE |
 | 読み取るエンティティ | MEDICINE_MASTER、DISEASE_MASTER |
