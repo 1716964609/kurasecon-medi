@@ -2994,3 +2994,35 @@ UKE の作成時に見つかった問題。
 | status | 状態 | String | 10 | Not Null, Values: 作成中, 申出中, 結果済 |
 | submitted_on | 申出日 | Date | - | Optional |
 | result | 結果 | String | 20 | Optional, Values: 復活, 原審どおり, 取下げ済 |
+
+## 共通部分 ※
+
+業務のデータではなく、仕組みのための表。エンティティの数には含めない。
+
+### JOB_QUEUE ※
+
+逆方向の通知と裏側の処理に使うキュー（C-002）。患者の情報は入れず、番号だけを入れる。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| medical_institution_id | 医療機関 | Long | 19 | Not Null, Foreign Key (MEDICAL_INSTITUTION.id) |
+| topic | 仕事の種類 | String | 50 | Not Null |
+| target_id | 対象の番号 | Long | 19 | Not Null |
+| enqueued_at | 入れた日時 | DateTime | - | Not Null |
+| finished_at | 終わった日時 | DateTime | - | Optional |
+| attempts | 試した回数 | Integer | 10 | Not Null |
+| last_error | 最後のエラーの種類 | String | 500 | Optional |
+
+### OPERATION_LOG ※
+
+アクセスと操作の記録（NFR-019）。追加だけができ、変更と削除はできない。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| medical_institution_id | 医療機関。ログイン前は空 | Long | 19 | Optional, Foreign Key (MEDICAL_INSTITUTION.id) |
+| staff_id | 操作した職員。ログイン前は空 | Long | 19 | Optional, Foreign Key (STAFF.id) |
+| operation | 操作の名前 | String | 200 | Not Null |
+| is_succeeded | 成功したかどうか | Boolean | 1 | Not Null |
+| occurred_at | 日時 | DateTime | - | Not Null |

@@ -1,0 +1,749 @@
+// オーダーの表（docs/entity-model.md）
+package com.sunlightjetrans.henrypoc.order
+
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.sunlightjetrans.henrypoc.common.RecordTable
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
+import org.jetbrains.exposed.v1.javatime.date
+import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
+
+/** 医師の指示。ドメイン図の Order。各種オーダーに共通する部分：種類 */
+enum class OrderKind { 処方, 注射, 検体検査, 生体検査, 照射, リハビリ, 食事, 会計依頼, 輸血 }
+
+/** 医師の指示。ドメイン図の Order。各種オーダーに共通する部分：入外区分 */
+enum class OrderScope { 外来, 入院 }
+
+/** 医師の指示。ドメイン図の Order。各種オーダーに共通する部分：状態 */
+enum class OrderStatus { 未承認, 未受諾, 準備中, 有効, 取消未承認, 取消済, 取消確認済 }
+
+@GraphQLDescription("医師の指示。ドメイン図の Order。各種オーダーに共通する部分。")
+data class Order(
+    val id: Long = 0,
+    @GraphQLDescription("患者") val patientId: Long,
+    @GraphQLDescription("種類") val kind: OrderKind,
+    @GraphQLDescription("入外区分") val scope: OrderScope,
+    @GraphQLDescription("外来受診") val sessionId: Long? = null,
+    @GraphQLDescription("入院") val hospitalizationId: Long? = null,
+    @GraphQLDescription("担当医") val doctorId: Long,
+    @GraphQLDescription("入力者") val createdBy: Long,
+    @GraphQLDescription("主保険") val insuranceCombinationId: Long? = null,
+    @GraphQLDescription("状態") val status: OrderStatus,
+    @GraphQLDescription("開始日。未定のときは空とし、会計に入れない") val startDate: LocalDate? = null,
+    @GraphQLDescription("終了日") val endDate: LocalDate? = null,
+    @GraphQLDescription("備考") val note: String? = null,
+    @GraphQLDescription("変更前のオーダー") val previousOrderId: Long? = null,
+)
+
+object OrderTable : RecordTable<Order>("orders", "医師の指示") {
+    val patientId = long("patient_id")
+    val kind = enumerationByName("kind", 20, OrderKind::class)
+    val scope = enumerationByName("scope", 10, OrderScope::class)
+    val sessionId = long("session_id").nullable()
+    val hospitalizationId = long("hospitalization_id").nullable()
+    val doctorId = long("doctor_id")
+    val createdBy = long("created_by")
+    val insuranceCombinationId = long("insurance_combination_id").nullable()
+    val status = enumerationByName("status", 20, OrderStatus::class)
+    val startDate = date("start_date").nullable()
+    val endDate = date("end_date").nullable()
+    val note = varchar("note", 1000).nullable()
+    val previousOrderId = long("previous_order_id").nullable()
+
+    override fun idOf(record: Order) = record.id
+    override fun read(row: ResultRow) = Order(
+        row[id],
+        row[patientId],
+        row[kind],
+        row[scope],
+        row[sessionId],
+        row[hospitalizationId],
+        row[doctorId],
+        row[createdBy],
+        row[insuranceCombinationId],
+        row[status],
+        row[startDate],
+        row[endDate],
+        row[note],
+        row[previousOrderId],
+    )
+    override fun write(to: UpdateBuilder<*>, record: Order) {
+        to[patientId] = record.patientId
+        to[kind] = record.kind
+        to[scope] = record.scope
+        to[sessionId] = record.sessionId
+        to[hospitalizationId] = record.hospitalizationId
+        to[doctorId] = record.doctorId
+        to[createdBy] = record.createdBy
+        to[insuranceCombinationId] = record.insuranceCombinationId
+        to[status] = record.status
+        to[startDate] = record.startDate
+        to[endDate] = record.endDate
+        to[note] = record.note
+        to[previousOrderId] = record.previousOrderId
+    }
+}
+
+@GraphQLDescription("承認、受諾、変更、取消の履歴。")
+data class OrderStatusHistory(
+    val id: Long = 0,
+    @GraphQLDescription("オーダー") val orderId: Long,
+    @GraphQLDescription("変更後の状態") val status: String,
+    @GraphQLDescription("操作者") val changedBy: Long,
+    @GraphQLDescription("日時") val changedAt: OffsetDateTime,
+    @GraphQLDescription("理由") val reason: String? = null,
+)
+
+object OrderStatusHistoryTable : RecordTable<OrderStatusHistory>("order_status_history", "承認、受諾、変更、取消の履歴") {
+    val orderId = long("order_id")
+    val status = varchar("status", 20)
+    val changedBy = long("changed_by")
+    val changedAt = timestampWithTimeZone("changed_at")
+    val reason = varchar("reason", 500).nullable()
+
+    override fun idOf(record: OrderStatusHistory) = record.id
+    override fun read(row: ResultRow) = OrderStatusHistory(
+        row[id],
+        row[orderId],
+        row[status],
+        row[changedBy],
+        row[changedAt],
+        row[reason],
+    )
+    override fun write(to: UpdateBuilder<*>, record: OrderStatusHistory) {
+        to[orderId] = record.orderId
+        to[status] = record.status
+        to[changedBy] = record.changedBy
+        to[changedAt] = record.changedAt
+        to[reason] = record.reason
+    }
+}
+
+/** 処方と注射の一つの Rp。剤形、用法、日数が同じものの組：区分 */
+enum class OrderRpPrescriptionType { 定期, 臨時, 退院時, 外来 }
+
+/** 処方と注射の一つの Rp。剤形、用法、日数が同じものの組：院内か院外か */
+enum class OrderRpDispensing { 院内, 院外 }
+
+/** 処方と注射の一つの Rp。剤形、用法、日数が同じものの組：剤形 */
+enum class OrderRpDosageForm { 内用, 外用, 注射 }
+
+/** 処方と注射の一つの Rp。剤形、用法、日数が同じものの組：調剤の指示（標準仕様 別紙4） */
+enum class OrderRpDispensingInstruction { 粉砕, 混合, 溶解, 別包 }
+
+@GraphQLDescription("処方と注射の一つの Rp。剤形、用法、日数が同じものの組。")
+data class OrderRp(
+    val id: Long = 0,
+    @GraphQLDescription("オーダー") val orderId: Long,
+    @GraphQLDescription("Rp 番号") val rpNumber: Int,
+    @GraphQLDescription("区分") val prescriptionType: OrderRpPrescriptionType? = null,
+    @GraphQLDescription("院内か院外か") val dispensing: OrderRpDispensing? = null,
+    @GraphQLDescription("剤形") val dosageForm: OrderRpDosageForm,
+    @GraphQLDescription("頓用かどうか") val isAsNeeded: Boolean,
+    @GraphQLDescription("用法") val dosageUsageId: Long? = null,
+    @GraphQLDescription("用法の補足、または自由記載の投与方法") val usageNote: String? = null,
+    @GraphQLDescription("多剤投与に数えないか（14 日以内の臨時の投薬）") val isExcludedFromPolypharmacy: Boolean,
+    @GraphQLDescription("日数（頓用でない内用薬）") val days: Int? = null,
+    @GraphQLDescription("隔日投与のとき、間に空ける日数（標準仕様 別紙4）") val intervalDays: Int? = null,
+    @GraphQLDescription("調剤の指示（標準仕様 別紙4）") val dispensingInstruction: OrderRpDispensingInstruction? = null,
+    @GraphQLDescription("外用薬の部位（標準仕様 別紙4）") val bodySite: String? = null,
+    @GraphQLDescription("一包化するか（Henry では現在、自由コメントに書く）") val isOneDosePackage: Boolean? = null,
+    @GraphQLDescription("回数（頓用の内用薬）") val repeatCount: Int? = null,
+    @GraphQLDescription("注射の手技") val injectionTechnique: String? = null,
+    @GraphQLDescription("速度") val infusionRate: String? = null,
+    @GraphQLDescription("スケールによる指示かどうか") val isSlidingScale: Boolean,
+    @GraphQLDescription("この日から中止") val discontinuedFrom: LocalDate? = null,
+)
+
+object OrderRpTable : RecordTable<OrderRp>("order_rp", "処方と注射の一つの Rp") {
+    val orderId = long("order_id")
+    val rpNumber = integer("rp_number")
+    val prescriptionType = enumerationByName("prescription_type", 10, OrderRpPrescriptionType::class).nullable()
+    val dispensing = enumerationByName("dispensing", 10, OrderRpDispensing::class).nullable()
+    val dosageForm = enumerationByName("dosage_form", 10, OrderRpDosageForm::class)
+    val isAsNeeded = bool("is_as_needed")
+    val dosageUsageId = long("dosage_usage_id").nullable()
+    val usageNote = varchar("usage_note", 500).nullable()
+    val isExcludedFromPolypharmacy = bool("is_excluded_from_polypharmacy")
+    val days = integer("days").nullable()
+    val intervalDays = integer("interval_days").nullable()
+    val dispensingInstruction = enumerationByName("dispensing_instruction", 20, OrderRpDispensingInstruction::class).nullable()
+    val bodySite = varchar("body_site", 200).nullable()
+    val isOneDosePackage = bool("is_one_dose_package").nullable()
+    val repeatCount = integer("repeat_count").nullable()
+    val injectionTechnique = varchar("injection_technique", 50).nullable()
+    val infusionRate = varchar("infusion_rate", 50).nullable()
+    val isSlidingScale = bool("is_sliding_scale")
+    val discontinuedFrom = date("discontinued_from").nullable()
+
+    override fun idOf(record: OrderRp) = record.id
+    override fun read(row: ResultRow) = OrderRp(
+        row[id],
+        row[orderId],
+        row[rpNumber],
+        row[prescriptionType],
+        row[dispensing],
+        row[dosageForm],
+        row[isAsNeeded],
+        row[dosageUsageId],
+        row[usageNote],
+        row[isExcludedFromPolypharmacy],
+        row[days],
+        row[intervalDays],
+        row[dispensingInstruction],
+        row[bodySite],
+        row[isOneDosePackage],
+        row[repeatCount],
+        row[injectionTechnique],
+        row[infusionRate],
+        row[isSlidingScale],
+        row[discontinuedFrom],
+    )
+    override fun write(to: UpdateBuilder<*>, record: OrderRp) {
+        to[orderId] = record.orderId
+        to[rpNumber] = record.rpNumber
+        to[prescriptionType] = record.prescriptionType
+        to[dispensing] = record.dispensing
+        to[dosageForm] = record.dosageForm
+        to[isAsNeeded] = record.isAsNeeded
+        to[dosageUsageId] = record.dosageUsageId
+        to[usageNote] = record.usageNote
+        to[isExcludedFromPolypharmacy] = record.isExcludedFromPolypharmacy
+        to[days] = record.days
+        to[intervalDays] = record.intervalDays
+        to[dispensingInstruction] = record.dispensingInstruction
+        to[bodySite] = record.bodySite
+        to[isOneDosePackage] = record.isOneDosePackage
+        to[repeatCount] = record.repeatCount
+        to[injectionTechnique] = record.injectionTechnique
+        to[infusionRate] = record.infusionRate
+        to[isSlidingScale] = record.isSlidingScale
+        to[discontinuedFrom] = record.discontinuedFrom
+    }
+}
+
+/** 一つの Rp の 1 日の中での各回の投与。標準仕様 別紙4 では、内服は最大 10 回、注射は最大 3 回：時点 */
+enum class OrderRpTimingTiming { 起床時, 朝, 昼, 夕, 眠前 }
+
+@GraphQLDescription("一つの Rp の 1 日の中での各回の投与。標準仕様 別紙4 では、内服は最大 10 回、注射は最大 3 回。")
+data class OrderRpTiming(
+    val id: Long = 0,
+    @GraphQLDescription("Rp") val orderRpId: Long,
+    @GraphQLDescription("何回目か") val timingNumber: Int,
+    @GraphQLDescription("時刻") val scheduledTime: String? = null,
+    @GraphQLDescription("時点") val timing: OrderRpTimingTiming? = null,
+)
+
+object OrderRpTimingTable : RecordTable<OrderRpTiming>("order_rp_timing", "一つの Rp の 1 日の中での各回の投与") {
+    val orderRpId = long("order_rp_id")
+    val timingNumber = integer("timing_number")
+    val scheduledTime = varchar("scheduled_time", 5).nullable()
+    val timing = enumerationByName("timing", 10, OrderRpTimingTiming::class).nullable()
+
+    override fun idOf(record: OrderRpTiming) = record.id
+    override fun read(row: ResultRow) = OrderRpTiming(
+        row[id],
+        row[orderRpId],
+        row[timingNumber],
+        row[scheduledTime],
+        row[timing],
+    )
+    override fun write(to: UpdateBuilder<*>, record: OrderRpTiming) {
+        to[orderRpId] = record.orderRpId
+        to[timingNumber] = record.timingNumber
+        to[scheduledTime] = record.scheduledTime
+        to[timing] = record.timing
+    }
+}
+
+/** Rp の中の薬品または器材：後発品の指定 */
+enum class OrderRpItemGenericSubstitution { 変更不可, 患者希望 }
+
+/** Rp の中の薬品または器材：後発品に変更できない理由（標準仕様 別紙4） */
+enum class OrderRpItemNoSubstitutionReason { 効能効果, `副作用・相互作用`, ガイドライン, 剤形, 在庫状況等 }
+
+@GraphQLDescription("Rp の中の薬品または器材。")
+data class OrderRpItem(
+    val id: Long = 0,
+    @GraphQLDescription("Rp") val orderRpId: Long,
+    @GraphQLDescription("医薬品") val facilityMedicineId: Long? = null,
+    @GraphQLDescription("特定器材") val equipmentMasterId: Long? = null,
+    @GraphQLDescription("用量") val dose: BigDecimal,
+    @GraphQLDescription("単位") val unit: String,
+    @GraphQLDescription("医事計算用の数量（標準仕様 別紙4）") val billingQuantity: BigDecimal? = null,
+    @GraphQLDescription("持参薬かどうか") val isBroughtIn: Boolean,
+    @GraphQLDescription("病棟の配置薬かどうか") val isWardStock: Boolean,
+    @GraphQLDescription("後発品の指定") val genericSubstitution: OrderRpItemGenericSubstitution? = null,
+    @GraphQLDescription("後発品に変更できない理由（標準仕様 別紙4）") val noSubstitutionReason: OrderRpItemNoSubstitutionReason? = null,
+    @GraphQLDescription("医療上必要な理由") val selectedTreatmentReason: String? = null,
+)
+
+object OrderRpItemTable : RecordTable<OrderRpItem>("order_rp_item", "Rp の中の薬品または器材") {
+    val orderRpId = long("order_rp_id")
+    val facilityMedicineId = long("facility_medicine_id").nullable()
+    val equipmentMasterId = long("equipment_master_id").nullable()
+    val dose = decimal("dose", 10, 5)
+    val unit = varchar("unit", 20)
+    val billingQuantity = decimal("billing_quantity", 10, 5).nullable()
+    val isBroughtIn = bool("is_brought_in")
+    val isWardStock = bool("is_ward_stock")
+    val genericSubstitution = enumerationByName("generic_substitution", 20, OrderRpItemGenericSubstitution::class).nullable()
+    val noSubstitutionReason = enumerationByName("no_substitution_reason", 20, OrderRpItemNoSubstitutionReason::class).nullable()
+    val selectedTreatmentReason = varchar("selected_treatment_reason", 500).nullable()
+
+    override fun idOf(record: OrderRpItem) = record.id
+    override fun read(row: ResultRow) = OrderRpItem(
+        row[id],
+        row[orderRpId],
+        row[facilityMedicineId],
+        row[equipmentMasterId],
+        row[dose],
+        row[unit],
+        row[billingQuantity],
+        row[isBroughtIn],
+        row[isWardStock],
+        row[genericSubstitution],
+        row[noSubstitutionReason],
+        row[selectedTreatmentReason],
+    )
+    override fun write(to: UpdateBuilder<*>, record: OrderRpItem) {
+        to[orderRpId] = record.orderRpId
+        to[facilityMedicineId] = record.facilityMedicineId
+        to[equipmentMasterId] = record.equipmentMasterId
+        to[dose] = record.dose
+        to[unit] = record.unit
+        to[billingQuantity] = record.billingQuantity
+        to[isBroughtIn] = record.isBroughtIn
+        to[isWardStock] = record.isWardStock
+        to[genericSubstitution] = record.genericSubstitution
+        to[noSubstitutionReason] = record.noSubstitutionReason
+        to[selectedTreatmentReason] = record.selectedTreatmentReason
+    }
+}
+
+/** 処方の対象薬について、特別の料金を支払うかどうかの判断：判断 */
+enum class OtcSimilarJudgementResult { `○`, `―` }
+
+/** 処方の対象薬について、特別の料金を支払うかどうかの判断：支払わない理由 */
+enum class OtcSimilarJudgementExemptReason { `18歳年度末まで`, がん, `指定難病・小児慢性`, 国の公費, 入院時, `検査・処置・手術`, 長期使用, OTCにない効能, `妊婦・授乳婦` }
+
+@GraphQLDescription("処方の対象薬について、特別の料金を支払うかどうかの判断。")
+data class OtcSimilarJudgement(
+    val id: Long = 0,
+    @GraphQLDescription("医薬品") val orderRpItemId: Long,
+    @GraphQLDescription("判断") val result: OtcSimilarJudgementResult,
+    @GraphQLDescription("支払わない理由") val exemptReason: OtcSimilarJudgementExemptReason? = null,
+    @GraphQLDescription("確認に使ったもの（受給者証、お薬手帳など）") val evidence: String? = null,
+    @GraphQLDescription("長期使用のとき、確認できた最も古い使用日") val useStartedOn: LocalDate? = null,
+    @GraphQLDescription("判断した医師") val judgedBy: Long,
+    @GraphQLDescription("日時") val judgedAt: OffsetDateTime,
+)
+
+object OtcSimilarJudgementTable : RecordTable<OtcSimilarJudgement>("otc_similar_judgement", "処方の対象薬について、特別の料金を支払うかどうかの判断") {
+    val orderRpItemId = long("order_rp_item_id")
+    val result = enumerationByName("result", 5, OtcSimilarJudgementResult::class)
+    val exemptReason = enumerationByName("exempt_reason", 30, OtcSimilarJudgementExemptReason::class).nullable()
+    val evidence = varchar("evidence", 500).nullable()
+    val useStartedOn = date("use_started_on").nullable()
+    val judgedBy = long("judged_by")
+    val judgedAt = timestampWithTimeZone("judged_at")
+
+    override fun idOf(record: OtcSimilarJudgement) = record.id
+    override fun read(row: ResultRow) = OtcSimilarJudgement(
+        row[id],
+        row[orderRpItemId],
+        row[result],
+        row[exemptReason],
+        row[evidence],
+        row[useStartedOn],
+        row[judgedBy],
+        row[judgedAt],
+    )
+    override fun write(to: UpdateBuilder<*>, record: OtcSimilarJudgement) {
+        to[orderRpItemId] = record.orderRpItemId
+        to[result] = record.result
+        to[exemptReason] = record.exemptReason
+        to[evidence] = record.evidence
+        to[useStartedOn] = record.useStartedOn
+        to[judgedBy] = record.judgedBy
+        to[judgedAt] = record.judgedAt
+    }
+}
+
+/** 電子処方箋管理サービスに登録する処方情報：発行形態 */
+enum class ElectronicPrescriptionIssueType { 電子, `紙（引換番号あり）`, `紙（引換番号なし）` }
+
+/** 電子処方箋管理サービスに登録する処方情報：状態 */
+enum class ElectronicPrescriptionStatus { 登録済, 失敗, 取消済, 再登録により無効 }
+
+@GraphQLDescription("電子処方箋管理サービスに登録する処方情報。")
+data class ElectronicPrescription(
+    val id: Long = 0,
+    @GraphQLDescription("処方オーダー") val orderId: Long,
+    @GraphQLDescription("発行形態") val issueType: ElectronicPrescriptionIssueType,
+    @GraphQLDescription("引換番号") val exchangeNumber: String? = null,
+    @GraphQLDescription("HPKI 認証をした医師") val signedBy: Long? = null,
+    @GraphQLDescription("登録日時") val registeredAt: OffsetDateTime? = null,
+    @GraphQLDescription("状態") val status: ElectronicPrescriptionStatus,
+)
+
+object ElectronicPrescriptionTable : RecordTable<ElectronicPrescription>("electronic_prescription", "電子処方箋管理サービスに登録する処方情報") {
+    val orderId = long("order_id")
+    val issueType = enumerationByName("issue_type", 20, ElectronicPrescriptionIssueType::class)
+    val exchangeNumber = varchar("exchange_number", 20).nullable()
+    val signedBy = long("signed_by").nullable()
+    val registeredAt = timestampWithTimeZone("registered_at").nullable()
+    val status = enumerationByName("status", 20, ElectronicPrescriptionStatus::class)
+
+    override fun idOf(record: ElectronicPrescription) = record.id
+    override fun read(row: ResultRow) = ElectronicPrescription(
+        row[id],
+        row[orderId],
+        row[issueType],
+        row[exchangeNumber],
+        row[signedBy],
+        row[registeredAt],
+        row[status],
+    )
+    override fun write(to: UpdateBuilder<*>, record: ElectronicPrescription) {
+        to[orderId] = record.orderId
+        to[issueType] = record.issueType
+        to[exchangeNumber] = record.exchangeNumber
+        to[signedBy] = record.signedBy
+        to[registeredAt] = record.registeredAt
+        to[status] = record.status
+    }
+}
+
+@GraphQLDescription("検体検査オーダーの中の 1 項目。")
+data class LabTestOrderItem(
+    val id: Long = 0,
+    @GraphQLDescription("オーダー") val orderId: Long,
+    @GraphQLDescription("検査項目") val labTestMasterId: Long,
+    @GraphQLDescription("至急かどうか") val isUrgent: Boolean,
+)
+
+object LabTestOrderItemTable : RecordTable<LabTestOrderItem>("lab_test_order_item", "検体検査オーダーの中の 1 項目") {
+    val orderId = long("order_id")
+    val labTestMasterId = long("lab_test_master_id")
+    val isUrgent = bool("is_urgent")
+
+    override fun idOf(record: LabTestOrderItem) = record.id
+    override fun read(row: ResultRow) = LabTestOrderItem(
+        row[id],
+        row[orderId],
+        row[labTestMasterId],
+        row[isUrgent],
+    )
+    override fun write(to: UpdateBuilder<*>, record: LabTestOrderItem) {
+        to[orderId] = record.orderId
+        to[labTestMasterId] = record.labTestMasterId
+        to[isUrgent] = record.isUrgent
+    }
+}
+
+@GraphQLDescription("生体検査オーダーの項目。")
+data class PhysiologicalOrderItem(
+    val id: Long = 0,
+    @GraphQLDescription("オーダー") val orderId: Long,
+    @GraphQLDescription("診療行為") val medicalProcedureMasterId: Long,
+    @GraphQLDescription("備考") val comment: String? = null,
+)
+
+object PhysiologicalOrderItemTable : RecordTable<PhysiologicalOrderItem>("physiological_order_item", "生体検査オーダーの項目") {
+    val orderId = long("order_id")
+    val medicalProcedureMasterId = long("medical_procedure_master_id")
+    val comment = varchar("comment", 500).nullable()
+
+    override fun idOf(record: PhysiologicalOrderItem) = record.id
+    override fun read(row: ResultRow) = PhysiologicalOrderItem(
+        row[id],
+        row[orderId],
+        row[medicalProcedureMasterId],
+        row[comment],
+    )
+    override fun write(to: UpdateBuilder<*>, record: PhysiologicalOrderItem) {
+        to[orderId] = record.orderId
+        to[medicalProcedureMasterId] = record.medicalProcedureMasterId
+        to[comment] = record.comment
+    }
+}
+
+/** 照射オーダーの内容：左右 */
+enum class ImagingOrderDetailLaterality { 右, 左, 両側 }
+
+@GraphQLDescription("照射オーダーの内容。")
+data class ImagingOrderDetail(
+    val id: Long = 0,
+    @GraphQLDescription("オーダー") val orderId: Long,
+    @GraphQLDescription("装置") val modality: String,
+    @GraphQLDescription("部位") val bodyPart: String,
+    @GraphQLDescription("左右") val laterality: ImagingOrderDetailLaterality? = null,
+    @GraphQLDescription("撮影条件") val condition: String? = null,
+    @GraphQLDescription("補足") val supplement: String? = null,
+)
+
+object ImagingOrderDetailTable : RecordTable<ImagingOrderDetail>("imaging_order_detail", "照射オーダーの内容") {
+    val orderId = long("order_id")
+    val modality = varchar("modality", 50)
+    val bodyPart = varchar("body_part", 100)
+    val laterality = enumerationByName("laterality", 10, ImagingOrderDetailLaterality::class).nullable()
+    val condition = varchar("condition", 200).nullable()
+    val supplement = varchar("supplement", 500).nullable()
+
+    override fun idOf(record: ImagingOrderDetail) = record.id
+    override fun read(row: ResultRow) = ImagingOrderDetail(
+        row[id],
+        row[orderId],
+        row[modality],
+        row[bodyPart],
+        row[laterality],
+        row[condition],
+        row[supplement],
+    )
+    override fun write(to: UpdateBuilder<*>, record: ImagingOrderDetail) {
+        to[orderId] = record.orderId
+        to[modality] = record.modality
+        to[bodyPart] = record.bodyPart
+        to[laterality] = record.laterality
+        to[condition] = record.condition
+        to[supplement] = record.supplement
+    }
+}
+
+/** リハビリオーダーの内容：疾患別の区分 */
+enum class RehabilitationOrderDetailDiseaseCategory { 心大血管, 脳血管, 廃用症候群, 運動器, 呼吸器 }
+
+/** リハビリオーダーの内容：起算日の種別 */
+enum class RehabilitationOrderDetailStartReason { 発症日, 手術日, 急性増悪日, 治療開始日 }
+
+/** リハビリオーダーの内容：加算の対象 */
+enum class RehabilitationOrderDetailAdditionTarget { 早期リハ, 初期, 急性期リハ, 対象外 }
+
+@GraphQLDescription("リハビリオーダーの内容。")
+data class RehabilitationOrderDetail(
+    val id: Long = 0,
+    @GraphQLDescription("オーダー") val orderId: Long,
+    @GraphQLDescription("疾患別の区分") val diseaseCategory: RehabilitationOrderDetailDiseaseCategory,
+    @GraphQLDescription("診断名") val patientDiseaseId: Long,
+    @GraphQLDescription("起算日の種別") val startReason: RehabilitationOrderDetailStartReason,
+    @GraphQLDescription("起算日") val startDateForLimit: LocalDate,
+    @GraphQLDescription("理学療法") val hasPt: Boolean,
+    @GraphQLDescription("作業療法") val hasOt: Boolean,
+    @GraphQLDescription("言語聴覚療法") val hasSt: Boolean,
+    @GraphQLDescription("加算の対象") val additionTarget: RehabilitationOrderDetailAdditionTarget? = null,
+    @GraphQLDescription("急性期リハビリテーション加算の対象となる状態") val acuteState: String? = null,
+    @GraphQLDescription("加算の起算日") val additionStartDate: LocalDate? = null,
+    @GraphQLDescription("早期加算に使う入院日。加算の起算日が 2026-06-01 以降のときは必須") val earlyAdditionAdmissionDate: LocalDate? = null,
+    @GraphQLDescription("転院前の入院日") val previousAdmissionDate: LocalDate? = null,
+    @GraphQLDescription("転院前のリハビリを引き継ぐか") val isTransferredIn: Boolean,
+)
+
+object RehabilitationOrderDetailTable : RecordTable<RehabilitationOrderDetail>("rehabilitation_order_detail", "リハビリオーダーの内容") {
+    val orderId = long("order_id")
+    val diseaseCategory = enumerationByName("disease_category", 20, RehabilitationOrderDetailDiseaseCategory::class)
+    val patientDiseaseId = long("patient_disease_id")
+    val startReason = enumerationByName("start_reason", 20, RehabilitationOrderDetailStartReason::class)
+    val startDateForLimit = date("start_date_for_limit")
+    val hasPt = bool("has_pt")
+    val hasOt = bool("has_ot")
+    val hasSt = bool("has_st")
+    val additionTarget = enumerationByName("addition_target", 50, RehabilitationOrderDetailAdditionTarget::class).nullable()
+    val acuteState = varchar("acute_state", 100).nullable()
+    val additionStartDate = date("addition_start_date").nullable()
+    val earlyAdditionAdmissionDate = date("early_addition_admission_date").nullable()
+    val previousAdmissionDate = date("previous_admission_date").nullable()
+    val isTransferredIn = bool("is_transferred_in")
+
+    override fun idOf(record: RehabilitationOrderDetail) = record.id
+    override fun read(row: ResultRow) = RehabilitationOrderDetail(
+        row[id],
+        row[orderId],
+        row[diseaseCategory],
+        row[patientDiseaseId],
+        row[startReason],
+        row[startDateForLimit],
+        row[hasPt],
+        row[hasOt],
+        row[hasSt],
+        row[additionTarget],
+        row[acuteState],
+        row[additionStartDate],
+        row[earlyAdditionAdmissionDate],
+        row[previousAdmissionDate],
+        row[isTransferredIn],
+    )
+    override fun write(to: UpdateBuilder<*>, record: RehabilitationOrderDetail) {
+        to[orderId] = record.orderId
+        to[diseaseCategory] = record.diseaseCategory
+        to[patientDiseaseId] = record.patientDiseaseId
+        to[startReason] = record.startReason
+        to[startDateForLimit] = record.startDateForLimit
+        to[hasPt] = record.hasPt
+        to[hasOt] = record.hasOt
+        to[hasSt] = record.hasSt
+        to[additionTarget] = record.additionTarget
+        to[acuteState] = record.acuteState
+        to[additionStartDate] = record.additionStartDate
+        to[earlyAdditionAdmissionDate] = record.earlyAdditionAdmissionDate
+        to[previousAdmissionDate] = record.previousAdmissionDate
+        to[isTransferredIn] = record.isTransferredIn
+    }
+}
+
+/** 食事オーダーの内容：どの食事から始めるか */
+enum class MealOrderDetailStartTiming { 朝, 昼, 夕 }
+
+/** 食事オーダーの内容：どの食事まで続けるか */
+enum class MealOrderDetailEndTiming { 朝, 昼, 夕 }
+
+/** 食事オーダーの内容：特別食加算の種類 */
+enum class MealOrderDetailSpecialDietKind { 治療食, 要嚥下調整食 }
+
+@GraphQLDescription("食事オーダーの内容。")
+data class MealOrderDetail(
+    val id: Long = 0,
+    @GraphQLDescription("オーダー") val orderId: Long,
+    @GraphQLDescription("どの食事から始めるか") val startTiming: MealOrderDetailStartTiming,
+    @GraphQLDescription("どの食事まで続けるか") val endTiming: MealOrderDetailEndTiming? = null,
+    @GraphQLDescription("治療食") val dietType: String? = null,
+    @GraphQLDescription("特別食加算の種類") val specialDietKind: MealOrderDetailSpecialDietKind? = null,
+    @GraphQLDescription("特別食の根拠となる疾病") val specialDietDisease: String? = null,
+    @GraphQLDescription("市販の流動食だけを使うか（1 食の金額が異なる）") val isOnlyTubeProduct: Boolean,
+    @GraphQLDescription("主食") val stapleFood: String? = null,
+    @GraphQLDescription("副食") val sideDish: String? = null,
+    @GraphQLDescription("経管食") val tubeFeeding: String? = null,
+    @GraphQLDescription("飲料") val drink: String? = null,
+    @GraphQLDescription("注意事項") val caution: String? = null,
+)
+
+object MealOrderDetailTable : RecordTable<MealOrderDetail>("meal_order_detail", "食事オーダーの内容") {
+    val orderId = long("order_id")
+    val startTiming = enumerationByName("start_timing", 5, MealOrderDetailStartTiming::class)
+    val endTiming = enumerationByName("end_timing", 5, MealOrderDetailEndTiming::class).nullable()
+    val dietType = varchar("diet_type", 100).nullable()
+    val specialDietKind = enumerationByName("special_diet_kind", 30, MealOrderDetailSpecialDietKind::class).nullable()
+    val specialDietDisease = varchar("special_diet_disease", 100).nullable()
+    val isOnlyTubeProduct = bool("is_only_tube_product")
+    val stapleFood = varchar("staple_food", 100).nullable()
+    val sideDish = varchar("side_dish", 100).nullable()
+    val tubeFeeding = varchar("tube_feeding", 100).nullable()
+    val drink = varchar("drink", 100).nullable()
+    val caution = varchar("caution", 500).nullable()
+
+    override fun idOf(record: MealOrderDetail) = record.id
+    override fun read(row: ResultRow) = MealOrderDetail(
+        row[id],
+        row[orderId],
+        row[startTiming],
+        row[endTiming],
+        row[dietType],
+        row[specialDietKind],
+        row[specialDietDisease],
+        row[isOnlyTubeProduct],
+        row[stapleFood],
+        row[sideDish],
+        row[tubeFeeding],
+        row[drink],
+        row[caution],
+    )
+    override fun write(to: UpdateBuilder<*>, record: MealOrderDetail) {
+        to[orderId] = record.orderId
+        to[startTiming] = record.startTiming
+        to[endTiming] = record.endTiming
+        to[dietType] = record.dietType
+        to[specialDietKind] = record.specialDietKind
+        to[specialDietDisease] = record.specialDietDisease
+        to[isOnlyTubeProduct] = record.isOnlyTubeProduct
+        to[stapleFood] = record.stapleFood
+        to[sideDish] = record.sideDish
+        to[tubeFeeding] = record.tubeFeeding
+        to[drink] = record.drink
+        to[caution] = record.caution
+    }
+}
+
+@GraphQLDescription("会計依頼の中の実施済みの項目。")
+data class AccountingRequestItem(
+    val id: Long = 0,
+    @GraphQLDescription("オーダー") val orderId: Long,
+    @GraphQLDescription("診療行為") val medicalProcedureMasterId: Long? = null,
+    @GraphQLDescription("医薬品") val facilityMedicineId: Long? = null,
+    @GraphQLDescription("特定器材") val equipmentMasterId: Long? = null,
+    @GraphQLDescription("保険外診療") val nonInsuredServiceId: Long? = null,
+    @GraphQLDescription("数量") val quantity: BigDecimal,
+    @GraphQLDescription("補足") val note: String? = null,
+)
+
+object AccountingRequestItemTable : RecordTable<AccountingRequestItem>("accounting_request_item", "会計依頼の中の実施済みの項目") {
+    val orderId = long("order_id")
+    val medicalProcedureMasterId = long("medical_procedure_master_id").nullable()
+    val facilityMedicineId = long("facility_medicine_id").nullable()
+    val equipmentMasterId = long("equipment_master_id").nullable()
+    val nonInsuredServiceId = long("non_insured_service_id").nullable()
+    val quantity = decimal("quantity", 10, 2)
+    val note = varchar("note", 500).nullable()
+
+    override fun idOf(record: AccountingRequestItem) = record.id
+    override fun read(row: ResultRow) = AccountingRequestItem(
+        row[id],
+        row[orderId],
+        row[medicalProcedureMasterId],
+        row[facilityMedicineId],
+        row[equipmentMasterId],
+        row[nonInsuredServiceId],
+        row[quantity],
+        row[note],
+    )
+    override fun write(to: UpdateBuilder<*>, record: AccountingRequestItem) {
+        to[orderId] = record.orderId
+        to[medicalProcedureMasterId] = record.medicalProcedureMasterId
+        to[facilityMedicineId] = record.facilityMedicineId
+        to[equipmentMasterId] = record.equipmentMasterId
+        to[nonInsuredServiceId] = record.nonInsuredServiceId
+        to[quantity] = record.quantity
+        to[note] = record.note
+    }
+}
+
+@GraphQLDescription("輸血オーダーの内容（Henry では試作のみ）。")
+data class TransfusionOrderDetail(
+    val id: Long = 0,
+    @GraphQLDescription("オーダー") val orderId: Long,
+    @GraphQLDescription("血液製剤") val product: String,
+    @GraphQLDescription("単位数") val units: Int,
+    @GraphQLDescription("血液型が確定しているか") val bloodTypeConfirmed: Boolean,
+    @GraphQLDescription("緊急かどうか") val isEmergency: Boolean,
+    @GraphQLDescription("同意書") val consentFileId: Long? = null,
+)
+
+object TransfusionOrderDetailTable : RecordTable<TransfusionOrderDetail>("transfusion_order_detail", "輸血オーダーの内容") {
+    val orderId = long("order_id")
+    val product = varchar("product", 100)
+    val units = integer("units")
+    val bloodTypeConfirmed = bool("blood_type_confirmed")
+    val isEmergency = bool("is_emergency")
+    val consentFileId = long("consent_file_id").nullable()
+
+    override fun idOf(record: TransfusionOrderDetail) = record.id
+    override fun read(row: ResultRow) = TransfusionOrderDetail(
+        row[id],
+        row[orderId],
+        row[product],
+        row[units],
+        row[bloodTypeConfirmed],
+        row[isEmergency],
+        row[consentFileId],
+    )
+    override fun write(to: UpdateBuilder<*>, record: TransfusionOrderDetail) {
+        to[orderId] = record.orderId
+        to[product] = record.product
+        to[units] = record.units
+        to[bloodTypeConfirmed] = record.bloodTypeConfirmed
+        to[isEmergency] = record.isEmergency
+        to[consentFileId] = record.consentFileId
+    }
+}

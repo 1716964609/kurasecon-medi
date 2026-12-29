@@ -345,7 +345,7 @@
 | フロントエンド | React、TypeScript、Next.js | すべての画面 | すべて | NFR-021、NFR-028～033 |
 | エディター | Yjs、ProseMirror | 診療録と入院記録の本文、下書き | UC-027、UC-028 | NFR-021 |
 | BFF | GraphQL、TypeScript。Next.js と同じ Node.js 上で動かす | 画面とバックエンドの間のインターフェース | すべて | NFR-005、NFR-032、NFR-043 |
-| バックエンド | Kotlin、Ktor、Koin、Exposed。三つのモジュールからなるモノリス | すべての業務ルール、シミュレーター | すべて | NFR-006、NFR-008、NFR-011、NFR-014、NFR-016、NFR-018～019、NFR-023～025、NFR-027、NFR-031、NFR-034～041 |
+| バックエンド | Kotlin、Ktor、Koin、Exposed。三つのモジュールからなるモノリス。ユースケースの操作を GraphQL の query と mutation で提供する（graphql-kotlin-ktor-server）。ファイルの送受信だけは通常の HTTP | すべての業務ルール、シミュレーター | すべて | NFR-006、NFR-008、NFR-011、NFR-014、NFR-016、NFR-018～019、NFR-023～025、NFR-027、NFR-031、NFR-034～041 |
 | ログイン認証 | Cognito | ログイン、招待、実施者の認証 | UC-002、UC-003、UC-049 | NFR-014～016 |
 | 算定漏れの確認 | バックエンドの一つのルール | 外来と入院の会計 | UC-058、UC-064 | NFR-038 |
 | AI | ChatGPT API | 音声からの記録とサマリーの下書き | UC-032、UC-033 | NFR-017～018 |

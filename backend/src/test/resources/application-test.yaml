@@ -1,0 +1,17 @@
+ktor:
+  application:
+    modules:
+      - com.sunlightjetrans.henrypoc.KoinKt.configureKoin
+      - com.sunlightjetrans.henrypoc.DatabaseKt.configureDatabase
+      - com.sunlightjetrans.henrypoc.common.GraphQlServerKt.configureGraphQl
+      - com.sunlightjetrans.henrypoc.RoutingKt.configureRouting
+
+database:
+  url: "jdbc:postgresql://localhost:5432/henrypoc_test"
+  user: "henrypoc"
+
+setup:
+  key: "test-setup-key"
+
+simulator:
+  passwordIterations: "1"

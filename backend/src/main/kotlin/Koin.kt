@@ -1,16 +1,34 @@
 package com.sunlightjetrans.henrypoc
 
+import com.sunlightjetrans.henrypoc.common.JobHandlers
+import com.sunlightjetrans.henrypoc.common.QueueWorker
+import com.sunlightjetrans.henrypoc.karte.IdentityProvider
+import com.sunlightjetrans.henrypoc.karte.SetupKey
+import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
+import com.sunlightjetrans.henrypoc.karte.karteModule
 import io.ktor.server.application.*
+import io.ktor.server.config.ApplicationConfig
+import java.nio.file.Path
 import org.koin.dsl.module
 import org.koin.ktor.plugin.Koin
 import org.koin.logger.slf4jLogger
 
-val appModule = module {
+/** 外部のサービスと、設定から作るもの。外部のサービスは、すべてアプリの中の代わりの実装で動かす */
+private fun outsideModule(config: ApplicationConfig) = module {
+    single { SetupKey(config.property("setup.key").getString()) }
+    single {
+        val file = config.propertyOrNull("simulator.identityFile")?.getString()?.let(Path::of)
+        val iterations = config.propertyOrNull("simulator.passwordIterations")?.getString()?.toInt() ?: 210_000
+        SimulatedIdentityProvider(file, iterations)
+    }
+    single<IdentityProvider> { get<SimulatedIdentityProvider>() }
+    single { JobHandlers(emptyMap()) }
+    single { QueueWorker(get()) }
 }
 
 fun Application.configureKoin() {
     install(Koin) {
         slf4jLogger()
-        modules(appModule)
+        modules(outsideModule(environment.config), karteModule)
     }
 }

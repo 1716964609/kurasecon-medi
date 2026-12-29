@@ -1,0 +1,18 @@
+package com.sunlightjetrans.henrypoc.karte
+
+import com.expediagroup.graphql.server.operations.Mutation
+import com.expediagroup.graphql.server.operations.Query
+import com.sunlightjetrans.henrypoc.common.Authenticator
+import org.koin.dsl.bind
+import org.koin.dsl.module
+
+val karteModule = module {
+    single<Authenticator> { StaffAuthenticator(get()) }
+
+    single { HospitalSettingsQuery() } bind Query::class
+    single { HospitalSettingsMutation(get(), get()) } bind Mutation::class
+    single { AccountQuery() } bind Query::class
+    single { AccountMutation(get()) } bind Mutation::class
+    single { LoginQuery() } bind Query::class
+    single { LoginMutation(get()) } bind Mutation::class
+}

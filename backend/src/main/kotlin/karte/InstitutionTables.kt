@@ -1,0 +1,236 @@
+// 医療機関・アカウントの表（docs/entity-model.md）
+package com.sunlightjetrans.henrypoc.karte
+
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.sunlightjetrans.henrypoc.common.RecordTable
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
+import org.jetbrains.exposed.v1.javatime.date
+import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
+
+@GraphQLDescription("医療機関そのもの。テナントの単位でもある（医療機関、施設ID）。")
+data class MedicalInstitution(
+    val id: Long = 0,
+    @GraphQLDescription("医療機関番号") val institutionCode: String,
+    @GraphQLDescription("医療機関名") val name: String,
+    @GraphQLDescription("住所") val address: String,
+    @GraphQLDescription("電話番号") val phoneNumber: String,
+    @GraphQLDescription("労災保険指定機関番号") val accidentInsuranceCode: String? = null,
+    @GraphQLDescription("非課税の医療機関かどうか（労災の単価が異なる）") val isTaxExempt: Boolean,
+    @GraphQLDescription("非課税の適用開始日") val taxExemptFrom: LocalDate? = null,
+    @GraphQLDescription("医療機関の責任者") val administratorName: String? = null,
+)
+
+object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_institution", "医療機関そのもの") {
+    val institutionCode = varchar("institution_code", 10)
+    val name = varchar("name", 200)
+    val address = varchar("address", 300)
+    val phoneNumber = varchar("phone_number", 20)
+    val accidentInsuranceCode = varchar("accident_insurance_code", 20).nullable()
+    val isTaxExempt = bool("is_tax_exempt")
+    val taxExemptFrom = date("tax_exempt_from").nullable()
+    val administratorName = varchar("administrator_name", 100).nullable()
+
+    override fun idOf(record: MedicalInstitution) = record.id
+    override fun read(row: ResultRow) = MedicalInstitution(
+        row[id],
+        row[institutionCode],
+        row[name],
+        row[address],
+        row[phoneNumber],
+        row[accidentInsuranceCode],
+        row[isTaxExempt],
+        row[taxExemptFrom],
+        row[administratorName],
+    )
+    override fun write(to: UpdateBuilder<*>, record: MedicalInstitution) {
+        to[institutionCode] = record.institutionCode
+        to[name] = record.name
+        to[address] = record.address
+        to[phoneNumber] = record.phoneNumber
+        to[accidentInsuranceCode] = record.accidentInsuranceCode
+        to[isTaxExempt] = record.isTaxExempt
+        to[taxExemptFrom] = record.taxExemptFrom
+        to[administratorName] = record.administratorName
+    }
+}
+
+/** 病棟：病棟の種別 */
+enum class WardWardType { 一般, 療養, 地域包括ケア, 回復期リハ, 障害者施設等, 緩和ケア, 精神, その他 }
+
+@GraphQLDescription("病棟。")
+data class Ward(
+    val id: Long = 0,
+    @GraphQLDescription("医療機関") val medicalInstitutionId: Long,
+    @GraphQLDescription("病棟名") val name: String,
+    @GraphQLDescription("地域包括ケアの対象かどうか") val isCommunityCare: Boolean,
+    @GraphQLDescription("病棟の種別") val wardType: WardWardType,
+    @GraphQLDescription("開始日") val validFrom: LocalDate? = null,
+    @GraphQLDescription("終了日") val validTo: LocalDate? = null,
+)
+
+object WardTable : RecordTable<Ward>("ward", "病棟") {
+    val medicalInstitutionId = long("medical_institution_id")
+    val name = varchar("name", 100)
+    val isCommunityCare = bool("is_community_care")
+    val wardType = enumerationByName("ward_type", 50, WardWardType::class)
+    val validFrom = date("valid_from").nullable()
+    val validTo = date("valid_to").nullable()
+
+    override fun idOf(record: Ward) = record.id
+    override fun read(row: ResultRow) = Ward(
+        row[id],
+        row[medicalInstitutionId],
+        row[name],
+        row[isCommunityCare],
+        row[wardType],
+        row[validFrom],
+        row[validTo],
+    )
+    override fun write(to: UpdateBuilder<*>, record: Ward) {
+        to[medicalInstitutionId] = record.medicalInstitutionId
+        to[name] = record.name
+        to[isCommunityCare] = record.isCommunityCare
+        to[wardType] = record.wardType
+        to[validFrom] = record.validFrom
+        to[validTo] = record.validTo
+    }
+}
+
+@GraphQLDescription("病室。")
+data class Room(
+    val id: Long = 0,
+    @GraphQLDescription("病棟") val wardId: Long,
+    @GraphQLDescription("病室名") val name: String,
+    @GraphQLDescription("病床数") val bedCount: Int,
+    @GraphQLDescription("室料差額（税抜）") val roomCharge: BigDecimal? = null,
+    @GraphQLDescription("病室の備考") val memo: String? = null,
+    @GraphQLDescription("開始日") val validFrom: LocalDate? = null,
+    @GraphQLDescription("終了日") val validTo: LocalDate? = null,
+)
+
+object RoomTable : RecordTable<Room>("room", "病室") {
+    val wardId = long("ward_id")
+    val name = varchar("name", 50)
+    val bedCount = integer("bed_count")
+    val roomCharge = decimal("room_charge", 10, 2).nullable()
+    val memo = varchar("memo", 500).nullable()
+    val validFrom = date("valid_from").nullable()
+    val validTo = date("valid_to").nullable()
+
+    override fun idOf(record: Room) = record.id
+    override fun read(row: ResultRow) = Room(
+        row[id],
+        row[wardId],
+        row[name],
+        row[bedCount],
+        row[roomCharge],
+        row[memo],
+        row[validFrom],
+        row[validTo],
+    )
+    override fun write(to: UpdateBuilder<*>, record: Room) {
+        to[wardId] = record.wardId
+        to[name] = record.name
+        to[bedCount] = record.bedCount
+        to[roomCharge] = record.roomCharge
+        to[memo] = record.memo
+        to[validFrom] = record.validFrom
+        to[validTo] = record.validTo
+    }
+}
+
+/** Henry を使う職員（ユーザー）：ロール */
+enum class StaffRole { 医師, 職員 }
+
+@GraphQLDescription("Henry を使う職員（ユーザー）。")
+data class Staff(
+    val id: Long = 0,
+    @GraphQLDescription("医療機関") val medicalInstitutionId: Long,
+    @GraphQLDescription("医師が所属する診療科") val departmentId: Long? = null,
+    @GraphQLDescription("氏名") val name: String,
+    @GraphQLDescription("読み") val kana: String? = null,
+    @GraphQLDescription("ログイン用のメールアドレス") val email: String,
+    @GraphQLDescription("ロール") val role: StaffRole,
+    @GraphQLDescription("職種（29 種類。看護師、薬剤師、医療事務など）") val occupation: String? = null,
+    @GraphQLDescription("麻薬施用者免許番号") val narcoticLicenseNumber: String? = null,
+    @GraphQLDescription("直近の HPKI 認証の日時。1 日有効") val hpkiVerifiedAt: OffsetDateTime? = null,
+    @GraphQLDescription("入職日") val joinedOn: LocalDate? = null,
+    @GraphQLDescription("退職日") val retiredOn: LocalDate? = null,
+)
+
+object StaffTable : RecordTable<Staff>("staff", "Henry を使う職員") {
+    val medicalInstitutionId = long("medical_institution_id")
+    val departmentId = long("department_id").nullable()
+    val name = varchar("name", 100)
+    val kana = varchar("kana", 100).nullable()
+    val email = varchar("email", 254)
+    val role = enumerationByName("role", 20, StaffRole::class)
+    val occupation = varchar("occupation", 50).nullable()
+    val narcoticLicenseNumber = varchar("narcotic_license_number", 20).nullable()
+    val hpkiVerifiedAt = timestampWithTimeZone("hpki_verified_at").nullable()
+    val joinedOn = date("joined_on").nullable()
+    val retiredOn = date("retired_on").nullable()
+
+    override fun idOf(record: Staff) = record.id
+    override fun read(row: ResultRow) = Staff(
+        row[id],
+        row[medicalInstitutionId],
+        row[departmentId],
+        row[name],
+        row[kana],
+        row[email],
+        row[role],
+        row[occupation],
+        row[narcoticLicenseNumber],
+        row[hpkiVerifiedAt],
+        row[joinedOn],
+        row[retiredOn],
+    )
+    override fun write(to: UpdateBuilder<*>, record: Staff) {
+        to[medicalInstitutionId] = record.medicalInstitutionId
+        to[departmentId] = record.departmentId
+        to[name] = record.name
+        to[kana] = record.kana
+        to[email] = record.email
+        to[role] = record.role
+        to[occupation] = record.occupation
+        to[narcoticLicenseNumber] = record.narcoticLicenseNumber
+        to[hpkiVerifiedAt] = record.hpkiVerifiedAt
+        to[joinedOn] = record.joinedOn
+        to[retiredOn] = record.retiredOn
+    }
+}
+
+/** 個人ごとに付与する権限：権限 */
+enum class StaffPermissionPermission { 職員の招待, 定期処方締切の設定, マスター編集 }
+
+@GraphQLDescription("個人ごとに付与する権限。")
+data class StaffPermission(
+    val id: Long = 0,
+    @GraphQLDescription("職員") val staffId: Long,
+    @GraphQLDescription("権限") val permission: StaffPermissionPermission,
+    @GraphQLDescription("権限を付与した人") val grantedBy: Long,
+)
+
+object StaffPermissionTable : RecordTable<StaffPermission>("staff_permission", "個人ごとに付与する権限") {
+    val staffId = long("staff_id")
+    val permission = enumerationByName("permission", 50, StaffPermissionPermission::class)
+    val grantedBy = long("granted_by")
+
+    override fun idOf(record: StaffPermission) = record.id
+    override fun read(row: ResultRow) = StaffPermission(
+        row[id],
+        row[staffId],
+        row[permission],
+        row[grantedBy],
+    )
+    override fun write(to: UpdateBuilder<*>, record: StaffPermission) {
+        to[staffId] = record.staffId
+        to[permission] = record.permission
+        to[grantedBy] = record.grantedBy
+    }
+}

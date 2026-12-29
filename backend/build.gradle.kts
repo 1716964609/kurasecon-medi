@@ -24,6 +24,8 @@ dependencies {
     implementation(libs.koin.logger.slf4j)
     implementation(libs.exposed.core)
     implementation(libs.exposed.jdbc)
+    implementation(libs.exposed.java.time)
+    implementation(libs.graphql.kotlin.ktor.server)
     implementation(libs.postgresql)
     implementation(libs.hikari)
     implementation(libs.flyway.core)
@@ -31,4 +33,11 @@ dependencies {
 
     testImplementation(kotlin("test"))
     testImplementation(ktorLibs.server.testHost)
+}
+
+tasks.test {
+    // データベース henrypoc_test を共有するので、一つの JVM で順番に実行する
+    maxParallelForks = 1
+    systemProperty("user.timezone", "Asia/Tokyo")
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

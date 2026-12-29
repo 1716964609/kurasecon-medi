@@ -1,0 +1,222 @@
+package com.sunlightjetrans.henrypoc
+
+import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.JST
+import com.sunlightjetrans.henrypoc.common.QueueWorker
+import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.server.testing.TestApplication
+import java.sql.DriverManager
+import java.time.Clock
+import java.time.LocalDateTime
+import kotlin.test.BeforeTest
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import org.koin.core.Koin
+import org.koin.ktor.ext.getKoin
+import tools.jackson.databind.JsonNode
+import tools.jackson.module.kotlin.jacksonObjectMapper
+
+/** すべてのテストで共有するアプリ。データベースは henrypoc_test だけを使う */
+object TestApp {
+    const val SETUP_KEY = "test-setup-key"
+    private const val DATABASE = "jdbc:postgresql://localhost:5432/henrypoc_test"
+    val json = jacksonObjectMapper()
+
+    private class Running(val app: TestApplication, val koin: Koin)
+
+    /** object の初期化の中で起動すると、別のスレッドで動くアプリと待ち合ってしまうので、使うときに起動する */
+    private val running: Running by lazy {
+        connect { it.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public") }
+        var started: Koin? = null
+        val app = TestApplication {
+            configure("application-test.yaml")
+            application { started = getKoin() }
+        }
+        runBlocking { app.start() }
+        Running(app, started!!)
+    }
+
+    val client get() = running.app.client
+    val koin get() = running.koin
+
+    private fun connect(block: (java.sql.Statement) -> Unit) =
+        DriverManager.getConnection(DATABASE, "henrypoc", "").use { c ->
+            check(c.catalog == "henrypoc_test")
+            c.createStatement().use(block)
+        }
+
+    private val tables: String by lazy {
+        val names = mutableListOf<String>()
+        connect { s ->
+            val rs = s.executeQuery("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'flyway_schema_history'")
+            while (rs.next()) names += rs.getString(1)
+        }
+        names.joinToString()
+    }
+
+    fun clearData() {
+        running
+        connect { it.execute("TRUNCATE $tables RESTART IDENTITY") }
+    }
+
+    /** 1 リクエストを送る */
+    fun send(document: String, token: String? = null, institutionId: Long? = null): JsonNode = runBlocking {
+        val response = client.post("/graphql") {
+            token?.let { header("Authorization", "Bearer $it") }
+            institutionId?.let { header("X-Medical-Institution-Id", it.toString()) }
+            setBody(json.writeValueAsString(mapOf("query" to document)))
+        }
+        json.readTree(response.bodyAsText())
+    }
+
+    /** Kotlin の値を GraphQL の書き方に変える */
+    fun literal(value: Any?): String = when (value) {
+        null -> "null"
+        is Map<*, *> -> value.entries.joinToString(", ", "{", "}") { "${it.key}: ${literal(it.value)}" }
+        is Iterable<*> -> value.joinToString(", ", "[", "]") { literal(it) }
+        is Int, is Long, is Boolean -> value.toString()
+        is JsonNode -> if (value.isNumber || value.isBoolean) value.toString() else literal(value.asString())
+        else -> json.writeValueAsString(value.toString())
+    }
+}
+
+/** 配列の中身 */
+val JsonNode.rows: List<JsonNode> get() = toList()
+fun JsonNode.texts(field: String): List<String?> = rows.map { row -> row[field].takeUnless { it.isNull }?.asString() }
+fun JsonNode.text(field: String): String? = this[field].takeUnless { it.isNull }?.asString()
+val JsonNode.recordId: Long get() = this["id"].asLong()
+
+data class Refusal(val code: String, val rule: String?, val reasons: List<String>, val message: String)
+
+/** 業務の操作を、GraphQL の API を通して行う（NFR-043） */
+open class Api(private val token: () -> String?, private val institutionId: Long?) {
+    private fun send(kind: String, name: String, args: Map<String, Any?>, select: String): JsonNode {
+        val arguments = if (args.isEmpty()) "" else args.entries.joinToString(", ", "(", ")") { "${it.key}: ${TestApp.literal(it.value)}" }
+        val fields = if (select.isEmpty()) "" else " { $select }"
+        return TestApp.send("$kind { $name$arguments$fields }", token(), institutionId)
+    }
+
+    private fun succeed(kind: String, name: String, args: Map<String, Any?>, select: String): JsonNode {
+        val response = send(kind, name, args, select)
+        assertTrue(response["errors"] == null, "$name に失敗した：${response["errors"]}")
+        return response["data"][name]
+    }
+
+    fun query(name: String, vararg args: Pair<String, Any?>, select: String = "") = succeed("query", name, args.toMap(), select)
+    fun mutate(name: String, vararg args: Pair<String, Any?>, select: String = "") = succeed("mutation", name, args.toMap(), select)
+
+    fun refusedQuery(name: String, vararg args: Pair<String, Any?>, select: String = "") = refused("query", name, args.toMap(), select)
+    fun refused(name: String, vararg args: Pair<String, Any?>, select: String = "") = refused("mutation", name, args.toMap(), select)
+
+    private fun refused(kind: String, name: String, args: Map<String, Any?>, select: String): Refusal {
+        val error = assertNotNull(send(kind, name, args, select)["errors"], "$name は断られるはずである")[0]
+        val extensions = error["extensions"]
+        return Refusal(
+            extensions?.get("code")?.asString() ?: "SCHEMA",
+            extensions?.get("rule")?.asString(),
+            extensions?.get("reasons")?.rows?.map { it.asString() }.orEmpty(),
+            error["message"].asString(),
+        )
+    }
+}
+
+class User(val staffId: Long, val email: String, val institutionId: Long, val password: String, val otpSecret: String) :
+    Api({ Tokens.of(email, password, otpSecret) }, institutionId)
+
+/** 時計を動かすとログインの期限が切れるので、そのときはログインし直す */
+private object Tokens {
+    private val cache = mutableMapOf<String, Pair<String, java.time.OffsetDateTime>>()
+
+    fun clear() = cache.clear()
+
+    fun of(email: String, password: String, secret: String): String {
+        val now = AppClock.now()
+        cache[email]?.takeIf { (_, at) -> now >= at && now < at.plusMinutes(55) }?.let { return it.first }
+        val token = Api({ null }, null).mutate(
+            "login", "email" to email, "password" to password, "otp" to SimulatedIdentityProvider.currentOtp(secret), select = "accessToken",
+        )["accessToken"].asString()
+        cache[email] = token to now
+        return token
+    }
+}
+
+/** 架空の医療機関と、そのシステム管理者 */
+class Clinic(val id: Long, val admin: User) {
+    private var sequence = 0
+
+    /** 職員を招待し、ログインできるようにする */
+    fun staff(role: String = "職員", occupation: String? = null, vararg permissions: String, input: Map<String, Any?> = emptyMap()): User {
+        val email = "staff${++sequence}@clinic$id.example"
+        val staffId = admin.mutate(
+            "inviteStaff",
+            "input" to mapOf("name" to "架空 職員$sequence", "email" to email, "role" to role, "occupation" to occupation) + input,
+            select = "id",
+        )["id"].asLong()
+        permissions.forEach { admin.mutate("grantPermission", "staffId" to staffId, "permission" to it, select = "permissions") }
+        return HenryTest.activate(staffId, email, id)
+    }
+
+    fun doctor(vararg permissions: String, input: Map<String, Any?> = emptyMap()) =
+        staff("医師", "医師", *permissions, input = input)
+}
+
+abstract class HenryTest {
+    /** ログインしていない人 */
+    val guest = Api({ null }, null)
+
+    @BeforeTest
+    fun prepare() {
+        TestApp.clearData()
+        TestApp.koin.get<SimulatedIdentityProvider>().reset()
+        Tokens.clear()
+        at("2026-06-15T09:00")
+    }
+
+    /** 日本時間で時計を合わせる */
+    fun at(dateTime: String) {
+        AppClock.clock = Clock.fixed(LocalDateTime.parse(dateTime).atZone(JST).toInstant(), JST)
+    }
+
+    fun drainQueue() = TestApp.koin.get<QueueWorker>().drain()
+
+    private var clinics = 0
+
+    fun clinic(name: String = "架空病院"): Clinic {
+        val number = ++clinics
+        val email = "admin$number@example.com"
+        val id = guest.mutate(
+            "setUpMedicalInstitution",
+            "setupKey" to TestApp.SETUP_KEY,
+            "medicalInstitution" to institutionInput("99$number", name),
+            "administrator" to mapOf("name" to "架空 管理者", "email" to email, "role" to "職員", "occupation" to "医療事務"),
+            select = "id",
+        )["id"].asLong()
+        return Clinic(id, activate(0, email, id))
+    }
+
+    fun institutionInput(code: String, name: String) = mapOf(
+        "institutionCode" to code, "name" to name, "address" to "東京都架空区1-1", "phoneNumber" to "03-0000-0000", "isTaxExempt" to false,
+    )
+
+    fun assertRule(rule: String, refusal: Refusal) = assertEquals(rule, refusal.rule, "理由：${refusal.reasons}")
+
+    companion object {
+        const val PASSWORD = "Kakuu-2026"
+
+        fun activate(staffId: Long, email: String, institutionId: Long): User {
+            val guest = Api({ null }, null)
+            val code = TestApp.koin.get<SimulatedIdentityProvider>().mailedCode(email)
+            val secret = guest.mutate("acceptInvitation", "email" to email, "invitationCode" to code, "password" to PASSWORD).asString()
+            guest.mutate("activateAccount", "email" to email, "otp" to SimulatedIdentityProvider.currentOtp(secret))
+            val user = User(staffId, email, institutionId, PASSWORD, secret)
+            if (staffId != 0L) return user
+            return User(user.query("home", select = "staff { id }")["staff"]["id"].asLong(), email, institutionId, PASSWORD, secret)
+        }
+    }
+}

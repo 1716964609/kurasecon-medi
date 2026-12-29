@@ -284,7 +284,7 @@
 
 | ID | タイトル | 制約 | 分類 | 根拠 | 優先度 | 状態 |
 |---|---|---|---|---|---|---|
-| C-001 | 技術スタック※ | フロントエンドは React、TypeScript、Next.js。エディターは Yjs と ProseMirror。BFF は GraphQL で、Next.js と同じ Node.js 上で動かす。バックエンドは Kotlin、Ktor、Koin、Exposed。PostgreSQL は自分でインストールし、キューと検索にも使う。表の作成と変更は Flyway で行う。ログインは Cognito。AI は ChatGPT API。アプリと監視に EC2（t4g）を 1 台ずつ使い、systemd で起動し、Docker は使わない。入口は CloudFront。Terraform で管理し、GitHub Actions でリリースする。それぞれの使いどころは、トレーサビリティ表の第 6 節を参照 | Technical | 本人による 2026-12-29 時点の暫定案 | 高 | Open |
+| C-001 | 技術スタック※ | フロントエンドは React、TypeScript、Next.js。エディターは Yjs と ProseMirror。BFF は GraphQL で、Next.js と同じ Node.js 上で動かす。バックエンドは Kotlin、Ktor、Koin、Exposed。バックエンドも GraphQL の API を提供し、BFF がこれを呼ぶ。ライブラリは graphql-kotlin-ktor-server を使い、ファイルの送受信だけは通常の HTTP とする。PostgreSQL は自分でインストールし、キューと検索にも使う。表の作成と変更は Flyway で行う。ログインは Cognito。AI は ChatGPT API。アプリと監視に EC2（t4g）を 1 台ずつ使い、systemd で起動し、Docker は使わない。入口は CloudFront。Terraform で管理し、GitHub Actions でリリースする。それぞれの使いどころは、トレーサビリティ表の第 6 節を参照 | Technical | 本人による 2026-12-29 時点の暫定案 | 高 | Open |
 | C-002 | モジュラーモノリス | バックエンドは領域ごとにカルテ、オーダー、レセコンの三つのモジュールに分け、まとめてデプロイする。依存は一方向だけとする。レセコンはオーダーとカルテを使い、オーダーはカルテを使う。逆方向は PostgreSQL のキューによる通知だけとする※。1 回の算定に使うデータをサービスをまたいで取得しない | Technical | ブログ（2025-06-13）、ポッドキャスト第 2 回・第 10 回 | 高 | Open |
 | C-003 | 相手側システムのシミュレーター※ | オンライン資格確認、電子処方箋管理サービス、自動精算機、オンライン請求システムの四つの相手側システムと、カードリーダー、医師の HPKI 認証を、すべてアプリ内のシミュレーターで代替する。インターフェースの形は公開仕様に合わせ、後で本物に替えられるようにする | Technical | 技術スタックの「API シミュレーター」 | 高 | Open |
 | C-004 | 架空の患者データだけを使う※ | 氏名、病状、録音はすべて架空のもので、実在の患者のデータは入れない。そのため個人情報の受託処理は発生しない。実データを使う前に、AI の部分は必ず方法を変える。ChatGPT API は資格を得ないとデータを日本に保存できず、専用の音声文字起こしインターフェースは日本国内で処理されない（2026-12 時点） | Regulatory | OpenAI の「Data residency」文書（2026-12）、個人情報保護法 | 高 | Open |

@@ -1,11 +1,10 @@
 package com.sunlightjetrans.henrypoc
 
-import org.flywaydb.core.Flyway
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import io.ktor.server.application.*
+import org.flywaydb.core.Flyway
 import org.jetbrains.exposed.v1.jdbc.Database
-import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 fun Application.configureDatabase() {
     val hikariConfig = HikariConfig()
@@ -16,12 +15,5 @@ fun Application.configureDatabase() {
     Flyway.configure().dataSource(dataSource).load().migrate()
     Database.connect(dataSource)
     monitor.subscribe(ApplicationStopped) { dataSource.close() }
-
-    val version = transaction {
-        exec("SELECT version()") { rs ->
-            rs.next()
-            rs.getString(1)
-        }
-    }
-    log.info("Database connected: $version")
+    log.info("Database connected")
 }
