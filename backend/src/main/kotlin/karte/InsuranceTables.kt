@@ -144,7 +144,7 @@ object QualificationDeclarationTable : RecordTable<QualificationDeclaration>("qu
 enum class PatientHealthInsuranceInsuranceSystem { 協会, 組合, 共済, 国保, 後期高齢者, `国保（特別療養費）`, `後期高齢者（特別療養費）`, 公害, 自費 }
 
 /** 患者の医療保険。ドメイン図の PatientHealthInsurance：本人か家族か */
-enum class PatientHealthInsuranceRelationship { 本人, 家属 }
+enum class PatientHealthInsuranceRelationship { 本人, 家族 }
 
 @GraphQLDescription("患者の医療保険。ドメイン図の PatientHealthInsurance。")
 data class PatientHealthInsurance(

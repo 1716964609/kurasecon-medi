@@ -1265,7 +1265,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | insurer_number | 保険者番号 | String | 8 | Not Null |
 | symbol | 記号 | String | 50 | Optional |
 | number | 番号 | String | 50 | Not Null |
-| relationship | 本人か家族か | String | 10 | Not Null, Values: 本人, 家属 |
+| relationship | 本人か家族か | String | 10 | Not Null, Values: 本人, 家族 |
 | burden_rate | 負担割合（割） | Integer | 10 | Not Null, Values: 0, 1, 2, 3, 10 |
 | valid_from | 開始日 | Date | - | Not Null |
 | valid_to | 終了日 | Date | - | Optional |
