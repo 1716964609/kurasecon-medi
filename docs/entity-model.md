@@ -1205,6 +1205,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
 | id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| medical_institution_id | 確認した医療機関。該当する患者がまだ見つからない結果も保存できるようにする ※ | Long | 19 | Not Null, Foreign Key (MEDICAL_INSTITUTION.id) |
 | patient_id | 確認後に対応する患者 | Long | 19 | Optional, Foreign Key (PATIENT.id) |
 | checked_at | 確認日時 | DateTime | - | Not Null |
 | method | 方法 | String | 30 | Not Null, Values: マイナンバーカード, 保険証番号 |
