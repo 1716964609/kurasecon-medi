@@ -38,6 +38,7 @@ data class WardInput(
     val isCommunityCare: Boolean,
     val validFrom: LocalDate? = null,
     val validTo: LocalDate? = null,
+    @GraphQLDescription("DPC の対象病棟かどうか") val isDpc: Boolean = false,
 )
 
 data class RoomInput(
@@ -202,7 +203,7 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
             }
         }
         return WardTable.add(
-            Ward(0, institutionId(), input.name, input.isCommunityCare, input.wardType, input.validFrom, input.validTo),
+            Ward(0, institutionId(), input.name, input.isCommunityCare, input.wardType, input.isDpc, input.validFrom, input.validTo),
         )
     }
 

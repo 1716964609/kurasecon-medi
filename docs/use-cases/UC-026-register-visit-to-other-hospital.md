@@ -9,7 +9,7 @@
 | 主アクター | 病棟職員 |
 | 協力者 | 医事課職員 |
 | ゴール | 二つの医療機関の請求が食い違わない |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-037 入院中の他医療機関受診※ |
 | 書き込むエンティティ | OUTSIDE_VISIT、RECEIPT_REMARKS_COLUMN |
 | 読み取るエンティティ | WARD、PATIENT、HOSPITALIZATION |

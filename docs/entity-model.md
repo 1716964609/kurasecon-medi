@@ -388,6 +388,7 @@ erDiagram
 | name | 病棟名 | String | 100 | Not Null |
 | is_community_care | 地域包括ケアの対象かどうか | Boolean | 1 | Not Null |
 | ward_type | 病棟の種別 | String | 50 | Not Null, Values: 一般, 療養, 地域包括ケア, 回復期リハ, 障害者施設等, 緩和ケア, 精神, その他 |
+| is_dpc | DPC の対象病棟かどうか ※ | Boolean | 1 | Not Null |
 | valid_from | 開始日 | Date | - | Optional |
 | valid_to | 終了日 | Date | - | Optional |
 
@@ -2817,6 +2818,7 @@ Rp の中の薬品または器材。
 | scope | 入外 | String | 10 | Not Null, Values: 外来, 入院 |
 | month_from | 開始月 | String | 7 | Not Null |
 | month_to | 終了月 | String | 7 | Optional |
+| hospitalization_id | 他医療機関受診（UC-026）から自動で作ったときの入院 ※ | Long | 19 | Optional, Foreign Key (HOSPITALIZATION.id) |
 
 ### SYMPTOM_DESCRIPTION
 

@@ -68,6 +68,7 @@ data class Ward(
     @GraphQLDescription("病棟名") val name: String,
     @GraphQLDescription("地域包括ケアの対象かどうか") val isCommunityCare: Boolean,
     @GraphQLDescription("病棟の種別") val wardType: WardWardType,
+    @GraphQLDescription("DPC の対象病棟かどうか") val isDpc: Boolean,
     @GraphQLDescription("開始日") val validFrom: LocalDate? = null,
     @GraphQLDescription("終了日") val validTo: LocalDate? = null,
 )
@@ -77,6 +78,7 @@ object WardTable : RecordTable<Ward>("ward", "病棟") {
     val name = varchar("name", 100)
     val isCommunityCare = bool("is_community_care")
     val wardType = enumerationByName("ward_type", 50, WardWardType::class)
+    val isDpc = bool("is_dpc")
     val validFrom = date("valid_from").nullable()
     val validTo = date("valid_to").nullable()
 
@@ -87,6 +89,7 @@ object WardTable : RecordTable<Ward>("ward", "病棟") {
         row[name],
         row[isCommunityCare],
         row[wardType],
+        row[isDpc],
         row[validFrom],
         row[validTo],
     )
@@ -95,6 +98,7 @@ object WardTable : RecordTable<Ward>("ward", "病棟") {
         to[name] = record.name
         to[isCommunityCare] = record.isCommunityCare
         to[wardType] = record.wardType
+        to[isDpc] = record.isDpc
         to[validFrom] = record.validFrom
         to[validTo] = record.validTo
     }
