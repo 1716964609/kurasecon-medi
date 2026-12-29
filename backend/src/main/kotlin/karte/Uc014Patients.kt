@@ -5,6 +5,7 @@ import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.institutionId
+import com.sunlightjetrans.henrypoc.common.toJstDate
 import com.sunlightjetrans.henrypoc.common.validate
 import java.nio.charset.Charset
 import java.time.LocalDate
@@ -84,7 +85,7 @@ object PatientRules {
     fun toKatakana(value: String) = value.map { if (it in 'ぁ'..'ゖ') it + ('ァ' - 'ぁ') else it }.joinToString("")
 
     fun view(patient: Patient, all: List<Patient>, today: LocalDate = AppClock.today()) = PatientView(
-        patient, patient.birthDate?.let { Ages.display(it, patient.diedAt?.toLocalDate() ?: today) }, all.any { isSameName(patient, it) },
+        patient, patient.birthDate?.let { Ages.display(it, patient.diedAt?.toJstDate() ?: today) }, all.any { isSameName(patient, it) },
         isExcludedFromClaim(patient), claimName(patient), patient.birthDate != null,
     )
 }

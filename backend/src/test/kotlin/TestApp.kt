@@ -4,6 +4,7 @@ import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.JST
 import com.sunlightjetrans.henrypoc.common.QueueWorker
 import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
+import com.sunlightjetrans.henrypoc.karte.SimulatedQualificationVerifier
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -193,6 +194,16 @@ class Clinic(val id: Long, val admin: User) {
         return admin.mutate("registerPatient", "input" to input, select = "patient { id }")["patient"].recordId
     }
 
+    /** 架空の医療保険を登録し、番号を返す */
+    fun insurance(patientId: Long, burdenRate: Int = 3, vararg more: Pair<String, Any?>): Long = admin.mutate(
+        "registerHealthInsurance", "patientId" to patientId, "input" to insuranceInput(burdenRate, *more), select = "insurance { id }",
+    )["insurance"].recordId
+
+    fun insuranceInput(burdenRate: Int = 3, vararg more: Pair<String, Any?>) = mapOf<String, Any?>(
+        "insuranceSystem" to "協会", "insurerNumber" to "99999997", "symbol" to "架空", "number" to "1", "relationship" to "本人", "burdenRate" to burdenRate,
+        "validFrom" to "2026-04-01",
+    ) + more
+
     fun visitPurpose(name: String = "内科"): Long =
         admin.query("visitPurposes", select = "id name").rows.firstOrNull { it.text("name") == name }?.recordId
             ?: admin.mutate("registerVisitPurpose", "input" to mapOf("name" to name, "sortOrder" to 1), select = "id").recordId
@@ -215,6 +226,7 @@ abstract class HenryTest {
     fun prepare() {
         TestApp.clearData()
         TestApp.koin.get<SimulatedIdentityProvider>().reset()
+        TestApp.koin.get<SimulatedQualificationVerifier>().reset()
         Tokens.clear()
         at("2026-06-15T09:00")
     }

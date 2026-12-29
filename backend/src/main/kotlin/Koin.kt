@@ -6,8 +6,10 @@ import com.sunlightjetrans.henrypoc.common.JobHandlers
 import com.sunlightjetrans.henrypoc.common.LocalFileStorage
 import com.sunlightjetrans.henrypoc.common.QueueWorker
 import com.sunlightjetrans.henrypoc.karte.IdentityProvider
+import com.sunlightjetrans.henrypoc.karte.QualificationVerifier
 import com.sunlightjetrans.henrypoc.karte.SetupKey
 import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
+import com.sunlightjetrans.henrypoc.karte.SimulatedQualificationVerifier
 import com.sunlightjetrans.henrypoc.karte.karteModule
 import com.sunlightjetrans.henrypoc.order.orderModule
 import io.ktor.server.application.*
@@ -26,6 +28,8 @@ private fun outsideModule(config: ApplicationConfig) = module {
         SimulatedIdentityProvider(file, iterations)
     }
     single<IdentityProvider> { get<SimulatedIdentityProvider>() }
+    single { SimulatedQualificationVerifier() }
+    single<QualificationVerifier> { get<SimulatedQualificationVerifier>() }
     single<FileStorage> {
         LocalFileStorage(Path.of(config.property("simulator.fileDirectory").getString()), config.property("simulator.maxFileBytes").getString().toLong())
     }

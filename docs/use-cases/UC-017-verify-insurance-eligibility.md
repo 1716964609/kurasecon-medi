@@ -8,7 +8,7 @@
 | 領域 | 保険・資格 |
 | 主アクター | 医事課職員 |
 | ゴール | 患者の保険が今日有効かどうかを確認し、患者情報に反映する |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-019 オンライン資格確認、FR-020 資格の差異の表示、FR-021 確認履歴 |
 | 書き込むエンティティ | QUALIFICATION_CHECK、INSURANCE_CONFIRMATION、PATIENT_HEALTH_INSURANCE |
 | 読み取るエンティティ | PATIENT |

@@ -1219,6 +1219,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | result | 結果 | String | 20 | Not Null, Values: 一致, 変更あり, 無効 |
 | expires_on | 資格の終了日 | Date | - | Optional |
 | applied_at | 患者情報に反映した日時 | DateTime | - | Optional |
+| content | 取得した資格情報。職員が確認してから反映するために残す ※ | String | - | Optional |
 
 ### INSURANCE_CONFIRMATION
 

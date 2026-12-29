@@ -27,6 +27,7 @@ data class QualificationCheck(
     @GraphQLDescription("結果") val result: QualificationCheckResult,
     @GraphQLDescription("資格の終了日") val expiresOn: LocalDate? = null,
     @GraphQLDescription("患者情報に反映した日時") val appliedAt: OffsetDateTime? = null,
+    @GraphQLDescription("取得した資格情報。職員が確認してから反映するために残す") val content: String? = null,
 )
 
 object QualificationCheckTable : RecordTable<QualificationCheck>("qualification_check", "オンライン資格確認の 1 回の結果") {
@@ -37,6 +38,7 @@ object QualificationCheckTable : RecordTable<QualificationCheck>("qualification_
     val result = enumerationByName("result", 20, QualificationCheckResult::class)
     val expiresOn = date("expires_on").nullable()
     val appliedAt = timestampWithTimeZone("applied_at").nullable()
+    val content = text("content").nullable()
 
     override fun idOf(record: QualificationCheck) = record.id
     override fun read(row: ResultRow) = QualificationCheck(
@@ -48,6 +50,7 @@ object QualificationCheckTable : RecordTable<QualificationCheck>("qualification_
         row[result],
         row[expiresOn],
         row[appliedAt],
+        row[content],
     )
     override fun write(to: UpdateBuilder<*>, record: QualificationCheck) {
         to[medicalInstitutionId] = record.medicalInstitutionId
@@ -57,6 +60,7 @@ object QualificationCheckTable : RecordTable<QualificationCheck>("qualification_
         to[result] = record.result
         to[expiresOn] = record.expiresOn
         to[appliedAt] = record.appliedAt
+        to[content] = record.content
     }
 }
 
