@@ -5,9 +5,11 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.sunlightjetrans.henrypoc.common.RecordTable
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.javatime.date
+import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /** 点数表の一つの版。2 年に 1 度の改定、または年の途中の改正：状態 */
 enum class ScoreTableRevisionStatus { 準備中, 確定 }
@@ -18,12 +20,14 @@ data class ScoreTableRevision(
     @GraphQLDescription("名称（例：「令和8年6月改定」）") val name: String,
     @GraphQLDescription("施行日") val effectiveFrom: LocalDate,
     @GraphQLDescription("状態") val status: ScoreTableRevisionStatus,
+    @GraphQLDescription("確定した日時") val confirmedAt: OffsetDateTime? = null,
 )
 
 object ScoreTableRevisionTable : RecordTable<ScoreTableRevision>("score_table_revision", "点数表の一つの版") {
     val name = varchar("name", 100)
     val effectiveFrom = date("effective_from")
     val status = enumerationByName("status", 10, ScoreTableRevisionStatus::class)
+    val confirmedAt = timestampWithTimeZone("confirmed_at").nullable()
 
     override fun idOf(record: ScoreTableRevision) = record.id
     override fun read(row: ResultRow) = ScoreTableRevision(
@@ -31,11 +35,13 @@ object ScoreTableRevisionTable : RecordTable<ScoreTableRevision>("score_table_re
         row[name],
         row[effectiveFrom],
         row[status],
+        row[confirmedAt],
     )
     override fun write(to: UpdateBuilder<*>, record: ScoreTableRevision) {
         to[name] = record.name
         to[effectiveFrom] = record.effectiveFrom
         to[status] = record.status
+        to[confirmedAt] = record.confirmedAt
     }
 }
 

@@ -467,6 +467,7 @@ Henry を使う職員（ユーザー）。
 | name | 名称（例：「令和8年6月改定」） | String | 100 | Not Null |
 | effective_from | 施行日 | Date | - | Not Null |
 | status | 状態 ※ | String | 10 | Not Null, Values: 準備中, 確定 |
+| confirmed_at | 確定した日時 ※ | DateTime | - | Optional |
 
 #### Constraints
 

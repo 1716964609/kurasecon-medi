@@ -1,5 +1,6 @@
 package com.sunlightjetrans.henrypoc
 
+import com.sunlightjetrans.henrypoc.billing.billingModule
 import com.sunlightjetrans.henrypoc.common.JobHandlers
 import com.sunlightjetrans.henrypoc.common.QueueWorker
 import com.sunlightjetrans.henrypoc.karte.IdentityProvider
@@ -29,6 +30,6 @@ private fun outsideModule(config: ApplicationConfig) = module {
 fun Application.configureKoin() {
     install(Koin) {
         slf4jLogger()
-        modules(outsideModule(environment.config), karteModule)
+        modules(outsideModule(environment.config), karteModule, billingModule)
     }
 }

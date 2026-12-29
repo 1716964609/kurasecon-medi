@@ -1,0 +1,53 @@
+package com.sunlightjetrans.henrypoc.billing
+
+import com.sunlightjetrans.henrypoc.common.Period
+import com.sunlightjetrans.henrypoc.common.Timeline
+import com.sunlightjetrans.henrypoc.order.EquipmentMaster
+import com.sunlightjetrans.henrypoc.order.EquipmentMasterTable
+import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
+import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
+import com.sunlightjetrans.henrypoc.order.MedicineMaster
+import com.sunlightjetrans.henrypoc.order.MedicineMasterTable
+import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.eq
+
+val procedureTimeline = Timeline(
+    MedicalProcedureMasterTable, { it.code }, { Period(it.validFrom, it.validTo) },
+    { r, p -> r.copy(validFrom = p.from ?: LocalDate.EPOCH, validTo = p.to) }, { r, id -> r.copy(id = id) },
+)
+val medicineTimeline = Timeline(
+    MedicineMasterTable, { it.code }, { Period(it.validFrom, it.validTo) },
+    { r, p -> r.copy(validFrom = p.from ?: LocalDate.EPOCH, validTo = p.to) }, { r, id -> r.copy(id = id) },
+)
+val equipmentTimeline = Timeline(
+    EquipmentMasterTable, { it.code }, { Period(it.validFrom, it.validTo) },
+    { r, p -> r.copy(validFrom = p.from ?: LocalDate.EPOCH, validTo = p.to) }, { r, id -> r.copy(id = id) },
+)
+
+/**
+ * 計算に使うマスター。「準備中」の版の内容は、施行日を過ぎても使わず、前の内容を使い続ける（BR-017）。
+ * [testing] に版を渡すと、その版だけは「準備中」でも使う（UC-009 の照合）。
+ */
+class MasterCatalog(private val testing: ScoreTableRevision? = null) {
+    private val revisions = ScoreTableRevisionTable.listAll()
+    private val usable = revisions.filter { it.status == ScoreTableRevisionStatus.確定 || it.id == testing?.id }
+    private val unusableDates = revisions.map { it.effectiveFrom }.toSet() - usable.map { it.effectiveFrom }.toSet()
+
+    /** その日に使う版。同じ施行日の版が複数あるときは、最後に確定したものを使う */
+    fun revisionOn(date: LocalDate): ScoreTableRevision? =
+        usable.filter { it.effectiveFrom <= date }.maxWithOrNull(compareBy({ it.effectiveFrom }, { it.id == testing?.id }, { it.confirmedAt }, { it.id }))
+
+    fun procedureOn(code: String, date: LocalDate): MedicalProcedureMaster? =
+        pick(MedicalProcedureMasterTable.list { MedicalProcedureMasterTable.code eq code }, date) { Period(it.validFrom, it.validTo) }
+
+    fun medicineOn(code: String, date: LocalDate): MedicineMaster? =
+        pick(MedicineMasterTable.list { MedicineMasterTable.code eq code }, date) { Period(it.validFrom, it.validTo) }
+
+    fun equipmentOn(code: String, date: LocalDate): EquipmentMaster? =
+        pick(EquipmentMasterTable.list { EquipmentMasterTable.code eq code }, date) { Period(it.validFrom, it.validTo) }
+
+    private fun <R> pick(rows: List<R>, date: LocalDate, period: (R) -> Period): R? = rows
+        .filter { period(it).from!! <= date && period(it).from !in unusableDates }
+        .maxByOrNull { period(it).from!! }
+        ?.takeIf { row -> period(row).to.let { it == null || date <= it || it.plusDays(1) in unusableDates } }
+}

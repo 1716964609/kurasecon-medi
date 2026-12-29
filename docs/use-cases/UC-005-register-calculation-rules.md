@@ -8,7 +8,7 @@
 | 領域 | 国のマスター・算定ルール |
 | 主アクター | マスター担当者 |
 | ゴール | 点数表の条件がデータになり、プログラムに書き込まれていない |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-005 種類ごとのルール登録※、FR-006 どの日のルールを使うかの判断※ |
 | 書き込むエンティティ | CALCULATION_RULE、FACILITY_CRITERION、NURSING_NEED_ITEM |
 | 読み取るエンティティ | SCORE_TABLE_REVISION、MEDICAL_PROCEDURE_MASTER、MEDICINE_MASTER |

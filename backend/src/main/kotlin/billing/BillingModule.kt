@@ -1,0 +1,19 @@
+package com.sunlightjetrans.henrypoc.billing
+
+import com.expediagroup.graphql.server.operations.Mutation
+import com.expediagroup.graphql.server.operations.Query
+import org.koin.dsl.bind
+import org.koin.dsl.module
+
+val billingModule = module {
+    single { NationalMasterQuery() } bind Query::class
+    single { NationalMasterMutation() } bind Mutation::class
+    single { CalculationRuleQuery() } bind Query::class
+    single { CalculationRuleMutation() } bind Mutation::class
+    single { ChargeStandardQuery() } bind Query::class
+    single { ChargeStandardMutation() } bind Mutation::class
+    single { DpcMasterQuery() } bind Query::class
+    single { DpcMasterMutation() } bind Mutation::class
+    single { RevisionConfirmationQuery() } bind Query::class
+    single { RevisionConfirmationMutation() } bind Mutation::class
+}

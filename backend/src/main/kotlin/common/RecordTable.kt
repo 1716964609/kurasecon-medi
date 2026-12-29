@@ -7,6 +7,7 @@ import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
+import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -25,6 +26,11 @@ abstract class RecordTable<R : Any>(tableName: String, val recordLabel: String) 
     fun add(record: R): R {
         val newId = insert { write(it, record) }[id]
         return get(newId)
+    }
+
+    /** たくさんの行をまとめて追加する */
+    fun addAll(records: List<R>) {
+        batchInsert(records, shouldReturnGeneratedValues = false) { write(this, it) }
     }
 
     fun save(record: R): R {

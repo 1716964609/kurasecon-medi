@@ -8,7 +8,7 @@
 | 領域 | 国のマスター・算定ルール |
 | 主アクター | マスター担当者 |
 | ゴール | DPC の分類と 1 日あたりの点数を最新の規定で計算する |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-009 DPC マスターの更新※ |
 | 書き込むエンティティ | DPC_CLASSIFICATION、DPC_DEFINITION、DPC_HOSPITAL_COEFFICIENT、CODING_CHECK_RULE |
 | 読み取るエンティティ | MEDICAL_INSTITUTION |
