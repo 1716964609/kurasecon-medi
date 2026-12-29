@@ -38,12 +38,14 @@ object InpatientAccountings {
     }
 
     /** 費用を取り込んだ日 */
-    fun importedDates(patientId: Long, from: LocalDate, to: LocalDate): Set<LocalDate> =
+    fun importedDates(patientId: Long, from: LocalDate, to: LocalDate): Set<LocalDate> = importedDatesOf(listOf(patientId), from, to)[patientId].orEmpty()
+
+    fun importedDatesOf(patientIds: Collection<Long>, from: LocalDate, to: LocalDate): Map<Long, Set<LocalDate>> =
         CostSyncRequestTable.innerJoin(CostSyncJobEntryTable, { id }, { costSyncRequestId }).selectAll()
             .where {
-                (CostSyncRequestTable.patientId eq patientId) and (CostSyncRequestTable.targetTo greaterEq from) and (CostSyncRequestTable.targetFrom lessEq to) and
+                (CostSyncRequestTable.patientId inList patientIds) and (CostSyncRequestTable.targetTo greaterEq from) and (CostSyncRequestTable.targetFrom lessEq to) and
                     (CostSyncJobEntryTable.status eq CostSyncJobEntryStatus.完了)
-            }.map(CostSyncRequestTable::read).flatMap { datesBetween(maxOf(it.targetFrom, from), minOf(it.targetTo, to)) }.toSet()
+            }.map(CostSyncRequestTable::read).groupBy { it.patientId }.mapValues { (_, all) -> all.flatMap { datesBetween(maxOf(it.targetFrom, from), minOf(it.targetTo, to)) }.toSet() }
 
     fun datesBetween(from: LocalDate, to: LocalDate): List<LocalDate> = generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.toList()
 

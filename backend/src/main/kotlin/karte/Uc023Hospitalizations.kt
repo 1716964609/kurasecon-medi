@@ -75,8 +75,11 @@ object Hospitalizations {
     /** BR-053：完了した移動だけが、居場所を決める */
     fun List<HospitalizationLocation>.at(time: OffsetDateTime): HospitalizationLocation? = lastOrNull { it.isCompleted && !it.movedAt!!.isAfter(time) }
     fun List<HospitalizationDepartment>.on(date: LocalDate): HospitalizationDepartment? = lastOrNull { it.isCompleted && it.startDate!! <= date }
-    private fun List<HospitalizationInsurance>.currentOn(date: LocalDate) =
+    fun List<HospitalizationInsurance>.currentOn(date: LocalDate) =
         filter { it.startDate <= date }.maxWithOrNull(compareBy({ it.startDate }, { it.id }))
+
+    fun insurancesOf(ids: Collection<Long>): Map<Long, List<HospitalizationInsurance>> =
+        HospitalizationInsuranceTable.list { HospitalizationInsuranceTable.hospitalizationId inList ids }.groupBy { it.hospitalizationId }
 
     fun locationAt(hospitalizationId: Long, at: OffsetDateTime): HospitalizationLocation? = locations(hospitalizationId).at(at)
 

@@ -352,6 +352,7 @@ erDiagram
     PATIENT ||--o{ SYMPTOM_DESCRIPTION : "patient_id"
     INSURANCE_COMBINATION |o--o{ SYMPTOM_DESCRIPTION : "insurance_combination_id"
     PATIENT ||--o{ RECEIPT_SPECIAL_NOTE : "patient_id"
+    UKE_FILE |o--o{ RECEIPT : "uke_file_id"
     UKE_FILE ||--o{ UKE_GENERATION_ERROR : "uke_file_id"
     PATIENT |o--o{ UKE_GENERATION_ERROR : "patient_id"
     RETURN_FILE ||--o{ RETURN_REASON : "return_file_id"
@@ -2967,6 +2968,9 @@ Rp の中の薬品または器材。
 | claim_month | 実際に請求する月 | String | 7 | Optional |
 | actual_days | 実日数 | Integer | 10 | Not Null, Min: 0, Max: 31 |
 | total_points | 合計点数 | Integer | 10 | Not Null, Min: 0, Max: 99999999 |
+| period_start | このレセプトの最初の日。特記事項が月の途中で始まるときに分ける（BR-198） ※ | Date | - | Not Null |
+| period_end | このレセプトの最後の日 ※ | Date | - | Not Null |
+| uke_file_id | 最後に入れた請求用のファイル。まだ請求していなければ空 ※ | Long | 19 | Optional, Foreign Key (UKE_FILE.id) |
 
 #### Constraints
 

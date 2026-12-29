@@ -27,6 +27,9 @@ data class Receipt(
     @GraphQLDescription("実際に請求する月") val claimMonth: String? = null,
     @GraphQLDescription("実日数") val actualDays: Int,
     @GraphQLDescription("合計点数") val totalPoints: Int,
+    @GraphQLDescription("このレセプトの最初の日。特記事項が月の途中で始まるときに分ける（BR-198）") val periodStart: LocalDate,
+    @GraphQLDescription("このレセプトの最後の日") val periodEnd: LocalDate,
+    @GraphQLDescription("最後に入れた請求用のファイル。まだ請求していなければ空") val ukeFileId: Long? = null,
 )
 
 object ReceiptTable : RecordTable<Receipt>("receipt", "患者一人・1 か月・保険 1 種類ごとの診療報酬明細書") {
@@ -38,6 +41,9 @@ object ReceiptTable : RecordTable<Receipt>("receipt", "患者一人・1 か月�
     val claimMonth = varchar("claim_month", 7).nullable()
     val actualDays = integer("actual_days")
     val totalPoints = integer("total_points")
+    val periodStart = date("period_start")
+    val periodEnd = date("period_end")
+    val ukeFileId = long("uke_file_id").nullable()
 
     override fun idOf(record: Receipt) = record.id
     override fun read(row: ResultRow) = Receipt(
@@ -50,6 +56,9 @@ object ReceiptTable : RecordTable<Receipt>("receipt", "患者一人・1 か月�
         row[claimMonth],
         row[actualDays],
         row[totalPoints],
+        row[periodStart],
+        row[periodEnd],
+        row[ukeFileId],
     )
     override fun write(to: UpdateBuilder<*>, record: Receipt) {
         to[patientId] = record.patientId
@@ -60,6 +69,9 @@ object ReceiptTable : RecordTable<Receipt>("receipt", "患者一人・1 か月�
         to[claimMonth] = record.claimMonth
         to[actualDays] = record.actualDays
         to[totalPoints] = record.totalPoints
+        to[periodStart] = record.periodStart
+        to[periodEnd] = record.periodEnd
+        to[ukeFileId] = record.ukeFileId
     }
 }
 

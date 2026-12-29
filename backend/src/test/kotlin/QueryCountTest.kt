@@ -1009,4 +1009,23 @@ class QueryCountTest : HenryTest() {
             clerk.reading("exportInvoiceBalances", "scope" to "入院", "from" to "2026-06-01", "to" to "2026-06-30"),
         ) { billed() }
     }
+
+    @Test
+    fun `NFR-005 UC-068 レセプトの一覧とプレビュー`(): Unit = with(OutpatientScene(this)) {
+        val patient = clinic.patient().also { clinic.insurance(it) }
+        disease(patient)
+        fun treat(of: Long, day: Int) = finish(visit(of, "2026-06-%02dT10:00:00+09:00".format(day)).also { request(it, mapOf("procedureCode" to "6")) })
+        treat(patient, 1)
+        val id = clerk.mutate("openReceipts", "claimMonth" to "2026-07", select = "receipts { receipt { id } }")["receipts"][0]["receipt"].recordId
+        assertConstant(
+            clerk.reading("receipts", "claimMonth" to "2026-07", select = "receipts { patient { patientNumber } specialNotes problems { message } }"),
+            clerk.reading("receiptPreview", "id" to id, "purpose" to "点検用", select = "content { lines { items { name } days { date } } diseases { disease { displayName } } } problems { message }"),
+        ) {
+            treat(patient, it + 2)
+            val another = clinic.patient().also { one -> clinic.insurance(one) }
+            disease(another)
+            treat(another, 1)
+            clerk.mutate("openReceipts", "claimMonth" to "2026-07", select = "claimMonth")
+        }
+    }
 }

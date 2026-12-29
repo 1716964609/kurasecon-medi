@@ -8,7 +8,7 @@
 | 領域 | レセプト・請求 |
 | 主アクター | 医事課職員 |
 | ゴール | 提出前に誤りを見つけ、返戻を減らす |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-120 レセプトの一覧とプレビュー、FR-121 摘要、症状詳記、特記事項 |
 | 書き込むエンティティ | RECEIPT、RECEIPT_REMARKS_COLUMN、SYMPTOM_DESCRIPTION、RECEIPT_SPECIAL_NOTE |
 | 読み取るエンティティ | COMMENT_MASTER、PATIENT、INSURANCE_COMBINATION、PATIENT_DISEASE、SESSION_ACCOUNTING、CALCULATION_UNIT |
