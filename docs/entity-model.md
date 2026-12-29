@@ -503,6 +503,8 @@ Henry を使う職員（ユーザー）。
 | category_code | 診療識別 | String | 3 | Not Null |
 | valid_from | 開始日 | Date | - | Not Null |
 | valid_to | 廃止日 | Date | - | Optional |
+| section_code | 点数表の区分番号（K○○○ など）。DPC の定義表と照らし合わせる ※ | String | 20 | Optional |
+| is_dpc_bundled | DPC の点数に含まれるか（国のマスターの DPC 適用区分。0 は含まれ、1 は出来高）。空なら、診療識別で見分ける ※ | Boolean | 1 | Optional |
 
 #### Constraints
 

@@ -33,6 +33,8 @@ data class ProcedureRow(
     val points: BigDecimal,
     val pointType: MedicalProcedureMasterPointType = MedicalProcedureMasterPointType.点数,
     val categoryCode: String,
+    @GraphQLDescription("点数表の区分番号（K○○○ など）") val sectionCode: String? = null,
+    @GraphQLDescription("DPC の点数に含まれるか（国のマスターの DPC 適用区分）") val isDpcBundled: Boolean? = null,
 )
 
 data class MedicineRow(
@@ -94,7 +96,7 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
     private val dated = listOf<DatedMaster<*>>(
         DatedMaster(
             "点数", MedicalProcedureMasterTable, procedureTimeline, { it.code }, { "${it.name} ${it.points}（${it.pointType}）" },
-            files.procedures?.map { MedicalProcedureMaster(0, it.code, it.name, it.points.yen(), it.pointType, it.categoryCode, from) }, from,
+            files.procedures?.map { MedicalProcedureMaster(0, it.code, it.name, it.points.yen(), it.pointType, it.categoryCode, from, sectionCode = it.sectionCode, isDpcBundled = it.isDpcBundled) }, from,
         ),
         DatedMaster(
             "医薬品", MedicineMasterTable, medicineTimeline, { it.code }, { "${it.name} ${it.price}円/${it.unit}" },

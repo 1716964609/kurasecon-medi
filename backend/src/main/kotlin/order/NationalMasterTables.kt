@@ -22,6 +22,8 @@ data class MedicalProcedureMaster(
     @GraphQLDescription("診療識別") val categoryCode: String,
     @GraphQLDescription("開始日") val validFrom: LocalDate,
     @GraphQLDescription("廃止日") val validTo: LocalDate? = null,
+    @GraphQLDescription("点数表の区分番号（K○○○ など）。DPC の定義表と照らし合わせる") val sectionCode: String? = null,
+    @GraphQLDescription("DPC の点数に含まれるか（国のマスターの DPC 適用区分。0 は含まれ、1 は出来高）。空なら、診療識別で見分ける") val isDpcBundled: Boolean? = null,
 )
 
 object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medical_procedure_master", "診療行為マスター") {
@@ -32,6 +34,8 @@ object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medica
     val categoryCode = varchar("category_code", 3)
     val validFrom = date("valid_from")
     val validTo = date("valid_to").nullable()
+    val sectionCode = varchar("section_code", 20).nullable()
+    val isDpcBundled = bool("is_dpc_bundled").nullable()
 
     override fun idOf(record: MedicalProcedureMaster) = record.id
     override fun read(row: ResultRow) = MedicalProcedureMaster(
@@ -43,6 +47,8 @@ object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medica
         row[categoryCode],
         row[validFrom],
         row[validTo],
+        row[sectionCode],
+        row[isDpcBundled],
     )
     override fun write(to: UpdateBuilder<*>, record: MedicalProcedureMaster) {
         to[code] = record.code
@@ -52,6 +58,8 @@ object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medica
         to[categoryCode] = record.categoryCode
         to[validFrom] = record.validFrom
         to[validTo] = record.validTo
+        to[sectionCode] = record.sectionCode
+        to[isDpcBundled] = record.isDpcBundled
     }
 }
 

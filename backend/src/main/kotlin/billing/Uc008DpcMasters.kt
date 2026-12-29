@@ -14,10 +14,14 @@ import com.sunlightjetrans.henrypoc.karte.MASTER_EDIT
 import java.math.BigDecimal
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.Column
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.max
+import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.core.substring
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.update
 
@@ -71,14 +75,44 @@ object DpcMasters {
     fun coefficientOn(date: LocalDate): DpcHospitalCoefficient? =
         DpcHospitalCoefficientTable.listAll().firstOrNull { date in Period(it.effectiveFrom, it.effectiveTo) }
 
-    /** 定義表と点検ルールには終了日がないので、その日までに始まった最新の一式を使う */
-    fun definitionsOn(date: LocalDate): List<DpcDefinition> = latest(DpcDefinitionTable, DpcDefinitionTable.effectiveFrom, date)
-    fun codingChecksOn(date: LocalDate): List<CodingCheckRule> = latest(CodingCheckRuleTable, CodingCheckRuleTable.effectiveFrom, date)
+    /** 疾病（先頭の 6 桁）ごとの分類。分類番号の順 */
+    fun classificationsOf(majorCodes: Collection<String>, date: LocalDate): List<DpcClassification> = DpcClassificationTable.list {
+        isValidOn(DpcClassificationTable.effectiveFrom, DpcClassificationTable.effectiveTo, date) and
+            (DpcClassificationTable.code.substring(1, 6) inList majorCodes.toSet())
+    }.sortedBy { it.code }
 
-    private fun <R : Any> latest(table: RecordTable<R>, from: Column<LocalDate>, date: LocalDate): List<R> {
-        val start = table.select(from.max()).where { from lessEq date }.single()[from.max()] ?: return emptyList()
-        return table.list { from eq start }
+    /** 定義表と点検ルールには終了日がないので、その日までに始まった最新の一式を使う */
+    fun codingChecksOn(date: LocalDate): List<CodingCheckRule> =
+        startOn(CodingCheckRuleTable, CodingCheckRuleTable.effectiveFrom, date)?.let { from -> CodingCheckRuleTable.list { CodingCheckRuleTable.effectiveFrom eq from } }.orEmpty()
+
+    /** ICD-10 から、疾病（先頭の 6 桁）を求める。定義表の「$」は、その前までが同じならすべてに当てはまる */
+    fun majorCodesOf(icds: Collection<String>, date: LocalDate): Map<String, Set<String>> {
+        val from = startOn(DpcDefinitionTable, DpcDefinitionTable.effectiveFrom, date) ?: return emptyMap()
+        val rows = DpcDefinitionTable.list {
+            (DpcDefinitionTable.effectiveFrom eq from) and (DpcDefinitionTable.kind eq DpcDefinitionKind.ICD) and (DpcDefinitionTable.code inList icds.flatMap(DpcCodes::patternsOf).toSet())
+        }
+        return icds.associateWith { icd -> rows.filter { it.code in DpcCodes.patternsOf(icd) }.map { it.majorCode }.toSet() }
     }
+
+    /** 分岐を決める定義。ICD の行は除く */
+    fun branchesOf(majorCodes: Collection<String>, date: LocalDate): List<DpcDefinition> {
+        val from = startOn(DpcDefinitionTable, DpcDefinitionTable.effectiveFrom, date) ?: return emptyList()
+        return DpcDefinitionTable.list {
+            (DpcDefinitionTable.effectiveFrom eq from) and (DpcDefinitionTable.majorCode inList majorCodes.toSet()) and (DpcDefinitionTable.kind neq DpcDefinitionKind.ICD)
+        }
+    }
+
+    private fun startOn(table: RecordTable<*>, from: Column<LocalDate>, date: LocalDate): LocalDate? =
+        table.select(from.max()).where { from lessEq date }.single()[from.max()]
+}
+
+/** 定義表のコードの書き方。「I60$」は I60 で始まるすべて、「K1691」はそのコードだけ、「＋」は両方が必要 */
+object DpcCodes {
+    fun normalize(code: String) = code.replace(".", "").trim().uppercase()
+
+    fun patternsOf(code: String): Set<String> = normalize(code).let { value -> (1..value.length).map { value.take(it) + "$" }.toSet() + value }
+
+    fun matches(pattern: String, code: String): Boolean = normalize(pattern) in patternsOf(code)
 }
 
 class DpcMasterQuery : Query {
@@ -103,7 +137,7 @@ class DpcMasterMutation : Mutation {
         )
         val ids = DpcClassificationTable.list { DpcClassificationTable.effectiveFrom eq from }.associate { it.code to it.id }
         DpcDefinitionTable.addAll(
-            files.definitions.map { DpcDefinition(0, it.classificationCode?.let(ids::getValue), it.majorCode, it.kind, it.code, it.name, it.branchFlag, from) },
+            files.definitions.map { DpcDefinition(0, it.classificationCode?.let(ids::getValue), it.majorCode, it.kind, DpcCodes.normalize(it.code), it.name, it.branchFlag, from) },
         )
         CodingCheckRuleTable.addAll(files.codingChecks.map { CodingCheckRule(0, it.kind, it.icdPattern, it.message, it.severity, from) })
         return DpcImportResult(files.classifications.size, files.definitions.size, files.codingChecks.size)

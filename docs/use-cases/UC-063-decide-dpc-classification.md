@@ -9,7 +9,7 @@
 | 主アクター | 医師 |
 | 協力者 | 診療情報管理士、医事課職員 |
 | ゴール | 分類が実際の治療と一致し、点数と係数が自動で計算される |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-100 DPC 分類の決定※、FR-101 退院月の差額調整※、FR-102 病名の点検※、FR-103 病名の役割の区別※ |
 | 書き込むエンティティ | PATIENT_DISEASE、DPC_CODING、DPC_MONTHLY_AMOUNT |
 | 読み取るエンティティ | DISEASE_MASTER、DPC_CLASSIFICATION、DPC_DEFINITION、DPC_HOSPITAL_COEFFICIENT、CODING_CHECK_RULE、PATIENT、HOSPITALIZATION、ORDER |

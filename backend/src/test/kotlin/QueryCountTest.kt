@@ -8,6 +8,8 @@ import com.sunlightjetrans.henrypoc.Masters.disease
 import com.sunlightjetrans.henrypoc.Masters.medicine
 import com.sunlightjetrans.henrypoc.Masters.procedure
 import com.sunlightjetrans.henrypoc.billing.ACCOUNTING
+import com.sunlightjetrans.henrypoc.billing.DPC
+import com.sunlightjetrans.henrypoc.billing.DpcScene
 import com.sunlightjetrans.henrypoc.billing.OutpatientScene
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
@@ -907,5 +909,19 @@ class QueryCountTest : HenryTest() {
         candidates.assertConstant(few)
         clerk.reading("settlementReceipt", "id" to settle(), select = lines).assertConstant(fewReceipt)
         clerk.query("batchSettlements", "patientId" to patient, select = "id")
+    }
+
+    @Test
+    fun `NFR-005 UC-063 DPC の分類`(): Unit = with(DpcScene(this)) {
+        val patient = clinic.patient()
+        val stay = admit(patient)
+        disease(patient, "1", "医療資源を最も投入")
+        disease(patient, "2", "入院時併存症")
+        treat(stay, "6")
+        decide(stay)
+        assertConstant(clerk.reading("dpcCoding", "hospitalizationId" to stay, select = DPC)) {
+            disease(patient, "${it % 2 + 5}", "入院後発症疾患")
+            treat(stay, "${it % 5 + 1}")
+        }
     }
 }

@@ -44,4 +44,6 @@ val billingModule = module {
     single { BatchSettlementQuery() } bind Query::class
     single { BatchSettlementMutation() } bind Mutation::class
     single { AccountingConfirmationMutation() } bind Mutation::class
+    single { DpcCodingQuery() } bind Query::class
+    single { DpcCodingMutation() } bind Mutation::class
 }
