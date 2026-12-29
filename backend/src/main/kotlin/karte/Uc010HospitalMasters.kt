@@ -181,16 +181,16 @@ class HospitalMasterMutation : Mutation {
         check(input.largeItem.isNotBlank()) { "大項目を入力してください" }
         check(input.smallItem == null || input.middleItem != null) { "小項目には中項目が必要です" }
         check(
-            NursingProblemTable.listAll().none {
-                it.id != id && it.largeItem == input.largeItem && it.middleItem == input.middleItem && it.smallItem == input.smallItem
+            NursingProblemTable.list { NursingProblemTable.largeItem eq input.largeItem }.none {
+                it.id != id && it.middleItem == input.middleItem && it.smallItem == input.smallItem
             },
         ) { "同じ看護問題があります" }
     }
 
     private fun requireUnused(id: Long) {
         NursingProblemTable.lock(id)
-        if (NursingPlanTable.list { NursingPlanTable.nursingProblemId eq id }.isNotEmpty()) {
-            reject("患者の計画に使用済みの看護問題は、変えることも削除することもできません", "BR-018")
+        if (NursingPlanTable.exists { NursingPlanTable.nursingProblemId eq id }) {
+            reject("患者の計画に使用済みの看護問題は、変えることも削除することもできません", "BR-072")
         }
     }
 }

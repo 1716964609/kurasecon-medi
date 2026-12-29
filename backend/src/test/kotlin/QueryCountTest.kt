@@ -325,4 +325,14 @@ class QueryCountTest : HenryTest() {
             admin.mutate("registerMedicalCategory", "hospitalizationId" to stay, "input" to grade, select = "id")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-031 看護計画`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        assertConstant(clinic.admin.reading("nursingPlans", "patientId" to patient, select = "plan { plan } problem { largeItem }")) {
+            val problem = clinic.admin.mutate("registerNursingProblem", "input" to mapOf("largeItem" to "架空$it"), select = "id").recordId
+            clinic.admin.mutate("registerNursingPlan", "patientId" to patient, "input" to mapOf("nursingProblemId" to problem, "plan" to "架空"), select = "plan { id }")
+        }
+    }
 }
