@@ -27,11 +27,14 @@ object FileTypes {
     )
     private val IMAGES = setOf("jpeg", "png", "gif", "bmp", "tiff", "webp", "heic").map { "image/$it" }
     private val VIDEOS = setOf("mp4", "quicktime", "webm", "mpeg", "x-msvideo").map { "video/$it" }
+    /** 音声から記録を作るときの録音（UC-032） */
+    private val AUDIOS = setOf("mp4", "mpeg", "webm", "ogg", "wav", "x-wav", "aac", "x-m4a").map { "audio/$it" }
     /** 審査支払機関のファイルの取り込み（UC-071、UC-073）で使う */
     private val DATA = setOf("text/csv", "text/plain")
 
     fun isForPatient(mimeType: String) = mimeType == "application/pdf" || mimeType in WORD_AND_EXCEL || mimeType in IMAGES || mimeType in VIDEOS
-    fun isAccepted(mimeType: String) = isForPatient(mimeType) || mimeType in DATA
+    fun isRecording(mimeType: String) = mimeType in AUDIOS
+    fun isAccepted(mimeType: String) = isForPatient(mimeType) || isRecording(mimeType) || mimeType in DATA
 
     const val DESCRIPTION = "画像、PDF、Word、Excel、動画"
 }

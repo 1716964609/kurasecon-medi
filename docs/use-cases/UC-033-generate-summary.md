@@ -8,7 +8,7 @@
 | 領域 | 電子カルテ |
 | 主アクター | 医師、看護師、療法士 |
 | ゴール | 退院・看護・リハビリサマリーを短い時間で仕上げる |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-053 サマリーの自動作成 |
 | 書き込むエンティティ | CLINICAL_DOCUMENT、AI_DRAFT |
 | 読み取るエンティティ | PATIENT、CLINICAL_DOCUMENT_TYPE、CLINICAL_DOCUMENT |

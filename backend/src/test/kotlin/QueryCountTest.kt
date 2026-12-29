@@ -335,4 +335,22 @@ class QueryCountTest : HenryTest() {
             clinic.admin.mutate("registerNursingPlan", "patientId" to patient, "input" to mapOf("nursingProblemId" to problem, "plan" to "架空"), select = "plan { id }")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-032 AI の下書きと、下書きから作った記録`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        val stay = clinic.admit(patient, clinic.doctor(), "2026-06-10")
+        assertConstant(
+            clinic.admin.reading("aiDrafts", "patientId" to patient, select = "draft { draft } vitals { name measurementItemId }"),
+            clinic.admin.reading("aiDrafts", "patientId" to patient, "status" to "確認済", select = "confirmedBy"),
+            clinic.admin.reading("inpatientRecords", "hospitalizationId" to stay, select = "record { content } aiConfirmedBy"),
+        ) {
+            val nurse = clinic.staff()
+            val ids = List(2) {
+                nurse.mutate("draftFromRecording", "patientId" to patient, "kind" to "看護記録", "recordingKeys" to listOf(nurse.record("体温36.5。")), select = "draft { id }")["draft"].recordId
+            }
+            nurse.mutate("confirmAiDraft", "id" to ids[0], "input" to mapOf("hospitalizationId" to stay), select = "confirmedBy")
+        }
+    }
 }

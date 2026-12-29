@@ -9,9 +9,11 @@ import com.sunlightjetrans.henrypoc.common.JobHandlers
 import com.sunlightjetrans.henrypoc.common.LocalFileStorage
 import com.sunlightjetrans.henrypoc.common.QueueWorker
 import com.sunlightjetrans.henrypoc.common.Topic
+import com.sunlightjetrans.henrypoc.karte.AiAssistant
 import com.sunlightjetrans.henrypoc.karte.IdentityProvider
 import com.sunlightjetrans.henrypoc.karte.QualificationVerifier
 import com.sunlightjetrans.henrypoc.karte.SetupKey
+import com.sunlightjetrans.henrypoc.karte.SimulatedAiAssistant
 import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
 import com.sunlightjetrans.henrypoc.karte.SimulatedQualificationVerifier
 import com.sunlightjetrans.henrypoc.karte.karteModule
@@ -34,6 +36,8 @@ private fun outsideModule(config: ApplicationConfig) = module {
     single<IdentityProvider> { get<SimulatedIdentityProvider>() }
     single { SimulatedQualificationVerifier() }
     single<QualificationVerifier> { get<SimulatedQualificationVerifier>() }
+    single { SimulatedAiAssistant() }
+    single<AiAssistant> { get<SimulatedAiAssistant>() }
     single<FileStorage> {
         LocalFileStorage(Path.of(config.property("simulator.fileDirectory").getString()), config.property("simulator.maxFileBytes").getString().toLong())
     }

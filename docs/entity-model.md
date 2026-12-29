@@ -1917,6 +1917,8 @@ Henry AI が音声または記録から作った下書き。
 | status | 状態 ※ | String | 20 | Not Null, Values: 下書き, 確認済, 破棄済 |
 | confirmed_by | 確認者 | Long | 19 | Optional, Foreign Key (STAFF.id) |
 | confirmed_at | 確認日時 | DateTime | - | Optional |
+| vitals | 聞き取ったバイタルサイン。1 行に一つ、「体温=36.5」の形 ※ | String | - | Optional |
+| recording_keys | 録音の保存場所。区切りごとに 1 行 ※ | String | - | Optional |
 
 #### Constraints
 

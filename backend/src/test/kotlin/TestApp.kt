@@ -3,6 +3,7 @@ package com.sunlightjetrans.henrypoc
 import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.JST
 import com.sunlightjetrans.henrypoc.common.QueueWorker
+import com.sunlightjetrans.henrypoc.karte.SimulatedAiAssistant
 import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
 import com.sunlightjetrans.henrypoc.karte.SimulatedQualificationVerifier
 import io.ktor.client.request.get
@@ -143,6 +144,9 @@ class User(val staffId: Long, val email: String, val institutionId: Long, val pa
         response.status.value to TestApp.json.readTree(response.bodyAsText())
     }
 
+    /** 話した内容を録音として送り、置き場所を返す。代わりの AI は、録音の中の文章を話した内容とする */
+    fun record(spoken: String): String = upload(spoken.toByteArray(), "audio/webm").second.text("key")!!
+
     fun download(key: String): Pair<Int, ByteArray> = runBlocking {
         val response = TestApp.client.get("/files/$key") {
             header("Authorization", "Bearer ${Tokens.of(email, password, otpSecret)}")
@@ -256,6 +260,7 @@ abstract class HenryTest {
         TestApp.clearData()
         TestApp.koin.get<SimulatedIdentityProvider>().reset()
         TestApp.koin.get<SimulatedQualificationVerifier>().reset()
+        TestApp.koin.get<SimulatedAiAssistant>().reset()
         Tokens.clear()
         at("2026-06-15T09:00")
     }

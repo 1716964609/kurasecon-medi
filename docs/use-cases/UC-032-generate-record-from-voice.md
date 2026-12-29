@@ -8,7 +8,7 @@
 | 領域 | 電子カルテ |
 | 主アクター | 医師、看護師、療法士 |
 | ゴール | 患者を見ながら話し、記録は AI が先に書いておく |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-052 音声による記録の作成 |
 | 書き込むエンティティ | CLINICAL_DOCUMENT、MEASUREMENT_RECORD、MEASUREMENT_VALUE、AI_DRAFT |
 | 読み取るエンティティ | PATIENT、CLINICAL_DOCUMENT_TYPE、MEASUREMENT_CATEGORY、MEASUREMENT_ITEM |

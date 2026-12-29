@@ -34,6 +34,7 @@ data class OutpatientRecordView(
     @GraphQLDescription("過去の外来診療録。新しい順に 20 件。続きは pastOutpatientRecords で見る") val pastRecords: List<ClinicalDocument>,
     @GraphQLDescription("いま編集している人の名前") val editorName: String?,
     @GraphQLDescription("自分が編集できるか。ほかの人が編集していれば、閲覧だけできる（A1）") val isEditable: Boolean,
+    @GraphQLDescription("AI の下書きから作った部分があるとき、確認した人の名前（BR-073）") val aiConfirmedBy: String?,
     @GraphQLDescription("氏名の横に出す、アレルギーと感染症の注意（BR-223）") val alerts: PatientAlerts,
 )
 
@@ -99,9 +100,10 @@ object OutpatientRecords {
 
     fun view(session: Session): OutpatientRecordView {
         val lock = OutpatientLocks.current(session.id)
+        val record = of(session.id)
         return OutpatientRecordView(
-            session, PatientTable.get(session.patientId), of(session.id), pastOf(session.patientId, session.id),
-            lock?.let { StaffTable.get(it.staffId).name }, lock?.staffId == actor().staffId,
+            session, PatientTable.get(session.patientId), record, pastOf(session.patientId, session.id),
+            lock?.let { StaffTable.get(it.staffId).name }, lock?.staffId == actor().staffId, AiDrafts.confirmersOf(listOfNotNull(record?.id)).values.singleOrNull(),
             Precautions.alerts(listOf(session.patientId)).getValue(session.patientId),
         )
     }
@@ -134,6 +136,20 @@ object OutpatientRecords {
         }
         if (session.status == SessionStatus.会計待 || session.status == SessionStatus.会計済) enqueue(Topic.外来会計の内容変更, session.id)
         return saved
+    }
+
+    /** 今日の診療録の後ろに足す */
+    fun append(session: Session, content: String, format: ClinicalDocumentFormat?): ClinicalDocument {
+        val today = of(session.id)
+        return write(session, listOfNotNull(today?.content, content).joinToString("\n"), today?.format ?: format)
+    }
+
+    /** 編集ロックを自分が持っている受付 */
+    fun editable(sessionId: Long): Session {
+        serialize("record:$sessionId")
+        val session = SessionTable.lock(sessionId)
+        OutpatientLocks.requireMine(sessionId)
+        return session
     }
 
     fun decide(documentId: Long, isApproved: Boolean, previous: String?) {
@@ -190,31 +206,31 @@ class OutpatientRecordMutation : Mutation {
 
     @GraphQLDescription("UC-027：今日の診療録を保存する。職員が保存したものは「未承認」になり、担当医に確認の依頼が届く（A4）")
     fun saveOutpatientRecord(sessionId: Long, input: RecordInput): ClinicalDocument {
-        val session = editable(sessionId)
+        val session = OutpatientRecords.editable(sessionId)
         return OutpatientRecords.write(session, input.content, input.format)
     }
 
     @GraphQLDescription("UC-027 A2：過去の診療録を、今日の診療録の後ろに複製する")
     fun quoteRecord(sessionId: Long, clinicalDocumentId: Long): ClinicalDocument {
-        val session = editable(sessionId)
+        val session = OutpatientRecords.editable(sessionId)
         val source = ClinicalDocumentTable.get(clinicalDocumentId)
         validate {
             check(source.patientId == session.patientId) { "ほかの患者の記録は引用できません" }
             check(source.status != ClinicalDocumentStatus.削除済) { "削除した記録は引用できません" }
         }
-        return append(session, source.content, source.format)
+        return OutpatientRecords.append(session, source.content, source.format)
     }
 
     @GraphQLDescription("UC-027 A3：テンプレートの内容を、今日の診療録の後ろに入れる")
     fun insertRecordTemplate(sessionId: Long, recordTemplateId: Long): ClinicalDocument {
-        val session = editable(sessionId)
-        return append(session, RecordTemplateTable.get(recordTemplateId).content, null)
+        val session = OutpatientRecords.editable(sessionId)
+        return OutpatientRecords.append(session, RecordTemplateTable.get(recordTemplateId).content, null)
     }
 
     @GraphQLDescription("UC-027：診察を終えて送信する。「会計待」になり、内容が会計に取り込まれる（BR-060）")
     fun finishConsultation(sessionId: Long): OutpatientRecordView {
         requireDoctor("診察終了")
-        val session = editable(sessionId)
+        val session = OutpatientRecords.editable(sessionId)
         val record = OutpatientRecords.of(sessionId)
         validate {
             check(session.status == SessionStatus.診察中) { "診察中の患者だけを、診察終了にできます" }
@@ -229,16 +245,4 @@ class OutpatientRecordMutation : Mutation {
 
     @GraphQLDescription("UC-027 A4、UC-046 A1：職員の変更を承認する（isApproved = true）か、破棄して変更前に戻す")
     fun decideConfirmation(id: Long, isApproved: Boolean): ConfirmationRequest = Confirmations.decide(id, isApproved)
-
-    private fun append(session: Session, content: String, format: ClinicalDocumentFormat?): ClinicalDocument {
-        val today = OutpatientRecords.of(session.id)
-        return OutpatientRecords.write(session, listOfNotNull(today?.content, content).joinToString("\n"), today?.format ?: format)
-    }
-
-    private fun editable(sessionId: Long): Session {
-        serialize("record:$sessionId")
-        val session = SessionTable.lock(sessionId)
-        OutpatientLocks.requireMine(sessionId)
-        return session
-    }
 }

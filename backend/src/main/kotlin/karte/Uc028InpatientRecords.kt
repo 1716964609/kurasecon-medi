@@ -21,7 +21,12 @@ data class InpatientRecordInput(
     val format: ClinicalDocumentFormat? = null,
 )
 
-data class InpatientRecordView(val record: ClinicalDocument, val type: ClinicalDocumentType, val author: Staff)
+data class InpatientRecordView(
+    val record: ClinicalDocument,
+    val type: ClinicalDocumentType,
+    val author: Staff,
+    @GraphQLDescription("AI の下書きから作った記録のとき、確認した人の名前（BR-073、BR-076）") val aiConfirmedBy: String?,
+)
 
 object InpatientRecords {
     fun of(hospitalizationId: Long): List<ClinicalDocument> =
@@ -30,7 +35,8 @@ object InpatientRecords {
     fun view(records: List<ClinicalDocument>): List<InpatientRecordView> {
         val types = ClinicalDocumentTypeTable.listByIds(records.mapNotNull { it.clinicalDocumentTypeId })
         val authors = StaffTable.listByIds(records.map { it.authorId })
-        return records.map { InpatientRecordView(it, types.getValue(it.clinicalDocumentTypeId!!), authors.getValue(it.authorId)) }
+        val confirmers = AiDrafts.confirmersOf(records.map { it.id })
+        return records.map { InpatientRecordView(it, types.getValue(it.clinicalDocumentTypeId!!), authors.getValue(it.authorId), confirmers[it.id]) }
     }
 
     fun add(hospitalization: Hospitalization, input: InpatientRecordInput): ClinicalDocument {

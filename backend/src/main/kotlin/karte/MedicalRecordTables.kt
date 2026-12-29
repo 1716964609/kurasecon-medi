@@ -729,6 +729,8 @@ data class AiDraft(
     @GraphQLDescription("状態") val status: AiDraftStatus,
     @GraphQLDescription("確認者") val confirmedBy: Long? = null,
     @GraphQLDescription("確認日時") val confirmedAt: OffsetDateTime? = null,
+    @GraphQLDescription("聞き取ったバイタルサイン。1 行に一つ、「体温=36.5」の形") val vitals: String? = null,
+    @GraphQLDescription("録音の保存場所。区切りごとに 1 行") val recordingKeys: String? = null,
 )
 
 object AiDraftTable : RecordTable<AiDraft>("ai_draft", "Henry AI が音声または記録から作った下書き") {
@@ -740,6 +742,8 @@ object AiDraftTable : RecordTable<AiDraft>("ai_draft", "Henry AI が音声また
     val status = enumerationByName("status", 20, AiDraftStatus::class)
     val confirmedBy = long("confirmed_by").nullable()
     val confirmedAt = timestampWithTimeZone("confirmed_at").nullable()
+    val vitals = text("vitals").nullable()
+    val recordingKeys = text("recording_keys").nullable()
 
     override fun idOf(record: AiDraft) = record.id
     override fun read(row: ResultRow) = AiDraft(
@@ -752,6 +756,8 @@ object AiDraftTable : RecordTable<AiDraft>("ai_draft", "Henry AI が音声また
         row[status],
         row[confirmedBy],
         row[confirmedAt],
+        row[vitals],
+        row[recordingKeys],
     )
     override fun write(to: UpdateBuilder<*>, record: AiDraft) {
         to[patientId] = record.patientId
@@ -762,5 +768,7 @@ object AiDraftTable : RecordTable<AiDraft>("ai_draft", "Henry AI が音声また
         to[status] = record.status
         to[confirmedBy] = record.confirmedBy
         to[confirmedAt] = record.confirmedAt
+        to[vitals] = record.vitals
+        to[recordingKeys] = record.recordingKeys
     }
 }
