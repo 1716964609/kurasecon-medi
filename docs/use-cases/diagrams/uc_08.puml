@@ -1,0 +1,73 @@
+@startuml
+left to right direction
+skinparam defaultFontName "Noto Sans CJK JP"
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam actorStyle awesome
+skinparam usecase {
+ BackgroundColor #F4F7FB
+ BorderColor #3B5B8C
+}
+skinparam rectangle {
+ BorderColor #8A94A6
+ BackgroundColor #FFFFFF
+}
+skinparam nodesep 14
+skinparam ranksep 90
+actor "医師" as a0
+actor "看護師" as a1
+actor "各部門の職員" as a2
+rectangle "オーダー" {
+ usecase "UC-034\n処方を出す" as UC034
+ usecase "UC-035\nOTC 類似薬の費用を判断する※" as UC035
+ usecase "UC-036\n電子処方箋を発行する" as UC036
+ usecase "UC-037\n注射をオーダーする" as UC037
+ usecase "UC-038\n検体検査をオーダーする" as UC038
+ usecase "UC-039\n生体検査をオーダーする" as UC039
+ usecase "UC-040\n照射をオーダーする" as UC040
+ usecase "UC-041\nリハビリをオーダーする" as UC041
+ usecase "UC-042\n食事をオーダーする" as UC042
+ usecase "UC-043\n会計依頼を登録する" as UC043
+ usecase "UC-044\n輸血をオーダーする" as UC044
+ usecase "UC-045\nセットを使ってオーダーする" as UC045
+ usecase "UC-046\nオーダーを承認・受諾する" as UC046
+ usecase "UC-047\nオーダーを変更・中止・取消する" as UC047
+}
+actor "医事課職員" as r0
+actor "電子処方箋管理サービス" as r1 <<システム>>
+actor "HPKI 認証" as r2 <<システム>>
+actor "その他の職員（代行入力）" as r3
+a0 --> UC034
+a0 --> UC035
+UC035 --> r0
+a0 --> UC036
+UC036 --> r1
+UC036 --> r2
+a0 --> UC037
+a0 --> UC038
+a0 --> UC039
+a0 --> UC040
+a0 --> UC041
+a0 --> UC042
+a1 --> UC043
+a0 --> UC044
+a0 --> UC045
+a0 --> UC046
+a2 --> UC046
+UC046 --> r3
+a0 --> UC047
+a2 --> UC047
+UC034 -[hidden]left- UC035
+UC035 -[hidden]left- UC036
+UC036 -[hidden]left- UC037
+UC037 -[hidden]left- UC038
+UC038 -[hidden]left- UC039
+UC039 -[hidden]left- UC040
+UC040 -[hidden]left- UC041
+UC041 -[hidden]left- UC042
+UC042 -[hidden]left- UC043
+UC043 -[hidden]left- UC044
+UC044 -[hidden]left- UC045
+UC045 -[hidden]left- UC046
+UC046 -[hidden]left- UC047
+@enduml

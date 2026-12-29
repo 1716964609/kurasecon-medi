@@ -1,5 +1,6 @@
 package com.sunlightjetrans.henrypoc
 
+import org.flywaydb.core.Flyway
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import io.ktor.server.application.*
@@ -12,6 +13,7 @@ fun Application.configureDatabase() {
     hikariConfig.username = environment.config.property("database.user").getString()
 
     val dataSource = HikariDataSource(hikariConfig)
+    Flyway.configure().dataSource(dataSource).load().migrate()
     Database.connect(dataSource)
     monitor.subscribe(ApplicationStopped) { dataSource.close() }
 

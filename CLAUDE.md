@@ -14,6 +14,7 @@
 
 - `backend/`：Kotlin、Ktor、Koin、Exposed、PostgreSQL 18
 - パッケージは `com.sunlightjetrans.henrypoc`。その下を `karte`、`order`、`billing`（レセコン）に分ける。
+- 表の作成と変更は Flyway で行う。`backend/src/main/resources/db/migration/` に新しい番号の SQL を追加し、実行済みのファイルは変えない。
 - 依存は billing → order → karte の一方向だけ。逆方向は PostgreSQL のキューで通知する（C-002）。
 
 ## 守ること

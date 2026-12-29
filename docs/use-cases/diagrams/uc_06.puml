@@ -1,0 +1,37 @@
+@startuml
+left to right direction
+skinparam defaultFontName "Noto Sans CJK JP"
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam actorStyle awesome
+skinparam usecase {
+ BackgroundColor #F4F7FB
+ BorderColor #3B5B8C
+}
+skinparam rectangle {
+ BorderColor #8A94A6
+ BackgroundColor #FFFFFF
+}
+skinparam nodesep 14
+skinparam ranksep 90
+actor "医事課職員" as a0
+actor "病棟職員" as a1
+rectangle "入退院" {
+ usecase "UC-022\n過去の入院を確認する※" as UC022
+ usecase "UC-023\n入院を登録する" as UC023
+ usecase "UC-024\n転棟、転室、転科を登録する" as UC024
+ usecase "UC-025\n退院を登録する" as UC025
+ usecase "UC-026\n他医療機関の受診を登録する※" as UC026
+}
+a0 --> UC022
+a1 --> UC023
+a1 --> UC024
+a1 --> UC025
+a0 --> UC025
+a1 --> UC026
+a0 --> UC026
+UC022 -[hidden]left- UC023
+UC023 -[hidden]left- UC024
+UC024 -[hidden]left- UC025
+UC025 -[hidden]left- UC026
+@enduml

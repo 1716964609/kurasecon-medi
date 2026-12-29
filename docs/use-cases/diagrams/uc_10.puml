@@ -1,0 +1,38 @@
+@startuml
+left to right direction
+skinparam defaultFontName "Noto Sans CJK JP"
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam actorStyle awesome
+skinparam usecase {
+ BackgroundColor #F4F7FB
+ BorderColor #3B5B8C
+}
+skinparam rectangle {
+ BorderColor #8A94A6
+ BackgroundColor #FFFFFF
+}
+skinparam nodesep 14
+skinparam ranksep 90
+actor "看護部長" as a0
+actor "看護師" as a1
+actor "時間（毎月 1 日）" as a2 <<システム>>
+actor "医事課職員" as a3
+rectangle "施設基準" {
+ usecase "UC-053\n様式9 を作成する※" as UC053
+ usecase "UC-054\n看護必要度を評価する※" as UC054
+ usecase "UC-055\n施設基準の実績を確認する※" as UC055
+ usecase "UC-056\n施設基準の届出を登録する※" as UC056
+}
+actor "地方厚生局" as r0
+a0 --> UC053
+a1 --> UC054
+a0 --> UC054
+a2 --> UC055
+a3 --> UC055
+a3 --> UC056
+UC056 --> r0
+UC053 -[hidden]left- UC054
+UC054 -[hidden]left- UC055
+UC055 -[hidden]left- UC056
+@enduml

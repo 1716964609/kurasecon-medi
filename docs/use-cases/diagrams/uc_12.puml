@@ -1,0 +1,40 @@
+@startuml
+left to right direction
+skinparam defaultFontName "Noto Sans CJK JP"
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam actorStyle awesome
+skinparam usecase {
+ BackgroundColor #F4F7FB
+ BorderColor #3B5B8C
+}
+skinparam rectangle {
+ BorderColor #8A94A6
+ BackgroundColor #FFFFFF
+}
+skinparam nodesep 14
+skinparam ranksep 90
+actor "医師" as a0
+actor "時間（毎日 3 時）" as a1 <<システム>>
+actor "医事課職員" as a2
+rectangle "入院会計" {
+ usecase "UC-063\nDPC 分類を決定する※" as UC063
+ usecase "UC-064\n入院費用を毎日取り込む" as UC064
+ usecase "UC-065\nコストカレンダーを編集する" as UC065
+ usecase "UC-066\n入院請求を作成する" as UC066
+ usecase "UC-067\n入院費用を領収する" as UC067
+}
+actor "診療情報管理士" as r0
+a0 --> UC063
+UC063 --> r0
+a2 --> UC063
+a1 --> UC064
+a2 --> UC064
+a2 --> UC065
+a2 --> UC066
+a2 --> UC067
+UC063 -[hidden]left- UC064
+UC064 -[hidden]left- UC065
+UC065 -[hidden]left- UC066
+UC066 -[hidden]left- UC067
+@enduml

@@ -1,0 +1,40 @@
+@startuml
+left to right direction
+skinparam defaultFontName "Noto Sans CJK JP"
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam actorStyle awesome
+skinparam usecase {
+ BackgroundColor #F4F7FB
+ BorderColor #3B5B8C
+}
+skinparam rectangle {
+ BorderColor #8A94A6
+ BackgroundColor #FFFFFF
+}
+skinparam nodesep 14
+skinparam ranksep 90
+actor "医事課職員" as a0
+rectangle "保険・資格" {
+ usecase "UC-017\n保険資格を確認する" as UC017
+ usecase "UC-018\n資格情報がないまま受け付ける※" as UC018
+ usecase "UC-019\n医療保険を登録する" as UC019
+ usecase "UC-020\n公費を登録する" as UC020
+ usecase "UC-021\n限度額、減免、介護保険を登録する" as UC021
+}
+actor "オンライン資格確認システム" as r0 <<システム>>
+actor "カードリーダー" as r1 <<システム>>
+actor "マスター担当者" as r2
+a0 --> UC017
+UC017 --> r0
+UC017 --> r1
+a0 --> UC018
+a0 --> UC019
+a0 --> UC020
+UC020 --> r2
+a0 --> UC021
+UC017 -[hidden]left- UC018
+UC018 -[hidden]left- UC019
+UC019 -[hidden]left- UC020
+UC020 -[hidden]left- UC021
+@enduml

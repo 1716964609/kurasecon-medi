@@ -1,0 +1,54 @@
+@startuml
+left to right direction
+skinparam defaultFontName "Noto Sans CJK JP"
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam actorStyle awesome
+skinparam usecase {
+ BackgroundColor #F4F7FB
+ BorderColor #3B5B8C
+}
+skinparam rectangle {
+ BorderColor #8A94A6
+ BackgroundColor #FFFFFF
+}
+skinparam nodesep 14
+skinparam ranksep 90
+actor "医師" as a0
+actor "看護師" as a1
+actor "療法士" as a2
+rectangle "電子カルテ" {
+ usecase "UC-027\n外来診療録を書く" as UC027
+ usecase "UC-028\n入院記録を書く" as UC028
+ usecase "UC-029\n傷病名を登録する" as UC029
+ usecase "UC-030\nバイタルサインと評価を記録する" as UC030
+ usecase "UC-031\n看護計画を作成する" as UC031
+ usecase "UC-032\n音声から記録を作成する" as UC032
+ usecase "UC-033\nサマリーを作成する" as UC033
+}
+actor "その他の職員（代行入力）" as r0
+actor "医事課職員" as r1
+actor "システム管理者" as r2
+a0 --> UC027
+UC027 --> r0
+a0 --> UC028
+a1 --> UC028
+a2 --> UC028
+a0 --> UC029
+UC029 --> r1
+a1 --> UC030
+UC030 --> r2
+a1 --> UC031
+a0 --> UC032
+a1 --> UC032
+a2 --> UC032
+a0 --> UC033
+a1 --> UC033
+a2 --> UC033
+UC027 -[hidden]left- UC028
+UC028 -[hidden]left- UC029
+UC029 -[hidden]left- UC030
+UC030 -[hidden]left- UC031
+UC031 -[hidden]left- UC032
+UC032 -[hidden]left- UC033
+@enduml

@@ -1,0 +1,39 @@
+@startuml
+left to right direction
+skinparam defaultFontName "Noto Sans CJK JP"
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam actorStyle awesome
+skinparam usecase {
+ BackgroundColor #F4F7FB
+ BorderColor #3B5B8C
+}
+skinparam rectangle {
+ BorderColor #8A94A6
+ BackgroundColor #FFFFFF
+}
+skinparam nodesep 14
+skinparam ranksep 90
+actor "マスター担当者" as a0
+rectangle "国のマスター・算定ルール" {
+ usecase "UC-004\n国のマスターを取り込む" as UC004
+ usecase "UC-005\n算定ルールを登録する※" as UC005
+ usecase "UC-006\n自己負担と特別の料金の基準を更新する※" as UC006
+ usecase "UC-007\n公費制度を登録する※" as UC007
+ usecase "UC-008\nDPC マスターを更新する※" as UC008
+ usecase "UC-009\n公式の計算例で版を確定する※" as UC009
+}
+actor "医事課職員" as r0
+a0 --> UC004
+a0 --> UC005
+a0 --> UC006
+a0 --> UC007
+a0 --> UC008
+a0 --> UC009
+UC009 --> r0
+UC004 -[hidden]left- UC005
+UC005 -[hidden]left- UC006
+UC006 -[hidden]left- UC007
+UC007 -[hidden]left- UC008
+UC008 -[hidden]left- UC009
+@enduml

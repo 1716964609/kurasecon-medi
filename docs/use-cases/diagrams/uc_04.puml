@@ -1,0 +1,29 @@
+@startuml
+left to right direction
+skinparam defaultFontName "Noto Sans CJK JP"
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam actorStyle awesome
+skinparam usecase {
+ BackgroundColor #F4F7FB
+ BorderColor #3B5B8C
+}
+skinparam rectangle {
+ BorderColor #8A94A6
+ BackgroundColor #FFFFFF
+}
+skinparam nodesep 14
+skinparam ranksep 90
+actor "医事課職員" as a0
+actor "職員" as a1
+rectangle "患者・受付" {
+ usecase "UC-014\n患者を登録する" as UC014
+ usecase "UC-015\n患者ファイルを保存する" as UC015
+ usecase "UC-016\n外来患者を受け付ける" as UC016
+}
+a0 --> UC014
+a1 --> UC015
+a0 --> UC016
+UC014 -[hidden]left- UC015
+UC015 -[hidden]left- UC016
+@enduml

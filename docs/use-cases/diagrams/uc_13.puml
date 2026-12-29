@@ -1,0 +1,45 @@
+@startuml
+left to right direction
+skinparam defaultFontName "Noto Sans CJK JP"
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam actorStyle awesome
+skinparam usecase {
+ BackgroundColor #F4F7FB
+ BorderColor #3B5B8C
+}
+skinparam rectangle {
+ BorderColor #8A94A6
+ BackgroundColor #FFFFFF
+}
+skinparam nodesep 14
+skinparam ranksep 90
+actor "医事課職員" as a0
+rectangle "レセプト・請求" {
+ usecase "UC-068\nレセプトを点検する" as UC068
+ usecase "UC-069\n請求ファイルを作成する" as UC069
+ usecase "UC-070\n保留して翌月以降に請求する" as UC070
+ usecase "UC-071\n返戻を処理する" as UC071
+ usecase "UC-072\n労災を請求する" as UC072
+ usecase "UC-073\n審査支払機関の通知を処理する※" as UC073
+}
+actor "審査支払機関" as r0 <<システム>>
+actor "労働基準監督署" as r1
+actor "医事課長" as r2
+a0 --> UC068
+a0 --> UC069
+UC069 --> r0
+a0 --> UC070
+a0 --> UC071
+UC071 --> r0
+a0 --> UC072
+UC072 --> r1
+a0 --> UC073
+UC073 --> r2
+UC073 --> r0
+UC068 -[hidden]left- UC069
+UC069 -[hidden]left- UC070
+UC070 -[hidden]left- UC071
+UC071 -[hidden]left- UC072
+UC072 -[hidden]left- UC073
+@enduml

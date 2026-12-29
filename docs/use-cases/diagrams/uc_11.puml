@@ -1,0 +1,43 @@
+@startuml
+left to right direction
+skinparam defaultFontName "Noto Sans CJK JP"
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam actorStyle awesome
+skinparam usecase {
+ BackgroundColor #F4F7FB
+ BorderColor #3B5B8C
+}
+skinparam rectangle {
+ BorderColor #8A94A6
+ BackgroundColor #FFFFFF
+}
+skinparam nodesep 14
+skinparam ranksep 90
+actor "医事課職員" as a0
+actor "病棟職員" as a1
+rectangle "外来会計" {
+ usecase "UC-057\n保険外費用の同意を得る※" as UC057
+ usecase "UC-058\n外来会計を算定する" as UC058
+ usecase "UC-059\n外来会計を確定する" as UC059
+ usecase "UC-060\n薬の特別の料金を徴収する※" as UC060
+ usecase "UC-061\n外来費用を領収する" as UC061
+ usecase "UC-062\n複数回の外来を一括で精算する" as UC062
+}
+actor "患者" as r0
+actor "自動精算機" as r1 <<システム>>
+a0 --> UC057
+a1 --> UC057
+a0 --> UC058
+a0 --> UC059
+a0 --> UC060
+a0 --> UC061
+UC061 --> r0
+UC061 --> r1
+a0 --> UC062
+UC057 -[hidden]left- UC058
+UC058 -[hidden]left- UC059
+UC059 -[hidden]left- UC060
+UC060 -[hidden]left- UC061
+UC061 -[hidden]left- UC062
+@enduml
