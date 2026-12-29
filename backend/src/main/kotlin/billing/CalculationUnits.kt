@@ -36,8 +36,9 @@ class ItemMasters(
     fun codeOf(item: CalculationItem): String? =
         procedureOf(item)?.code ?: item.medicineMasterId?.let { medicines.getValue(it).code } ?: item.equipmentMasterId?.let { equipment.getValue(it).code } ?: item.commentMasterId?.let { comments.getValue(it).code }
 
+    /** 特別の料金がかかる薬には、印を付ける（UC-060） */
     fun nameOf(item: CalculationItem): String =
-        procedureOf(item)?.name ?: item.medicineMasterId?.let { medicines.getValue(it).name } ?: item.equipmentMasterId?.let { equipment.getValue(it).name }
+        procedureOf(item)?.name ?: item.medicineMasterId?.let { id -> medicines.getValue(id).name.let { item.specialCharge?.markOn(it) ?: it } } ?: item.equipmentMasterId?.let { equipment.getValue(it).name }
             ?: item.commentMasterId?.let { comments.getValue(it).text } ?: services.getValue(item.nonInsuredServiceId!!).name
 
     companion object {
@@ -58,7 +59,7 @@ data class PointAdjustment(
 )
 
 /** 包括を判定した後の、点数の計算（BR-153）。端数処理は、項目または薬剤料ごとに 1 回だけ行う */
-class PointCalculator(private val masters: ItemMasters, private val adjustments: Map<String, PointAdjustment>) {
+class PointCalculator(private val masters: ItemMasters, private val adjustments: Map<String, PointAdjustment>, private val specials: SpecialPrices = SpecialPrices.NONE) {
     private val rates = setOf(MedicalProcedureMasterPointType.割合加算, MedicalProcedureMasterPointType.割合減算)
 
     fun isCounted(unit: CalculationUnit, item: CalculationItem): Boolean = when (unit.claimType) {
@@ -89,7 +90,7 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
     private fun baseOf(target: UnitWithItems): BigDecimal {
         val counted = target.items.filter { isCounted(target.unit, it) }
         val procedures = counted.mapNotNull { item -> masters.procedureOf(item)?.takeIf { it.pointType !in rates }?.let { item to it } }.fold(BigDecimal.ZERO) { sum, (item, procedure) -> sum + pointsOf(item, procedure) }
-        val medicineYen = counted.mapNotNull { item -> item.medicineMasterId?.let { masters.medicines.getValue(it).price * item.quantity } }.fold(BigDecimal.ZERO, BigDecimal::add)
+        val medicineYen = counted.mapNotNull { item -> item.medicineMasterId?.let { (specials.of(item)?.insuredPrice ?: masters.medicines.getValue(it).price) * item.quantity } }.fold(BigDecimal.ZERO, BigDecimal::add)
         val equipment = counted.mapNotNull { item -> item.equipmentMasterId?.let { toPoints(masters.equipment.getValue(it).price * item.quantity) } }.fold(BigDecimal.ZERO, BigDecimal::add)
         return procedures + Calculators.medicinePoints(medicineYen) + equipment
     }

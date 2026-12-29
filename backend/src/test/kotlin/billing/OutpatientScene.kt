@@ -29,7 +29,8 @@ class OutpatientScene(private val test: HenryTest, extraRules: (Long) -> List<Ma
                 procedure("1", "架空の初診料", 100, "110"), procedure("2", "架空の再診料", 50, "120"), procedure("3", "架空の管理料", 200, "130"), procedure("4", "架空の乳幼児加算", 30, "110"),
                 procedure("5", "架空の多剤減算", 10, "210", "割合減算"), procedure("6", "架空の処置", 70, "400"), procedure("7", "架空の検査", 55, "600"), procedure("8", "架空の手術", 1000, "500"),
             ),
-            "medicines" to (1..8).map { medicine("$it", price = "16.50") } + medicine("9", price = "16.50", form = "注射"),
+            "medicines" to (1..8).map { medicine("$it", price = "16.50") } +
+                listOf(medicine("9", price = "16.50", form = "注射"), medicine("10", price = "11.90", form = "外用", more = arrayOf("unit" to "g")), medicine("11", "架空の先発品", price = "100.00")),
             "diseases" to listOf(disease("1", "架空の特定疾患", "isSpecificDisease" to true), disease("2", "架空のかぜ")),
             "comments" to listOf(mapOf("code" to "1", "text" to "架空のコメント", "needsValue" to true)),
         )

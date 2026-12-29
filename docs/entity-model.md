@@ -2659,6 +2659,7 @@ Rp の中の薬品または器材。
 | bundled_by | 何に包括されているか ※ | String | 20 | Optional, Values: 入院料, DPC, 管理料, 手術, なし |
 | is_brought_in | 持参薬かどうか ※ | Boolean | 1 | Not Null |
 | origin | どのように入ったか。取り込み直しても「手動」は残る ※ | String | 10 | Not Null, Values: 取り込み, 自動, 手動 |
+| special_charge | 特別の料金の種類。あれば、保険の点数は残りの価格で計算する ※ | String | 20 | Optional, Values: 一部保険外療養, 長期収載品 |
 
 ### ACCOUNTING_PROBLEM_REPORT
 

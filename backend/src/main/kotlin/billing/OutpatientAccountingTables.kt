@@ -280,6 +280,9 @@ enum class CalculationItemBundledBy { 入院料, DPC, 管理料, 手術, なし 
 /** 算定単位の中の 1 項目：どのように入ったか。取り込み直しても「手動」は残る */
 enum class CalculationItemOrigin { 取り込み, 自動, 手動 }
 
+/** 算定単位の中の 1 項目：特別の料金の種類。あれば、保険の点数は残りの価格で計算する */
+enum class CalculationItemSpecialCharge { 一部保険外療養, 長期収載品 }
+
 @GraphQLDescription("算定単位の中の 1 項目。")
 data class CalculationItem(
     val id: Long = 0,
@@ -294,6 +297,7 @@ data class CalculationItem(
     @GraphQLDescription("何に包括されているか") val bundledBy: CalculationItemBundledBy? = null,
     @GraphQLDescription("持参薬かどうか") val isBroughtIn: Boolean,
     @GraphQLDescription("どのように入ったか。取り込み直しても「手動」は残る") val origin: CalculationItemOrigin,
+    @GraphQLDescription("特別の料金の種類。あれば、保険の点数は残りの価格で計算する") val specialCharge: CalculationItemSpecialCharge? = null,
 )
 
 object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "算定単位の中の 1 項目") {
@@ -308,6 +312,7 @@ object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "
     val bundledBy = enumerationByName("bundled_by", 20, CalculationItemBundledBy::class).nullable()
     val isBroughtIn = bool("is_brought_in")
     val origin = enumerationByName("origin", 10, CalculationItemOrigin::class)
+    val specialCharge = enumerationByName("special_charge", 20, CalculationItemSpecialCharge::class).nullable()
 
     override fun idOf(record: CalculationItem) = record.id
     override fun read(row: ResultRow) = CalculationItem(
@@ -323,6 +328,7 @@ object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "
         row[bundledBy],
         row[isBroughtIn],
         row[origin],
+        row[specialCharge],
     )
     override fun write(to: UpdateBuilder<*>, record: CalculationItem) {
         to[calculationUnitId] = record.calculationUnitId
@@ -336,6 +342,7 @@ object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "
         to[bundledBy] = record.bundledBy
         to[isBroughtIn] = record.isBroughtIn
         to[origin] = record.origin
+        to[specialCharge] = record.specialCharge
     }
 }
 

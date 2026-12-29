@@ -79,6 +79,8 @@ data class SessionAccountingView(
     val totalPoints: Int,
     @GraphQLDescription("保険診療の自己負担額") val insuranceAmount: BigDecimal,
     @GraphQLDescription("保険外の金額（税込）") val privateAmount: BigDecimal,
+    @GraphQLDescription("薬の特別の料金。保険の自己負担額とは分けて示す（UC-060）") val specialCharges: List<SpecialChargeView>,
+    @GraphQLDescription("保険診療、保険外、特別の料金の合計") val patientAmount: BigDecimal,
     @GraphQLDescription("実日数に数えるか。コメントだけなら数えない（BR-156）") val countsAsVisitDay: Boolean,
     @GraphQLDescription("未処理のオーダーと、赤い問題がないか") val canConfirm: Boolean,
     @GraphQLDescription("確定して作った請求。まだなければ空（UC-059）") val invoice: InvoiceView?,
@@ -98,6 +100,7 @@ object OutpatientAccountingViews {
         val private = Invoices.privateAmountOf(units, masters)
         val invoice = Invoices.ofAccounting(accounting.id)?.let { Invoices.view(listOf(it)).single() }
         val insured = charges.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount }
+        val specials = OutpatientSpecialCharges.of(units, masters, session.scheduledAt.toJstDate())
         return SessionAccountingView(
             accounting, session, patient,
             units.map { target ->
@@ -108,6 +111,7 @@ object OutpatientAccountingViews {
                 )
             },
             pending.unimported, pending.conflicts, problems, charges, charges.sumOf { it.points }, insured, private,
+            specials, specials.fold(insured + private) { sum, it -> sum + it.total },
             session.countsAsVisitDay && units.any { !it.isCommentOnly },
             pending.isEmpty && problems.none { it.severity == AccountingProblemReportSeverity.`赤（確定できない）` }, invoice,
         )

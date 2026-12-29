@@ -49,7 +49,7 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
     /** 施設薬剤と、薬価の行 */
     private class Medicine(val facility: FacilityMedicine, val master: MedicineMaster)
 
-    private class Sources(val procedures: Map<Long, MedicalProcedureMaster>, val medicines: Map<Long, Medicine>, val equipment: Map<Long, Long>)
+    private class Sources(val procedures: Map<Long, MedicalProcedureMaster>, val medicines: Map<Long, Medicine>, val equipment: Map<Long, Long>, val specials: SpecialPrices)
 
     fun of(views: List<OrderView>): Map<Long, OrderCost> {
         val sources = sourcesOf(views)
@@ -73,6 +73,7 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
             }
         }
         val rpItems = views.flatMap { rpsOf(it) }.flatMap { it.items }.map { it.item }
+        val prescribed = views.filter { it.content is Prescription }.flatMap { rpsOf(it) }.flatMap { it.items }.filter { it.item.facilityMedicineId != null }
         val requested = views.mapNotNull { it.content as? AccountingRequestContent }.flatMap { it.items }.map { it.item }
         val facilities = FacilityMedicineTable.listByIds(rpItems.mapNotNull { it.facilityMedicineId } + requested.mapNotNull { it.facilityMedicineId })
         val procedures = MedicalProcedureMasterTable.listByIds(procedureIds)
@@ -85,6 +86,7 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
             procedures.mapValues { (_, it) -> currentProcedures[it.code] ?: it },
             facilities.mapValues { (_, it) -> Medicine(it, medicines.getValue(it.medicineMasterId).let { old -> currentMedicines[old.code] ?: old }) },
             equipment.mapValues { (id, it) -> currentEquipment[it.code]?.id ?: id },
+            SpecialPrices.on(prescribed.map { it.code }.toSet(), date),
         )
     }
 
@@ -144,10 +146,11 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
 
     private fun itemOf(view: RpItemView, factor: BigDecimal, sources: Sources): CalculationItem {
         val source = view.item
+        val medicine = source.facilityMedicineId?.let { sources.medicines.getValue(it).master }
         return item(
-            (source.billingQuantity ?: source.dose) * factor, medicineId = source.facilityMedicineId?.let { sources.medicines.getValue(it).master.id },
+            (source.billingQuantity ?: source.dose) * factor, medicineId = medicine?.id,
             equipmentId = source.equipmentMasterId?.let(sources.equipment::getValue), isBroughtIn = source.isBroughtIn,
-        )
+        ).copy(specialCharge = medicine?.let { sources.specials.kindOf(view, it.code) })
     }
 
     /** 行為ごとに一つの算定単位にし、薬と器材は最初の行為と一緒に計算する。保険外診療は分ける */

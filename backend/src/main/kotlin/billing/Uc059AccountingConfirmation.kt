@@ -14,6 +14,7 @@ import com.sunlightjetrans.henrypoc.karte.SessionTable
 import com.sunlightjetrans.henrypoc.karte.StaffTable
 import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -27,6 +28,7 @@ enum class BalanceKind { なし, 未収, 過入 }
 @GraphQLDescription("請求と、受け取った額との差")
 data class InvoiceView(
     val invoice: Invoice,
+    @GraphQLDescription("薬の特別の料金（UC-060）") val specialCharges: List<PartialUninsuredCharge>,
     @GraphQLDescription("患者に請求する額") val amount: BigDecimal,
     @GraphQLDescription("領収の合計") val paidAmount: BigDecimal,
     @GraphQLDescription("請求 - 領収。マイナスなら過入") val balance: BigDecimal,
@@ -45,15 +47,18 @@ object Invoices {
     /** 取り消していない請求。外来会計に一つだけある */
     fun ofAccounting(accountingId: Long): Invoice? = InvoiceTable.list { (InvoiceTable.sessionAccountingId eq accountingId) and (InvoiceTable.status neq InvoiceStatus.取消済) }.singleOrNull()
 
-    fun amountOf(invoice: Invoice): BigDecimal = (invoice.overriddenAmount ?: invoice.insuranceAmount) + invoice.privateAmount - invoice.discountAmount
+    /** 保険診療、保険外、特別の料金を足し、割引を引く */
+    private fun amountOf(invoice: Invoice, specials: BigDecimal): BigDecimal = (invoice.overriddenAmount ?: invoice.insuranceAmount) + invoice.privateAmount + specials - invoice.discountAmount
 
     fun view(invoices: List<Invoice>): List<InvoiceView> {
         val payments = PaymentTable.list { PaymentTable.invoiceId inList invoices.map { it.id } }.groupBy { it.invoiceId }
+        val specials = PartialUninsuredChargeTable.list { PartialUninsuredChargeTable.invoiceId inList invoices.map { it.id } }.sortedBy { it.id }.groupBy { it.invoiceId }
         return invoices.map { invoice ->
-            val amount = amountOf(invoice)
+            val charges = specials[invoice.id].orEmpty()
+            val amount = amountOf(invoice, charges.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount + it.taxAmount })
             val paid = payments[invoice.id].orEmpty().fold(BigDecimal.ZERO) { sum, it -> sum + it.amount }
             val balance = amount - paid
-            InvoiceView(invoice, amount, paid, balance, if (balance.signum() > 0) BalanceKind.未収 else if (balance.signum() < 0) BalanceKind.過入 else BalanceKind.なし)
+            InvoiceView(invoice, charges, amount, paid, balance, if (balance.signum() > 0) BalanceKind.未収 else if (balance.signum() < 0) BalanceKind.過入 else BalanceKind.なし)
         }
     }
 
@@ -70,7 +75,8 @@ object Invoices {
         if (accounting.status != SessionAccountingStatus.確定) return
         val invoice = ofAccounting(accountingId) ?: return
         val view = OutpatientAccountingViews.of(accounting)
-        val isChanged = isEdited || !view.canConfirm || view.insuranceAmount.compareTo(invoice.insuranceAmount) != 0 || view.privateAmount.compareTo(invoice.privateAmount) != 0
+        val isChanged = isEdited || !view.canConfirm || view.insuranceAmount.compareTo(invoice.insuranceAmount) != 0 || view.privateAmount.compareTo(invoice.privateAmount) != 0 ||
+            view.specialCharges.map { it.kind to it.total.toLong() } != view(listOf(invoice)).single().specialCharges.map { it.kind to (it.amount + it.taxAmount).toLong() }
         if (!isChanged) return
         SessionAccountingTable.overwrite(accounting.copy(status = SessionAccountingStatus.要再確定))
         InvoiceTable.overwrite(invoice.copy(status = InvoiceStatus.請求後変更))
@@ -104,15 +110,19 @@ object Invoices {
         checkOverride(old, overriddenAmount, usesCalculatedAmount)
         if (accounting.status == SessionAccountingStatus.確定 && isSame(old?.overriddenAmount, overriddenAmount)) reject("この会計は確定済みで、変わったところがありません")
         val session = view.session
+        val oldAmount = old?.let { view(listOf(it)).single().amount }
         val base = old ?: Invoice(0, session.patientId, accountingId, null, AppClock.today(), 0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null, null, InvoiceStatus.確定済, false)
         val invoice = base.copy(totalPoints = view.totalPoints, insuranceAmount = view.insuranceAmount, privateAmount = view.privateAmount, overriddenAmount = overriddenAmount, status = InvoiceStatus.確定済)
-        if (amountOf(invoice).signum() < 0) reject("割引が、請求額より大きくなります")
-        if (old == null) InvoiceTable.add(invoice) else InvoiceTable.overwrite(invoice)
+        val saved = if (old == null) InvoiceTable.add(invoice) else InvoiceTable.save(invoice)
+        PartialUninsuredChargeTable.list { PartialUninsuredChargeTable.invoiceId eq saved.id }.forEach { PartialUninsuredChargeTable.remove(it.id) }
+        PartialUninsuredChargeTable.addAll(view.specialCharges.map { PartialUninsuredCharge(0, saved.id, it.kind, it.rawAmount.setScale(2, RoundingMode.HALF_UP), it.amount, it.taxAmount) })
+        val amount = view(listOf(saved)).single().amount
+        if (amount.signum() < 0) reject("割引が、請求額より大きくなります")
         SessionAccountingTable.overwrite(accounting.copy(status = SessionAccountingStatus.確定, confirmedAt = AppClock.now()))
         if (session.status != SessionStatus.会計済) SessionTable.overwrite(SessionTable.lock(session.id).copy(status = SessionStatus.会計済))
         rewriteHistory(session)
         AccountingSnapshot.of(OutpatientAccountings.unitsOf(accountingId)).let { AccountingRevisions.add(accountingId, AccountingRevisionTrigger.確定して請求, it, it) }
-        return AccountingConfirmation(OutpatientAccountingViews.of(SessionAccountingTable.get(accountingId)), old?.let { amountOf(invoice) - amountOf(it) })
+        return AccountingConfirmation(OutpatientAccountingViews.of(SessionAccountingTable.get(accountingId)), oldAmount?.let { amount - it })
     }
 
     private fun requireConfirmable(view: SessionAccountingView) {

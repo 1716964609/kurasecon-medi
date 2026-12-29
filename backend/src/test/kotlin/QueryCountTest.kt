@@ -852,4 +852,14 @@ class QueryCountTest : HenryTest() {
             confirm()
         }
     }
+
+    @Test
+    fun `NFR-005 UC-060 処方の特別の料金`(): Unit = with(OutpatientScene(this)) {
+        at("2027-03-10T09:00")
+        clerk.mutate("updateOtcSimilarMedicines", "effectiveFrom" to "2027-03-01", "rows" to (1..8).map { mapOf("medicineCode" to "$it", "quarterPrice" to "4.13", "insuredPrice" to "12.37") }, select = "id")
+        val session = visit(clinic.patient(), "2027-03-10T10:00:00+09:00")
+        fun paid(count: Int) = prescribe(session, rp(1) + ("items" to medicines.take(count).map { mapOf("facilityMedicineId" to it, "dose" to "1", "otcJudgement" to mapOf("result" to "○")) }))
+        val (few, many) = listOf(1, 3).map { paid(it) }.map { clerk.reading("prescriptionSpecialCharges", "orderId" to it, select = "medicineNames amount") }
+        many.assertConstant(few.run())
+    }
 }

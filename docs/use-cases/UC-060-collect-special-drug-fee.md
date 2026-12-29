@@ -8,7 +8,7 @@
 | 領域 | 外来会計 |
 | 主アクター | 医事課職員 |
 | ゴール | 特別の料金と保険の自己負担額をどちらも正しく徴収し、帳票でも区別できる |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-094 OTC 類似薬の特別の料金の計算※、FR-095 長期収載品の計算方法※ |
 | 書き込むエンティティ | PARTIAL_UNINSURED_CHARGE、PAYMENT |
 | 読み取るエンティティ | OTC_SIMILAR_MEDICINE、LONG_LISTED_MEDICINE、ORDER_RP_ITEM、OTC_SIMILAR_JUDGEMENT、CALCULATION_UNIT、INVOICE |

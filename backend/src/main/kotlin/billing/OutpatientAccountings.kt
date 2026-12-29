@@ -36,6 +36,7 @@ import com.sunlightjetrans.henrypoc.order.Order
 import com.sunlightjetrans.henrypoc.order.OrderKind
 import com.sunlightjetrans.henrypoc.order.OrderRpDispensing
 import com.sunlightjetrans.henrypoc.order.OrderRpDosageForm
+import com.sunlightjetrans.henrypoc.order.OrderRps
 import com.sunlightjetrans.henrypoc.order.OrderScope
 import com.sunlightjetrans.henrypoc.order.OrderStatus
 import com.sunlightjetrans.henrypoc.order.OrderStatusHistoryTable
@@ -43,6 +44,7 @@ import com.sunlightjetrans.henrypoc.order.OrderTable
 import com.sunlightjetrans.henrypoc.order.OrderView
 import com.sunlightjetrans.henrypoc.order.OrderViews
 import com.sunlightjetrans.henrypoc.order.Orders
+import com.sunlightjetrans.henrypoc.order.OtcSimilars
 import com.sunlightjetrans.henrypoc.order.Prescription
 import com.sunlightjetrans.henrypoc.order.Task
 import com.sunlightjetrans.henrypoc.order.TaskTable
@@ -258,8 +260,15 @@ object OutpatientAccountings {
             val syncs = syncsOf(session.id).filter { it.invocation != null && it.openConflict == null }
             val changes = OrderStatusHistoryTable.list { (OrderStatusHistoryTable.orderId inList syncs.map { it.order.id }) and OrderStatusHistoryTable.changes.isNotNull() }.groupBy { it.orderId }
             val withUnits = units().mapNotNull { it.unit.costInvocationId }.toSet()
+            val judged = OrderRps.of(syncs.filter { it.order.kind == OrderKind.処方 }.map { it.order.id })
+                .mapValues { (_, rps) -> rps.flatMap { it.items }.mapNotNull { it.otcSimilarJudgement?.judgedAt }.maxOrNull() }
             for (sync in syncs) {
-                val isChanged = if (sync.order.status in Orders.CLOSED) sync.invocation!!.id in withUnits else changes[sync.order.id].orEmpty().any { it.changedAt > sync.request!!.requestedAt }
+                val requestedAt = sync.request!!.requestedAt
+                val isChanged = if (sync.order.status in Orders.CLOSED) {
+                    sync.invocation!!.id in withUnits
+                } else {
+                    changes[sync.order.id].orEmpty().any { it.changedAt > requestedAt } || judged[sync.order.id]?.let { it > requestedAt } == true
+                }
                 if (isChanged) CostSyncConflictTable.add(CostSyncConflict(0, sync.invocation!!.id, CostSyncConflictReason.取り込み後のオーダー変更, null, false))
             }
             administrationsOf(session).filter { it.invocation != null && !it.isPerformed && it.openConflict == null && it.invocation.id in withUnits }
@@ -450,7 +459,7 @@ object OutpatientAccountings {
                     },
                 )
             }
-            val points = PointCalculator(masters, engine.adjustments(present)).pointsOf(bundled)
+            val points = PointCalculator(masters, engine.adjustments(present), SpecialPrices.of(before.flatMap { it.items }, masters.medicines, date)).pointsOf(bundled)
             for (target in bundled) {
                 val unit = target.unit.copy(points = points.getValue(target.unit.id), isAutoCalculated = target.items.isNotEmpty() && target.items.all { it.origin == CalculationItemOrigin.自動 })
                 if (unit != target.unit) CalculationUnitTable.overwrite(unit)
@@ -502,6 +511,10 @@ object OutpatientAccountings {
                 costs.getValue(view.order.id).notes.forEach { add(YELLOW to it) }
                 if (view.order.kind in WITHOUT_CODE && invocations[view.order.id] !in withUnits) add(YELLOW to "${view.order.kind}のオーダーには、診療行為のコードがありません。算定する項目を手で追加してください")
             }
+            val prescribed = views.flatMap { (it.content as? Prescription)?.rps.orEmpty() }.filter { it.rp.dispensing == OrderRpDispensing.院内 }.flatMap { it.items }.filter { it.item.facilityMedicineId != null && !it.item.isBroughtIn }
+            val targets = OtcSimilars.targetsOn(prescribed.map { it.code }, date)
+            prescribed.filter { it.code in targets && it.otcSimilarJudgement == null }.map { it.name }.distinct()
+                .forEach { add(RED to "「$it」は一部保険外療養の対象薬ですが、「○」か「―」が選ばれていません（BR-087）") }
             if (Hospitalizations.ofPatient(patient.id).any { Hospitalizations.isStayingOn(it, date) }) add(YELLOW to "この患者は、診療日に入院しています")
             val suggested = engine.suggestions(present).map { it.code }
             catalog.proceduresOn(suggested, date).values.forEach { add(BLUE to "算定漏れのおそれ：「${it.name}」の条件を満たしています") }
