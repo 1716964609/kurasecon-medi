@@ -620,6 +620,7 @@ data class Payment(
     @GraphQLDescription("金額。取消のときはマイナス") val amount: BigDecimal,
     @GraphQLDescription("領収日時") val paidAt: OffsetDateTime,
     @GraphQLDescription("登録者") val receivedBy: Long? = null,
+    @GraphQLDescription("取り消した領収。取消のマイナスの領収だけが持つ") val canceledPaymentId: Long? = null,
 )
 
 object PaymentTable : RecordTable<Payment>("payment", "領収") {
@@ -629,6 +630,7 @@ object PaymentTable : RecordTable<Payment>("payment", "領収") {
     val amount = decimal("amount", 10, 2)
     val paidAt = timestampWithTimeZone("paid_at")
     val receivedBy = long("received_by").nullable()
+    val canceledPaymentId = long("canceled_payment_id").nullable()
 
     override fun idOf(record: Payment) = record.id
     override fun read(row: ResultRow) = Payment(
@@ -639,6 +641,7 @@ object PaymentTable : RecordTable<Payment>("payment", "領収") {
         row[amount],
         row[paidAt],
         row[receivedBy],
+        row[canceledPaymentId],
     )
     override fun write(to: UpdateBuilder<*>, record: Payment) {
         to[invoiceId] = record.invoiceId
@@ -647,5 +650,6 @@ object PaymentTable : RecordTable<Payment>("payment", "領収") {
         to[amount] = record.amount
         to[paidAt] = record.paidAt
         to[receivedBy] = record.receivedBy
+        to[canceledPaymentId] = record.canceledPaymentId
     }
 }

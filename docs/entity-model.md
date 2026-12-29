@@ -383,6 +383,7 @@ erDiagram
 | is_refill_enabled | リフィル処方を使うか ※ | Boolean | 1 | Not Null |
 | overdue_after_minutes | 予定時刻から何分過ぎたら、予定超過の印を付けるか（BR-126） ※ | Integer | 10 | Optional, Min: 0, Max: 1440 |
 | annual_ambulance_count | 直近 1 年間の救急搬送の受入件数。入院しなかった場合を含む。看護必要度の指数に使う（BR-139） ※ | Integer | 10 | Optional, Min: 0, Max: 999999 |
+| outpatient_documents | 外来の会計で最初に印刷する帳票。読点で区切る（UC-061） ※ | String | 200 | Not Null |
 
 ### WARD
 
@@ -2789,6 +2790,7 @@ Rp の中の薬品または器材。
 | amount | 金額。取消のときはマイナス | Decimal | 10,2 | Not Null, Min: -99999999, Max: 99999999 |
 | paid_at | 領収日時 | DateTime | - | Not Null |
 | received_by | 登録者 | Long | 19 | Optional, Foreign Key (STAFF.id) |
+| canceled_payment_id | 取り消した領収。取消のマイナスの領収だけが持つ ※ | Long | 19 | Optional, Unique, Foreign Key (PAYMENT.id) |
 
 #### Constraints
 

@@ -9,7 +9,7 @@
 | 主アクター | 医事課職員 |
 | 協力者 | 患者 |
 | ゴール | 現金と帳簿が一致し、患者が帳票を受け取る |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-096 領収、FR-097 帳票、FR-098 自動精算機 |
 | 書き込むエンティティ | INVOICE、PAYMENT |
 | 読み取るエンティティ | PAYMENT_METHOD、PATIENT、PARTIAL_UNINSURED_CHARGE |

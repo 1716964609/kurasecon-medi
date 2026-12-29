@@ -33,7 +33,14 @@ data class MedicalInstitutionInput(
     @GraphQLDescription("リフィル処方を使うか（UC-034 BR-084）") val isRefillEnabled: Boolean = false,
     @GraphQLDescription("予定時刻から何分過ぎた投与に、予定超過の印を付けるか（UC-049 BR-126）。空なら、日が過ぎたものだけに付ける") val overdueAfterMinutes: Int? = null,
     @GraphQLDescription("直近 1 年間の救急搬送の受入件数。入院しなかった場合を含む（UC-054 BR-139）") val annualAmbulanceCount: Int? = null,
+    @GraphQLDescription("外来の会計で最初に印刷する帳票（UC-061）") val outpatientDocuments: List<OutpatientDocumentKind> = OutpatientDocumentKind.entries,
 )
+
+@GraphQLDescription("外来の会計で患者に渡す帳票")
+enum class OutpatientDocumentKind { 領収書, 明細書, 処方箋, 薬剤情報, お薬手帳のシール }
+
+private const val DOCUMENT_SEPARATOR = "、"
+val MedicalInstitution.outpatientDocumentKinds get() = outpatientDocuments.split(DOCUMENT_SEPARATOR).filter { it.isNotEmpty() }.map(OutpatientDocumentKind::valueOf)
 
 data class WardInput(
     val name: String,
@@ -242,6 +249,7 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
 
     private fun MedicalInstitutionInput.toRecord(id: Long) = MedicalInstitution(
         id, institutionCode, name, address, phoneNumber, accidentInsuranceCode, isTaxExempt, taxExemptFrom, administratorName, isRefillEnabled, overdueAfterMinutes, annualAmbulanceCount,
+        outpatientDocuments.distinct().joinToString(DOCUMENT_SEPARATOR),
     )
 
     private fun nextInstitutionId(): Long = TransactionManager.current().exec(

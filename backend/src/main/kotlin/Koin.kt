@@ -1,5 +1,7 @@
 package com.sunlightjetrans.henrypoc
 
+import com.sunlightjetrans.henrypoc.billing.PaymentMachine
+import com.sunlightjetrans.henrypoc.billing.SimulatedPaymentMachine
 import com.sunlightjetrans.henrypoc.billing.billingModule
 import com.sunlightjetrans.henrypoc.billing.checkFacilityCriteria
 import com.sunlightjetrans.henrypoc.billing.prepareCostCalendar
@@ -52,6 +54,8 @@ private fun outsideModule(config: ApplicationConfig) = module {
     single<HpkiAuthenticator> { SimulatedHpkiAuthenticator() }
     single { SimulatedElectronicPrescriptionService() }
     single<ElectronicPrescriptionService> { get<SimulatedElectronicPrescriptionService>() }
+    single { SimulatedPaymentMachine() }
+    single<PaymentMachine> { get<SimulatedPaymentMachine>() }
     single<FileStorage> {
         LocalFileStorage(Path.of(config.property("simulator.fileDirectory").getString()), config.property("simulator.maxFileBytes").getString().toLong())
     }

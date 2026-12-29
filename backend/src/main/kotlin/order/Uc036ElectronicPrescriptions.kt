@@ -13,6 +13,7 @@ import com.sunlightjetrans.henrypoc.karte.StaffTable
 import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 
 data class PrescriptionIssue(
     val prescription: ElectronicPrescription,
@@ -104,9 +105,11 @@ class ElectronicPrescriptions(private val hpki: HpkiAuthenticator, private val s
 
     companion object {
         /** いま有効な発行 */
-        fun activeOf(orderId: Long): ElectronicPrescription? = ElectronicPrescriptionTable.list {
-            (ElectronicPrescriptionTable.orderId eq orderId) and (ElectronicPrescriptionTable.status eq ElectronicPrescriptionStatus.登録済)
-        }.singleOrNull()
+        fun activeOf(orderId: Long): ElectronicPrescription? = activeOf(listOf(orderId))[orderId]
+
+        fun activeOf(orderIds: List<Long>): Map<Long, ElectronicPrescription> = ElectronicPrescriptionTable.list {
+            (ElectronicPrescriptionTable.orderId inList orderIds) and (ElectronicPrescriptionTable.status eq ElectronicPrescriptionStatus.登録済)
+        }.associateBy { it.orderId }
     }
 }
 

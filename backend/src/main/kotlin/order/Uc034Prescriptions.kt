@@ -159,22 +159,35 @@ object Prescriptions {
         return RegularPrescriptions.defaultsFor(location.wardId, startDate, now)
     }
 
-    fun sheet(view: OrderView): PrescriptionSheet {
-        val order = view.order
-        val rps = (view.content as? Prescription)?.rps ?: reject("処方のオーダーを選んでください")
-        if (order.status == OrderStatus.未承認 || order.status in Orders.CLOSED) reject("医師が承認した処方だけを印刷できます")
-        val issuedOn = order.startDate ?: reject("日付を決めてから印刷してください")
-        OtcSimilars.requireJudged(rps, issuedOn)
+    fun sheet(view: OrderView): PrescriptionSheet = sheets(listOf(view)).single()
+
+    fun sheets(views: List<OrderView>): List<PrescriptionSheet> {
+        for ((issuedOn, all) in views.groupBy { checkPrintable(it) }) OtcSimilars.requireJudged(all.flatMap { (it.content as Prescription).rps }, issuedOn)
         val institution = MedicalInstitutionTable.get(actor().medicalInstitutionId)
-        val patient = PatientTable.get(order.patientId)
-        val doctor = StaffTable.get(order.doctorId)
-        val hasNarcotic = rps.any { rp -> rp.items.any { it.isNarcotic } }
-        val issue = ElectronicPrescriptions.activeOf(order.id)
-        return PrescriptionSheet(
-            if (issue?.issueType == ElectronicPrescriptionIssueType.電子) "処方内容（控え）" else "処方箋", issue?.exchangeNumber,
-            institution.name, institution.address, institution.phoneNumber, patient.name, patient.birthDate, patient.address.takeIf { hasNarcotic }, doctor.name,
-            doctor.narcoticLicenseNumber.takeIf { hasNarcotic }, issuedOn, issuedOn.plusDays(3), order.refillCount, rps.flatMap(::linesOf), rps.flatMap(::remarksOf),
-        )
+        val patients = PatientTable.listByIds(views.map { it.order.patientId })
+        val doctors = StaffTable.listByIds(views.map { it.order.doctorId })
+        val issues = ElectronicPrescriptions.activeOf(views.map { it.order.id })
+        return views.map { view ->
+            val order = view.order
+            val rps = (view.content as Prescription).rps
+            val patient = patients.getValue(order.patientId)
+            val doctor = doctors.getValue(order.doctorId)
+            val hasNarcotic = rps.any { rp -> rp.items.any { it.isNarcotic } }
+            val issue = issues[order.id]
+            val issuedOn = order.startDate!!
+            PrescriptionSheet(
+                if (issue?.issueType == ElectronicPrescriptionIssueType.電子) "処方内容（控え）" else "処方箋", issue?.exchangeNumber,
+                institution.name, institution.address, institution.phoneNumber, patient.name, patient.birthDate, patient.address.takeIf { hasNarcotic }, doctor.name,
+                doctor.narcoticLicenseNumber.takeIf { hasNarcotic }, issuedOn, issuedOn.plusDays(3), order.refillCount, rps.flatMap(::linesOf), rps.flatMap(::remarksOf),
+            )
+        }
+    }
+
+    /** 交付日を返す */
+    private fun checkPrintable(view: OrderView): LocalDate {
+        if (view.content !is Prescription) reject("処方のオーダーを選んでください")
+        if (view.order.status == OrderStatus.未承認 || view.order.status in Orders.CLOSED) reject("医師が承認した処方だけを印刷できます")
+        return view.order.startDate ?: reject("日付を決めてから印刷してください")
     }
 
     private fun linesOf(view: RpView): List<String> {

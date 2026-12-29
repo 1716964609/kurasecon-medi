@@ -862,4 +862,28 @@ class QueryCountTest : HenryTest() {
         val (few, many) = listOf(1, 3).map { paid(it) }.map { clerk.reading("prescriptionSpecialCharges", "orderId" to it, select = "medicineNames amount") }
         many.assertConstant(few.run())
     }
+
+    @Test
+    fun `NFR-005 UC-061 請求と領収の画面、帳票`(): Unit = with(OutpatientScene(this)) {
+        val patient = clinic.patient()
+        val session = visit(patient)
+        finish(session)
+        fun confirm(id: Long) = clerk.mutate("confirmSessionAccounting", "sessionAccountingId" to accounting(id)["accounting"].recordId, select = "difference")
+        confirm(session)
+        val sheet = "medicines { name dose usage }"
+        assertConstant(
+            clerk.reading("sessionPayments", "sessionId" to session, select = "pastUnpaid payments { methodName receiverName payment { amount } }"),
+            clerk.reading("outpatientDocuments", "sessionId" to session, select = "statement { lines { section names } } prescriptions { doctorName lines } medicineInformation { $sheet } medicineNotebook { $sheet }"),
+        ) {
+            prescribe(session, rp(it))
+            prescribe(session, rp(it + 1), dispensing = "院外")
+            clerk.mutate("reimportSessionAccounting", "sessionAccountingId" to accounting(session)["accounting"].recordId, select = "totalPoints")
+            confirm(session)
+            val invoice = clerk.query("sessionPayments", "sessionId" to session, select = "invoice { invoice { id } }")["invoice"]["invoice"].recordId
+            clerk.mutate("registerPayment", "invoiceId" to invoice, "input" to mapOf("amount" to "0"), select = "pastUnpaid")
+            val other = visit(patient, "2026-06-15T1$it:00:00+09:00", purpose = "架空の目的$it")
+            finish(other)
+            confirm(other)
+        }
+    }
 }

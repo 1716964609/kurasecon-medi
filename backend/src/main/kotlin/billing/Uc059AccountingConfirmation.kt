@@ -62,10 +62,10 @@ object Invoices {
         }
     }
 
-    /** 保険外の費用の合計（税込） */
+    /** 保険外の費用の合計。税込の単価を 1 円単位にしてから、数量を掛ける（BR-167） */
     fun privateAmountOf(units: List<UnitWithItems>, masters: ItemMasters): BigDecimal = Calculators.roundToYen(
         units.filter { it.unit.claimType != CalculationUnitClaimType.算定しない }
-            .flatMap { target -> target.items.mapNotNull { item -> item.nonInsuredServiceId?.let { masters.services.getValue(it).priceWithTax * item.quantity * BigDecimal(target.unit.times) } } }
+            .flatMap { target -> target.items.mapNotNull { item -> item.nonInsuredServiceId?.let { Calculators.roundToYen(masters.services.getValue(it).priceWithTax) * item.quantity * BigDecimal(target.unit.times) } } }
             .fold(BigDecimal.ZERO, BigDecimal::add),
     )
 
@@ -117,7 +117,7 @@ object Invoices {
         PartialUninsuredChargeTable.list { PartialUninsuredChargeTable.invoiceId eq saved.id }.forEach { PartialUninsuredChargeTable.remove(it.id) }
         PartialUninsuredChargeTable.addAll(view.specialCharges.map { PartialUninsuredCharge(0, saved.id, it.kind, it.rawAmount.setScale(2, RoundingMode.HALF_UP), it.amount, it.taxAmount) })
         val amount = view(listOf(saved)).single().amount
-        if (amount.signum() < 0) reject("割引が、請求額より大きくなります")
+        if (saved.discountAmount > saved.privateAmount) reject("割引が、保険外の費用より大きくなります。領収を削除し、割引を直してから確定してください")
         SessionAccountingTable.overwrite(accounting.copy(status = SessionAccountingStatus.確定, confirmedAt = AppClock.now()))
         if (session.status != SessionStatus.会計済) SessionTable.overwrite(SessionTable.lock(session.id).copy(status = SessionStatus.会計済))
         rewriteHistory(session)
