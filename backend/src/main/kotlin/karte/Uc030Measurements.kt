@@ -291,16 +291,16 @@ object Measurements {
     }
 
     /** 初期状態を、患者ごとの決定で置き換える */
-    private fun visibility(patientIds: Collection<Long>, form: MeasurementForm): (Long, MeasurementItem) -> Boolean {
+    fun visibility(patientIds: Collection<Long>, items: List<MeasurementItem>): (Long, MeasurementItem) -> Boolean {
         val chosen = PatientMeasurementItemVisibilityTable.list {
-            (PatientMeasurementItemVisibilityTable.patientId inList patientIds) and (PatientMeasurementItemVisibilityTable.measurementItemId inList form.items.map { it.id })
+            (PatientMeasurementItemVisibilityTable.patientId inList patientIds) and (PatientMeasurementItemVisibilityTable.measurementItemId inList items.map { it.id })
         }.associate { (it.patientId to it.measurementItemId) to it.isVisible }
         return { patientId, item -> chosen[patientId to item.id] ?: item.isVisibleByDefault }
     }
 
     fun sheets(patients: List<Patient>, categoryId: Long): List<MeasurementSheet> {
         val form = MeasurementForm.of(categoryId)
-        val isVisible = visibility(patients.map { it.id }, form)
+        val isVisible = visibility(patients.map { it.id }, form.items)
         val today = AppClock.today()
         val usable = with(MeasurementForm) { form.items.filterNot { it.isAbolishedOn(today) } }
         return patients.map { patient ->
@@ -311,7 +311,7 @@ object Measurements {
     fun save(categoryId: Long, rows: List<WardMeasurementRow>): List<MeasurementView> {
         val form = MeasurementForm.of(categoryId)
         val patients = PatientTable.getAll(rows.map { it.patientId }).associateBy { it.id }
-        val isVisible = visibility(patients.keys, form)
+        val isVisible = visibility(patients.keys, form.items)
         val now = AppClock.now()
         val judged = mutableListOf<Pair<WardMeasurementRow, List<MeasurementValue>>>()
         validate {
@@ -339,7 +339,7 @@ object Measurements {
         val patient = PatientTable.get(record.patientId)
         val form = MeasurementForm.of(record.measurementCategoryId)
         val old = MeasurementValueTable.list { MeasurementValueTable.measurementRecordId eq id }
-        val isVisible = visibility(listOf(patient.id), form)
+        val isVisible = visibility(listOf(patient.id), form.items)
         lateinit var values: List<MeasurementValue>
         validate { values = form.judge(this, patient, record.recordedAt, inputs, form.items.filterNot { isVisible(patient.id, it) }.map { it.id }.toSet(), old) }
         val keptIds = values.map { it.id }.filter { it != 0L }.toSet()

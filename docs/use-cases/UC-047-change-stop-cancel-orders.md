@@ -12,7 +12,7 @@
 | 状態 | In Progress |
 | 対応する要求 | FR-060 日付未定オーダー、FR-070 中止、取消、スキップ |
 | 書き込むエンティティ | ORDER、ORDER_STATUS_HISTORY、ORDER_RP、TASK |
-| 読み取るエンティティ | PATIENT、ADMINISTRATION_RECORD |
+| 読み取るエンティティ | PATIENT、ADMINISTRATION_RECORD、LAB_TEST_RESULT |
 
 ## 事前条件
 

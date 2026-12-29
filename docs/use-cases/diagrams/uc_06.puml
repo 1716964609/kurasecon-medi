@@ -22,6 +22,7 @@ rectangle "入退院" {
  usecase "UC-024\n転棟、転室、転科を登録する" as UC024
  usecase "UC-025\n退院を登録する" as UC025
  usecase "UC-026\n他医療機関の受診を登録する※" as UC026
+ usecase "UC-077\n病棟の状況を見る" as UC077
 }
 a0 --> UC022
 a1 --> UC023
@@ -30,8 +31,10 @@ a1 --> UC025
 a0 --> UC025
 a1 --> UC026
 a0 --> UC026
+a1 --> UC077
 UC022 -[hidden]left- UC023
 UC023 -[hidden]left- UC024
 UC024 -[hidden]left- UC025
 UC025 -[hidden]left- UC026
+UC026 -[hidden]left- UC077
 @enduml

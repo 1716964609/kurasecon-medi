@@ -45,6 +45,9 @@ data class TaskView(
 )
 
 object Tasks {
+    /** 予定の早い順。時刻のないものは、その日の最後 */
+    val SCHEDULE: Comparator<Task> = compareBy({ it.scheduledDate }, { it.scheduledTime ?: "99" }, { it.timing?.let { t -> OrderRpTimingTiming.valueOf(t).ordinal } }, { it.id })
+
     /** 期間の中の投与を展開する。隔日投与では、該当する日だけにする（UC-037 A1） */
     fun expand(rp: OrderRp, timings: List<OrderRpTiming>, start: LocalDate): List<Task> =
         (0 until rp.days!! step (rp.intervalDays ?: 0) + 1).flatMap { offset ->
@@ -61,7 +64,7 @@ object Tasks {
             .map { row: ResultRow -> TaskTable.read(row) }
         return viewWithWard(tasks).filter { wardId == null || it.second == wardId }.map { it.first }
             .filter { view -> view.rp?.rp?.discontinuedFrom.let { it == null || view.task.scheduledDate < it } }
-            .sortedWith(compareBy({ it.task.scheduledDate }, { it.task.scheduledTime ?: "99" }, { it.task.timing?.let { t -> OrderRpTimingTiming.valueOf(t).ordinal } }, { it.task.id }))
+            .sortedWith(compareBy(SCHEDULE) { it.task })
     }
 
     fun view(task: Task): TaskView = viewWithWard(listOf(task)).single().first

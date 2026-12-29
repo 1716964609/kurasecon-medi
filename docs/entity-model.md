@@ -21,14 +21,14 @@
 | 患者・受付 | 6 | 患者、ファイル、受付、アレルギーと感染症 |
 | 保険・資格 | 12 | 資格確認、医療保険、労災、公費、限度額、減免、保険組合せ |
 | 入退院 | 6 | 過去の入院、入院、移動、他院受診 |
-| 電子カルテ | 18 | 記録、傷病名、数値と評価、看護計画、AI の下書き |
+| 電子カルテ | 19 | 記録、傷病名、数値と評価、看護計画、AI の下書き |
 | オーダー | 14 | 処方、注射、検査、照射、リハビリ、食事、会計依頼、輸血 |
-| 実施・部門 | 5 | タスク、ラベル、投与の実施、部門の受付、リハビリの実施 |
+| 実施・部門 | 6 | タスク、ラベル、投与の実施、部門の受付、検体検査の結果、リハビリの実施 |
 | 施設基準 | 6 | 勤務、看護配置、看護必要度、毎月の実績、届出 |
 | 外来会計 | 14 | 同意書、自動取り込み、算定単位、請求、特別の料金、領収 |
 | 入院会計 | 8 | DPC の分類、コストカレンダー、毎月の自己負担、一括請求 |
 | レセプト・請求 | 12 | レセプト、UKE、返戻、労災、審査支払機関の通知 |
-| 合計 | 143 | － |
+| 合計 | 145 | － |
 
 ## エンティティ関係図
 
@@ -201,6 +201,7 @@ erDiagram
     PATIENT ||--o{ MEASUREMENT_RECORD : "patient_id"
     MEASUREMENT_CATEGORY ||--o{ MEASUREMENT_RECORD : "measurement_category_id"
     MEASUREMENT_RECORD ||--o{ MEASUREMENT_VALUE : "measurement_record_id"
+    MEASUREMENT_RECORD ||--o{ MEASUREMENT_RECORD_REVISION : "measurement_record_id"
     MEASUREMENT_ITEM ||--o{ MEASUREMENT_VALUE : "measurement_item_id"
     HOSPITALIZATION ||--o{ HOSPITALIZATION_MEDICAL_CATEGORY : "hospitalization_id"
     PATIENT ||--o{ NURSING_PLAN : "patient_id"
@@ -258,6 +259,8 @@ erDiagram
     TASK |o--o{ BARCODE_LABEL : "task_id"
     TASK ||--o{ ADMINISTRATION_RECORD : "task_id"
     ORDER ||--o{ DEPARTMENT_RECEPTION : "order_id"
+    LAB_TEST_ORDER_ITEM ||--o{ LAB_TEST_RESULT : "lab_test_order_item_id"
+    LAB_TEST_MASTER ||--o{ LAB_TEST_RESULT : "lab_test_master_id"
     ORDER |o--o{ REHABILITATION_RECORD : "order_id"
     PATIENT ||--o{ REHABILITATION_RECORD : "patient_id"
     MEDICAL_PROCEDURE_MASTER |o--o{ REHABILITATION_RECORD : "medical_procedure_master_id"
@@ -384,7 +387,7 @@ erDiagram
 
 病棟。
 
-所管：カルテ。書き込み：UC-001。読み取り：UC-001、UC-013、UC-023、UC-024、UC-026、UC-030、UC-053、UC-054。
+所管：カルテ。書き込み：UC-001。読み取り：UC-001、UC-013、UC-014、UC-023、UC-024、UC-026、UC-030、UC-053、UC-054、UC-077。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -401,7 +404,7 @@ erDiagram
 
 病室。
 
-所管：カルテ。書き込み：UC-001。読み取り：UC-023、UC-024、UC-057、UC-064。
+所管：カルテ。書き込み：UC-001、UC-077。読み取り：UC-014、UC-023、UC-024、UC-057、UC-064。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -418,7 +421,7 @@ erDiagram
 
 Henry を使う職員（ユーザー）。
 
-所管：カルテ。書き込み：UC-002、UC-036、UC-049。読み取り：UC-003、UC-016、UC-034、UC-046、UC-049、UC-050、UC-053、UC-073、UC-074、UC-075。
+所管：カルテ。書き込み：UC-002、UC-036、UC-049。読み取り：UC-003、UC-014、UC-016、UC-034、UC-046、UC-049、UC-050、UC-053、UC-073、UC-074、UC-075、UC-076、UC-077。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -864,7 +867,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 
 診療科。
 
-所管：カルテ。書き込み：UC-010。読み取り：UC-023、UC-024。
+所管：カルテ。書き込み：UC-010。読み取り：UC-023、UC-024、UC-077。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -995,7 +998,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 
 検体検査項目マスター。
 
-所管：オーダー。書き込み：UC-011。読み取り：UC-038。
+所管：オーダー。書き込み：UC-011。読み取り：UC-038、UC-075、UC-076。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -1013,6 +1016,12 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | laboratory_name | 検査機関。登録後は変更できない | String | 200 | Optional |
 | result_category | 結果の分類 | String | 100 | Optional |
 | sort_order | 結果の表示順 | Integer | 10 | Optional, Min: 1, Max: 9999 |
+| unit | 結果の単位 | String | 20 | Optional |
+| decimal_places | 結果の小数点以下の桁数 | Integer | 10 | Optional, Min: 0, Max: 5 |
+| male_lower_limit | 男性の基準値の下限 ※ | Decimal | 12,4 | Optional |
+| male_upper_limit | 男性の基準値の上限 ※ | Decimal | 12,4 | Optional |
+| female_lower_limit | 女性の基準値の下限 ※ | Decimal | 12,4 | Optional |
+| female_upper_limit | 女性の基準値の上限 ※ | Decimal | 12,4 | Optional |
 | is_claimable | 請求するか | Boolean | 1 | Not Null |
 | valid_from | 開始日 | Date | - | Optional |
 | valid_to | 終了日 | Date | - | Optional |
@@ -1147,7 +1156,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 
 診療を受ける人。ドメイン図の Patient。
 
-所管：カルテ。書き込み：UC-014。読み取り：UC-015、UC-016、UC-017、UC-018、UC-019、UC-020、UC-021、UC-022、UC-023、UC-025、UC-026、UC-027、UC-028、UC-029、UC-030、UC-031、UC-032、UC-033、UC-034、UC-035、UC-037、UC-038、UC-039、UC-040、UC-041、UC-042、UC-043、UC-044、UC-045、UC-046、UC-047、UC-048、UC-052、UC-057、UC-058、UC-059、UC-061、UC-062、UC-063、UC-064、UC-065、UC-066、UC-067、UC-068、UC-069、UC-070、UC-074、UC-075。
+所管：カルテ。書き込み：UC-014。読み取り：UC-015、UC-016、UC-017、UC-018、UC-019、UC-020、UC-021、UC-022、UC-023、UC-025、UC-026、UC-027、UC-028、UC-029、UC-030、UC-031、UC-032、UC-033、UC-034、UC-035、UC-037、UC-038、UC-039、UC-040、UC-041、UC-042、UC-043、UC-044、UC-045、UC-046、UC-047、UC-048、UC-052、UC-057、UC-058、UC-059、UC-061、UC-062、UC-063、UC-064、UC-065、UC-066、UC-067、UC-068、UC-069、UC-070、UC-074、UC-075、UC-076、UC-077。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -1192,7 +1201,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 
 1 回の外来受診。受付から会計まで一貫して使う。ドメイン図の Session。
 
-所管：カルテ。書き込み：UC-016、UC-027、UC-059。読み取り：UC-034、UC-037、UC-038、UC-039、UC-040、UC-041、UC-043、UC-044、UC-045、UC-058、UC-075。
+所管：カルテ。書き込み：UC-016、UC-027、UC-059。読み取り：UC-014、UC-034、UC-037、UC-038、UC-039、UC-040、UC-041、UC-043、UC-044、UC-045、UC-058、UC-075。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -1508,7 +1517,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 
 1 回の入院。ドメイン図の Hospitalization。
 
-所管：カルテ。書き込み：UC-022、UC-023、UC-025。読み取り：UC-024、UC-026、UC-028、UC-030、UC-034、UC-037、UC-038、UC-039、UC-040、UC-041、UC-042、UC-043、UC-044、UC-045、UC-048、UC-054、UC-055、UC-057、UC-063、UC-065、UC-075。
+所管：カルテ。書き込み：UC-022、UC-023、UC-025。読み取り：UC-014、UC-024、UC-026、UC-028、UC-030、UC-034、UC-037、UC-038、UC-039、UC-040、UC-041、UC-042、UC-043、UC-044、UC-045、UC-048、UC-054、UC-055、UC-057、UC-063、UC-065、UC-075、UC-077。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -1537,7 +1546,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 
 どの病棟・病室にいたかを示す移動歴。
 
-所管：カルテ。書き込み：UC-023、UC-024。読み取り：UC-053、UC-064。
+所管：カルテ。書き込み：UC-023、UC-024。読み取り：UC-014、UC-053、UC-064、UC-077。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -1559,7 +1568,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 
 入院中の診療科。ドメイン図の HospitalizationDepartment。
 
-所管：カルテ。書き込み：UC-023、UC-024。
+所管：カルテ。書き込み：UC-023、UC-024。読み取り：UC-014、UC-077。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -1852,6 +1861,23 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | measurement_category_id | 分類 | Long | 19 | Not Null, Foreign Key (MEASUREMENT_CATEGORY.id) |
 | recorded_at | 記録日時 | DateTime | - | Not Null |
 | recorded_by | 入力者 | Long | 19 | Not Null, Foreign Key (STAFF.id) |
+| updated_by | 最後に編集した職員 | Long | 19 | Optional, Foreign Key (STAFF.id) |
+| updated_at | 最後に編集した日時 | DateTime | - | Optional |
+| is_deleted | 削除したか | Boolean | 1 | Not Null |
+
+### MEASUREMENT_RECORD_REVISION
+
+数値記録物の変更履歴。直す前の内容を 1 件ずつ残す（BR-235）。
+
+所管：カルテ。書き込み：UC-030。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| measurement_record_id | 記録 | Long | 19 | Not Null, Foreign Key (MEASUREMENT_RECORD.id) |
+| edited_by | 編集者 | Long | 19 | Not Null, Foreign Key (STAFF.id) |
+| edited_at | 編集日時 | DateTime | - | Not Null |
+| content | 直す前の記録日時、値、備考 | String | - | Not Null |
 
 ### MEASUREMENT_VALUE
 
@@ -1933,7 +1959,7 @@ Henry AI が音声または記録から作った下書き。
 
 医師の指示。ドメイン図の Order。各種オーダーに共通する部分。
 
-所管：オーダー。書き込み：UC-025、UC-034、UC-037、UC-038、UC-039、UC-040、UC-041、UC-042、UC-043、UC-044、UC-045、UC-046、UC-047。読み取り：UC-027、UC-036、UC-049、UC-050、UC-051、UC-052、UC-054、UC-058、UC-063、UC-064、UC-075。
+所管：オーダー。書き込み：UC-025、UC-034、UC-037、UC-038、UC-039、UC-040、UC-041、UC-042、UC-043、UC-044、UC-045、UC-046、UC-047。読み取り：UC-027、UC-036、UC-049、UC-050、UC-051、UC-052、UC-054、UC-058、UC-063、UC-064、UC-075、UC-076。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -2095,7 +2121,7 @@ Rp の中の薬品または器材。
 
 検体検査オーダーの中の 1 項目。
 
-所管：オーダー。書き込み：UC-038。読み取り：UC-075。
+所管：オーダー。書き込み：UC-038。読み取り：UC-075、UC-076。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -2150,6 +2176,14 @@ Rp の中の薬品または器材。
 | has_pt | 理学療法 | Boolean | 1 | Not Null |
 | has_ot | 作業療法 | Boolean | 1 | Not Null |
 | has_st | 言語聴覚療法 | Boolean | 1 | Not Null |
+| pt_content | 理学療法の内容と備考 | String | 500 | Optional |
+| ot_content | 作業療法の内容と備考 | String | 500 | Optional |
+| st_content | 言語聴覚療法の内容と備考 | String | 500 | Optional |
+| complication | 合併症 | String | 500 | Optional |
+| contraindication | 禁忌・注意事項 | String | 500 | Optional |
+| goal | 治療方針・ゴール | String | 1000 | Optional |
+| location | 実施場所 | String | 100 | Optional |
+| plan_evaluated_on | 計画評価の実施日 | Date | - | Optional |
 | addition_target | 加算の対象 | String | 50 | Optional, Values: 早期リハ, 初期, 急性期リハ, 対象外 |
 | acute_state | 急性期リハビリテーション加算の対象となる状態 | String | 100 | Optional |
 | addition_start_date | 加算の起算日 | Date | - | Optional |
@@ -2214,7 +2248,7 @@ Rp の中の薬品または器材。
 
 輸血オーダーの内容（Henry では試作のみ）。
 
-所管：オーダー。書き込み：UC-044。読み取り：UC-075。
+所管：オーダー。書き込み：UC-044。読み取り：UC-015、UC-075。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -2313,6 +2347,30 @@ Rp の中の薬品または器材。
 #### Constraints
 
 - 受付がなければ実施を記録できない ※
+
+### LAB_TEST_RESULT
+
+検体検査の 1 項目の結果。直したときは新しい行を足し、前の行に置き換えた日時を入れる（BR-245）。
+
+所管：オーダー。書き込み：UC-076。読み取り：UC-047、UC-075。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| lab_test_order_item_id | オーダーの項目 | Long | 19 | Not Null, Foreign Key (LAB_TEST_ORDER_ITEM.id) |
+| lab_test_master_id | 結果の項目。親項目をオーダーしたときは子項目 | Long | 19 | Not Null, Foreign Key (LAB_TEST_MASTER.id) |
+| value | 値 | String | 100 | Not Null |
+| abnormal_flag | 異常の印。検査した日の基準値で判定する | String | 1 | Optional, Values: H, L |
+| comment | コメント | String | 500 | Optional |
+| source | 入力のしかた ※ | String | 10 | Not Null, Values: 入力, 取り込み |
+| entered_by | 入力または取り込みをした職員 | Long | 19 | Not Null, Foreign Key (STAFF.id) |
+| entered_at | 入力日時 | DateTime | - | Not Null |
+| replaced_at | 新しい結果に置き換えた日時 ※ | DateTime | - | Optional |
+
+#### Constraints
+
+- 同じオーダーの項目と結果の項目に、置き換えていない行は一つだけとする
+- 親項目には結果を入れない
 
 ### REHABILITATION_RECORD
 
@@ -2467,7 +2525,7 @@ Rp の中の薬品または器材。
 
 保険外費用の説明と同意。
 
-所管：レセコン。書き込み：UC-057。
+所管：レセコン。書き込み：UC-057。読み取り：UC-015。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|

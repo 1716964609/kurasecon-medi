@@ -620,4 +620,48 @@ class QueryCountTest : HenryTest() {
             clinic.staff().mutate("recordRehabilitation", "orderId" to order, "input" to record, select = "therapistName")
         }
     }
+
+    @Test
+    fun `NFR-005 BR-232 UC-075 患者のカレンダーは、件数や日数が増えても SQL の本数が増えない`() {
+        val clinic = clinic()
+        val doctor = clinic.doctor()
+        val patient = clinic.patient()
+        val stay = clinic.admit(patient, doctor)
+        val header = mapOf("hospitalizationId" to stay, "acceptsWarnings" to true)
+        Masters.register(
+            clinic.admin, "2026-06-01", "medicines" to (1..4).flatMap { listOf(medicine("$it"), medicine("1$it", form = "注射")) }, "procedures" to (1..4).map { procedure("$it") },
+            "diseases" to listOf(disease("8000001")),
+        )
+        val diseaseId = doctor.mutate(
+            "registerPatientDisease", "patientId" to patient, "input" to mapOf("diseaseCode" to "8000001", "startDate" to "2026-06-15", "scope" to "入院・外来"), select = "disease { id }",
+        )["disease"].recordId
+        val vitals = clinic.admin.query("measurementCategories", select = "category { id } items { item { id } }").rows[0]
+        val type = clinic.admin.query("clinicalDocumentTypes", select = "id").rows[0].recordId
+        val select = "days { dayNumber } rows { order { id status } doctorName rp { items { name } } content { ... on ImagingContent { detail { bodyPart } } ... on MealContent { detail { stapleFood } } } " +
+            "doses { status performerName record { performedAt } } } undatedOrderCount receptions { receivedByName performedByName } rehabilitations { therapistName procedure { name } } " +
+            "documents { typeName authorName document { content } } measurements { item { name } normalRange { id } values { value recordedByName } } latestBefore { name date }"
+        fun reading(to: String) = clinic.admin.reading("patientCalendar", "patientId" to patient, "from" to "2026-06-15", "to" to to, select = select)
+        assertConstant(reading("2026-06-15"), reading("2026-06-28")) {
+            val nurse = clinic.staff(occupation = "看護師")
+            val technician = clinic.staff(occupation = "診療放射線技師")
+            fun order(name: String, input: Map<String, Any?>): Long =
+                clinic.doctor().mutate(name, "header" to header, "input" to input, select = "order { id }")["order"].recordId.also { order -> nurse.mutate("acceptOrders", "ids" to listOf(order), select = "order { id }") }
+            val rp = mapOf("dosageForm" to "内用", "usageNote" to "毎食後", "days" to it + 3, "items" to listOf(mapOf("facilityMedicineId" to clinic.medicine("$it"), "dose" to "3")))
+            order("orderPrescription", mapOf("dispensing" to "院内", "rps" to listOf(rp)))
+            val injection = order("orderInjection", clinic.injectionInput(clinic.medicine("1$it", form = "注射", unit = "mL"), days = it + 3))
+            val task = nurse.query("scheduledTasks", "from" to "2026-06-15", select = "task { id } order { id }").rows.first { row -> row["order"].recordId == injection }["task"].recordId
+            nurse.mutate("skipTask", "taskId" to task, "reason" to "架空の理由", select = "status")
+            order("orderMeal", mapOf("startTiming" to "朝", "stapleFood" to "架空の米飯"))
+            val image = order("orderImaging", mapOf("modality" to "架空CT", "bodyPart" to "胸部"))
+            technician.mutate("receiveAtDepartment", "orderId" to image, select = "wardName")
+            technician.mutate("performAtDepartment", "orderId" to image, select = "wardName")
+            val rehabilitation = order("orderRehabilitation", mapOf("diseaseCategory" to "運動器", "patientDiseaseId" to diseaseId, "startReason" to "手術日", "startDateForLimit" to "2026-06-15", "hasPt" to true))
+            val session = mapOf("startedAt" to "2026-06-15T08:0$it:00+09:00", "endedAt" to "2026-06-15T08:30:00+09:00", "content" to "架空の訓練", "procedureCode" to "$it", "units" to 1)
+            technician.mutate("recordRehabilitation", "orderId" to rehabilitation, "input" to session, select = "therapistName")
+            nurse.mutate("addInpatientRecord", "hospitalizationId" to stay, "input" to mapOf("clinicalDocumentTypeId" to type, "content" to "架空の観察"), select = "record { id }")
+            val values = listOf(mapOf("measurementItemId" to vitals["items"][0]["item"].recordId, "value" to "36.$it"))
+            nurse.mutate("saveMeasurement", "patientId" to patient, "input" to mapOf("measurementCategoryId" to vitals["category"].recordId, "values" to values), select = "recordedBy")
+        }
+        assertEquals(reading("2026-06-15").run().second.size, reading("2026-06-28").run().second.size, "日数が増えても、SQL の本数は同じである")
+    }
 }

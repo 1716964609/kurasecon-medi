@@ -9,10 +9,10 @@
 | 主アクター | 看護師、医師 |
 | 協力者 | その他の職員 |
 | ゴール | その日に何が出ていて、何を行い、患者がどうだったかを、一つの画面でつかめる |
-| 状態 | Open |
+| 状態 | In Progress |
 | 対応する要求 | FR-131 患者のカレンダー |
 | 書き込むエンティティ | － |
-| 読み取るエンティティ | STAFF、PATIENT、SESSION、HOSPITALIZATION、CLINICAL_DOCUMENT_TYPE、CLINICAL_DOCUMENT、MEASUREMENT_CATEGORY、MEASUREMENT_ITEM、MEASUREMENT_ITEM_OPTION、NORMAL_RANGE、PATIENT_MEASUREMENT_ITEM_VISIBILITY、MEASUREMENT_RECORD、MEASUREMENT_VALUE、DOSAGE_USAGE、ORDER、ORDER_RP、ORDER_RP_TIMING、ORDER_RP_ITEM、LAB_TEST_ORDER_ITEM、PHYSIOLOGICAL_ORDER_ITEM、IMAGING_ORDER_DETAIL、REHABILITATION_ORDER_DETAIL、MEAL_ORDER_DETAIL、ACCOUNTING_REQUEST_ITEM、TRANSFUSION_ORDER_DETAIL、TASK、ADMINISTRATION_RECORD、DEPARTMENT_RECEPTION、REHABILITATION_RECORD |
+| 読み取るエンティティ | STAFF、PATIENT、SESSION、HOSPITALIZATION、CLINICAL_DOCUMENT_TYPE、CLINICAL_DOCUMENT、MEASUREMENT_CATEGORY、MEASUREMENT_ITEM、MEASUREMENT_ITEM_OPTION、NORMAL_RANGE、PATIENT_MEASUREMENT_ITEM_VISIBILITY、MEASUREMENT_RECORD、MEASUREMENT_VALUE、DOSAGE_USAGE、ORDER、ORDER_RP、ORDER_RP_TIMING、ORDER_RP_ITEM、LAB_TEST_ORDER_ITEM、PHYSIOLOGICAL_ORDER_ITEM、IMAGING_ORDER_DETAIL、REHABILITATION_ORDER_DETAIL、MEAL_ORDER_DETAIL、ACCOUNTING_REQUEST_ITEM、TRANSFUSION_ORDER_DETAIL、TASK、ADMINISTRATION_RECORD、DEPARTMENT_RECEPTION、REHABILITATION_RECORD、LAB_TEST_MASTER、LAB_TEST_RESULT |
 
 ## 事前条件
 
@@ -23,7 +23,7 @@
 1. 職員は患者の「データ」を開く。
 2. システムは、今日を基準日にして日付を横に並べ、入院中の日には入院何日目かを示す。縦には、数値と評価、オーダー、文書記録を種類ごとに並べる。
 3. システムは、処方と注射を Rp ごとの横棒で示し、ほかのオーダーを行う日または期間に示す。注射には 1 回ごとの印を付ける。
-4. システムは、数値と評価をその日の値で、文書記録をその日の件数で示す。
+4. システムは、数値と評価、検体検査の結果をその日の値で、文書記録をその日の件数で示す。体温、血圧、脈拍は、表のいちばん上に折れ線と棒でも示す。
 5. 職員は、横棒、印、値、件数のどれかを選ぶ。
 6. システムは、オーダーの内容、実施した職員と日時、記録の本文のうち、選んだものを右側に表示する。
 
@@ -80,3 +80,4 @@
 - **BR-230 数値の示し方 ※**：同じ列に二つ以上あるときは、最後の値と回数を示す。その中に H または L が一つでもあれば、印を付ける。判定は BR-066、BR-069、BR-071 に従う。患者ごとに非表示にした項目は出さない
 - **BR-231 状態の扱い ※**：未承認、未受諾、取消未承認のオーダーは、状態を添えて示す。取消済と取消確認済のオーダー、削除した記録は示さない。日付未定のオーダーは表に置けないので、件数だけを表の外に示す
 - **BR-232 保存しない ※**：カレンダーのための表は作らず、オーダー、実施、記録、数値から、そのつど組み立てる。種類ごとに期間を指定してまとめて読み、日数や件数が増えても SQL の本数を増やさない（NFR-005）
+- **BR-239 バイタルのグラフ**：表と同じ日付の並びで、体温と脈拍は線、血圧は最高と最低を結ぶ縦の棒で示す。体温と脈拍の正常範囲は帯で示し、生年月日がないときは帯を出さない。1 回ごとの値と時刻は、選んだときに示す

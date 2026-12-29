@@ -27,6 +27,7 @@ rectangle "実施・部門" {
  usecase "UC-051\n部門の検査を受け付け、記録する" as UC051
  usecase "UC-052\nリハビリの実施を記録する" as UC052
  usecase "UC-075\n患者のカレンダーを見る" as UC075
+ usecase "UC-076\n検体検査の結果を記録し、確認する" as UC076
 }
 a0 --> UC048
 a1 --> UC048
@@ -37,9 +38,12 @@ a3 --> UC051
 a4 --> UC052
 a1 --> UC075
 a5 --> UC075
+a3 --> UC076
+a5 --> UC076
 UC048 -[hidden]left- UC049
 UC049 -[hidden]left- UC050
 UC050 -[hidden]left- UC051
 UC051 -[hidden]left- UC052
 UC052 -[hidden]left- UC075
+UC075 -[hidden]left- UC076
 @enduml
