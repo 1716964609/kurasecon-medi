@@ -8,7 +8,7 @@
 | 領域 | 入退院 |
 | 主アクター | 医事課職員 |
 | ゴール | 入院起算日と通算日数が最初から正しい |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-032 過去 3 か月の入院歴※ |
 | 書き込むエンティティ | PRIOR_HOSPITALIZATION、HOSPITALIZATION |
 | 読み取るエンティティ | PATIENT |

@@ -42,4 +42,6 @@ val karteModule = module {
     single { HospitalizationMutation() } bind Mutation::class
     single { PriorHospitalizationQuery() } bind Query::class
     single { PriorHospitalizationMutation() } bind Mutation::class
+    single { PriorHospitalizationQuery() } bind Query::class
+    single { PriorHospitalizationMutation() } bind Mutation::class
 }
