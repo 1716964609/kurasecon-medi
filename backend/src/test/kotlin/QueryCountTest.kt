@@ -838,6 +838,16 @@ class QueryCountTest : HenryTest() {
     }
 
     @Test
+    fun `NFR-005 UC-027 A5 同じ日の、他の診療科のオーダー`(): Unit = with(OutpatientScene(this)) {
+        val patient = clinic.patient()
+        val today = visit(patient)
+        prescribe(visit(patient, "2026-06-15T11:00:00+09:00", "架空の科 0"), rp(1))
+        assertConstant(clerk.reading("otherDepartmentOrders", "sessionId" to today, select = "orderId reason")) {
+            prescribe(visit(patient, "2026-06-15T11:00:00+09:00", "架空の科 ${it + 1}"), rp(1))
+        }
+    }
+
+    @Test
     fun `NFR-005 UC-058 外来会計`(): Unit = with(OutpatientScene(this)) {
         val patient = clinic.patient()
         clinic.insurance(patient)

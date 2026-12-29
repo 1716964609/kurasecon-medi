@@ -9,7 +9,7 @@
 | 主アクター | 医師 |
 | 協力者 | その他の職員（代行入力） |
 | ゴール | 今日の診察の内容を残し、会計と各部門に伝える |
-| 状態 | In Progress |
+| 状態 | Implemented |
 | 対応する要求 | FR-038 外来診療録、FR-039 過去の記録の引用、FR-040 記録テンプレート、FR-041 図と写真、FR-042 同時編集の防止、FR-043 変更履歴 |
 | 書き込むエンティティ | SESSION、CLINICAL_DOCUMENT、CLINICAL_DOCUMENT_REVISION、EDIT_LOCK、CONFIRMATION_REQUEST、COST_SYNC_REQUEST |
 | 読み取るエンティティ | VISIT_PURPOSE、PATIENT、PATIENT_FILE、CLINICAL_DOCUMENT_TYPE、RECORD_TEMPLATE、ORDER |

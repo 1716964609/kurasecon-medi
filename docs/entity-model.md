@@ -2583,7 +2583,7 @@ Rp の中の薬品または器材。
 
 オーダーや記録から求めた「計上すべき費用」の中間データ。ドメイン図の CostInvocation。
 
-所管：レセコン。書き込み：UC-049、UC-058、UC-064。読み取り：UC-059、UC-065。
+所管：レセコン。書き込み：UC-027、UC-049、UC-058、UC-064。読み取り：UC-059、UC-065。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -2592,6 +2592,7 @@ Rp の中の薬品または器材。
 | source_kind | 根拠 | String | 20 | Not Null, Values: オーダー, 実施記録, 文書記録物, 数値記録物, 病棟の設定 |
 | source_id | 元データの ID | Long | 19 | Not Null |
 | service_date | 実施日 | Date | - | Not Null |
+| declined_session_id | 他の診療科のオーダーを、会計に取り込まないと決めた受付（UC-027 A5）。取り込んだときは空 ※ | Long | 19 | Optional, Foreign Key (SESSION.id) |
 
 ### COST_SYNC_CONFLICT
 

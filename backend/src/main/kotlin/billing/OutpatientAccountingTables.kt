@@ -118,6 +118,7 @@ data class CostInvocation(
     @GraphQLDescription("根拠") val sourceKind: CostInvocationSourceKind,
     @GraphQLDescription("元データの ID") val sourceId: Long,
     @GraphQLDescription("実施日") val serviceDate: LocalDate,
+    @GraphQLDescription("他の診療科のオーダーを、会計に取り込まないと決めた受付（UC-027 A5）。取り込んだときは空") val declinedSessionId: Long? = null,
 )
 
 object CostInvocationTable : RecordTable<CostInvocation>("cost_invocation", "オーダーや記録から求めた「計上すべき費用」の中間データ") {
@@ -125,6 +126,7 @@ object CostInvocationTable : RecordTable<CostInvocation>("cost_invocation", "オ
     val sourceKind = enumerationByName("source_kind", 20, CostInvocationSourceKind::class)
     val sourceId = long("source_id")
     val serviceDate = date("service_date")
+    val declinedSessionId = long("declined_session_id").nullable()
 
     override fun idOf(record: CostInvocation) = record.id
     override fun read(row: ResultRow) = CostInvocation(
@@ -133,12 +135,14 @@ object CostInvocationTable : RecordTable<CostInvocation>("cost_invocation", "オ
         row[sourceKind],
         row[sourceId],
         row[serviceDate],
+        row[declinedSessionId],
     )
     override fun write(to: UpdateBuilder<*>, record: CostInvocation) {
         to[costSyncRequestId] = record.costSyncRequestId
         to[sourceKind] = record.sourceKind
         to[sourceId] = record.sourceId
         to[serviceDate] = record.serviceDate
+        to[declinedSessionId] = record.declinedSessionId
     }
 }
 

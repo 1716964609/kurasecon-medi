@@ -1,8 +1,11 @@
 package com.sunlightjetrans.henrypoc.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
+import com.sunlightjetrans.henrypoc.common.serialize
 import com.sunlightjetrans.henrypoc.karte.PatientTable
+import com.sunlightjetrans.henrypoc.karte.SessionTable
 import org.jetbrains.exposed.v1.core.eq
 
 class CostSyncQuery : Query {
@@ -16,5 +19,21 @@ class CostSyncQuery : Query {
     fun costInvocations(costSyncRequestId: Long): List<CostInvocation> {
         CostSyncRequestTable.get(costSyncRequestId)
         return CostInvocationTable.list { CostInvocationTable.costSyncRequestId eq costSyncRequestId }
+    }
+}
+
+class OtherDepartmentOrderQuery : Query {
+    @GraphQLDescription("UC-027 A5：同じ日に他の診療科で出した、未取込のオーダー。取り込まないと決めたものは返さない")
+    fun otherDepartmentOrders(sessionId: Long): List<UnimportedOrder> = OutpatientAccountings.otherDepartmentOrders(SessionTable.get(sessionId))
+}
+
+class OtherDepartmentOrderMutation : Mutation {
+    @GraphQLDescription("UC-027 A5：他の診療科のオーダーを、今回の会計に取り込まない。残っている未取込のオーダーを返す")
+    fun declineOtherDepartmentOrder(sessionId: Long, orderId: Long): List<UnimportedOrder> {
+        serialize("accounting:$sessionId")
+        val session = SessionTable.get(sessionId)
+        OutpatientAccountings.ofSession(sessionId)?.let { BatchSettlements.requireNotSettled(it.id) }
+        OutpatientAccountings.declineOtherDepartmentOrder(session, orderId)
+        return OutpatientAccountings.otherDepartmentOrders(session)
     }
 }

@@ -59,7 +59,10 @@ data class CalculationUnitView(
     @GraphQLDescription("コメントだけの算定単位。摘要欄にだけ送る（BR-156）") val isCommentOnly: Boolean,
 )
 
-data class UnimportedOrder(val orderId: Long, val kind: OrderKind, val status: OrderStatus, @GraphQLDescription("自動で取り込まなかった理由") val reason: String?)
+data class UnimportedOrder(
+    val orderId: Long, val kind: OrderKind, val status: OrderStatus, @GraphQLDescription("自動で取り込まなかった理由") val reason: String?,
+    @GraphQLDescription("同じ日の、他の診療科のオーダーか。この会計では「取り込まない」だけを選べる（UC-027 A5）") val isOtherDepartment: Boolean = false,
+)
 
 data class OrderConflict(
     val orderId: Long, val kind: OrderKind, val conflict: CostSyncConflict,
@@ -129,15 +132,10 @@ class PendingOrders private constructor(
         fun of(session: Session): PendingOrders {
             val syncs = OutpatientAccountings.syncsOf(session.id)
             val administrations = OutpatientAccountings.administrationsOf(session)
-            val handled = syncs.filter { it.invocation != null }.map { it.order.id }.toSet()
-            // 注射は、診療日の投与がまだのものを示す。すべて実施、またはスキップしていれば、処理は済んでいる
-            val waiting = administrations.groupBy { it.task.id }.values
-                .filter { all -> all.all { it.record == null || it.record.canceledAt != null } || all.any { it.isPerformed && it.invocation == null } }.map { it.first().order } +
-                syncs.map { it.order }.filter { it.kind == OrderKind.注射 && it.startDate == null }
             val date = session.scheduledAt.toJstDate()
             return PendingOrders(
-                (syncs.filter { it.order.kind != OrderKind.注射 }.map { it.order } + waiting).distinctBy { it.id }.filter { it.id !in handled && it.status !in Orders.CLOSED }
-                    .map { UnimportedOrder(it.id, it.kind, it.status, OutpatientAccountings.obstacleOf(it, date)) },
+                OutpatientAccountings.waitingOf(syncs, administrations).map { UnimportedOrder(it.id, it.kind, it.status, OutpatientAccountings.obstacleOf(it, date)) } +
+                    OutpatientAccountings.otherDepartmentOrders(session),
                 syncs.mapNotNull { sync -> sync.openConflict?.let { OrderConflict(sync.order.id, sync.order.kind, it, sync.order.status in Orders.CLOSED) } } +
                     administrations.mapNotNull { sync -> sync.openConflict?.let { OrderConflict(sync.order.id, sync.order.kind, it, isCanceled = true) } },
                 syncs.mapNotNull { sync -> sync.invocation?.let { it.id to sync.order.id } }.toMap() + administrations.mapNotNull { sync -> sync.invocation?.let { it.id to sync.order.id } },

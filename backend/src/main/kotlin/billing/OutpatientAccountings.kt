@@ -49,6 +49,7 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.lessEq
 
@@ -119,8 +120,13 @@ object OutpatientAccountings {
     }
 
     fun syncsOf(sessionId: Long): List<OrderSync> {
-        val orders = OrderTable.list { OrderTable.sessionId eq sessionId }
-        val invocations = CostInvocationTable.list { (CostInvocationTable.sourceKind eq CostInvocationSourceKind.オーダー) and (CostInvocationTable.sourceId inList orders.map { it.id }) }
+        return syncsOf(OrderTable.list { OrderTable.sessionId eq sessionId })
+    }
+
+    private fun syncsOf(orders: List<Order>): List<OrderSync> {
+        val invocations = CostInvocationTable.list {
+            (CostInvocationTable.sourceKind eq CostInvocationSourceKind.オーダー) and (CostInvocationTable.sourceId inList orders.map { it.id }) and CostInvocationTable.declinedSessionId.isNull()
+        }
             .groupBy { it.sourceId }.mapValues { (_, all) -> all.maxBy { it.id } }
         val requests = CostSyncRequestTable.listByIds(invocations.values.map { it.costSyncRequestId })
         val conflicts = CostSyncConflictTable.list { CostSyncConflictTable.costInvocationId inList invocations.values.map { it.id } }.groupBy { it.costInvocationId }
@@ -145,6 +151,10 @@ object OutpatientAccountings {
             val sessionId = orders.getValue(task.orderId).sessionId!!
             sessionId == session.id || (ordered.getValue(sessionId).scheduledAt.toJstDate() != date && session.id == firstSession)
         }
+        return administrationSyncs(orders, own)
+    }
+
+    private fun administrationSyncs(orders: Map<Long, Order>, own: List<Task>): List<AdministrationSync> {
         val records = AdministrationRecordTable.list { AdministrationRecordTable.taskId inList own.map { it.id } }.groupBy { it.taskId }
         val invocations = CostInvocationTable.list { (CostInvocationTable.sourceKind eq CostInvocationSourceKind.実施記録) and (CostInvocationTable.sourceId inList records.values.flatten().map { it.id }) }
             .groupBy { it.sourceId }.mapValues { (_, all) -> all.maxBy { it.id } }
@@ -158,6 +168,38 @@ object OutpatientAccountings {
                 AdministrationSync(order, task, record, invocation, invocation?.let { conflicts[it.id] }.orEmpty())
             }
         }
+    }
+
+    /** 未取込のオーダー。注射は、診療日の投与がまだのものを示す。すべて実施、またはスキップしていれば、処理は済んでいる */
+    fun waitingOf(syncs: List<OrderSync>, administrations: List<AdministrationSync>): List<Order> {
+        val handled = syncs.filter { it.invocation != null }.map { it.order.id }.toSet()
+        val injections = administrations.groupBy { it.task.id }.values
+            .filter { all -> all.all { it.record == null || it.record.canceledAt != null } || all.any { it.isPerformed && it.invocation == null } }.map { it.first().order } +
+            syncs.map { it.order }.filter { it.kind == OrderKind.注射 && it.startDate == null }
+        return (syncs.filter { it.order.kind != OrderKind.注射 }.map { it.order } + injections).distinctBy { it.id }.filter { it.id !in handled && it.status !in Orders.CLOSED }
+    }
+
+    /** UC-027 A5：同じ日の、他の診療科の受付で出した未取込のオーダー。この受付で取り込まないと決めたものは除く */
+    fun otherDepartmentOrders(session: Session): List<UnimportedOrder> {
+        val date = session.scheduledAt.toJstDate()
+        val others = Sessions.on(date, patientId = session.patientId).filter { it.id != session.id }.associateBy { it.id }
+        if (others.isEmpty()) return emptyList()
+        val declined = CostInvocationTable.list { CostInvocationTable.declinedSessionId eq session.id }.map { it.sourceId }.toSet()
+        val orders = OrderTable.list { OrderTable.sessionId inList others.keys }.filter { it.id !in declined }
+        val injections = orders.filter { it.kind == OrderKind.注射 }.associateBy { it.id }
+        val tasks = TaskTable.list { (TaskTable.orderId inList injections.keys) and (TaskTable.scheduledDate eq date) }
+        val purposes = VisitPurposeTable.listByIds(others.values.map { it.visitPurposeId })
+        return waitingOf(syncsOf(orders), administrationSyncs(injections, tasks)).map {
+            val purpose = purposes.getValue(others.getValue(it.sessionId!!).visitPurposeId).name
+            UnimportedOrder(it.id, it.kind, it.status, "同じ日の、他の診療科（$purpose）のオーダーです", isOtherDepartment = true)
+        }
+    }
+
+    /** UC-027 A5：今回の会計に取り込まない。オーダーを出した診療科の会計には、影響しない */
+    fun declineOtherDepartmentOrder(session: Session, orderId: Long) {
+        if (otherDepartmentOrders(session).none { it.orderId == orderId }) reject("他の診療科の、未取込のオーダーではありません")
+        val request = requestFor(session, CostSyncRequestTrigger.手動)
+        CostInvocationTable.add(CostInvocation(0, request.id, CostInvocationSourceKind.オーダー, orderId, session.scheduledAt.toJstDate(), session.id))
     }
 
     /** 自動で取り込めない理由。取り込めるなら null */
@@ -265,7 +307,12 @@ object OutpatientAccountings {
         fun handle(orderId: Long, resolution: CostSyncConflictResolution) {
             val administrations = administrationsOf(session).filter { it.order.id == orderId }
             if (administrations.isNotEmpty() && resolution != CostSyncConflictResolution.取り込まない) return handleAdministrations(administrations, resolution)
-            val sync = syncsOf(session.id).firstOrNull { it.order.id == orderId } ?: reject("この受診のオーダーではありません")
+            val sync = syncsOf(session.id).firstOrNull { it.order.id == orderId }
+            if (sync == null) {
+                if (OrderTable.get(orderId).patientId != patient.id) reject("この受診のオーダーではありません")
+                if (resolution != CostSyncConflictResolution.取り込まない) reject("他の受付のオーダーは、その受付の会計に取り込んでください")
+                return declineOtherDepartmentOrder(session, orderId)
+            }
             val order = sync.order
             val isClosed = order.status in Orders.CLOSED
             val existing = sync.invocation?.let { unitsFrom(it.id) }.orEmpty()
