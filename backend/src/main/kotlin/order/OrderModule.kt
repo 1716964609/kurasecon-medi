@@ -46,4 +46,6 @@ val orderModule = module {
     single { AdministrationMutation(get()) } bind Mutation::class
     single { AdministrationHistoryQuery() } bind Query::class
     single { SkipMutation() } bind Mutation::class
+    single { DepartmentReceptionQuery() } bind Query::class
+    single { DepartmentReceptionMutation() } bind Mutation::class
 }

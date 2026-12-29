@@ -588,4 +588,18 @@ class QueryCountTest : HenryTest() {
             nurse.mutate("cancelAdministration", "taskId" to task, "reason" to "架空の理由", select = "status")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-051 部門の依頼一覧`() {
+        val clinic = clinic()
+        assertConstant(clinic.admin.reading("departmentOrders", "department" to "放射", select = "patient { name } wardName order { doctorName } reception { status } receivedByName performedByName")) {
+            val doctor = clinic.doctor()
+            val header = mapOf("hospitalizationId" to clinic.admit(clinic.patient(), doctor))
+            val order = doctor.mutate("orderImaging", "header" to header, "input" to mapOf("modality" to "架空CT", "bodyPart" to "胸部"), select = "order { id }")["order"].recordId
+            val technician = clinic.staff()
+            technician.mutate("acceptOrders", "ids" to listOf(order), select = "order { id }")
+            technician.mutate("receiveAtDepartment", "orderId" to order, select = "wardName")
+            technician.mutate("performAtDepartment", "orderId" to order, select = "wardName")
+        }
+    }
 }
