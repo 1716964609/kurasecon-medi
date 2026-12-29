@@ -120,8 +120,11 @@ class QualificationMutation(private val verifier: QualificationVerifier) : Mutat
         if (check.appliedAt != null) reject("この結果は、すでに反映しています")
         if (q.isUncommissioned) reject("生活保護が未委託です。福祉事務所に確認してください", "BR-036")
         if (check.result == QualificationCheckResult.無効) reject("資格を喪失しているので、反映できません")
-        val insurance = replaceInsurance(patientId, q, QualificationChecks.endOf(q, check.checkedAt.toJstDate()))
-        InsuranceCombinations.sync(patientId)
+        val insurance = InsuranceChanges.replace(
+            PatientHealthInsurance(
+                0, patientId, q.insuranceSystem, q.insurerNumber, q.symbol, q.number, q.relationship, q.burdenRate, q.validFrom, QualificationChecks.endOf(q, check.checkedAt.toJstDate()),
+            ),
+        )
         QualificationCheckTable.save(check.copy(appliedAt = AppClock.now()))
         recordConfirmation(patientId, InsuranceConfirmationTargetKind.保険証, QualificationChecks.confirmationMethod(check))
         UnverifiedQualifications.resolve(patientId)
@@ -148,20 +151,5 @@ class QualificationMutation(private val verifier: QualificationVerifier) : Mutat
         )
         QualificationChecks.confirmIfSame(check, q)
         return QualificationChecks.result(check)
-    }
-
-    /** 古い保険を、新しい保険の開始前日で終える。同じ日か後に始まる保険は、登録の誤りとして新しい内容に直す */
-    private fun replaceInsurance(patientId: Long, q: Qualification, validTo: LocalDate): PatientHealthInsurance {
-        val new = PatientHealthInsurance(
-            0, patientId, q.insuranceSystem, q.insurerNumber, q.symbol, q.number, q.relationship, q.burdenRate, q.validFrom, validTo,
-        )
-        val overlapping = HealthInsurances.of(patientId).filter { it.period.overlaps(new.period) }
-        val (started, later) = overlapping.partition { it.validFrom < q.validFrom }
-        started.forEach { PatientHealthInsuranceTable.save(it.copy(validTo = q.validFrom.minusDays(1))) }
-        if (later.size > 1) reject("取得した期間に、登録済みの保険が 2 件以上あります。先に保険を整理してください")
-        val corrected = later.singleOrNull()
-        val record = HealthInsurances.normalized(new.copy(id = corrected?.id ?: 0))
-        HealthInsurances.check(record)
-        return if (corrected == null) PatientHealthInsuranceTable.add(record) else PatientHealthInsuranceTable.save(record)
     }
 }

@@ -15,6 +15,8 @@ import com.sunlightjetrans.henrypoc.billing.ACCIDENT_MONTH
 import com.sunlightjetrans.henrypoc.billing.AccidentScene
 import com.sunlightjetrans.henrypoc.billing.ClaimScene
 import com.sunlightjetrans.henrypoc.billing.InpatientScene
+import com.sunlightjetrans.henrypoc.billing.NOTICE
+import com.sunlightjetrans.henrypoc.billing.NoticeScene
 import com.sunlightjetrans.henrypoc.billing.OutpatientScene
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
@@ -23,6 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.slf4j.LoggerFactory
+import tools.jackson.databind.JsonNode
 
 /** NFR-005：データが増えても、一覧と詳細で発行する SQL の本数は増えない */
 class QueryCountTest : HenryTest() {
@@ -1077,5 +1080,25 @@ class QueryCountTest : HenryTest() {
         val first = clerk.reading("claimFile", "id" to make().single()["file"].recordId, select = problems).run()
         repeat(2) { treated(hasMonth = false) }
         clerk.reading("claimFile", "id" to make().single()["file"].recordId, select = problems).assertConstant(first)
+    }
+    @Test
+    fun `NFR-005 UC-073 通知の一覧と詳細、対応させる候補`(): Unit = with(NoticeScene(this)) {
+        fun issue(patients: Int): JsonNode {
+            repeat(patients) { claims.settled() }
+            val file = claims.accepted().let { it["file"].recordId }
+            return import(issue(file, (1..patients).map { reduced(it) } + reduced(1, "hidesPatientNumber" to true)))
+        }
+        val first = issue(1)
+        val one = clerk.reading("reviewNotice", "id" to first["notice"].recordId, select = NOTICE).run()
+        val candidates = clerk.reading("reviewMatchCandidates", "adjustmentId" to first.unmatched(), select = "receipt { id } patient { patientNumber } problems { message }")
+        val few = candidates.run()
+        val list = clerk.reading("reviewNotices", "from" to "2026-07", "to" to "2026-07", select = NOTICE)
+        val short = list.run()
+        val statistics = clerk.reading("reviewStatistics", "from" to "2026-07", "to" to "2026-07", select = "byItem { name } byReason { name } byDoctor { name } totalCount").run()
+        val second = issue(2)
+        clerk.reading("reviewNotice", "id" to second["notice"].recordId, select = NOTICE).assertConstant(one)
+        list.assertConstant(short)
+        candidates.assertConstant(few)
+        assertEquals(statistics.second.size, clerk.reading("reviewStatistics", "from" to "2026-07", "to" to "2026-07", select = "byItem { name } byReason { name } byDoctor { name } totalCount").run().second.size)
     }
 }

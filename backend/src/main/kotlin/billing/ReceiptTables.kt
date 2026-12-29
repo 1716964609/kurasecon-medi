@@ -3,6 +3,7 @@ package com.sunlightjetrans.henrypoc.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.sunlightjetrans.henrypoc.common.RecordTable
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.ResultRow
@@ -511,6 +512,8 @@ data class ReviewNotice(
     @GraphQLDescription("提出先") val payer: ReviewNoticePayer,
     @GraphQLDescription("S3 でのダウンロードしたファイルの場所") val storageKey: String,
     @GraphQLDescription("取得日時") val receivedAt: OffsetDateTime,
+    @GraphQLDescription("同じファイルを二重に取り込まないための、内容のハッシュ") val contentHash: String,
+    @GraphQLDescription("支払通知に書かれた、支払が確定した額") val paidAmount: BigDecimal? = null,
 )
 
 object ReviewNoticeTable : RecordTable<ReviewNotice>("review_notice", "審査支払機関から届く通知") {
@@ -520,6 +523,8 @@ object ReviewNoticeTable : RecordTable<ReviewNotice>("review_notice", "審査支
     val payer = enumerationByName("payer", 20, ReviewNoticePayer::class)
     val storageKey = varchar("storage_key", 500)
     val receivedAt = timestampWithTimeZone("received_at")
+    val contentHash = varchar("content_hash", 64)
+    val paidAmount = decimal("paid_amount", 12, 2).nullable()
 
     override fun idOf(record: ReviewNotice) = record.id
     override fun read(row: ResultRow) = ReviewNotice(
@@ -530,6 +535,8 @@ object ReviewNoticeTable : RecordTable<ReviewNotice>("review_notice", "審査支
         row[payer],
         row[storageKey],
         row[receivedAt],
+        row[contentHash],
+        row[paidAmount],
     )
     override fun write(to: UpdateBuilder<*>, record: ReviewNotice) {
         to[medicalInstitutionId] = record.medicalInstitutionId
@@ -538,8 +545,13 @@ object ReviewNoticeTable : RecordTable<ReviewNotice>("review_notice", "審査支
         to[payer] = record.payer
         to[storageKey] = record.storageKey
         to[receivedAt] = record.receivedAt
+        to[contentHash] = record.contentHash
+        to[paidAmount] = record.paidAmount
     }
 }
+
+/** レセプトの変更箇所 1 件分：入外 */
+enum class ReviewAdjustmentScope { 外来, 入院 }
 
 /** レセプトの変更箇所 1 件分：対応 */
 enum class ReviewAdjustmentDecision { 未処理, 受け入れ, 再審査, 修正して再請求 }
@@ -554,6 +566,16 @@ data class ReviewAdjustment(
     @GraphQLDescription("理由のコード") val reasonCode: String? = null,
     @GraphQLDescription("理由") val reason: String? = null,
     @GraphQLDescription("変更先の保険者番号") val newInsurerNumber: String? = null,
+    @GraphQLDescription("変更先の記号") val newSymbol: String? = null,
+    @GraphQLDescription("変更先の番号") val newNumber: String? = null,
+    @GraphQLDescription("変更先の保険が始まる日") val insurerChangedOn: LocalDate? = null,
+    @GraphQLDescription("変更先の保険を職員が確認し、患者の保険に反映したか（A2）") val isInsuranceConfirmed: Boolean,
+    @GraphQLDescription("通知に書かれた患者番号（カルテ番号）") val patientNumber: String? = null,
+    @GraphQLDescription("通知に書かれた氏名。元のレセプトが見つからないときに示す") val patientName: String,
+    @GraphQLDescription("レセプトの診療月") val treatmentMonth: String,
+    @GraphQLDescription("入外") val scope: ReviewAdjustmentScope,
+    @GraphQLDescription("通知に書かれた項目の名前") val itemName: String? = null,
+    @GraphQLDescription("項目を算定した受診またはオーダーの担当医。減点の集計に使う") val doctorId: Long? = null,
     @GraphQLDescription("対応") val decision: ReviewAdjustmentDecision,
 )
 
@@ -565,6 +587,16 @@ object ReviewAdjustmentTable : RecordTable<ReviewAdjustment>("review_adjustment"
     val reasonCode = varchar("reason_code", 5).nullable()
     val reason = varchar("reason", 500).nullable()
     val newInsurerNumber = varchar("new_insurer_number", 8).nullable()
+    val newSymbol = varchar("new_symbol", 50).nullable()
+    val newNumber = varchar("new_number", 50).nullable()
+    val insurerChangedOn = date("insurer_changed_on").nullable()
+    val isInsuranceConfirmed = bool("is_insurance_confirmed")
+    val patientNumber = varchar("patient_number", 20).nullable()
+    val patientName = varchar("patient_name", 100)
+    val treatmentMonth = varchar("treatment_month", 7)
+    val scope = enumerationByName("scope", 10, ReviewAdjustmentScope::class)
+    val itemName = varchar("item_name", 200).nullable()
+    val doctorId = long("doctor_id").nullable()
     val decision = enumerationByName("decision", 20, ReviewAdjustmentDecision::class)
 
     override fun idOf(record: ReviewAdjustment) = record.id
@@ -577,6 +609,16 @@ object ReviewAdjustmentTable : RecordTable<ReviewAdjustment>("review_adjustment"
         row[reasonCode],
         row[reason],
         row[newInsurerNumber],
+        row[newSymbol],
+        row[newNumber],
+        row[insurerChangedOn],
+        row[isInsuranceConfirmed],
+        row[patientNumber],
+        row[patientName],
+        row[treatmentMonth],
+        row[scope],
+        row[itemName],
+        row[doctorId],
         row[decision],
     )
     override fun write(to: UpdateBuilder<*>, record: ReviewAdjustment) {
@@ -587,6 +629,16 @@ object ReviewAdjustmentTable : RecordTable<ReviewAdjustment>("review_adjustment"
         to[reasonCode] = record.reasonCode
         to[reason] = record.reason
         to[newInsurerNumber] = record.newInsurerNumber
+        to[newSymbol] = record.newSymbol
+        to[newNumber] = record.newNumber
+        to[insurerChangedOn] = record.insurerChangedOn
+        to[isInsuranceConfirmed] = record.isInsuranceConfirmed
+        to[patientNumber] = record.patientNumber
+        to[patientName] = record.patientName
+        to[treatmentMonth] = record.treatmentMonth
+        to[scope] = record.scope
+        to[itemName] = record.itemName
+        to[doctorId] = record.doctorId
         to[decision] = record.decision
     }
 }
@@ -604,6 +656,7 @@ enum class ReassessmentRequestResult { 復活, 原審どおり, 取下げ済 }
 data class ReassessmentRequest(
     val id: Long = 0,
     @GraphQLDescription("レセプト") val receiptId: Long,
+    @GraphQLDescription("再審査を求める変更箇所。取下げでは空") val reviewAdjustmentId: Long? = null,
     @GraphQLDescription("種類") val kind: ReassessmentRequestKind,
     @GraphQLDescription("理由") val reason: String,
     @GraphQLDescription("状態") val status: ReassessmentRequestStatus,
@@ -613,6 +666,7 @@ data class ReassessmentRequest(
 
 object ReassessmentRequestTable : RecordTable<ReassessmentRequest>("reassessment_request", "再審査の申出と請求の取下げ") {
     val receiptId = long("receipt_id")
+    val reviewAdjustmentId = long("review_adjustment_id").nullable()
     val kind = enumerationByName("kind", 10, ReassessmentRequestKind::class)
     val reason = varchar("reason", 2000)
     val status = enumerationByName("status", 10, ReassessmentRequestStatus::class)
@@ -623,6 +677,7 @@ object ReassessmentRequestTable : RecordTable<ReassessmentRequest>("reassessment
     override fun read(row: ResultRow) = ReassessmentRequest(
         row[id],
         row[receiptId],
+        row[reviewAdjustmentId],
         row[kind],
         row[reason],
         row[status],
@@ -631,6 +686,7 @@ object ReassessmentRequestTable : RecordTable<ReassessmentRequest>("reassessment
     )
     override fun write(to: UpdateBuilder<*>, record: ReassessmentRequest) {
         to[receiptId] = record.receiptId
+        to[reviewAdjustmentId] = record.reviewAdjustmentId
         to[kind] = record.kind
         to[reason] = record.reason
         to[status] = record.status

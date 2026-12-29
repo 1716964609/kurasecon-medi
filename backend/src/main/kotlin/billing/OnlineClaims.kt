@@ -9,7 +9,9 @@ import com.sunlightjetrans.henrypoc.common.institutionId
 import com.sunlightjetrans.henrypoc.common.notFound
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.karte.CheckDigit
+import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -30,6 +32,10 @@ interface OnlineClaims {
 
     /** 期限を過ぎたものは断る（BR-207） */
     fun download(returnFileId: Long): ByteArray
+
+    /** 増減点連絡書などの通知（UC-073） */
+    fun notices(): List<ReviewNoticeOffer>
+    fun downloadNotice(id: Long): ByteArray
 }
 
 /** 本物には接続せず、ファイルの形式だけを検査する（C-003） */
@@ -38,7 +44,36 @@ class SimulatedOnlineClaims : OnlineClaims {
 
     private val ids = AtomicLong()
     private val returned = ConcurrentHashMap<Long, List<Returned>>()
-    fun reset() = returned.clear()
+    private class Notice(val offer: ReviewNoticeOffer, val content: ByteArray)
+
+    private val notices = ConcurrentHashMap<Long, List<Notice>>()
+    fun reset() {
+        returned.clear()
+        notices.clear()
+    }
+
+    override fun notices(): List<ReviewNoticeOffer> = notices[institutionId()].orEmpty().map { it.offer }
+    override fun downloadNotice(id: Long): ByteArray = (notices[institutionId()].orEmpty().find { it.offer.id == id } ?: notFound("通知")).content
+
+    /** 受け取った請求ファイルのレセプトについて、通知を出す */
+    fun issue(claimFile: ByteArray, claimMonth: YearMonth, kind: ReviewNoticeKind, paidAmount: BigDecimal?, changes: List<SimulatedReviewInput>): ReviewNoticeOffer {
+        val records = claimFile.toString(UkeText.CHARSET).removeSuffix("\u001A").trimEnd().split("\r\n").map { it.split(",") }
+        val institution = records.first()
+        val receipts = receiptsOf(records)
+        val rows = changes.map { change ->
+            val receipt = receipts.getOrNull(change.receiptNumber - 1) ?: notFound("レセプト")
+            val common = receipt.first()
+            NoticeRow(
+                common[13].takeUnless { change.hidesPatientNumber || it.isEmpty() }, common[4], ReturnFileFormat.monthOf(common[3]), if (common[2].toInt() % 2 == 1) ReceiptScope.入院 else ReceiptScope.外来,
+                receipt.firstOrNull { it[0] == "HO" }?.get(1)?.trim(), change.itemCode, change.itemName, change.pointDifference, change.reasonCode, change.reason, change.newInsurerNumber, change.newSymbol, change.newNumber, change.insurerChangedOn,
+            )
+        }
+        val payer = if (institution[1] == "1") ReviewNoticePayer.社会保険 else ReviewNoticePayer.国民健康保険
+        val content = KakuuNoticeFormat.write(NoticeContent(kind, claimMonth, payer, institution[2] + institution[3] + institution[4], paidAmount, rows))
+        val offer = ReviewNoticeOffer(ids.incrementAndGet(), "KAKUU_NOTICE_$claimMonth.csv", kind, "$claimMonth", payer)
+        notices.merge(institutionId(), listOf(Notice(offer, content))) { before, new -> before + new }
+        return offer
+    }
 
     override fun returnFiles(): List<ReturnFileOffer> = returned[institutionId()].orEmpty().map { it.offer }
 
@@ -139,7 +174,23 @@ data class SimulatedReturnReasonInput(
 
 data class SimulatedReturnInput(val receiptNumber: Int, val reasons: List<SimulatedReturnReasonInput>)
 
+data class SimulatedReviewInput(
+    val receiptNumber: Int, val pointDifference: Int = 0,
+    @GraphQLDescription("診療行為、医薬品、特定器材のコード") val itemCode: String? = null, val itemName: String? = null,
+    val reasonCode: String? = null, val reason: String? = null,
+    val newInsurerNumber: String? = null, val newSymbol: String? = null, val newNumber: String? = null, val insurerChangedOn: LocalDate? = null,
+    @GraphQLDescription("患者番号を書かずに、元のレセプトが見つからない場面を再現する") val hidesPatientNumber: Boolean = false,
+)
+
 class OnlineClaimsSimulatorMutation(private val simulator: SimulatedOnlineClaims, private val storage: FileStorage) : Mutation {
+    @GraphQLDescription("シミュレーター：審査支払機関が、受理したファイルについて、増減点連絡書などの通知を出す。ファイルは架空の形")
+    fun issueSimulatedNotice(claimFileId: Long, kind: ReviewNoticeKind, changes: List<SimulatedReviewInput> = emptyList(), paidAmount: BigDecimal? = null): ReviewNoticeOffer {
+        val file = UkeFileTable.get(claimFileId)
+        if (file.status != UkeFileStatus.受理) reject("受理したファイルではありません")
+        if (file.payer == UkeFilePayer.労災) reject("労災の通知は作れません")
+        return simulator.issue(storage.open(storage.get(file.storageKey!!)).use { it.readBytes() }, YearMonth.parse(file.claimMonth), kind, paidAmount, changes)
+    }
+
     @GraphQLDescription("シミュレーター：審査支払機関が、受理したファイルの中のレセプトを返戻する")
     fun returnSimulatedReceipts(claimFileId: Long, claims: List<SimulatedReturnInput>): ReturnFileOffer {
         val file = UkeFileTable.get(claimFileId)

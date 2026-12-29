@@ -3162,6 +3162,8 @@ UKE の作成時に見つかった問題。
 | payer | 提出先 | String | 20 | Not Null, Values: 社会保険, 国民健康保険 |
 | storage_key | S3 でのダウンロードしたファイルの場所 ※ | String | 500 | Not Null |
 | received_at | 取得日時 | DateTime | - | Not Null |
+| content_hash | 同じファイルを二重に取り込まないための、内容のハッシュ ※ | String | 64 | Not Null, Unique |
+| paid_amount | 支払通知に書かれた、支払が確定した額 ※ | Decimal | 12,2 | Optional |
 
 ### REVIEW_ADJUSTMENT ※
 
@@ -3179,6 +3181,16 @@ UKE の作成時に見つかった問題。
 | reason_code | 理由のコード | String | 5 | Optional |
 | reason | 理由 | String | 500 | Optional |
 | new_insurer_number | 変更先の保険者番号 | String | 8 | Optional |
+| new_symbol | 変更先の記号 ※ | String | 50 | Optional |
+| new_number | 変更先の番号 ※ | String | 50 | Optional |
+| insurer_changed_on | 変更先の保険が始まる日 ※ | Date | - | Optional |
+| is_insurance_confirmed | 変更先の保険を職員が確認し、患者の保険に反映したか（A2） ※ | Boolean | 1 | Not Null |
+| patient_number | 通知に書かれた患者番号（カルテ番号） ※ | String | 20 | Optional |
+| patient_name | 通知に書かれた氏名。元のレセプトが見つからないときに示す ※ | String | 100 | Not Null |
+| treatment_month | レセプトの診療月 ※ | String | 7 | Not Null |
+| scope | 入外 ※ | String | 10 | Not Null, Values: 外来, 入院 |
+| item_name | 通知に書かれた項目の名前 ※ | String | 200 | Optional |
+| doctor_id | 項目を算定した受診またはオーダーの担当医。減点の集計に使う ※ | Long | 19 | Optional, Foreign Key (STAFF.id) |
 | decision | 対応 | String | 20 | Not Null, Values: 未処理, 受け入れ, 再審査, 修正して再請求 |
 
 ### REASSESSMENT_REQUEST ※
@@ -3191,6 +3203,7 @@ UKE の作成時に見つかった問題。
 |---|---|---|---|---|
 | id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
 | receipt_id | レセプト | Long | 19 | Not Null, Foreign Key (RECEIPT.id) |
+| review_adjustment_id | 再審査を求める変更箇所。取下げでは空 ※ | Long | 19 | Optional, Foreign Key (REVIEW_ADJUSTMENT.id) |
 | kind | 種類 | String | 10 | Not Null, Values: 再審査, 取下げ |
 | reason | 理由 | String | 2000 | Not Null |
 | status | 状態 | String | 10 | Not Null, Values: 作成中, 申出中, 結果済 |

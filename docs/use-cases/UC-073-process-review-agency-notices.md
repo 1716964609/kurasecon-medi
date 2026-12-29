@@ -9,7 +9,7 @@
 | 主アクター | 医事課職員 |
 | 協力者 | 医事課長 |
 | ゴール | どこがなぜ減点されたかを知り、再審査を求めるかを決める |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-127 審査支払機関の通知の取り込み※、FR-128 再審査と取下げ※、FR-129 減点の傾向※ |
 | 書き込むエンティティ | REVIEW_NOTICE、REVIEW_ADJUSTMENT、REASSESSMENT_REQUEST |
 | 読み取るエンティティ | STAFF、RECEIPT |

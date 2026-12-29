@@ -92,6 +92,21 @@ class Uc070ReceiptHoldsTest : HenryTest() {
     }
 
     @Test
+    fun `UC-070 A1 BR-206 資格確認の結果で保険を更新しても、システム保留になる`(): Unit = with(ClaimScene(this)) {
+        val patient = settled(patient("架空 花子"))
+        hold(receipt(patient))
+        val card = mapOf(
+            "name" to "架空 花子", "birthDate" to "1980-04-01", "sex" to "女", "insuranceSystem" to "協会", "insurerNumber" to "99999989", "symbol" to "架空", "number" to "2", "relationship" to "本人", "burdenRate" to 3,
+            "validFrom" to "2026-06-20",
+        )
+        clerk.mutate("placeSimulatedCard", "qualification" to card)
+        val check = clerk.mutate("checkQualificationByCard", select = "check { id }")["check"].recordId
+        clerk.mutate("applyQualification", "checkId" to check, select = "id")
+        drainQueue()
+        assertEquals<List<String?>>(listOf("システム保留"), held().map { it["receipt"].text("status") })
+    }
+
+    @Test
     fun `UC-070 A1 保留中に公費を登録しても、システム保留になる`(): Unit = with(ClaimScene(this)) {
         val patient = settled()
         hold(receipt(patient))

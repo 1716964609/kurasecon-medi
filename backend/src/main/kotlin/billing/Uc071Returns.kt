@@ -43,6 +43,31 @@ data class ReturnFileView(val file: ReturnFile, val receipts: List<ReturnedRecei
 
 data class DownloadedReturnFile(val storageKey: String, val fileName: String)
 
+/** 審査支払機関のファイルに書かれた、レセプトの手がかり */
+data class ClaimReference(val patientNumber: String?, val treatmentMonth: String, val scope: ReceiptScope, val insurerNumber: String?, val points: Int?)
+
+/** 受理されたレセプト */
+object AcceptedReceipts {
+    /** 患者番号、診療月、入外の合うものから、保険者番号、点数の順に合うものを選ぶ */
+    fun find(references: Collection<ClaimReference>, payer: UkeFilePayer): Map<ClaimReference, Receipt> {
+        val patients = PatientTable.list { PatientTable.patientNumber inList references.mapNotNull { it.patientNumber } }.associateBy { it.patientNumber }
+        val receipts = ReceiptTable.list { (ReceiptTable.patientId inList patients.values.map { it.id }) and (ReceiptTable.treatmentMonth inList references.map { it.treatmentMonth }.distinct()) }
+        val accepted = acceptedOf(receipts, payer)
+        val groups = ClaimGroups(accepted.map { it.insuranceCombinationId })
+        fun insurerOf(receipt: Receipt) = groups.combinations.getValue(receipt.insuranceCombinationId).patientHealthInsuranceId?.let { groups.insurances.getValue(it).insurerNumber }
+        return references.distinct().mapNotNull { reference ->
+            val patient = patients[reference.patientNumber] ?: return@mapNotNull null
+            accepted.filter { it.patientId == patient.id && it.treatmentMonth == reference.treatmentMonth && it.scope == reference.scope }
+                .minWithOrNull(compareBy({ insurerOf(it) != reference.insurerNumber }, { it.totalPoints != reference.points }, { it.id }))?.let { reference to it }
+        }.toMap()
+    }
+
+    fun acceptedOf(receipts: List<Receipt>, payer: UkeFilePayer): List<Receipt> {
+        val files = UkeFileTable.listByIds(receipts.mapNotNull { it.ukeFileId }.toSet()).filterValues { it.status == UkeFileStatus.受理 && it.payer == payer }.keys
+        return receipts.filter { it.ukeFileId in files }
+    }
+}
+
 /** 返戻の取り込みと再請求（UC-071） */
 class ReturnFiles(private val storage: FileStorage, private val claimFiles: ClaimFiles, private val online: OnlineClaims) {
     private fun read(key: String) = storage.open(storage.get(key)).use { it.readBytes() }
@@ -89,16 +114,9 @@ class ReturnFiles(private val storage: FileStorage, private val claimFiles: Clai
 
     /** 受理されたレセプトの中から、患者番号、診療月、入外、保険者番号、点数の順に合うものを選ぶ */
     private fun originalsOf(content: ReturnFileContent): Map<ReturnedClaim, Receipt> {
-        val patients = PatientTable.list { PatientTable.patientNumber inList content.claims.mapNotNull { it.patientNumber } }.associateBy { it.patientNumber }
-        val receipts = ReceiptTable.list { (ReceiptTable.patientId inList patients.values.map { it.id }) and (ReceiptTable.treatmentMonth inList content.claims.map { "${it.treatmentMonth}" }.distinct()) }
-        val accepted = UkeFileTable.listByIds(receipts.mapNotNull { it.ukeFileId }.toSet()).filterValues { it.status == UkeFileStatus.受理 && it.payer.name == content.payer.name }.keys
-        val groups = ClaimGroups(receipts.map { it.insuranceCombinationId })
-        fun insurerOf(receipt: Receipt) = groups.combinations.getValue(receipt.insuranceCombinationId).patientHealthInsuranceId?.let { groups.insurances.getValue(it).insurerNumber }
-        return content.claims.mapNotNull { claim ->
-            val patient = patients[claim.patientNumber] ?: return@mapNotNull null
-            receipts.filter { it.ukeFileId in accepted && it.patientId == patient.id && it.treatmentMonth == "${claim.treatmentMonth}" && it.scope == claim.scope }
-                .minWithOrNull(compareBy({ insurerOf(it) != claim.insurerNumber }, { it.totalPoints != claim.points }, { it.id }))?.let { claim to it }
-        }.toMap()
+        val references = content.claims.associateWith { ClaimReference(it.patientNumber, "${it.treatmentMonth}", it.scope, it.insurerNumber, it.points) }
+        val found = AcceptedReceipts.find(references.values, UkeFilePayer.valueOf(content.payer.name))
+        return references.mapNotNull { (claim, reference) -> found[reference]?.let { claim to it } }.toMap()
     }
 
     fun view(files: List<ReturnFile>): List<ReturnFileView> {

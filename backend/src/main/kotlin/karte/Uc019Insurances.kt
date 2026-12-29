@@ -83,13 +83,28 @@ class InsuranceQuery : Query {
 private fun saved(insurance: PatientHealthInsurance) =
     SavedHealthInsurance(insurance, HealthInsurances.warnings(insurance), HealthInsurances.isClaimable(insurance.insuranceSystem))
 
-class InsuranceMutation : Mutation {
+object InsuranceChanges {
     /** 会計で選べる組合せをそろえ、作成済みの請求に関わることを知らせる */
-    private fun changed(patientId: Long) {
+    fun changed(patientId: Long) {
         InsuranceCombinations.sync(patientId)
         enqueue(Topic.患者の負担の変更, patientId)
         enqueue(Topic.患者の保険の変更, patientId)
     }
+
+    /** 古い保険を、新しい保険の開始前日で終える。同じ日か後に始まる保険は、登録の誤りとして新しい内容に直す */
+    fun replace(new: PatientHealthInsurance): PatientHealthInsurance {
+        val (started, later) = HealthInsurances.of(new.patientId).filter { it.period.overlaps(new.period) }.partition { it.validFrom < new.validFrom }
+        started.forEach { PatientHealthInsuranceTable.save(it.copy(validTo = new.validFrom.minusDays(1))) }
+        if (later.size > 1) reject("取得した期間に、登録済みの保険が 2 件以上あります。先に保険を整理してください")
+        val corrected = later.singleOrNull()
+        val record = HealthInsurances.normalized(new.copy(id = corrected?.id ?: 0))
+        HealthInsurances.check(record)
+        return (if (corrected == null) PatientHealthInsuranceTable.add(record) else PatientHealthInsuranceTable.save(record)).also { changed(new.patientId) }
+    }
+}
+
+class InsuranceMutation : Mutation {
+    private fun changed(patientId: Long) = InsuranceChanges.changed(patientId)
 
     @GraphQLDescription("UC-019：医療保険を登録し、会計で選べる組合せを作る")
     fun registerHealthInsurance(patientId: Long, input: HealthInsuranceInput): SavedHealthInsurance {
