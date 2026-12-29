@@ -85,10 +85,9 @@ object OutpatientAccountings {
         if (old != null && trigger == CostSyncRequestTrigger.手動) return old
         val accounting = old ?: SessionAccountingTable.add(SessionAccounting(0, session.id, SessionAccountingStatus.未確定, null, visitKindOf(session)))
         val request = requestFor(session, trigger)
-        Work(accounting).run {
+        edit(accounting.id, AccountingRevisionTrigger.自動取り込み) {
             importNew(request)
             refreshAutomatic()
-            finish()
         }
         return accounting
     }
@@ -106,13 +105,19 @@ object OutpatientAccountings {
         return if (hasVisited && isContinuing) SessionAccountingVisitKind.再診 else SessionAccountingVisitKind.初診
     }
 
-    /** 会計を直す。終わりに、包括の判定、点数の計算、問題の報告をやり直す */
-    fun <R> edit(accountingId: Long, block: Work.() -> R): R {
+    /** 会計を直す。終わりに、包括の判定、点数の計算、問題の報告をやり直し、変わっていれば履歴に残す（BR-158） */
+    fun <R> edit(accountingId: Long, trigger: AccountingRevisionTrigger = AccountingRevisionTrigger.編集, block: Work.() -> R): R {
         val accounting = SessionAccountingTable.get(accountingId)
         serialize("accounting:${accounting.sessionId}")
         return Work(SessionAccountingTable.lock(accountingId)).run {
+            val before = AccountingSnapshot.of(units())
             detectChanges()
-            block().also { finish() }
+            block().also {
+                finish()
+                val after = AccountingSnapshot.of(units())
+                if (after != before) AccountingRevisions.add(accountingId, trigger, before, after)
+                Invoices.markChanged(accountingId, isEdited = after != before)
+            }
         }
     }
 
@@ -384,7 +389,7 @@ object OutpatientAccountings {
         private fun engine(views: List<OrderView>) = RuleEngine(catalog, date, patient.id, accounting.id, patient.birthDate?.let { Ages.yearsOn(it, date) }, factsOf(views))
 
         private fun presentIn(units: List<UnitWithItems>, masters: ItemMasters): List<CountedProcedure> = units.filter { it.unit.claimType != CalculationUnitClaimType.算定しない }
-            .flatMap { target -> target.items.mapNotNull { item -> masters.procedureOf(item)?.let { it to item.quantity.toInt().coerceAtLeast(1) * target.unit.times } } }
+            .flatMap { target -> target.items.mapNotNull { item -> masters.procedureOf(item)?.let { it to PastCalculations.countOf(item.quantity, target.unit.times) } } }
             .groupBy { it.first.code }.map { (code, all) -> CountedProcedure(code, all.first().first.name, all.first().first.categoryCode, all.sumOf { it.second }) }
 
         /** 自動で付けた項目（★）をいったん外し、条件を満たすものを付け直す */

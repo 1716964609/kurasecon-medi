@@ -81,46 +81,65 @@ data class SessionAccountingView(
     @GraphQLDescription("保険外の金額（税込）") val privateAmount: BigDecimal,
     @GraphQLDescription("実日数に数えるか。コメントだけなら数えない（BR-156）") val countsAsVisitDay: Boolean,
     @GraphQLDescription("未処理のオーダーと、赤い問題がないか") val canConfirm: Boolean,
+    @GraphQLDescription("確定して作った請求。まだなければ空（UC-059）") val invoice: InvoiceView?,
 )
 
 object OutpatientAccountingViews {
     fun of(accounting: SessionAccounting): SessionAccountingView {
         val session = SessionTable.get(accounting.sessionId)
         val patient = PatientTable.get(session.patientId)
-        val date = session.scheduledAt.toJstDate()
         val units = OutpatientAccountings.unitsOf(accounting.id)
         val masters = ItemMasters.of(units.flatMap { it.items })
         val calculator = PointCalculator(masters, emptyMap())
         val insurances = InsuranceCombinationTable.listByIds(units.map { it.unit.insuranceCombinationId })
-        val syncs = OutpatientAccountings.syncsOf(session.id)
-        val administrations = OutpatientAccountings.administrationsOf(session)
-        // 注射は、診療日の投与がまだのものを示す。すべて実施、またはスキップしていれば、処理は済んでいる
-        val declined = syncs.filter { it.invocation != null }.map { it.order.id }.toSet()
-        val waiting = administrations.groupBy { it.task.id }.values.filter { all -> all.all { it.record?.canceledAt != null || it.record == null } || all.any { it.isPerformed && it.invocation == null } }.map { it.first().order } +
-            syncs.map { it.order }.filter { order -> order.kind == OrderKind.注射 && order.startDate == null }
-        val unimported = (syncs.filter { it.order.kind != OrderKind.注射 }.map { it.order } + waiting).distinctBy { it.id }.filter { it.id !in declined && it.status !in Orders.CLOSED }
-            .map { UnimportedOrder(it.id, it.kind, it.status, OutpatientAccountings.obstacleOf(it, date)) }
-        val conflicts = syncs.mapNotNull { sync -> sync.openConflict?.let { OrderConflict(sync.order.id, sync.order.kind, it, sync.order.status in Orders.CLOSED) } } +
-            administrations.mapNotNull { sync -> sync.openConflict?.let { OrderConflict(sync.order.id, sync.order.kind, it, isCanceled = true) } }
-        val sources = syncs.mapNotNull { sync -> sync.invocation?.let { it.id to sync.order.id } }.toMap() + administrations.mapNotNull { sync -> sync.invocation?.let { it.id to sync.order.id } }
+        val pending = PendingOrders.of(session)
         val problems = AccountingProblemReportTable.list { AccountingProblemReportTable.sessionAccountingId eq accounting.id }.sortedWith(compareBy({ it.isDismissed }, { it.severity }, { it.id }))
         val charges = PatientBurdens.of(patient, accounting.id)
-        val private = units.filter { it.unit.claimType != CalculationUnitClaimType.算定しない }
-            .flatMap { target -> target.items.mapNotNull { item -> item.nonInsuredServiceId?.let { masters.services.getValue(it).priceWithTax * item.quantity * BigDecimal(target.unit.times) } } }
-            .fold(BigDecimal.ZERO, BigDecimal::add)
+        val private = Invoices.privateAmountOf(units, masters)
+        val invoice = Invoices.ofAccounting(accounting.id)?.let { Invoices.view(listOf(it)).single() }
+        val insured = charges.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount }
         return SessionAccountingView(
             accounting, session, patient,
             units.map { target ->
                 CalculationUnitView(
                     target.unit, insurances.getValue(target.unit.insuranceCombinationId).name,
                     target.items.map { CalculationItemView(it, masters.nameOf(it), masters.codeOf(it), !calculator.isCounted(target.unit, it)) },
-                    target.unit.points * target.unit.times, target.unit.costInvocationId?.let(sources::get), target.isCommentOnly,
+                    target.unit.points * target.unit.times, target.unit.costInvocationId?.let(pending.sources::get), target.isCommentOnly,
                 )
             },
-            unimported, conflicts, problems, charges, charges.sumOf { it.points }, charges.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount }, Calculators.roundToYen(private),
+            pending.unimported, pending.conflicts, problems, charges, charges.sumOf { it.points }, insured, private,
             session.countsAsVisitDay && units.any { !it.isCommentOnly },
-            unimported.isEmpty() && conflicts.isEmpty() && problems.none { it.severity == AccountingProblemReportSeverity.`赤（確定できない）` },
+            pending.isEmpty && problems.none { it.severity == AccountingProblemReportSeverity.`赤（確定できない）` }, invoice,
         )
+    }
+}
+
+/** まだ処理していないオーダー。残っていれば、会計を確定できない（UC-059 A2） */
+class PendingOrders private constructor(
+    val unimported: List<UnimportedOrder>, val conflicts: List<OrderConflict>,
+    /** 取り込みの記録から、根拠のオーダーへ */
+    val sources: Map<Long, Long>,
+) {
+    val isEmpty get() = unimported.isEmpty() && conflicts.isEmpty()
+
+    companion object {
+        fun of(session: Session): PendingOrders {
+            val syncs = OutpatientAccountings.syncsOf(session.id)
+            val administrations = OutpatientAccountings.administrationsOf(session)
+            val handled = syncs.filter { it.invocation != null }.map { it.order.id }.toSet()
+            // 注射は、診療日の投与がまだのものを示す。すべて実施、またはスキップしていれば、処理は済んでいる
+            val waiting = administrations.groupBy { it.task.id }.values
+                .filter { all -> all.all { it.record == null || it.record.canceledAt != null } || all.any { it.isPerformed && it.invocation == null } }.map { it.first().order } +
+                syncs.map { it.order }.filter { it.kind == OrderKind.注射 && it.startDate == null }
+            val date = session.scheduledAt.toJstDate()
+            return PendingOrders(
+                (syncs.filter { it.order.kind != OrderKind.注射 }.map { it.order } + waiting).distinctBy { it.id }.filter { it.id !in handled && it.status !in Orders.CLOSED }
+                    .map { UnimportedOrder(it.id, it.kind, it.status, OutpatientAccountings.obstacleOf(it, date)) },
+                syncs.mapNotNull { sync -> sync.openConflict?.let { OrderConflict(sync.order.id, sync.order.kind, it, sync.order.status in Orders.CLOSED) } } +
+                    administrations.mapNotNull { sync -> sync.openConflict?.let { OrderConflict(sync.order.id, sync.order.kind, it, isCanceled = true) } },
+                syncs.mapNotNull { sync -> sync.invocation?.let { it.id to sync.order.id } }.toMap() + administrations.mapNotNull { sync -> sync.invocation?.let { it.id to sync.order.id } },
+            )
+        }
     }
 }
 
@@ -131,7 +150,7 @@ val requestOutpatientCosts = JobHandler { id ->
 
 /** 取り込んだ後の、オーダーと診療録の変更を会計に示す */
 val reviewOutpatientAccounting = JobHandler { id ->
-    OutpatientAccountings.ofSession(id)?.let { OutpatientAccountings.edit(it.id) {} }
+    OutpatientAccountings.ofSession(id)?.let { OutpatientAccountings.edit(it.id, AccountingRevisionTrigger.自動取り込み) {} }
 }
 
 class OutpatientAccountingQuery : Query {
@@ -150,16 +169,17 @@ class OutpatientAccountingMutation : Mutation {
     }
 
     @GraphQLDescription("UC-058 手順 3：未取込のオーダー、変更されたオーダー、手で入れた項目と重なるオーダーを処理する")
-    fun handleOrderCost(sessionAccountingId: Long, orderId: Long, resolution: CostSyncConflictResolution): SessionAccountingView = edit(sessionAccountingId) { handle(orderId, resolution) }
+    fun handleOrderCost(sessionAccountingId: Long, orderId: Long, resolution: CostSyncConflictResolution): SessionAccountingView =
+        edit(sessionAccountingId, if (resolution == CostSyncConflictResolution.初期化して取り込み直す) AccountingRevisionTrigger.初期化して取り込み直し else AccountingRevisionTrigger.手動取り込み) { handle(orderId, resolution) }
 
     @GraphQLDescription("UC-058 BR-148：すべてのオーダーを取り込み直す。手で足した項目は残り、取り込んだ項目への削除と変更は元に戻る")
-    fun reimportSessionAccounting(sessionAccountingId: Long): SessionAccountingView = edit(sessionAccountingId) { reimportAll() }
+    fun reimportSessionAccounting(sessionAccountingId: Long): SessionAccountingView = edit(sessionAccountingId, AccountingRevisionTrigger.初期化して取り込み直し) { reimportAll() }
 
     @GraphQLDescription("UC-058：初診と再診を直し、自動の算定をやり直す")
     fun changeVisitKind(sessionAccountingId: Long, visitKind: SessionAccountingVisitKind): SessionAccountingView = edit(sessionAccountingId) { changeVisitKind(visitKind) }
 
     @GraphQLDescription("UC-058 BR-152：自動の算定（★）をやり直す")
-    fun recalculateSessionAccounting(sessionAccountingId: Long): SessionAccountingView = edit(sessionAccountingId) { refreshAutomatic() }
+    fun recalculateSessionAccounting(sessionAccountingId: Long): SessionAccountingView = edit(sessionAccountingId, AccountingRevisionTrigger.自動算定) { refreshAutomatic() }
 
     @GraphQLDescription("UC-058 手順 5：算定単位を足す")
     fun addCalculationUnit(sessionAccountingId: Long, input: CalculationUnitInput): SessionAccountingView = edit(sessionAccountingId) {
@@ -246,8 +266,8 @@ class OutpatientAccountingMutation : Mutation {
         return AccountingProblemReportTable.save(problem.copy(isDismissed = isDismissed))
     }
 
-    private fun edit(accountingId: Long, block: OutpatientAccountings.Work.() -> Unit): SessionAccountingView {
-        OutpatientAccountings.edit(accountingId, block)
+    private fun edit(accountingId: Long, trigger: AccountingRevisionTrigger = AccountingRevisionTrigger.編集, block: OutpatientAccountings.Work.() -> Unit): SessionAccountingView {
+        OutpatientAccountings.edit(accountingId, trigger, block)
         return OutpatientAccountingViews.of(SessionAccountingTable.get(accountingId))
     }
 

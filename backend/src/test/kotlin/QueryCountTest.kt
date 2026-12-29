@@ -835,4 +835,21 @@ class QueryCountTest : HenryTest() {
             clerk.mutate("reimportSessionAccounting", "sessionAccountingId" to accounting(session)["accounting"].recordId, select = "totalPoints")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-059 会計の変更履歴と算定履歴`(): Unit = with(OutpatientScene(this)) {
+        val patient = clinic.patient()
+        val session = visit(patient)
+        finish(session)
+        val id = accounting(session)["accounting"].recordId
+        fun confirm() = clerk.mutate("confirmSessionAccounting", "sessionAccountingId" to id, select = "difference")
+        confirm()
+        assertConstant(
+            clerk.reading("accountingRevisions", "sessionAccountingId" to id, select = "staffName revision { snapshot }"),
+            clerk.reading("calculationHistories", "patientId" to patient, "from" to "2026-06-01", "to" to "2026-06-30", select = "procedureName history { calculatedOn }"),
+        ) {
+            act("addCalculationUnit", "sessionAccountingId" to id, "input" to mapOf("items" to listOf(mapOf("procedureCode" to "${it % 3 + 6}"))))
+            confirm()
+        }
+    }
 }

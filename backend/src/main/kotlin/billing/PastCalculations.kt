@@ -4,6 +4,7 @@ import com.sunlightjetrans.henrypoc.common.atJst
 import com.sunlightjetrans.henrypoc.common.toJstDate
 import com.sunlightjetrans.henrypoc.karte.SessionTable
 import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
+import java.math.BigDecimal
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.and
@@ -48,6 +49,10 @@ class PastCalculations private constructor(private val counts: Map<Pair<String, 
             read(patientId, until, exceptAccountingId) { MedicalProcedureMasterTable.categoryCode like "$FIRST_VISIT%" }.counts.keys.maxOfOrNull { it.second }
 
         const val FIRST_VISIT = "11"
+        private const val MAX_COUNT = 999
+
+        /** 一つの項目を、何回の算定と数えるか */
+        fun countOf(quantity: BigDecimal, times: Int): Int = (quantity.toLong().coerceIn(1, MAX_COUNT.toLong()) * times).coerceAtMost(MAX_COUNT.toLong()).toInt()
 
         private fun read(patientId: Long, until: LocalDate, exceptAccountingId: Long, procedures: () -> Op<Boolean>): PastCalculations {
             val exceptDate = SessionAccountingTable.innerJoin(SessionTable, { sessionId }, { id }).select(SessionTable.scheduledAt).where { SessionAccountingTable.id eq exceptAccountingId }.singleOrNull()?.get(SessionTable.scheduledAt)?.toJstDate()
@@ -57,13 +62,13 @@ class PastCalculations private constructor(private val counts: Map<Pair<String, 
                 .map { Triple(it[MedicalProcedureMasterTable.code], it[CalculationHistoryTable.calculatedOn], it[CalculationHistoryTable.scope]) }
             val current = SessionTable.innerJoin(SessionAccountingTable, { id }, { sessionId }).innerJoin(CalculationUnitTable, { SessionAccountingTable.id }, { sessionAccountingId })
                 .innerJoin(CalculationItemTable, { CalculationUnitTable.id }, { calculationUnitId }).innerJoin(MedicalProcedureMasterTable, { CalculationItemTable.medicalProcedureMasterId }, { id })
-                .select(MedicalProcedureMasterTable.code, SessionTable.scheduledAt)
+                .select(MedicalProcedureMasterTable.code, SessionTable.scheduledAt, CalculationItemTable.quantity, CalculationUnitTable.times)
                 .where {
                     (SessionTable.patientId eq patientId) and (SessionAccountingTable.id neq exceptAccountingId) and (SessionTable.scheduledAt less until.plusDays(1).atJst()) and
                         (CalculationItemTable.bundledBy.isNull() or (CalculationItemTable.bundledBy eq CalculationItemBundledBy.なし)) and (CalculationUnitTable.claimType neq CalculationUnitClaimType.算定しない) and procedures()
                 }
-                .map { it[MedicalProcedureMasterTable.code] to it[SessionTable.scheduledAt].toJstDate() }
-            val currentCounts = current.groupingBy { it }.eachCount()
+                .map { (it[MedicalProcedureMasterTable.code] to it[SessionTable.scheduledAt].toJstDate()) to countOf(it[CalculationItemTable.quantity], it[CalculationUnitTable.times]) }
+            val currentCounts = current.groupBy({ it.first }, { it.second }).mapValues { (_, counts) -> counts.sum() }
             // この会計を以前に確定したときの履歴は、数えない。ほかの会計が同じ日にあれば、そちらの項目から数える
             val outpatient = confirmed.filter { it.third == CalculationHistoryScope.外来 && it.second != exceptDate }.groupingBy { it.first to it.second }.eachCount()
             val inpatient = confirmed.filter { it.third == CalculationHistoryScope.入院 }.groupingBy { it.first to it.second }.eachCount()

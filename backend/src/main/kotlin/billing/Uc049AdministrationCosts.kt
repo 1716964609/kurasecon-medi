@@ -41,7 +41,7 @@ private fun reviewOutpatientAdministration(patientId: Long, date: LocalDate) {
     val request = requestsOn(patientId, date).maxByOrNull { it.id } ?: return
     for (session in Sessions.on(date, patientId = patientId)) {
         val accounting = OutpatientAccountings.ofSession(session.id) ?: continue
-        OutpatientAccountings.edit(accounting.id) {
+        OutpatientAccountings.edit(accounting.id, AccountingRevisionTrigger.自動取り込み) {
             importNewAdministrations(request)
             refreshAutomatic()
         }
