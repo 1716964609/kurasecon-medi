@@ -580,9 +580,9 @@ class QueryCountTest : HenryTest() {
         val doctor = clinic.doctor()
         val stay = clinic.admit(clinic.patient(), doctor)
         Masters.register(clinic.admin, "2026-06-01", "medicines" to listOf(Masters.medicine("1", form = "注射")))
-        clinic.inject(doctor, stay, clinic.medicine("1", "架空の注射薬", form = "注射", unit = "mL"))
+        val order = clinic.inject(doctor, stay, clinic.medicine("1", "架空の注射薬", form = "注射", unit = "mL"))
         val task = clinic.admin.query("scheduledTasks", "from" to "2026-06-15", select = "task { id }").rows.single()["task"].recordId
-        assertConstant(clinic.admin.reading("administrationHistory", "taskId" to task, select = "performerName cancelerName record { comment }")) {
+        assertConstant(clinic.admin.reading("administrationHistory", "orderId" to order, select = "event staffName note task { scheduledDate }")) {
             val nurse = clinic.staff(occupation = "看護師")
             nurse.mutate("skipTask", "taskId" to task, "reason" to "架空の理由", select = "status")
             nurse.mutate("cancelAdministration", "taskId" to task, "reason" to "架空の理由", select = "status")
@@ -677,6 +677,30 @@ class QueryCountTest : HenryTest() {
             clinic.admit(clinic.patient(), doctor)
             lines += "${clinic.staff(occupation = "看護師").email},2026-06-01 17:00,2026-06-02 09:00,0,0,いいえ"
             clinic.admin.mutate("importNursingShifts", "wardId" to ward, "yearMonth" to "2026-06", "nightStartsAt" to "17:00", "csv" to lines.joinToString("\n"), select = "registered")
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-014 患者の一覧の絞り込み`() {
+        val clinic = clinic()
+        val select = "patient { hasSameName alerts { __typename } } lastVisitedOn hospitalization { ward { name } room { name } doctor { name } dayNumber }"
+        assertConstant(clinic.admin.reading("patientList", "category" to "入院中", "wardId" to clinic.ward(), select = select)) {
+            val doctor = clinic.doctor()
+            val patient = clinic.patient()
+            clinic.session(patient, doctor)
+            clinic.admit(patient, doctor)
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-030 数値の変更履歴`() {
+        val clinic = clinic()
+        val vitals = clinic.admin.query("measurementCategories", select = "category { id name } items { item { id name } }").rows.first { it["category"].text("name") == "バイタルサイン" }
+        fun values(temperature: Int) = listOf(mapOf("measurementItemId" to vitals["items"][0]["item"].recordId, "value" to "$temperature"))
+        val input = mapOf("measurementCategoryId" to vitals["category"].recordId, "values" to values(35))
+        val record = clinic.admin.mutate("saveMeasurement", "patientId" to clinic.patient(), "input" to input, select = "record { id }")["record"].recordId
+        assertConstant(clinic.admin.reading("measurementRevisions", "measurementRecordId" to record, select = "editedBy revision { content }")) {
+            clinic.staff().mutate("updateMeasurement", "id" to record, "values" to values(36 + it), select = "record { id }")
         }
     }
 }

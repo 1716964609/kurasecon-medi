@@ -29,7 +29,7 @@ class Uc050SkipsTest : HenryTest() {
             nurse.mutate("verifyPerformer", "password" to PASSWORD)
             nurse.mutate("administerManually", "taskId" to task, "input" to mapOf("patientNumber" to "P1", "rpNumber" to 1, "reason" to "架空の故障"), select = select)
         }
-        fun history() = nurse.query("administrationHistory", "taskId" to task, select = "record { result cancelReason canceledAt } performerName cancelerName").rows
+        fun history() = nurse.query("administrationHistory", "orderId" to order, select = "event task { id scheduledDate scheduledTime } rpNumber staffName occurredAt note verifiedByBarcode").rows
     }
 
     @Test
@@ -58,11 +58,10 @@ class Uc050SkipsTest : HenryTest() {
         at("2026-06-15T09:20")
         val canceled = act("cancelAdministration", "患者を間違えて記録した")
         assertEquals("未投与" to true, canceled.text("status") to canceled["record"].isNull)
-        val entry = history().single()
-        assertEquals(listOf<String?>("実施", "患者を間違えて記録した", "2026-06-15T09:20+09:00"), listOf("result", "cancelReason", "canceledAt").map(entry["record"]::text))
-        assertEquals("架空 職員2", entry.text("cancelerName"))
+        val entry = history().first()
+        assertEquals(listOf<String?>("取消", "患者を間違えて記録した", "2026-06-15T09:20+09:00", "架空 職員2"), listOf("event", "note", "occurredAt", "staffName").map(entry::text))
         administer()
-        assertEquals(2, history().size)
+        assertEquals(3, history().size)
         assertEquals("実施済", shown().text("status"))
     }
 
@@ -91,6 +90,23 @@ class Uc050SkipsTest : HenryTest() {
         for (name in listOf("skipTask", "cancelAdministration")) {
             assertEquals("NOT_FOUND", stranger.refused(name, "taskId" to task, "reason" to "架空の理由", select = select).code)
         }
-        assertEquals("NOT_FOUND", stranger.refusedQuery("administrationHistory", "taskId" to task, select = "performerName").code)
+        assertEquals("NOT_FOUND", stranger.refusedQuery("administrationHistory", "orderId" to order, select = "staffName").code)
+    }
+
+    @Test
+    fun `UC-050 A2 BR-238 注射オーダーの実施、スキップ、取消を、取り消した記録も含めて新しい順に並べる`(): Unit = with(Scene()) {
+        assertEquals(0, history().size)
+        administer()
+        at("2026-06-15T09:20")
+        act("cancelAdministration", "架空の取り違え")
+        at("2026-06-15T09:40")
+        act("skipTask", "架空の絶食")
+        assertEquals(
+            listOf(listOf<String?>("スキップ", "2026-06-15T09:40+09:00", "架空の絶食"), listOf("取消", "2026-06-15T09:20+09:00", "架空の取り違え"), listOf("実施", "2026-06-15T09:00+09:00", "架空の故障")),
+            history().map { entry -> listOf("event", "occurredAt", "note").map(entry::text) },
+        )
+        val first = history().last()
+        assertEquals(listOf<String?>("1", "架空 職員2", "false"), listOf("rpNumber", "staffName", "verifiedByBarcode").map(first::text))
+        assertEquals("$task" to "2026-06-15", first["task"].text("id") to first["task"].text("scheduledDate"))
     }
 }

@@ -7,10 +7,22 @@ import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.actor
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.karte.StaffTable
+import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 
-@GraphQLDescription("投与の記録の履歴。取り消したものを含む")
-data class AdministrationHistoryEntry(val record: AdministrationRecord, val performerName: String, val cancelerName: String?)
+enum class AdministrationEvent { 実施, スキップ, 取消 }
+
+@GraphQLDescription("実施履歴の 1 件。取り消した記録は、実施またはスキップの 1 件と、取消の 1 件になる（BR-238）")
+data class AdministrationHistoryEntry(
+    val event: AdministrationEvent,
+    @GraphQLDescription("どの回か。予定の日と時刻を含む") val task: Task,
+    val rpNumber: Int?,
+    val staffName: String,
+    val occurredAt: OffsetDateTime,
+    @GraphQLDescription("備考、スキップの理由、または取消の理由") val note: String?,
+    @GraphQLDescription("三点認証を経たか。取消では空") val verifiedByBarcode: Boolean?,
+)
 
 object Skips {
     /** 今回だけ行わない（BR-117）。予定日を過ぎた投与にも使う（A1） */
@@ -40,12 +52,20 @@ object Skips {
 }
 
 class AdministrationHistoryQuery : Query {
-    @GraphQLDescription("UC-050：1 回の投与の、実施、スキップ、取消の履歴。古い順")
-    fun administrationHistory(taskId: Long): List<AdministrationHistoryEntry> {
-        TaskTable.get(taskId)
-        val records = AdministrationRecordTable.list { AdministrationRecordTable.taskId eq taskId }.sortedBy { it.id }
+    @GraphQLDescription("UC-050 A2：注射オーダーの、実施、スキップ、取消の履歴。新しい順（BR-238）")
+    fun administrationHistory(orderId: Long): List<AdministrationHistoryEntry> {
+        if (OrderTable.get(orderId).kind != OrderKind.注射) reject("注射のオーダーを選んでください")
+        val tasks = TaskTable.list { TaskTable.orderId eq orderId }.associateBy { it.id }
+        val records = AdministrationRecordTable.list { AdministrationRecordTable.taskId inList tasks.keys }
         val staff = StaffTable.listByIds(records.flatMap { listOfNotNull(it.performerId, it.canceledBy) })
-        return records.map { AdministrationHistoryEntry(it, staff.getValue(it.performerId).name, it.canceledBy?.let(staff::getValue)?.name) }
+        val rpNumbers = OrderRpTable.list { OrderRpTable.orderId eq orderId }.associate { it.id to it.rpNumber }
+        return records.flatMap { record ->
+            val task = tasks.getValue(record.taskId)
+            fun entry(event: AdministrationEvent, by: Long, at: OffsetDateTime, note: String?, verified: Boolean?) =
+                AdministrationHistoryEntry(event, task, task.orderRpId?.let(rpNumbers::get), staff.getValue(by).name, at, note, verified)
+            val done = entry(AdministrationEvent.valueOf(record.result.name), record.performerId, record.performedAt, record.comment, record.verifiedByBarcode)
+            listOfNotNull(record.id to done, record.canceledAt?.let { record.id to entry(AdministrationEvent.取消, record.canceledBy ?: record.performerId, it, record.cancelReason, null) })
+        }.sortedWith(compareByDescending<Pair<Long, AdministrationHistoryEntry>> { it.second.occurredAt }.thenByDescending { it.first }.thenByDescending { it.second.event }).map { it.second }
     }
 }
 
