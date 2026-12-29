@@ -6,6 +6,7 @@ import com.sunlightjetrans.henrypoc.Masters.medicine
 import com.sunlightjetrans.henrypoc.Masters.pointExample
 import com.sunlightjetrans.henrypoc.Masters.procedure
 import com.sunlightjetrans.henrypoc.User
+import com.sunlightjetrans.henrypoc.recordId
 import com.sunlightjetrans.henrypoc.rows
 import com.sunlightjetrans.henrypoc.text
 import com.sunlightjetrans.henrypoc.texts
@@ -131,5 +132,35 @@ class Uc009ConfirmRevisionTest : HenryTest() {
         val revision = Masters.register(clinic.admin, "2026-06-01", "procedures" to listOf(procedure("1")))
         assertRule("BR-015", clinic.admin.refused("confirmRevision", "revisionId" to revision, "examples" to emptyList<Any>(), select = confirmed))
         assertEquals("FORBIDDEN", clinic.staff().refused("confirmRevision", "revisionId" to revision, "examples" to listOf(pointExample("1", 100)), select = confirmed).code)
+    }
+
+    @Test
+    fun `UC-009 A2 版が適用日より遅れて確定したら、計算済みの会計を一覧にし、再計算すると差額が分かる`(): Unit = with(OutpatientScene(this)) {
+        val patient = clinic.patient()
+        clinic.insurance(patient)
+        val session = visit(patient)
+        finish(session)
+        val accounting = accounting(session)["accounting"].recordId
+        clerk.mutate("confirmSessionAccounting", "sessionAccountingId" to accounting, select = "difference")
+        val late = Masters.register(clerk, "2026-06-01", "procedures" to listOf(procedure("1", "架空の初診料", 200, "110")), "abolishedCodes" to (2..8).map { "$it" })
+        clerk.mutate("copyCalculationRules", "fromRevisionId" to clerk.query("scoreTableRevisions", select = "id effectiveFrom").rows.first { it.recordId != late }.recordId, "toRevisionId" to late, select = "abolished { id }")
+        Masters.confirm(clerk, late, "1", 200)
+        assertEquals(accounting, clerk.query("accountingsToRecalculate", "revisionId" to late, select = "sessionAccountingId costCalendarId").rows.single()["sessionAccountingId"].asLong())
+        clerk.mutate("recalculateSessionAccounting", "sessionAccountingId" to accounting, select = "totalPoints")
+        assertEquals("300.00", clerk.mutate("confirmSessionAccounting", "sessionAccountingId" to accounting, select = "difference").text("difference"), "1,000 円が 2,000 円になり、3 割の差は 300 円")
+    }
+
+    @Test
+    fun `UC-009 A2 入院のカレンダーも一覧にし、取り込み直すと差額が分かる`(): Unit = with(InpatientScene(this)) {
+        val stay = admit(clinic.patient())
+        night("2026-06-16")
+        at("2026-06-16T10:00")
+        val late = Masters.register(clerk, "2026-06-01", "procedures" to listOf(procedure("10", "架空の一般入院基本料", 1100, "900")), "abolishedCodes" to listOf("6", "7") + (11..18).map { "$it" })
+        clerk.mutate("copyCalculationRules", "fromRevisionId" to clerk.query("scoreTableRevisions", select = "id effectiveFrom").rows.first { it.recordId != late }.recordId, "toRevisionId" to late, select = "abolished { id }")
+        Masters.confirm(clerk, late, "10", 1100)
+        assertEquals(calendarId(stay), clerk.query("accountingsToRecalculate", "revisionId" to late, select = "sessionAccountingId costCalendarId").rows.single()["costCalendarId"].asLong())
+        import(stay, "2026-06-15", "2026-06-15")
+        val latest = clerk.query("costCalendarRevisions", "calendarId" to calendarId(stay), select = "revision { pointDifference }").rows.first()
+        assertEquals(100, latest["revision"]["pointDifference"].asInt())
     }
 }

@@ -146,9 +146,9 @@ private fun accountingsSince(date: LocalDate): List<AccountingToRecalculate> {
     val outpatient = SessionAccountingTable.innerJoin(SessionTable, { sessionId }, { id })
         .select(SessionAccountingTable.id, SessionTable.scheduledAt).where { SessionTable.scheduledAt greaterEq date.atJst() }.orderBy(SessionAccountingTable.id)
         .map { AccountingToRecalculate(sessionAccountingId = it[SessionAccountingTable.id], serviceDate = it[SessionTable.scheduledAt].toJstDate()) }
-    // 年月は「2026-06」の形なので、文字の順と日付の順が同じになる
-    val inpatient = CostCalendarTable.list { CostCalendarTable.yearMonth greaterEq YearMonth.from(date).toString() }
-        .map { AccountingToRecalculate(costCalendarId = it.id, yearMonth = it.yearMonth) }
+    val inpatient = CostCalendarTable.innerJoin(CalculationUnitTable, { id }, { costCalendarId }).innerJoin(CalculationDailyCountTable, { CalculationUnitTable.id }, { calculationUnitId })
+        .select(CostCalendarTable.id, CostCalendarTable.yearMonth).where { CalculationDailyCountTable.serviceDate greaterEq date }.withDistinct().orderBy(CostCalendarTable.id)
+        .map { AccountingToRecalculate(costCalendarId = it[CostCalendarTable.id], yearMonth = it[CostCalendarTable.yearMonth]) }
     return outpatient + inpatient
 }
 

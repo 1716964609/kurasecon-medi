@@ -21,6 +21,7 @@ import com.sunlightjetrans.henrypoc.karte.period
 import com.sunlightjetrans.henrypoc.order.NonInsuredService
 import com.sunlightjetrans.henrypoc.order.NonInsuredServiceSelectiveKind
 import com.sunlightjetrans.henrypoc.order.NonInsuredServiceTable
+import com.sunlightjetrans.henrypoc.karte.WardCatalog
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -220,7 +221,7 @@ object UninsuredConsents {
     fun forRoomOn(stay: Hospitalization, room: Room, date: LocalDate): UninsuredConsent? {
         val consents = collectibleOn(stay.patientId, date).filter { it.hospitalizationId == stay.id && it.roomId != null }
         val rooms = RoomTable.listByIds(consents.mapNotNull { it.roomId })
-        return consents.lastOrNull { consent -> rooms.getValue(consent.roomId!!).let { it.wardId == room.wardId && it.name == room.name } }
+        return consents.lastOrNull { consent -> rooms.getValue(consent.roomId!!).let { it.name == room.name && (it.wardId == room.wardId || WardCatalog.wardOn(it.wardId, date).id == room.wardId) } }
     }
 
     /** 手順 3：同意書。患者が署名する */

@@ -13,7 +13,7 @@ import com.sunlightjetrans.henrypoc.text
 import tools.jackson.databind.JsonNode
 
 const val CALENDAR = "calendar { id yearMonth isLocked } rows { unit { id points times claimType categoryCode isAutoCalculated } insuranceName departmentName items { name isExcluded item { id quantity bundledBy origin unitPrice } } " +
-    "days { date count } totalPoints orderId } conflicts { conflict { id reason } serviceDate orderKind } problems { id severity message serviceDate isDismissed } missingDates totalPoints mealAmount privateAmount"
+    "days { date count } totalPoints orderId } conflicts { conflict { id reason } serviceDate orderKind } problems { id severity message serviceDate isDismissed } missingDates totalPoints mealAmount privateAmount patientAmount burdenProblems charges { insuranceName points burdenRate isLimited insuranceAmount mealAmount privateAmount limitAmount subsidies { name burden } }"
 
 /** 架空の点数表とルールを持つ病院の入院。点数と薬価は、すべて架空の値。食事の金額だけは C-035 の値 */
 class InpatientScene(private val test: HenryTest, extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) {
@@ -49,7 +49,11 @@ class InpatientScene(private val test: HenryTest, extraRules: (Long) -> List<Map
 
     fun fees() = clerk.mutate(
         "updateMealFees", "effectiveFrom" to "2026-06-01",
-        "rows" to listOf("食事（Ⅰ）" to 730, "食事（Ⅰ）流動食のみ" to 665, "食事（Ⅱ）" to 596, "特別食" to 76, "食堂" to 50, "生活療養（Ⅰ）" to 684, "温度・照明・給水" to 398).map { (kind, amount) -> mapOf("kind" to kind, "amount" to "$amount") }, select = "id",
+        "rows" to listOf("食事（Ⅰ）" to 730, "食事（Ⅰ）流動食のみ" to 665, "食事（Ⅱ）" to 596, "特別食" to 76, "食堂" to 50, "生活療養（Ⅰ）" to 684, "温度・照明・給水" to 398).map { (kind, amount) -> mapOf("kind" to kind, "amount" to "$amount") } +
+            // 標準負担額は、架空の値
+            listOf(Triple("食事（Ⅰ）", "一般", 400), Triple("食事（Ⅱ）", "一般", 400), Triple("食事（Ⅱ）", "区分オ", 200), Triple("食事（Ⅱ）", "区分オ（長期入院該当）", 150), Triple("食事（Ⅱ）", "区分ウ", 400))
+                .map { (kind, category, amount) -> mapOf("kind" to kind, "incomeCategory" to category, "amount" to "$amount") },
+        select = "id",
     )
 
     fun standard(notation: String, ward: Long? = null) = clerk.mutate(
@@ -124,6 +128,8 @@ class InpatientScene(private val test: HenryTest, extraRules: (Long) -> List<Map
     fun calendar(stay: Long, month: String = "2026-06"): JsonNode = clerk.query("costCalendar", "id" to calendarId(stay, month), select = CALENDAR)
     fun import(stay: Long, from: String? = null, to: String? = null): JsonNode = clerk.mutate("importInpatientCosts", "hospitalizationId" to stay, "from" to from, "to" to to, select = "id")
 
+    fun JsonNode.unitId(name: String) = row(name)["unit"].recordId
+    fun JsonNode.itemId(name: String) = row(name)["items"].rows.first { it.text("name") == name }["item"].recordId
     fun JsonNode.names(date: String? = null) = this["rows"].rows.filter { row -> date == null || row["days"].rows.any { it.text("date") == date } }.flatMap { it["items"].rows }.map { it.text("name")!! }
     fun JsonNode.row(name: String) = this["rows"].rows.first { row -> row["items"].rows.any { it.text("name") == name } }
     fun JsonNode.days(name: String) = this["rows"].rows.filter { row -> row["items"].rows.any { it.text("name") == name } }.flatMap { it["days"].rows }.associate { it.text("date")!!.takeLast(2) to it["count"].asInt() }.toSortedMap().toMap()

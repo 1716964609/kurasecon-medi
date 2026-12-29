@@ -963,4 +963,21 @@ class QueryCountTest : HenryTest() {
         repeat(3) { overlap() }
         conflicts.assertConstant(few)
     }
+
+    @Test
+    fun `NFR-005 UC-065 日別会計と変更履歴`(): Unit = with(InpatientScene(this)) {
+        val stay = admit(clinic.patient())
+        treat(stay, "6")
+        night("2026-06-16")
+        val id = calendarId(stay)
+        val day = clerk.reading("costCalendarDay", "calendarId" to id, "date" to "2026-06-15", select = "units { items { name } insuranceName orderId } bundledItems { name } problems { message }")
+        val revisions = clerk.reading("costCalendarRevisions", "calendarId" to id, select = "staffName revision { trigger }")
+        fun edit(staff: User, code: String) =
+            staff.mutate("editCalendarDay", "calendarId" to id, "date" to "2026-06-15", "additions" to listOf(mapOf("items" to listOf(mapOf("procedureCode" to code)))), select = "date")
+        edit(clinic.staff(), "7")
+        val before = day.run() to revisions.run()
+        listOf("16", "17", "18").forEach { edit(clinic.staff(), it) }
+        day.assertConstant(before.first)
+        revisions.assertConstant(before.second)
+    }
 }

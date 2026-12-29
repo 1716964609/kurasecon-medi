@@ -9,7 +9,7 @@
 | 主アクター | マスター担当者 |
 | 協力者 | 医事課職員 |
 | ゴール | 施行日当日から新しいルールで計算でき、結果も正しい |
-| 状態 | In Progress |
+| 状態 | Implemented |
 | 対応する要求 | FR-010 計算例との照合後の確定※ |
 | 書き込むエンティティ | SCORE_TABLE_REVISION |
 | 読み取るエンティティ | MEDICAL_PROCEDURE_MASTER、MEDICINE_MASTER、CALCULATION_RULE、COPAYMENT_LIMIT、MEAL_FEE、OTC_SIMILAR_MEDICINE、LONG_LISTED_MEDICINE、DPC_CLASSIFICATION、DPC_HOSPITAL_COEFFICIENT、SESSION_ACCOUNTING、COST_CALENDAR |

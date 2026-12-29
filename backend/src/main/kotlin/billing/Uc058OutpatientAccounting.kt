@@ -4,7 +4,6 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.JobHandler
-import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.toJstDate
 import com.sunlightjetrans.henrypoc.common.validate
@@ -14,13 +13,11 @@ import com.sunlightjetrans.henrypoc.karte.Patient
 import com.sunlightjetrans.henrypoc.karte.PatientTable
 import com.sunlightjetrans.henrypoc.karte.Session
 import com.sunlightjetrans.henrypoc.karte.SessionTable
-import com.sunlightjetrans.henrypoc.order.NonInsuredServiceTable
 import com.sunlightjetrans.henrypoc.order.OrderKind
 import com.sunlightjetrans.henrypoc.order.OrderStatus
 import com.sunlightjetrans.henrypoc.order.Orders
 import java.math.BigDecimal
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.core.inList
 
 @GraphQLDescription("会計に足す項目。診療行為、医薬品、器材、コメント、保険外診療のうち、一つだけを入れる")
 data class CalculationItemInput(
@@ -187,12 +184,12 @@ class OutpatientAccountingMutation : Mutation {
 
     @GraphQLDescription("UC-058 手順 5：算定単位を足す")
     fun addCalculationUnit(sessionAccountingId: Long, input: CalculationUnitInput): SessionAccountingView = edit(sessionAccountingId) {
-        val items = resolve(input.items)
+        val items = CalculationInputs.resolve(this, input.items)
         input.insuranceCombinationId?.let { InsuranceCombinations.requireUsable(it, patient.id, date) }
-        checkUnit(input.times, input.categoryCode)
+        CalculationInputs.checkUnit(input.times, input.categoryCode)
         val invocationId = input.orderId?.let { id -> OutpatientAccountings.syncsOf(session.id).firstOrNull { it.order.id == id }?.invocation?.id ?: reject("この会計に取り込んだオーダーではありません") }
-        val category = input.categoryCode ?: categoryOf(items.first())
-        requireSeparate(category, items)
+        val category = input.categoryCode ?: CalculationInputs.categoryOf(items.first())
+        CalculationInputs.requireSeparate(category, items)
         addUnit(UnitDraft(category, input.times, items), input.insuranceCombinationId ?: defaultCombinationId, invocationId, input.claimType)
     }
 
@@ -200,8 +197,8 @@ class OutpatientAccountingMutation : Mutation {
     fun addCalculationItems(calculationUnitId: Long, items: List<CalculationItemInput>): SessionAccountingView {
         val unit = CalculationUnitTable.get(calculationUnitId)
         return edit(accountingOf(listOf(unit))) {
-            val added = resolve(items)
-            requireSeparate(unit.categoryCode, added)
+            val added = CalculationInputs.resolve(this, items)
+            CalculationInputs.requireSeparate(unit.categoryCode, added)
             CalculationItemTable.addAll(added.map { it.copy(calculationUnitId = unit.id) })
         }
     }
@@ -210,7 +207,7 @@ class OutpatientAccountingMutation : Mutation {
     fun updateCalculationUnit(calculationUnitId: Long, input: CalculationUnitChange): SessionAccountingView = edit(accountingOf(listOf(CalculationUnitTable.get(calculationUnitId)))) {
         val unit = CalculationUnitTable.lock(calculationUnitId)
         input.insuranceCombinationId?.let { InsuranceCombinations.requireUsable(it, patient.id, date) }
-        checkUnit(input.times ?: unit.times, input.categoryCode)
+        CalculationInputs.checkUnit(input.times ?: unit.times, input.categoryCode)
         if (input.categoryCode != null && unit.categoryCode == Categories.NON_INSURED) reject("保険外の費用の診療識別は変えられません")
         CalculationUnitTable.overwrite(
             unit.copy(
@@ -222,7 +219,7 @@ class OutpatientAccountingMutation : Mutation {
 
     @GraphQLDescription("UC-058 手順 5：項目の数量と、コメントに記入した値を変える")
     fun updateCalculationItem(calculationItemId: Long, quantity: BigDecimal? = null, commentValue: String? = null): SessionAccountingView = editItems(listOf(calculationItemId)) { (item) ->
-        quantity?.let(::checkQuantity)
+        quantity?.let(CalculationInputs::checkQuantity)
         CalculationItemTable.overwrite(item.copy(quantity = quantity ?: item.quantity, commentValue = commentValue ?: item.commentValue))
     }
 
@@ -232,7 +229,7 @@ class OutpatientAccountingMutation : Mutation {
     @GraphQLDescription("UC-058 手順 5：項目を、ほかの算定単位に移す")
     fun moveCalculationItems(calculationItemIds: List<Long>, calculationUnitId: Long): SessionAccountingView = editItems(calculationItemIds) { items ->
         val target = units().firstOrNull { it.unit.id == calculationUnitId }?.unit ?: reject("同じ会計の算定単位を選んでください")
-        requireSeparate(target.categoryCode, items)
+        CalculationInputs.requireSeparate(target.categoryCode, items)
         items.forEach { CalculationItemTable.overwrite(it.copy(calculationUnitId = target.id)) }
         removeEmptyUnits()
     }
@@ -268,6 +265,7 @@ class OutpatientAccountingMutation : Mutation {
         val problem = AccountingProblemReportTable.lock(id)
         if (problem.severity == AccountingProblemReportSeverity.`赤（確定できない）`) reject("赤の問題は、直すまで確定できません", "BR-151")
         problem.sessionAccountingId?.let(BatchSettlements::requireNotSettled)
+        problem.costCalendarId?.let(InpatientAccountings::requireUnlocked)
         return AccountingProblemReportTable.save(problem.copy(isDismissed = isDismissed))
     }
 
@@ -284,52 +282,4 @@ class OutpatientAccountingMutation : Mutation {
 
     private fun accountingOf(units: List<CalculationUnit>): Long =
         units.map { it.sessionAccountingId }.distinct().singleOrNull() ?: reject("一つの外来会計の算定単位だけを選んでください")
-
-    private fun checkUnit(times: Int, categoryCode: String?) = validate {
-        check(times in 1..999) { "回数は 1～999 にしてください" }
-        check(categoryCode == null || Regex("[1-9][0-9]").matches(categoryCode)) { "診療識別は 2 桁の数字にしてください" }
-    }
-
-    private fun checkQuantity(quantity: BigDecimal) {
-        if (quantity.signum() <= 0 || quantity > BigDecimal(99999) || quantity.stripTrailingZeros().scale() > 5) reject("数量は 0 より大きく 99999 以下で、小数 5 桁までにしてください")
-    }
-
-    /** 保険外の費用は、保険の点数と分けて計算する */
-    private fun requireSeparate(category: String, items: List<CalculationItem>) {
-        if (items.any { (it.nonInsuredServiceId != null) != (category == Categories.NON_INSURED) }) reject("保険の項目と保険外の費用は、別の算定単位にしてください")
-    }
-
-    private fun OutpatientAccountings.Work.categoryOf(item: CalculationItem): String {
-        val masters = ItemMasters.of(listOf(item))
-        return when {
-            item.nonInsuredServiceId != null -> Categories.NON_INSURED
-            item.medicalProcedureMasterId != null -> Categories.of(masters.procedureOf(item)!!.categoryCode)
-            else -> reject("診療識別を選んでください")
-        }
-    }
-
-    private fun OutpatientAccountings.Work.resolve(inputs: List<CalculationItemInput>): List<CalculationItem> {
-        val procedures = catalog.proceduresOn(inputs.mapNotNull { it.procedureCode }, date)
-        val medicines = catalog.medicinesOn(inputs.mapNotNull { it.medicineCode }, date)
-        val equipment = catalog.equipmentOn(inputs.mapNotNull { it.equipmentCode }, date)
-        val comments = CommentMasterTable.list { CommentMasterTable.code inList inputs.mapNotNull { it.commentCode } }.associateBy { it.code }
-        val services = NonInsuredServiceTable.listByIds(inputs.mapNotNull { it.nonInsuredServiceId }).filterValues { date in Period(it.validFrom, it.validTo) }
-        validate {
-            check(inputs.isNotEmpty()) { "項目を一つ以上選んでください" }
-            for (input in inputs) {
-                val given = listOfNotNull(input.procedureCode, input.medicineCode, input.equipmentCode, input.commentCode, input.nonInsuredServiceId?.toString())
-                check(given.size == 1) { "項目を一つ選んでください" }
-                val isFound = input.procedureCode in procedures || input.medicineCode in medicines || input.equipmentCode in equipment || input.commentCode in comments || input.nonInsuredServiceId in services
-                check(given.size != 1 || isFound) { "$date に使えない項目です：${given.single()}" }
-                check(input.commentCode?.let(comments::get)?.needsValue != true || !input.commentValue.isNullOrBlank()) { "コメント「${comments[input.commentCode]?.text}」に記入する値を入力してください" }
-            }
-        }
-        return inputs.map {
-            checkQuantity(it.quantity)
-            CalculationItem(
-                0, 0, it.procedureCode?.let(procedures::getValue)?.id, it.medicineCode?.let(medicines::getValue)?.id, it.equipmentCode?.let(equipment::getValue)?.id,
-                it.commentCode?.let(comments::getValue)?.id, it.nonInsuredServiceId, null, null, it.quantity, it.commentValue?.ifBlank { null }, null, false, CalculationItemOrigin.手動,
-            )
-        }
-    }
 }

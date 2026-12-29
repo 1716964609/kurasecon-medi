@@ -16,9 +16,8 @@ import com.sunlightjetrans.henrypoc.karte.Hospitalizations
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombinations
 import com.sunlightjetrans.henrypoc.karte.PatientDiseaseScope
 import com.sunlightjetrans.henrypoc.karte.RoomTable
-import com.sunlightjetrans.henrypoc.karte.WardTable
+import com.sunlightjetrans.henrypoc.karte.WardCatalog
 import com.sunlightjetrans.henrypoc.karte.WardWardType
-import com.sunlightjetrans.henrypoc.order.AdministrationRecordTable
 import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
 import com.sunlightjetrans.henrypoc.order.NonInsuredServiceTable
 import com.sunlightjetrans.henrypoc.order.OrderKind
@@ -46,7 +45,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     private val calendarId = work.calendar.id
     private val stay = work.stay
     private val location = work.locationOn(date)
-    private val ward = location?.let { WardTable.get(it.wardId) }
+    private val ward = location?.let { WardCatalog.wardOn(it.wardId, date) }
     private val departmentId = work.departmentOn(date)?.departmentId
     private val notations by lazy { FacilityStandards.notationsOn(date, ward?.id) }
     private val dayNumber = Hospitalizations.dayNumber(stay, date)
@@ -219,6 +218,97 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         }
     }
 
+    // ここから、職員による編集（UC-065）
+
+    private fun ownUnit(id: Long): UnitWithItems = units().firstOrNull { it.unit.id == unitIdOf(id) } ?: reject("$date に、選んだ算定単位はありません。画面を開き直してください")
+
+    /** 算定単位の、この日の分だけを変える。省いたものは変えない */
+    fun change(change: CalendarUnitChange) {
+        val (unit, items) = ownUnit(change.calculationUnitId)
+        if (change.count == 0) return InpatientAccountings.removeUnits(listOf(unit.id))
+        change.insuranceCombinationId?.let { InsuranceCombinations.requireUsable(it, patient.id, date) }
+        change.departmentId?.let(DepartmentTable::get)
+        change.count?.let(::checkCount)
+        CalculationInputs.checkUnit(1, change.categoryCode)
+        if (change.categoryCode != null && change.categoryCode != unit.categoryCode && unit.categoryCode in FIXED_CATEGORIES) reject("保険外と食事の費用の診療識別は変えられません")
+        val count = change.count ?: unit.times
+        CalculationUnitTable.overwrite(
+            unit.copy(
+                times = count, insuranceCombinationId = change.insuranceCombinationId ?: unit.insuranceCombinationId, departmentId = change.departmentId ?: unit.departmentId,
+                categoryCode = change.categoryCode ?: unit.categoryCode, claimType = change.claimType ?: unit.claimType,
+            ),
+        )
+        setDailyCount(unit.id, count)
+        for (part in change.items) {
+            val item = items.firstOrNull { it.id == itemIdOf(part.calculationItemId) } ?: reject("$date に、選んだ項目はありません。画面を開き直してください")
+            part.quantity?.let(CalculationInputs::checkQuantity)
+            if (part.isRemoved) CalculationItemTable.remove(item.id) else CalculationItemTable.overwrite(item.copy(quantity = part.quantity ?: item.quantity, commentValue = part.commentValue ?: item.commentValue))
+        }
+        val added = if (change.addedItems.isEmpty()) emptyList() else CalculationInputs.resolve(this, change.addedItems)
+        CalculationInputs.requireSeparate(change.categoryCode ?: unit.categoryCode, added)
+        CalculationItemTable.addAll(added.map { it.copy(calculationUnitId = unit.id) })
+        removeEmptyUnits()
+    }
+
+    private fun setDailyCount(unitId: Long, count: Int) {
+        val daily = CalculationDailyCountTable.list { (CalculationDailyCountTable.calculationUnitId eq unitId) and (CalculationDailyCountTable.serviceDate eq date) }.single()
+        if (daily.count != count) CalculationDailyCountTable.overwrite(daily.copy(count = count))
+    }
+
+    private fun checkCount(count: Int) {
+        if (count !in 0..InpatientAccountings.MAX_DAILY) reject("1 日の回数は 0～${InpatientAccountings.MAX_DAILY} にしてください")
+    }
+
+    /** 算定単位を手で足す */
+    fun add(input: CalculationUnitInput) {
+        if (input.orderId != null) reject("入院の費用には、根拠のオーダーを付けられません")
+        val items = CalculationInputs.resolve(this, input.items)
+        input.insuranceCombinationId?.let { InsuranceCombinations.requireUsable(it, patient.id, date) }
+        if (input.times < 1) reject("回数は 1 以上にしてください")
+        checkCount(input.times)
+        CalculationInputs.checkUnit(input.times, input.categoryCode)
+        val category = input.categoryCode ?: CalculationInputs.categoryOf(items.first())
+        if (category == Categories.MEAL) reject("食事の費用は、食事のオーダーから取り込んでください")
+        CalculationInputs.requireSeparate(category, items)
+        addUnit(UnitDraft(category, input.times, items), input.insuranceCombinationId ?: defaultCombinationId, null, input.claimType)
+    }
+
+    /** ほかの日の算定単位と同じ内容を、手で足した項目として、この日にも付ける。点数は、この日に有効なマスターのものにする */
+    fun repeat(source: UnitWithItems, count: Int) {
+        if (count == 0) return
+        checkCount(count)
+        val items = CalculationInputs.renewed(this, source.items).map { it.copy(id = 0, origin = CalculationItemOrigin.手動, bundledBy = null) }
+        val usable = InsuranceCombinations.usable(InsuranceCombinations.of(patient.id), date).map { it.record.id }
+        addUnit(UnitDraft(source.unit.categoryCode, count, items), source.unit.insuranceCombinationId.takeIf { it in usable } ?: defaultCombinationId, null, source.unit.claimType)
+    }
+
+    /** この日に、同じ項目の算定単位があるか */
+    fun hasSame(source: UnitWithItems): Boolean {
+        val units = units()
+        val masters = ItemMasters.of(units.flatMap { it.items } + source.items)
+        fun keyOf(target: UnitWithItems) = target.items.map { Triple(masters.codeOf(it) ?: masters.nameOf(it), it.quantity.stripTrailingZeros(), it.commentValue) }.toSet()
+        return units.any { keyOf(it) == keyOf(source) }
+    }
+
+    /** 点数に入れない項目と、それを包括しているもの（A4、FR-111） */
+    fun bundledItems(): List<BundledItem> {
+        val units = units()
+        val masters = ItemMasters.of(units.flatMap { it.items })
+        val containers = engine().containers(presentIn(units, masters))
+        return units.flatMap { target ->
+            target.items.mapNotNull { item ->
+                val reasons = when {
+                    target.unit.claimType == CalculationUnitClaimType.入院料に包括 -> listOf("職員が「入院料に包括」にしています")
+                    target.unit.claimType != CalculationUnitClaimType.自動 -> return@mapNotNull null
+                    item.bundledBy == CalculationItemBundledBy.DPC -> listOf("DPC の分類 ${DpcCodings.classificationCodeOf(stay.id)}")
+                    item.bundledBy == null || item.bundledBy == CalculationItemBundledBy.なし -> return@mapNotNull null
+                    else -> containers[masters.procedureOf(item)?.code].orEmpty().map { it.name }.distinct()
+                }
+                BundledItem(target.unit.id, item.id, masters.nameOf(item), item.bundledBy, reasons)
+            }
+        }
+    }
+
     // ここから、入院の重複（A2）
 
     private val wardKey = SourceKey(CostInvocationSourceKind.病棟の設定, stay.id)
@@ -326,8 +416,10 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
 
     /** 同意があるときだけ計上する。患者ごとに変えた額があれば、それを使う */
     private val roomCharge: RoomCharge by lazy {
-        val room = location?.roomId?.let(RoomTable::get) ?: return@lazy RoomCharge(null, null)
-        val charge = location.roomCharge ?: room.roomCharge
+        val room = location?.roomId?.let { WardCatalog.roomOn(it, date) } ?: return@lazy RoomCharge(null, null)
+        // 入院の記録には、入ったときの病室の額が入っている。それと違う額だけを、患者ごとに変えた額とみなす
+        val isChanged = location.roomCharge != null && location.roomCharge.compareTo(RoomTable.get(location.roomId).roomCharge ?: BigDecimal.ZERO) != 0
+        val charge = if (isChanged) location.roomCharge else room.roomCharge
         if (charge == null || charge.signum() == 0) return@lazy RoomCharge(null, null)
         val consent = UninsuredConsents.forRoomOn(stay, room, date) ?: return@lazy RoomCharge(null, "病室「${room.name}」の室料差額の同意がないので、計上していません（BR-146）")
         val price = UninsuredConsents.roomChargeWithTax(NonInsuredServiceTable.get(consent.nonInsuredServiceId), charge)
@@ -419,6 +511,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         private const val COMMUNITY_CARE_DAYS = 60
         private const val LONG_STAY_DAYS = 90
         private const val WARD_CATEGORY = "9"
+        private val FIXED_CATEGORIES = setOf(Categories.NON_INSURED, Categories.MEAL)
         private const val SPECIFIC_WARD_FEE = "92"
         private val WARD_FEES = setOf("90", SPECIFIC_WARD_FEE)
         private const val NO_ACCOUNTING = 0L

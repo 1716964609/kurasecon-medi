@@ -23,6 +23,7 @@ import com.sunlightjetrans.henrypoc.karte.SubsidyVisit
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.YearMonth
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
@@ -60,22 +61,33 @@ object PatientBurdens {
         var counter: BigDecimal = BigDecimal.ZERO
         var isLimited = false
         val subsidies = mutableListOf<SubsidyCharge>()
+
+        /** 公費ごとの、窓口で受け取った額 */
+        val collected = mutableMapOf<Long, BigDecimal>()
     }
 
     fun of(patient: Patient, accountingId: Long): List<InsuranceCharge> {
-        val entries = entriesUntil(patient.id, accountingId)
-        applyInsurance(patient, entries)
-        applyLimits(patient, entries)
-        entries.forEach { it.counter = Calculators.roundToTen(it.burden) }
-        applySubsidies(entries)
+        val entries = calculate(patient, SessionTable.get(SessionAccountingTable.get(accountingId).sessionId).scheduledAt)
         return entries.filter { it.accountingId == accountingId }.map {
             InsuranceCharge(it.combination.id, it.combination.name, it.points, it.cost, it.rate, it.isLimited, it.subsidies, it.counter)
         }
     }
 
-    /** その月の、この受診までの会計。古い順 */
-    private fun entriesUntil(patientId: Long, accountingId: Long): List<Entry> {
-        val until = SessionTable.get(SessionAccountingTable.get(accountingId).sessionId).scheduledAt
+    private fun calculate(patient: Patient, until: OffsetDateTime): List<Entry> {
+        val entries = entriesUntil(patient.id, until)
+        applyInsurance(patient, entries)
+        applyLimits(patient, entries)
+        entries.forEach { it.counter = Calculators.roundToTen(it.burden) }
+        applySubsidies(entries)
+        return entries
+    }
+
+    /** その月の外来で、公費ごとに受け取った額。入院と同じ上限を使う公費（BR-040、入外通算）の計算に使う */
+    fun collectedIn(patient: Patient, month: YearMonth): Map<Long, List<Pair<LocalDate, BigDecimal>>> =
+        calculate(patient, month.plusMonths(1).atDay(1).atJst().minusNanos(1000)).flatMap { entry -> entry.collected.map { (id, amount) -> id to (entry.date to amount) } }.groupBy({ it.first }, { it.second })
+
+    /** その月の、この日時までの会計。古い順 */
+    private fun entriesUntil(patientId: Long, until: OffsetDateTime): List<Entry> {
         val rows = CalculationUnitTable.innerJoin(SessionAccountingTable, { sessionAccountingId }, { id }).innerJoin(SessionTable, { SessionAccountingTable.sessionId }, { id })
             .selectAll().where {
                 (SessionTable.patientId eq patientId) and (SessionTable.scheduledAt greaterEq until.toJstDate().withDayOfMonth(1).atJst()) and (SessionTable.scheduledAt lessEq until)
@@ -125,7 +137,8 @@ object PatientBurdens {
         }
     }
 
-    private fun limitOf(patient: Patient, applications: List<PatientCeilingAmountApplication>, limits: List<CopaymentLimit>, date: LocalDate): Pair<CopaymentLimit, Boolean>? {
+    /** その日の限度額適用認定に合う上限額と、多数回該当か */
+    fun limitOf(patient: Patient, applications: List<PatientCeilingAmountApplication>, limits: List<CopaymentLimit>, date: LocalDate): Pair<CopaymentLimit, Boolean>? {
         val application = PatientLimitRules.ceilingOn(applications, date) ?: return null
         val group = if (isOver70(patient, date)) CopaymentLimitAgeGroup.`70歳以上` else CopaymentLimitAgeGroup.`70歳未満`
         return limits.firstOrNull { it.ageGroup == group && it.incomeCategory == application.incomeCategory.name }?.let { it to application.isMultipleApplicable }
@@ -160,6 +173,7 @@ object PatientBurdens {
                 entry.burden = amount.claim
                 entry.counter = amount.counter
                 entry.subsidies += SubsidyCharge(name, true, amount.counter)
+                entry.collected[subsidy.id] = amount.counter
             }
         }
     }

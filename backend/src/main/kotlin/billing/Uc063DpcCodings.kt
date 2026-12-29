@@ -7,12 +7,12 @@ import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.ErrorCode
 import com.sunlightjetrans.henrypoc.common.JobHandler
 import com.sunlightjetrans.henrypoc.common.Period
+import com.sunlightjetrans.henrypoc.common.Topic
 import com.sunlightjetrans.henrypoc.common.actor
 import com.sunlightjetrans.henrypoc.common.atJst
 import com.sunlightjetrans.henrypoc.common.contains
 import com.sunlightjetrans.henrypoc.common.enqueue
 import com.sunlightjetrans.henrypoc.common.reject
-import com.sunlightjetrans.henrypoc.common.Topic
 import com.sunlightjetrans.henrypoc.common.toJstDate
 import com.sunlightjetrans.henrypoc.common.validate
 import com.sunlightjetrans.henrypoc.karte.DiseaseView
@@ -29,6 +29,7 @@ import com.sunlightjetrans.henrypoc.karte.WardTable
 import com.sunlightjetrans.henrypoc.karte.WardWardType
 import java.time.LocalDate
 import java.time.YearMonth
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 
@@ -110,6 +111,15 @@ object DpcCodings {
     private const val COMPLICATION = "180040"
 
     fun of(hospitalizationId: Long): DpcCoding? = DpcCodingTable.list { DpcCodingTable.hospitalizationId eq hospitalizationId }.singleOrNull()
+
+    fun classificationCodeOf(hospitalizationId: Long): String = of(hospitalizationId)?.dpcClassificationId?.let(DpcClassificationTable::get)?.code.orEmpty()
+
+    /** その月の包括の点数と、退院月の調整の合計。入院ごと */
+    fun pointsIn(hospitalizationIds: Collection<Long>, yearMonth: String): Map<Long, Int> {
+        val codings = DpcCodingTable.list { DpcCodingTable.hospitalizationId inList hospitalizationIds }.associate { it.id to it.hospitalizationId }
+        if (codings.isEmpty()) return emptyMap()
+        return DpcMonthlyAmountTable.list { (DpcMonthlyAmountTable.dpcCodingId inList codings.keys) and (DpcMonthlyAmountTable.yearMonth eq yearMonth) }.associate { codings.getValue(it.dpcCodingId) to it.points + (it.adjustmentPoints ?: 0) }
+    }
 
     private fun amountsOf(codingId: Long) = DpcMonthlyAmountTable.list { DpcMonthlyAmountTable.dpcCodingId eq codingId }.sortedBy { it.yearMonth }
 

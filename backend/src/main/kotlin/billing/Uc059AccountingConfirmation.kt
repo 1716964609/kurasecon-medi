@@ -11,7 +11,6 @@ import com.sunlightjetrans.henrypoc.karte.PatientTable
 import com.sunlightjetrans.henrypoc.karte.Session
 import com.sunlightjetrans.henrypoc.karte.SessionStatus
 import com.sunlightjetrans.henrypoc.karte.SessionTable
-import com.sunlightjetrans.henrypoc.karte.StaffTable
 import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -161,9 +160,7 @@ class InvoiceQuery : Query {
     @GraphQLDescription("UC-059 BR-158：外来会計の変更履歴。新しい順")
     fun accountingRevisions(sessionAccountingId: Long): List<AccountingRevisionView> {
         SessionAccountingTable.get(sessionAccountingId)
-        val revisions = AccountingRevisionTable.list { AccountingRevisionTable.sessionAccountingId eq sessionAccountingId }.sortedByDescending { it.id }
-        val staff = StaffTable.listByIds(revisions.mapNotNull { it.editedBy })
-        return revisions.map { AccountingRevisionView(it, it.editedBy?.let(staff::getValue)?.name) }
+        return AccountingRevisions.view(AccountingRevisionTable.list { AccountingRevisionTable.sessionAccountingId eq sessionAccountingId })
     }
 
     @GraphQLDescription("UC-059 BR-159：患者の算定履歴。確定した会計だけ。1 年まで")

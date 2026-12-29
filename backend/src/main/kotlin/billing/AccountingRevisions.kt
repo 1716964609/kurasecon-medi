@@ -3,6 +3,7 @@ package com.sunlightjetrans.henrypoc.billing
 import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.actorOrNull
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
+import com.sunlightjetrans.henrypoc.karte.StaffTable
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
 /** 会計のある時点の内容。前後を比べ、変更履歴に残す（BR-158） */
@@ -32,5 +33,11 @@ object AccountingRevisions {
     /** 操作者は、裏側の自動の取り込みでは空 */
     fun add(accountingId: Long?, trigger: AccountingRevisionTrigger, before: AccountingSnapshot, after: AccountingSnapshot, calendarId: Long? = null) {
         AccountingRevisionTable.add(AccountingRevision(0, accountingId, calendarId, actorOrNull()?.staffId, AppClock.now(), trigger, after.totalPoints - before.totalPoints, json.writeValueAsString(after)))
+    }
+
+    /** 新しい順 */
+    fun view(revisions: List<AccountingRevision>): List<AccountingRevisionView> {
+        val staff = StaffTable.listByIds(revisions.mapNotNull { it.editedBy })
+        return revisions.sortedByDescending { it.id }.map { AccountingRevisionView(it, it.editedBy?.let(staff::getValue)?.name) }
     }
 }

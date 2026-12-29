@@ -49,11 +49,15 @@ object InpatientAccountings {
 
     fun stayingDates(stay: Hospitalization, from: LocalDate, to: LocalDate) = datesBetween(from, to).filter { Hospitalizations.isStayingOn(stay, it) }
 
+    /** ロックしたカレンダーは、だれも変えられない（FR-113） */
+    fun requireUnlocked(calendarId: Long): CostCalendar = CostCalendarTable.lock(calendarId).also {
+        if (it.isLocked) reject("${it.yearMonth} のカレンダーはロックされています。先に、ロックを外してください")
+    }
+
     /** カレンダーを直す。変わっていれば、履歴に残す（BR-188） */
     fun <R> edit(calendarId: Long, trigger: AccountingRevisionTrigger, block: Work.() -> R): R {
         serialize("calendar:$calendarId")
-        val calendar = CostCalendarTable.lock(calendarId)
-        if (calendar.isLocked) reject("${calendar.yearMonth} のカレンダーはロックされています。先に、ロックを外してください")
+        val calendar = requireUnlocked(calendarId)
         val before = snapshot(calendarId)
         return Work(calendar).block().also {
             val after = snapshot(calendarId)
@@ -97,15 +101,17 @@ object InpatientAccountings {
         fun locationOn(date: LocalDate) = locations.at(date.plusDays(1).atJst().minusNanos(1000))
         fun departmentOn(date: LocalDate) = departments.on(date)
 
-        /** 一日の分だけを取り出して直し、同じ内容になった算定単位を、ほかの日とまとめ直す */
-        fun <R> day(date: LocalDate, block: InpatientDay.() -> R): R {
+        fun dayFor(date: LocalDate): InpatientDay {
             if (YearMonth.from(date).toString() != calendar.yearMonth || !Hospitalizations.isStayingOn(stay, date)) reject("$date は、このカレンダーの入院の日ではありません")
-            return InpatientDay(this, date).run {
-                separate()
-                block().also {
-                    finish()
-                    merge()
-                }
+            return InpatientDay(this, date)
+        }
+
+        /** 一日の分だけを取り出して直し、同じ内容になった算定単位を、ほかの日とまとめ直す */
+        fun <R> day(date: LocalDate, block: InpatientDay.() -> R): R = dayFor(date).run {
+            separate()
+            block().also {
+                finish()
+                merge()
             }
         }
     }

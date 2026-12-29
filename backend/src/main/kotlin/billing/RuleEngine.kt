@@ -1,5 +1,6 @@
 package com.sunlightjetrans.henrypoc.billing
 
+import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
 import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -166,19 +167,22 @@ class RuleEngine(
     }
 
     /** 包括される行為と、それを含む行為の種類 */
-    fun bundles(present: Collection<CountedProcedure>): Map<String, CalculationItemBundledBy> {
+    fun bundles(present: Collection<CountedProcedure>): Map<String, CalculationItemBundledBy> = containers(present).mapValues { (_, all) -> bundledBy(all.last().categoryCode) }
+
+    /** 包括される行為と、それを含む行為 */
+    fun containers(present: Collection<CountedProcedure>): Map<String, List<MedicalProcedureMaster>> {
         val rules = rulesFor(present.map { it.code }.toSet()).filter { it.record.ruleType == CalculationRuleRuleType.包括 && present.any { p -> p.code == it.code } }
         if (rules.isEmpty()) return emptyMap()
         val past = pastOf(present, rules)
-        val categories = catalog.proceduresOn(rules.mapNotNull { it.related }, date).mapValues { it.value.categoryCode }
+        val related = catalog.proceduresOn(rules.mapNotNull { it.related }, date)
         return rules.filter { rule ->
-            val related = rule.related!!
-            present.any { it.code == related } || when (rule.record.unit) {
-                CalculationRuleUnit.月 -> past.datesOf(related).any { date < it.plusMonths(1) }
-                CalculationRuleUnit.週 -> past.datesOf(related).any { date < it.plusWeeks(1) }
-                else -> past.count(related, date, date, null) > 0
+            val code = rule.related!!
+            present.any { it.code == code } || when (rule.record.unit) {
+                CalculationRuleUnit.月 -> past.datesOf(code).any { date < it.plusMonths(1) }
+                CalculationRuleUnit.週 -> past.datesOf(code).any { date < it.plusWeeks(1) }
+                else -> past.count(code, date, date, null) > 0
             }
-        }.associate { it.code to bundledBy(categories[it.related].orEmpty()) }
+        }.mapNotNull { rule -> related[rule.related]?.let { rule.code to it } }.groupBy({ it.first }, { it.second })
     }
 
     private fun bundledBy(category: String) = when {

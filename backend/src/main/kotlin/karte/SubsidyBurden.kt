@@ -27,6 +27,9 @@ class SubsidyBurden(
     /** 上限額管理票や生活保護の本人支払額など、患者ごとの 1 か月の上限 */
     private val patientLimit: BigDecimal? = null,
 ) {
+    /** 1 日ごとに決まるルールか。入院でも、1 か月をまとめずに、日ごとに計算する */
+    val isDaily: Boolean = rules.any { it.dailyLimit != null || it.monthlyDaysLimit != null || it.calculationType == PublicSubsidyBurdenRuleCalculationType.日上限 }
+
     /** 1 か月の中で積み上がる値 */
     private class Progress(var collected: BigDecimal, var benefit: BigDecimal = BigDecimal.ZERO) {
         val days = mutableSetOf<LocalDate>()

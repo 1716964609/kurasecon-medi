@@ -93,6 +93,10 @@ data class CostCalendarView(
     @GraphQLDescription("出来高の点数。DPC の包括の点数は含まない") val totalPoints: Int,
     @GraphQLDescription("食事と生活療養の費用") val mealAmount: BigDecimal,
     @GraphQLDescription("保険外の金額（税込）") val privateAmount: BigDecimal,
+    @GraphQLDescription("UC-065 手順 6：保険組合せごとの、自己負担額の概算") val charges: List<InpatientCharge>,
+    @GraphQLDescription("DPC の包括の点数") val dpcPoints: Int,
+    @GraphQLDescription("患者が払う額の概算。保険診療、食事、保険外の合計") val patientAmount: BigDecimal,
+    @GraphQLDescription("上限額や標準負担額が登録されていないなど、負担額を計算できない理由") val burdenProblems: List<String>,
 )
 
 object CostCalendarViews {
@@ -119,10 +123,12 @@ object CostCalendarViews {
         val yesterday = AppClock.today().minusDays(1)
         val expected = InpatientAccountings.stayingDates(stay, month.atDay(1), minOf(month.atEndOfMonth(), yesterday))
         val problems = AccountingProblemReportTable.list { AccountingProblemReportTable.costCalendarId eq calendar.id }
+        val patient = PatientTable.get(stay.patientId)
+        val burden = InpatientBurdens.of(patient, calendar)
         return CostCalendarView(
-            calendar, stay, PatientTable.get(stay.patientId), rows, InpatientCostConflicts.view(open).filter { it.hospitalizationId == stay.id && YearMonth.from(it.serviceDate) == month },
+            calendar, stay, patient, rows, InpatientCostConflicts.view(open).filter { it.hospitalizationId == stay.id && YearMonth.from(it.serviceDate) == month },
             problems.sortedWith(compareBy({ it.isDismissed }, { it.severity }, { it.serviceDate }, { it.id })), expected - InpatientAccountings.importedDates(stay.patientId, month.atDay(1), month.atEndOfMonth()),
-            rows.sumOf { it.totalPoints }, mealAmountOf(units), Invoices.privateAmountOf(units, masters),
+            rows.sumOf { it.totalPoints }, mealAmountOf(units), burden.privateAmount, burden.charges, burden.dpcPoints, burden.total, burden.problems,
         )
     }
 
