@@ -554,6 +554,14 @@ data class RehabilitationOrderDetail(
     @GraphQLDescription("理学療法") val hasPt: Boolean,
     @GraphQLDescription("作業療法") val hasOt: Boolean,
     @GraphQLDescription("言語聴覚療法") val hasSt: Boolean,
+    @GraphQLDescription("理学療法の内容と備考") val ptContent: String? = null,
+    @GraphQLDescription("作業療法の内容と備考") val otContent: String? = null,
+    @GraphQLDescription("言語聴覚療法の内容と備考") val stContent: String? = null,
+    @GraphQLDescription("合併症") val complication: String? = null,
+    @GraphQLDescription("禁忌・注意事項") val contraindication: String? = null,
+    @GraphQLDescription("治療方針・ゴール") val goal: String? = null,
+    @GraphQLDescription("実施場所") val location: String? = null,
+    @GraphQLDescription("計画評価の実施日") val planEvaluatedOn: LocalDate? = null,
     @GraphQLDescription("加算の対象") val additionTarget: RehabilitationOrderDetailAdditionTarget? = null,
     @GraphQLDescription("急性期リハビリテーション加算の対象となる状態") val acuteState: String? = null,
     @GraphQLDescription("加算の起算日") val additionStartDate: LocalDate? = null,
@@ -571,6 +579,14 @@ object RehabilitationOrderDetailTable : RecordTable<RehabilitationOrderDetail>("
     val hasPt = bool("has_pt")
     val hasOt = bool("has_ot")
     val hasSt = bool("has_st")
+    val ptContent = varchar("pt_content", 500).nullable()
+    val otContent = varchar("ot_content", 500).nullable()
+    val stContent = varchar("st_content", 500).nullable()
+    val complication = varchar("complication", 500).nullable()
+    val contraindication = varchar("contraindication", 500).nullable()
+    val goal = varchar("goal", 1000).nullable()
+    val location = varchar("location", 100).nullable()
+    val planEvaluatedOn = date("plan_evaluated_on").nullable()
     val additionTarget = enumerationByName("addition_target", 50, RehabilitationOrderDetailAdditionTarget::class).nullable()
     val acuteState = varchar("acute_state", 100).nullable()
     val additionStartDate = date("addition_start_date").nullable()
@@ -589,6 +605,14 @@ object RehabilitationOrderDetailTable : RecordTable<RehabilitationOrderDetail>("
         row[hasPt],
         row[hasOt],
         row[hasSt],
+        row[ptContent],
+        row[otContent],
+        row[stContent],
+        row[complication],
+        row[contraindication],
+        row[goal],
+        row[location],
+        row[planEvaluatedOn],
         row[additionTarget],
         row[acuteState],
         row[additionStartDate],
@@ -605,6 +629,14 @@ object RehabilitationOrderDetailTable : RecordTable<RehabilitationOrderDetail>("
         to[hasPt] = record.hasPt
         to[hasOt] = record.hasOt
         to[hasSt] = record.hasSt
+        to[ptContent] = record.ptContent
+        to[otContent] = record.otContent
+        to[stContent] = record.stContent
+        to[complication] = record.complication
+        to[contraindication] = record.contraindication
+        to[goal] = record.goal
+        to[location] = record.location
+        to[planEvaluatedOn] = record.planEvaluatedOn
         to[additionTarget] = record.additionTarget
         to[acuteState] = record.acuteState
         to[additionStartDate] = record.additionStartDate

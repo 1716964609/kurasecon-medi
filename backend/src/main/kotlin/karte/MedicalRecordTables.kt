@@ -576,6 +576,9 @@ data class MeasurementRecord(
     @GraphQLDescription("分類") val measurementCategoryId: Long,
     @GraphQLDescription("記録日時") val recordedAt: OffsetDateTime,
     @GraphQLDescription("入力者") val recordedBy: Long,
+    @GraphQLDescription("最後に編集した職員") val updatedBy: Long? = null,
+    @GraphQLDescription("最後に編集した日時") val updatedAt: OffsetDateTime? = null,
+    @GraphQLDescription("削除したか") val isDeleted: Boolean,
 )
 
 object MeasurementRecordTable : RecordTable<MeasurementRecord>("measurement_record", "1 回の入力") {
@@ -583,6 +586,9 @@ object MeasurementRecordTable : RecordTable<MeasurementRecord>("measurement_reco
     val measurementCategoryId = long("measurement_category_id")
     val recordedAt = timestampWithTimeZone("recorded_at")
     val recordedBy = long("recorded_by")
+    val updatedBy = long("updated_by").nullable()
+    val updatedAt = timestampWithTimeZone("updated_at").nullable()
+    val isDeleted = bool("is_deleted")
 
     override fun idOf(record: MeasurementRecord) = record.id
     override fun read(row: ResultRow) = MeasurementRecord(
@@ -591,12 +597,49 @@ object MeasurementRecordTable : RecordTable<MeasurementRecord>("measurement_reco
         row[measurementCategoryId],
         row[recordedAt],
         row[recordedBy],
+        row[updatedBy],
+        row[updatedAt],
+        row[isDeleted],
     )
     override fun write(to: UpdateBuilder<*>, record: MeasurementRecord) {
         to[patientId] = record.patientId
         to[measurementCategoryId] = record.measurementCategoryId
         to[recordedAt] = record.recordedAt
         to[recordedBy] = record.recordedBy
+        to[updatedBy] = record.updatedBy
+        to[updatedAt] = record.updatedAt
+        to[isDeleted] = record.isDeleted
+    }
+}
+
+@GraphQLDescription("数値記録物の変更履歴。直す前の内容を 1 件ずつ残す（BR-235）。")
+data class MeasurementRecordRevision(
+    val id: Long = 0,
+    @GraphQLDescription("記録") val measurementRecordId: Long,
+    @GraphQLDescription("編集者") val editedBy: Long,
+    @GraphQLDescription("編集日時") val editedAt: OffsetDateTime,
+    @GraphQLDescription("直す前の記録日時、値、備考") val content: String,
+)
+
+object MeasurementRecordRevisionTable : RecordTable<MeasurementRecordRevision>("measurement_record_revision", "数値記録物の変更履歴") {
+    val measurementRecordId = long("measurement_record_id")
+    val editedBy = long("edited_by")
+    val editedAt = timestampWithTimeZone("edited_at")
+    val content = text("content")
+
+    override fun idOf(record: MeasurementRecordRevision) = record.id
+    override fun read(row: ResultRow) = MeasurementRecordRevision(
+        row[id],
+        row[measurementRecordId],
+        row[editedBy],
+        row[editedAt],
+        row[content],
+    )
+    override fun write(to: UpdateBuilder<*>, record: MeasurementRecordRevision) {
+        to[measurementRecordId] = record.measurementRecordId
+        to[editedBy] = record.editedBy
+        to[editedAt] = record.editedAt
+        to[content] = record.content
     }
 }
 

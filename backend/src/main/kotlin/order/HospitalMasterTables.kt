@@ -171,6 +171,12 @@ data class LabTestMaster(
     @GraphQLDescription("検査機関。登録後は変更できない") val laboratoryName: String? = null,
     @GraphQLDescription("結果の分類") val resultCategory: String? = null,
     @GraphQLDescription("結果の表示順") val sortOrder: Int? = null,
+    @GraphQLDescription("結果の単位") val unit: String? = null,
+    @GraphQLDescription("結果の小数点以下の桁数") val decimalPlaces: Int? = null,
+    @GraphQLDescription("男性の基準値の下限") val maleLowerLimit: BigDecimal? = null,
+    @GraphQLDescription("男性の基準値の上限") val maleUpperLimit: BigDecimal? = null,
+    @GraphQLDescription("女性の基準値の下限") val femaleLowerLimit: BigDecimal? = null,
+    @GraphQLDescription("女性の基準値の上限") val femaleUpperLimit: BigDecimal? = null,
     @GraphQLDescription("請求するか") val isClaimable: Boolean,
     @GraphQLDescription("開始日") val validFrom: LocalDate? = null,
     @GraphQLDescription("終了日") val validTo: LocalDate? = null,
@@ -190,6 +196,12 @@ object LabTestMasterTable : RecordTable<LabTestMaster>("lab_test_master", "検�
     val laboratoryName = varchar("laboratory_name", 200).nullable()
     val resultCategory = varchar("result_category", 100).nullable()
     val sortOrder = integer("sort_order").nullable()
+    val unit = varchar("unit", 20).nullable()
+    val decimalPlaces = integer("decimal_places").nullable()
+    val maleLowerLimit = decimal("male_lower_limit", 12, 4).nullable()
+    val maleUpperLimit = decimal("male_upper_limit", 12, 4).nullable()
+    val femaleLowerLimit = decimal("female_lower_limit", 12, 4).nullable()
+    val femaleUpperLimit = decimal("female_upper_limit", 12, 4).nullable()
     val isClaimable = bool("is_claimable")
     val validFrom = date("valid_from").nullable()
     val validTo = date("valid_to").nullable()
@@ -210,6 +222,12 @@ object LabTestMasterTable : RecordTable<LabTestMaster>("lab_test_master", "検�
         row[laboratoryName],
         row[resultCategory],
         row[sortOrder],
+        row[unit],
+        row[decimalPlaces],
+        row[maleLowerLimit],
+        row[maleUpperLimit],
+        row[femaleLowerLimit],
+        row[femaleUpperLimit],
         row[isClaimable],
         row[validFrom],
         row[validTo],
@@ -228,6 +246,12 @@ object LabTestMasterTable : RecordTable<LabTestMaster>("lab_test_master", "検�
         to[laboratoryName] = record.laboratoryName
         to[resultCategory] = record.resultCategory
         to[sortOrder] = record.sortOrder
+        to[unit] = record.unit
+        to[decimalPlaces] = record.decimalPlaces
+        to[maleLowerLimit] = record.maleLowerLimit
+        to[maleUpperLimit] = record.maleUpperLimit
+        to[femaleLowerLimit] = record.femaleLowerLimit
+        to[femaleUpperLimit] = record.femaleUpperLimit
         to[isClaimable] = record.isClaimable
         to[validFrom] = record.validFrom
         to[validTo] = record.validTo

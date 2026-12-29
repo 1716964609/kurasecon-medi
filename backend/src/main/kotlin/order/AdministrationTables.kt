@@ -197,6 +197,63 @@ object DepartmentReceptionTable : RecordTable<DepartmentReception>("department_r
     }
 }
 
+/** 検体検査の 1 項目の結果。直したときは新しい行を足し、前の行に置き換えた日時を入れる（BR-245）：異常の印。検査した日の基準値で判定する */
+enum class LabTestResultAbnormalFlag { H, L }
+
+/** 検体検査の 1 項目の結果。直したときは新しい行を足し、前の行に置き換えた日時を入れる（BR-245）：入力のしかた */
+enum class LabTestResultSource { 入力, 取り込み }
+
+@GraphQLDescription("検体検査の 1 項目の結果。直したときは新しい行を足し、前の行に置き換えた日時を入れる（BR-245）。")
+data class LabTestResult(
+    val id: Long = 0,
+    @GraphQLDescription("オーダーの項目") val labTestOrderItemId: Long,
+    @GraphQLDescription("結果の項目。親項目をオーダーしたときは子項目") val labTestMasterId: Long,
+    @GraphQLDescription("値") val value: String,
+    @GraphQLDescription("異常の印。検査した日の基準値で判定する") val abnormalFlag: LabTestResultAbnormalFlag? = null,
+    @GraphQLDescription("コメント") val comment: String? = null,
+    @GraphQLDescription("入力のしかた") val source: LabTestResultSource,
+    @GraphQLDescription("入力または取り込みをした職員") val enteredBy: Long,
+    @GraphQLDescription("入力日時") val enteredAt: OffsetDateTime,
+    @GraphQLDescription("新しい結果に置き換えた日時") val replacedAt: OffsetDateTime? = null,
+)
+
+object LabTestResultTable : RecordTable<LabTestResult>("lab_test_result", "検体検査の 1 項目の結果") {
+    val labTestOrderItemId = long("lab_test_order_item_id")
+    val labTestMasterId = long("lab_test_master_id")
+    val value = varchar("value", 100)
+    val abnormalFlag = enumerationByName("abnormal_flag", 1, LabTestResultAbnormalFlag::class).nullable()
+    val comment = varchar("comment", 500).nullable()
+    val sourceColumn = enumerationByName("source", 10, LabTestResultSource::class)
+    val enteredBy = long("entered_by")
+    val enteredAt = timestampWithTimeZone("entered_at")
+    val replacedAt = timestampWithTimeZone("replaced_at").nullable()
+
+    override fun idOf(record: LabTestResult) = record.id
+    override fun read(row: ResultRow) = LabTestResult(
+        row[id],
+        row[labTestOrderItemId],
+        row[labTestMasterId],
+        row[value],
+        row[abnormalFlag],
+        row[comment],
+        row[sourceColumn],
+        row[enteredBy],
+        row[enteredAt],
+        row[replacedAt],
+    )
+    override fun write(to: UpdateBuilder<*>, record: LabTestResult) {
+        to[labTestOrderItemId] = record.labTestOrderItemId
+        to[labTestMasterId] = record.labTestMasterId
+        to[value] = record.value
+        to[abnormalFlag] = record.abnormalFlag
+        to[comment] = record.comment
+        to[sourceColumn] = record.source
+        to[enteredBy] = record.enteredBy
+        to[enteredAt] = record.enteredAt
+        to[replacedAt] = record.replacedAt
+    }
+}
+
 @GraphQLDescription("リハビリの実施記録。")
 data class RehabilitationRecord(
     val id: Long = 0,

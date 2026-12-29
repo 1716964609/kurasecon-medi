@@ -76,4 +76,28 @@ class Uc011LabTestsTest : HenryTest() {
         assertEquals(0, other.query("labTests", "includesAll" to true, select = select).size())
         assertEquals("NOT_FOUND", other.refused("registerLabTest", "input" to mapOf("name" to "子", "parentTestId" to id), select = select).code)
     }
+
+    private val limits = "id unit decimalPlaces resultCategory sortOrder maleLowerLimit maleUpperLimit femaleLowerLimit femaleUpperLimit validTo"
+
+    @Test
+    fun `UC-011 単位、桁数、結果の分類と表示順を登録し、表示順に示す`() {
+        val admin = clinic().admin
+        val input = mapOf("name" to "架空の検査B", "unit" to "g/dL", "decimalPlaces" to 1, "resultCategory" to "架空の血液", "sortOrder" to 2)
+        val saved = admin.mutate("registerLabTest", "input" to input, select = limits)
+        assertEquals(listOf<String?>("g/dL", "1", "架空の血液", "2"), listOf("unit", "decimalPlaces", "resultCategory", "sortOrder").map(saved::text))
+        admin.mutate("registerLabTest", "input" to mapOf("name" to "架空の検査A", "sortOrder" to 1), select = limits)
+        assertEquals(listOf<String?>("架空の検査A", "架空の検査B"), admin.query("labTests", select = select).texts("name"))
+        admin.refused("registerLabTest", "input" to mapOf("name" to "架空", "decimalPlaces" to 6), select = limits)
+    }
+
+    @Test
+    fun `BR-240 基準値は男女それぞれに登録し、片方だけでもよく、変えるときは新しい項目になる`() {
+        val admin = clinic().admin
+        val old = admin.mutate("registerLabTest", "input" to mapOf("name" to "架空", "maleLowerLimit" to "13.5", "maleUpperLimit" to "17.5", "femaleUpperLimit" to "15.0"), select = limits)
+        assertEquals(listOf<String?>("13.5000", "17.5000", null, "15.0000"), listOf("maleLowerLimit", "maleUpperLimit", "femaleLowerLimit", "femaleUpperLimit").map(old::text))
+        assertRule("BR-240", admin.refused("registerLabTest", "input" to mapOf("name" to "架空2", "maleLowerLimit" to "2", "maleUpperLimit" to "1"), select = limits))
+        admin.mutate("changeLabTest", "id" to old.recordId, "effectiveFrom" to "2026-07-01", "input" to mapOf("name" to "架空", "maleUpperLimit" to "18"), select = limits)
+        val all = admin.query("labTests", "includesAll" to true, select = limits).rows
+        assertEquals(listOf("17.5000" to "2026-06-30", "18.0000" to null), all.sortedBy { it.recordId }.map { it.text("maleUpperLimit") to it.text("validTo") })
+    }
 }

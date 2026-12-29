@@ -326,7 +326,7 @@ object Measurements {
             }
         }
         val records = judged.map { (row, values) ->
-            val record = MeasurementRecordTable.add(MeasurementRecord(0, row.patientId, categoryId, row.recordedAt ?: now, actor().staffId))
+            val record = MeasurementRecordTable.add(MeasurementRecord(0, row.patientId, categoryId, row.recordedAt ?: now, actor().staffId, isDeleted = false))
             MeasurementValueTable.addAll(values.map { it.copy(measurementRecordId = record.id) })
             record
         }

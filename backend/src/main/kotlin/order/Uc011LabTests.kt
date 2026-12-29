@@ -11,6 +11,7 @@ import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.requirePermission
 import com.sunlightjetrans.henrypoc.common.validate
 import com.sunlightjetrans.henrypoc.karte.MASTER_EDIT
+import java.math.BigDecimal
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.eq
 
@@ -27,6 +28,12 @@ data class LabTestInput(
     @GraphQLDescription("検査機関。登録後は変えられない（BR-020）") val laboratoryName: String? = null,
     val resultCategory: String? = null,
     val sortOrder: Int? = null,
+    @GraphQLDescription("結果の単位") val unit: String? = null,
+    @GraphQLDescription("結果の小数点以下の桁数") val decimalPlaces: Int? = null,
+    @GraphQLDescription("基準値。片方だけでもよい（BR-240）") val maleLowerLimit: BigDecimal? = null,
+    val maleUpperLimit: BigDecimal? = null,
+    val femaleLowerLimit: BigDecimal? = null,
+    val femaleUpperLimit: BigDecimal? = null,
     val isClaimable: Boolean = true,
     val validFrom: LocalDate? = null,
     val validTo: LocalDate? = null,
@@ -34,7 +41,8 @@ data class LabTestInput(
     internal fun toRecord(from: LocalDate? = validFrom) = LabTestMaster(
         0, institutionId(), name, kana, formalName, jlac10Code, testCode, parentTestId, isOrderable,
         procedureCode?.let { NationalMasterLookup.requireProcedure(it, from ?: AppClock.today()).id },
-        isExternal, laboratoryName, resultCategory, sortOrder, isClaimable, validFrom, validTo,
+        isExternal, laboratoryName, resultCategory?.trim()?.ifEmpty { null }, sortOrder, unit?.trim()?.ifEmpty { null }, decimalPlaces,
+        maleLowerLimit, maleUpperLimit, femaleLowerLimit, femaleUpperLimit, isClaimable, validFrom, validTo,
     )
 }
 
@@ -46,6 +54,12 @@ val labTestMaster = VersionedMaster(
     check = { test ->
         check(test.jlac10Code == null || JLAC10.matches(test.jlac10Code), "BR-019") { "JLAC10 は 17 桁にしてください" }
         check(!test.isExternal || !test.laboratoryName.isNullOrBlank()) { "院外検査には検査機関を入力してください" }
+        check(test.sortOrder == null || test.sortOrder in 1..9999) { "結果の表示順は 1～9999 で入力してください" }
+        check(test.decimalPlaces == null || test.decimalPlaces in 0..5) { "小数点以下の桁数は 0～5 で入力してください" }
+        for ((sex, lower, upper) in listOf(Triple("男性", test.maleLowerLimit, test.maleUpperLimit), Triple("女性", test.femaleLowerLimit, test.femaleUpperLimit))) {
+            check(lower == null || upper == null || lower <= upper, "BR-240") { "${sex}の基準値の下限が、上限より大きくなっています" }
+            check(listOfNotNull(lower, upper).all { it.stripTrailingZeros().scale() <= 4 }, "BR-240") { "基準値は小数 4 桁までにしてください" }
+        }
         val parent = test.parentTestId?.let(LabTestMasterTable::get)
         check(parent?.parentTestId == null) { "親項目には、ほかの項目の子を選べません" }
     },
@@ -73,7 +87,7 @@ class LabTestMutation : Mutation {
         return labTestMaster.register(input.toRecord())
     }
 
-    @GraphQLDescription("UC-011 A1：検査項目を適用日から変える。元の項目は前日で終わり、過去の結果の名称は変わらない")
+    @GraphQLDescription("UC-011 A1、BR-240：検査項目を適用日から変える。元の項目は前日で終わり、過去の結果の名称は変わらない")
     fun changeLabTest(id: Long, effectiveFrom: LocalDate, input: LabTestInput): LabTestMaster {
         requirePermission(MASTER_EDIT)
         val old = LabTestMasterTable.get(id)
