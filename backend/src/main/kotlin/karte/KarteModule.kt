@@ -15,6 +15,4 @@ val karteModule = module {
     single { AccountMutation(get()) } bind Mutation::class
     single { LoginQuery() } bind Query::class
     single { LoginMutation(get()) } bind Mutation::class
-    single { PublicSubsidyQuery() } bind Query::class
-    single { PublicSubsidyMutation() } bind Mutation::class
 }
