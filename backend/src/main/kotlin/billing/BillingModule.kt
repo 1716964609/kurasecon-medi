@@ -23,7 +23,7 @@ val billingModule = module {
     single { ReceiptRemarkQuery() } bind Query::class
     single { CostSyncQuery() } bind Query::class
     single { FacilityStandardQuery() } bind Query::class
-    single { FacilityStandardMutation() } bind Mutation::class
+    single { FacilityStandardMutation(get()) } bind Mutation::class
     single { NursingStaffingQuery() } bind Query::class
     single { NursingStaffingMutation() } bind Mutation::class
     single { NursingNeedQuery() } bind Query::class

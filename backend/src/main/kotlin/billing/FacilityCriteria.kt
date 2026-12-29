@@ -60,6 +60,9 @@ object FacilityCriteria {
         return calculate(FacilityStandards.acceptedOn(month.atEndOfMonth()), month) { true }
     }
 
+    /** まだ届け出ていない施設基準の実績 */
+    fun calculateFor(standard: FacilityStandard, month: YearMonth) = calculate(listOf(standard), month) { true }
+
     private fun calculate(standards: List<FacilityStandard>, month: YearMonth, isTarget: (FacilityCriterion) -> Boolean): List<FacilityCriterionResult> {
         val criteria = criteriaOn(standards.mapNotNull { it.notation }.distinct(), month.atEndOfMonth()).filter(isTarget).groupBy { it.notation }
         return standards.distinctBy { it.notation to it.wardId }.flatMap { standard ->

@@ -56,6 +56,7 @@ data class FacilityCriterionInput(
     val threshold: BigDecimal,
     val comparison: FacilityCriterionComparison,
     val toleranceMonths: Int? = null,
+    @GraphQLDescription("届け出るときに使う様式") val formNumber: String? = null,
     val rounding: FacilityCriterionRounding,
     val effectiveFrom: LocalDate,
     val effectiveTo: LocalDate? = null,
@@ -303,7 +304,7 @@ class CalculationRuleMutation : Mutation {
         return FacilityCriterionTable.add(
             FacilityCriterion(
                 0, input.notation, input.name, input.formula, input.exclusion, input.periodType, input.threshold, input.comparison,
-                input.toleranceMonths, input.rounding, input.effectiveFrom, input.effectiveTo,
+                input.toleranceMonths, input.formNumber?.ifBlank { null }, input.rounding, input.effectiveFrom, input.effectiveTo,
             ),
         )
     }

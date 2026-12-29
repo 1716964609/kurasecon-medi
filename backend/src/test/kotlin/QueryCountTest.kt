@@ -789,4 +789,18 @@ class QueryCountTest : HenryTest() {
             clinic.admin.mutate("enterCriterionResult", "facilityStandardId" to standard, "facilityCriterionId" to criterion, "yearMonth" to "2026-06", "numerator" to "10", "denominator" to "100", select = "id")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-056 届出の条件と実績`() {
+        val clinic = clinic()
+        val filing = clinic.admin.mutate("prepareFacilityFiling", "input" to mapOf("name" to "架空の加算", "notation" to "架空加算"), select = "standard { id }")["standard"].recordId
+        assertConstant(clinic.admin.reading("facilityFiling", "id" to filing, select = "criteria { criterion { name } result { value } shortage }")) {
+            val criterion = clinic.admin.mutate(
+                "registerFacilityCriterion", "input" to mapOf(
+                    "notation" to "架空加算", "name" to "架空の条件$it", "formula" to "架空の率", "periodType" to "直近１月", "threshold" to "50", "comparison" to "以上", "rounding" to "なし", "effectiveFrom" to "2026-04-01",
+                ), select = "id",
+            ).recordId
+            clinic.admin.mutate("enterCriterionResult", "facilityStandardId" to filing, "facilityCriterionId" to criterion, "yearMonth" to "2026-05", "numerator" to "10", "denominator" to "100", select = "id")
+        }
+    }
 }

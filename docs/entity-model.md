@@ -619,6 +619,7 @@ Henry を使う職員（ユーザー）。
 | threshold | 基準値 | Decimal | 10,3 | Not Null, Min: 0, Max: 999999 |
 | comparison | 比較の方法 | String | 10 | Not Null, Values: 以上, 以下, 未満 |
 | tolerance_months | 一時的な変動が認められる月数。この規定がなければ空 | Integer | 10 | Optional, Min: 1, Max: 3 |
+| form_number | 届け出るときに使う様式 ※ | String | 20 | Optional |
 | rounding | 端数処理 | String | 20 | Not Null, Values: 切上げ, 切捨て, 四捨五入, なし |
 | effective_from | 適用開始日 | Date | - | Not Null |
 | effective_to | 適用終了日 | Date | - | Optional |
@@ -2490,6 +2491,11 @@ Rp の中の薬品または器材。
 | notation | 略称（例：「療養１」「感染対策１」） ※ | String | 50 | Optional |
 | nursing_ratio | 看護配置の区分。患者何人に看護職員 1 人か（7 対 1 なら 7） ※ | Integer | 10 | Optional, Min: 1, Max: 30 |
 | nursing_need_type | 看護必要度の評価票の種類。切り替えは 4 月と 10 月だけにできる（BR-138） ※ | String | 1 | Optional, Values: Ⅰ, Ⅱ |
+| covered_notations | この届出で算定できる、同じグループのほかの区分の略称。改行で区切る（BR-143） ※ | String | 500 | Optional |
+| previous_standard_id | 変更の届出で置き換えた、前の施設基準 ※ | Long | 19 | Optional, Foreign Key (FACILITY_STANDARD.id) |
+| submitted_on | 提出日 ※ | Date | - | Optional |
+| returned_reason | 補正または不受理の理由 ※ | String | 500 | Optional |
+| copy_storage_key | 届出書と添付資料の写しの場所（BR-145） ※ | String | 500 | Optional |
 | acceptance_number | 受理番号 ※ | String | 20 | Optional |
 | accepted_on | 受理日 ※ | Date | - | Optional |
 | status | 届出の状態 ※ | String | 20 | Optional, Values: 準備中, 審査中, 受理, 停止中, 辞退 |

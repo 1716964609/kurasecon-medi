@@ -201,6 +201,7 @@ data class FacilityCriterion(
     @GraphQLDescription("基準値") val threshold: BigDecimal,
     @GraphQLDescription("比較の方法") val comparison: FacilityCriterionComparison,
     @GraphQLDescription("一時的な変動が認められる月数。この規定がなければ空") val toleranceMonths: Int? = null,
+    @GraphQLDescription("届け出るときに使う様式") val formNumber: String? = null,
     @GraphQLDescription("端数処理") val rounding: FacilityCriterionRounding,
     @GraphQLDescription("適用開始日") val effectiveFrom: LocalDate,
     @GraphQLDescription("適用終了日") val effectiveTo: LocalDate? = null,
@@ -215,6 +216,7 @@ object FacilityCriterionTable : RecordTable<FacilityCriterion>("facility_criteri
     val threshold = decimal("threshold", 10, 3)
     val comparison = enumerationByName("comparison", 10, FacilityCriterionComparison::class)
     val toleranceMonths = integer("tolerance_months").nullable()
+    val formNumber = varchar("form_number", 20).nullable()
     val rounding = enumerationByName("rounding", 20, FacilityCriterionRounding::class)
     val effectiveFrom = date("effective_from")
     val effectiveTo = date("effective_to").nullable()
@@ -230,6 +232,7 @@ object FacilityCriterionTable : RecordTable<FacilityCriterion>("facility_criteri
         row[threshold],
         row[comparison],
         row[toleranceMonths],
+        row[formNumber],
         row[rounding],
         row[effectiveFrom],
         row[effectiveTo],
@@ -243,6 +246,7 @@ object FacilityCriterionTable : RecordTable<FacilityCriterion>("facility_criteri
         to[threshold] = record.threshold
         to[comparison] = record.comparison
         to[toleranceMonths] = record.toleranceMonths
+        to[formNumber] = record.formNumber
         to[rounding] = record.rounding
         to[effectiveFrom] = record.effectiveFrom
         to[effectiveTo] = record.effectiveTo

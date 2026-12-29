@@ -226,6 +226,11 @@ data class FacilityStandard(
     @GraphQLDescription("略称（例：「療養１」「感染対策１」）") val notation: String? = null,
     @GraphQLDescription("看護配置の区分。患者何人に看護職員 1 人か（7 対 1 なら 7）") val nursingRatio: Int? = null,
     @GraphQLDescription("看護必要度の評価票の種類。切り替えは 4 月と 10 月だけにできる（BR-138）") val nursingNeedType: FacilityStandardNursingNeedType? = null,
+    @GraphQLDescription("この届出で算定できる、同じグループのほかの区分の略称。改行で区切る（BR-143）") val coveredNotations: String? = null,
+    @GraphQLDescription("変更の届出で置き換えた、前の施設基準") val previousStandardId: Long? = null,
+    @GraphQLDescription("提出日") val submittedOn: LocalDate? = null,
+    @GraphQLDescription("補正または不受理の理由") val returnedReason: String? = null,
+    @GraphQLDescription("届出書と添付資料の写しの場所（BR-145）") val copyStorageKey: String? = null,
     @GraphQLDescription("受理番号") val acceptanceNumber: String? = null,
     @GraphQLDescription("受理日") val acceptedOn: LocalDate? = null,
     @GraphQLDescription("届出の状態") val status: FacilityStandardStatus? = null,
@@ -243,6 +248,11 @@ object FacilityStandardTable : RecordTable<FacilityStandard>("facility_standard"
     val notation = varchar("notation", 50).nullable()
     val nursingRatio = integer("nursing_ratio").nullable()
     val nursingNeedType = enumerationByName("nursing_need_type", 1, FacilityStandardNursingNeedType::class).nullable()
+    val coveredNotations = varchar("covered_notations", 500).nullable()
+    val previousStandardId = long("previous_standard_id").nullable()
+    val submittedOn = date("submitted_on").nullable()
+    val returnedReason = varchar("returned_reason", 500).nullable()
+    val copyStorageKey = varchar("copy_storage_key", 500).nullable()
     val acceptanceNumber = varchar("acceptance_number", 20).nullable()
     val acceptedOn = date("accepted_on").nullable()
     val status = enumerationByName("status", 20, FacilityStandardStatus::class).nullable()
@@ -261,6 +271,11 @@ object FacilityStandardTable : RecordTable<FacilityStandard>("facility_standard"
         row[notation],
         row[nursingRatio],
         row[nursingNeedType],
+        row[coveredNotations],
+        row[previousStandardId],
+        row[submittedOn],
+        row[returnedReason],
+        row[copyStorageKey],
         row[acceptanceNumber],
         row[acceptedOn],
         row[status],
@@ -277,6 +292,11 @@ object FacilityStandardTable : RecordTable<FacilityStandard>("facility_standard"
         to[notation] = record.notation
         to[nursingRatio] = record.nursingRatio
         to[nursingNeedType] = record.nursingNeedType
+        to[coveredNotations] = record.coveredNotations
+        to[previousStandardId] = record.previousStandardId
+        to[submittedOn] = record.submittedOn
+        to[returnedReason] = record.returnedReason
+        to[copyStorageKey] = record.copyStorageKey
         to[acceptanceNumber] = record.acceptanceNumber
         to[acceptedOn] = record.acceptedOn
         to[status] = record.status

@@ -156,7 +156,8 @@ object FacilityChecks {
 
     fun enter(standardId: Long, criterionId: Long, yearMonth: String, numerator: BigDecimal, denominator: BigDecimal): FacilityCriterionResult {
         val month = requireFinished(yearMonth)
-        val standard = requireStandard(standardId, month)
+        // 届け出る前の施設基準にも、実績を入れられる（UC-056 手順 2）
+        val standard = FacilityStandardTable.get(standardId).takeIf { it.status == FacilityStandardStatus.準備中 } ?: requireStandard(standardId, month)
         val criterion = requireCriterion(criterionId, standard)
         if (FacilityCriteria.isAutomatic(criterion)) reject("この条件は、実績から自動で計算します")
         if (numerator.signum() < 0 || denominator.signum() <= 0) reject("分子は 0 以上、分母は 0 より大きい数にしてください")
@@ -194,7 +195,8 @@ object FacilityChecks {
         val ended = FacilityStandardTable.save(old.copy(validTo = from.minusDays(1)))
         val replacement = FacilityStandardTable.add(
             FacilityStandard(
-                0, institutionId(), old.wardId, input.name.trim(), input.notation?.ifBlank { null }, input.nursingRatio, input.nursingNeedType, status = FacilityStandardStatus.審査中, validFrom = from,
+                0, institutionId(), old.wardId, input.name.trim(), input.notation?.ifBlank { null }, input.nursingRatio, input.nursingNeedType, previousStandardId = old.id,
+                submittedOn = submittedOn, status = FacilityStandardStatus.審査中, validFrom = from,
             ),
         )
         FacilityTasks.completeChange(old, submittedOn, formNumber?.ifBlank { null }, actor().staffId)

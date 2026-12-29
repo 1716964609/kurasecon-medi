@@ -8,7 +8,7 @@
 | 領域 | 施設基準 |
 | 主アクター | 医事課職員 |
 | ゴール | 届出が受理された加算だけを算定する |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-084 届出台帳※ |
 | 書き込むエンティティ | FACILITY_STANDARD |
 | 読み取るエンティティ | FACILITY_CRITERION、FACILITY_CRITERION_RESULT |
