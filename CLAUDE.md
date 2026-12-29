@@ -1,0 +1,34 @@
+# Henry-PoC
+
+病院向け電子カルテ・オーダー・レセコンの個人 POC。AI Unified Process（AIUP）で進める。
+
+## 仕様
+
+- 正は `docs/`。vision、requirements、entity-model、use-cases、traceability がある。
+- 実装はユースケース（UC）単位で行う。着手前に、その UC と、対応する要求、使うエンティティを読む。
+- 仕様にないことは推測で実装せず、質問する。
+- 仕様を変えるときは、先に `docs/` を直して承認を得てから、コードを直す。
+- 仕様、コード、テストは同じコミットに入れる。
+
+## 構成
+
+- `backend/`：Kotlin、Ktor、Koin、Exposed、PostgreSQL 18
+- パッケージは `com.sunlightjetrans.henrypoc`。その下を `karte`、`order`、`billing`（レセコン）に分ける。
+- 依存は billing → order → karte の一方向だけ。逆方向は PostgreSQL のキューで通知する（C-002）。
+
+## 守ること
+
+- 金額と点数に Double と Float を使わない。Kotlin は BigDecimal、PostgreSQL は numeric（NFR-025）。
+- 端数処理は、ルールで定められた段階でだけ行う（NFR-025）。
+- マスターは有効期間ごとに保存し、上書きしない（NFR-035）。
+- オーダーの種類は sealed 型で表す（NFR-041）。
+- 医療機関ごとのデータを持つ表には RLS を付け、FORCE ROW LEVEL SECURITY も指定する（NFR-011）。
+- 患者データはすべて架空のものを使う（C-004）。ログに患者氏名を出さない（NFR-022）。
+- 外部システムには接続せず、アプリ内のシミュレーターを使う（C-003）。
+- パスワードと API キーをコミットしない。このリポジトリは公開である。
+
+## テスト
+
+- テスト名に UC または BR の番号を付ける（NFR-044）。
+- 内部構造ではなく、業務の言葉で書く（NFR-043）。
+- 実装後は `backend/` で `./gradlew build` を通す。PostgreSQL の起動が必要。
