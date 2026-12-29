@@ -30,6 +30,8 @@ class Problems {
         if (!isValid) add(reason(), rule)
     }
 
+    fun forEachReason(block: (String, String?) -> Unit) = reasons.forEach { block(it, rule) }
+
     fun throwIfAny() {
         if (reasons.isNotEmpty()) throw BusinessException(ErrorCode.INVALID, reasons.toList(), rule)
     }

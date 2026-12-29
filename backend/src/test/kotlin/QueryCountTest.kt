@@ -295,4 +295,34 @@ class QueryCountTest : HenryTest() {
             }
         }
     }
+
+    @Test
+    fun `NFR-005 UC-030 数値と評価`() {
+        val clinic = clinic()
+        val admin = clinic.admin
+        val patient = clinic.patient()
+        val ward = clinic.ward()
+        val stay = clinic.admit(patient, clinic.doctor(), "2026-06-01")
+        val vitals = admin.query("measurementCategories", select = "category { id } items { item { id } }")[0]
+        val category = vitals["category"].recordId
+        val item = vitals["items"][0]["item"].recordId
+        assertConstant(
+            admin.reading("measurementCategories", select = "category { name } items { item { name } options { label } normalRanges { id } }"),
+            admin.reading("measurementSheet", "patientId" to patient, "measurementCategoryId" to category, select = "items { item { name } isVisible normalRange { id } }"),
+            admin.reading("wardMeasurementSheets", "wardId" to ward, "measurementCategoryId" to category, select = "patient { name } items { item { name } }"),
+            admin.reading("measurements", "patientId" to patient, "from" to "2026-06-01", "to" to "2026-06-30", select = "recordedBy values { value }"),
+            admin.reading("medicalCategories", "hospitalizationId" to stay, select = "id"),
+        ) {
+            val new = admin.mutate("registerMeasurementCategory", "name" to "架空の表$it", "sortOrder" to 10, select = "id").recordId
+            for (id in listOf(category, new)) {
+                val input = mapOf("name" to "架空の項目$it", "inputType" to "単一選択", "options" to listOf(mapOf("label" to "あり")))
+                admin.mutate("registerMeasurementItem", "measurementCategoryId" to id, "input" to input, select = "id")
+            }
+            val value = mapOf("measurementCategoryId" to category, "values" to listOf(mapOf("measurementItemId" to item, "value" to "36.5")))
+            clinic.staff().mutate("saveMeasurement", "patientId" to patient, "input" to value, select = "recordedBy")
+            clinic.admit(clinic.patient(), clinic.doctor())
+            val grade = mapOf("targetCategory" to "架空", "medicalCategory" to 1, "startDate" to "2026-06-0$it", "endDate" to "2026-06-0$it")
+            admin.mutate("registerMedicalCategory", "hospitalizationId" to stay, "input" to grade, select = "id")
+        }
+    }
 }

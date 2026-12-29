@@ -1809,7 +1809,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 
 ### NORMAL_RANGE
 
-年齢区分ごとの正常範囲。
+年齢区分ごとの正常範囲。変わっても上書きせず、実施した日の範囲で異常を判定する（BR-071）※。
 
 所管：カルテ。書き込み：UC-030。
 
@@ -1820,6 +1820,8 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | age_group | 区分 | String | 10 | Not Null, Values: 成人, 学童, 幼児, 乳児 |
 | lower_limit | 下限 | Decimal | 10,2 | Optional |
 | upper_limit | 上限 | Decimal | 10,2 | Optional |
+| valid_from | 使い始める日 ※ | Date | - | Not Null |
+| valid_to | 使い終わる日 ※ | Date | - | Optional |
 
 ### PATIENT_MEASUREMENT_ITEM_VISIBILITY
 

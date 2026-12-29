@@ -57,4 +57,6 @@ val karteModule = module {
     single { DiseaseMutation() } bind Mutation::class
     single { PrecautionQuery() } bind Query::class
     single { PrecautionMutation() } bind Mutation::class
+    single { MeasurementQuery() } bind Query::class
+    single { MeasurementMutation() } bind Mutation::class
 }

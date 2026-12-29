@@ -9,7 +9,7 @@
 | 主アクター | 看護師 |
 | 協力者 | システム管理者 |
 | ゴール | 変化がすぐに目に入る |
-| 状態 | Open |
+| 状態 | In Progress |
 | 対応する要求 | FR-047 バイタルサイン、FR-048 バイタルの一括入力、FR-049 独自の評価表、FR-050 ADL と医療区分 |
 | 書き込むエンティティ | MEASUREMENT_CATEGORY、MEASUREMENT_ITEM、MEASUREMENT_ITEM_OPTION、NORMAL_RANGE、PATIENT_MEASUREMENT_ITEM_VISIBILITY、MEASUREMENT_RECORD、MEASUREMENT_VALUE、HOSPITALIZATION_MEDICAL_CATEGORY |
 | 読み取るエンティティ | WARD、PATIENT、HOSPITALIZATION |

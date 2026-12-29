@@ -500,16 +500,18 @@ object MeasurementItemOptionTable : RecordTable<MeasurementItemOption>("measurem
     }
 }
 
-/** 年齢区分ごとの正常範囲：区分 */
+/** 年齢区分ごとの正常範囲。変わっても上書きせず、実施した日の範囲で異常を判定する（BR-071）※：区分 */
 enum class NormalRangeAgeGroup { 成人, 学童, 幼児, 乳児 }
 
-@GraphQLDescription("年齢区分ごとの正常範囲。")
+@GraphQLDescription("年齢区分ごとの正常範囲。変わっても上書きせず、実施した日の範囲で異常を判定する（BR-071）※。")
 data class NormalRange(
     val id: Long = 0,
     @GraphQLDescription("項目") val measurementItemId: Long,
     @GraphQLDescription("区分") val ageGroup: NormalRangeAgeGroup,
     @GraphQLDescription("下限") val lowerLimit: BigDecimal? = null,
     @GraphQLDescription("上限") val upperLimit: BigDecimal? = null,
+    @GraphQLDescription("使い始める日") val validFrom: LocalDate,
+    @GraphQLDescription("使い終わる日") val validTo: LocalDate? = null,
 )
 
 object NormalRangeTable : RecordTable<NormalRange>("normal_range", "年齢区分ごとの正常範囲") {
@@ -517,6 +519,8 @@ object NormalRangeTable : RecordTable<NormalRange>("normal_range", "年齢区分
     val ageGroup = enumerationByName("age_group", 10, NormalRangeAgeGroup::class)
     val lowerLimit = decimal("lower_limit", 10, 2).nullable()
     val upperLimit = decimal("upper_limit", 10, 2).nullable()
+    val validFrom = date("valid_from")
+    val validTo = date("valid_to").nullable()
 
     override fun idOf(record: NormalRange) = record.id
     override fun read(row: ResultRow) = NormalRange(
@@ -525,12 +529,16 @@ object NormalRangeTable : RecordTable<NormalRange>("normal_range", "年齢区分
         row[ageGroup],
         row[lowerLimit],
         row[upperLimit],
+        row[validFrom],
+        row[validTo],
     )
     override fun write(to: UpdateBuilder<*>, record: NormalRange) {
         to[measurementItemId] = record.measurementItemId
         to[ageGroup] = record.ageGroup
         to[lowerLimit] = record.lowerLimit
         to[upperLimit] = record.upperLimit
+        to[validFrom] = record.validFrom
+        to[validTo] = record.validTo
     }
 }
 

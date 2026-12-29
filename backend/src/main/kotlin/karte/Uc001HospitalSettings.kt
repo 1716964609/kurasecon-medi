@@ -124,6 +124,7 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
                 .filter { it != StaffPermissionPermission.定期処方締切の設定 || staff.role == StaffRole.医師 }
                 .forEach { StaffPermissionTable.add(StaffPermission(0, staff.id, it, staff.id)) }
             DocumentTypes.addFixed()
+            Measurements.addStandard()
             identityProvider.invite(staff.email, id)
             MedicalInstitutionTable.get(id)
         }
