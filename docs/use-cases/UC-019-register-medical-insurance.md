@@ -8,7 +8,7 @@
 | 領域 | 保険・資格 |
 | 主アクター | 医事課職員 |
 | ゴール | 患者の実際の保険で会計を計算する |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-023 保険の登録、FR-024 年齢による切り替えと通知、FR-025 特別療養費 |
 | 書き込むエンティティ | PATIENT_HEALTH_INSURANCE、PATIENT_ACCIDENT_INSURANCE、INSURANCE_COMBINATION |
 | 読み取るエンティティ | PATIENT |

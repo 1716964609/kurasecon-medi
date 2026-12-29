@@ -32,4 +32,6 @@ val karteModule = module {
     single { QualificationSimulatorMutation(get()) } bind Mutation::class
     single { QualificationDeclarationQuery() } bind Query::class
     single { QualificationDeclarationMutation() } bind Mutation::class
+    single { InsuranceQuery() } bind Query::class
+    single { InsuranceMutation() } bind Mutation::class
 }
