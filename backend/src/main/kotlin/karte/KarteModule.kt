@@ -36,4 +36,6 @@ val karteModule = module {
     single { InsuranceMutation() } bind Mutation::class
     single { PatientSubsidyQuery() } bind Query::class
     single { PatientSubsidyMutation() } bind Mutation::class
+    single { PatientLimitQuery() } bind Query::class
+    single { PatientLimitMutation() } bind Mutation::class
 }

@@ -8,7 +8,7 @@
 | 領域 | 保険・資格 |
 | 主アクター | 医事課職員 |
 | ゴール | 自己負担額が上限で止まり、減免期間中は患者に請求しない |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-029 限度額適用認定、FR-030 減免と徴収猶予、FR-031 介護保険 |
 | 書き込むエンティティ | PATIENT_CEILING_AMOUNT_APPLICATION、PATIENT_BURDEN_EXEMPTION、PATIENT_CARE_INSURANCE |
 | 読み取るエンティティ | PATIENT |
