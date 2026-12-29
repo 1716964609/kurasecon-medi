@@ -108,6 +108,7 @@ data class AdministrationRecord(
     @GraphQLDescription("備考。スキップのときと認証していないときは必須") val comment: String? = null,
     @GraphQLDescription("取消日時") val canceledAt: OffsetDateTime? = null,
     @GraphQLDescription("取消の理由") val cancelReason: String? = null,
+    @GraphQLDescription("取り消した職員") val canceledBy: Long? = null,
 )
 
 object AdministrationRecordTable : RecordTable<AdministrationRecord>("administration_record", "1 回の実施またはスキップの記録") {
@@ -119,6 +120,7 @@ object AdministrationRecordTable : RecordTable<AdministrationRecord>("administra
     val comment = varchar("comment", 1000).nullable()
     val canceledAt = timestampWithTimeZone("canceled_at").nullable()
     val cancelReason = varchar("cancel_reason", 500).nullable()
+    val canceledBy = long("canceled_by").nullable()
 
     override fun idOf(record: AdministrationRecord) = record.id
     override fun read(row: ResultRow) = AdministrationRecord(
@@ -131,6 +133,7 @@ object AdministrationRecordTable : RecordTable<AdministrationRecord>("administra
         row[comment],
         row[canceledAt],
         row[cancelReason],
+        row[canceledBy],
     )
     override fun write(to: UpdateBuilder<*>, record: AdministrationRecord) {
         to[taskId] = record.taskId
@@ -141,6 +144,7 @@ object AdministrationRecordTable : RecordTable<AdministrationRecord>("administra
         to[comment] = record.comment
         to[canceledAt] = record.canceledAt
         to[cancelReason] = record.cancelReason
+        to[canceledBy] = record.canceledBy
     }
 }
 

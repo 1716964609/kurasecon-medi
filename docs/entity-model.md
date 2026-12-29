@@ -2287,6 +2287,7 @@ Rp の中の薬品または器材。
 | comment | 備考。スキップのときと認証していないときは必須 | String | 1000 | Optional |
 | canceled_at | 取消日時 | DateTime | - | Optional |
 | cancel_reason | 取消の理由 | String | 500 | Optional |
+| canceled_by | 取り消した職員 ※ | Long | 19 | Optional, Foreign Key (STAFF.id) |
 
 #### Constraints
 

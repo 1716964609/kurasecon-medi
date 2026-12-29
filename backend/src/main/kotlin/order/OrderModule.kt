@@ -44,4 +44,6 @@ val orderModule = module {
     single { BarcodeLabelMutation() } bind Mutation::class
     single { AdministrationQuery() } bind Query::class
     single { AdministrationMutation(get()) } bind Mutation::class
+    single { AdministrationHistoryQuery() } bind Query::class
+    single { SkipMutation() } bind Mutation::class
 }

@@ -573,4 +573,19 @@ class QueryCountTest : HenryTest() {
             nurse.mutate("administerManually", "taskId" to task, "input" to mapOf("patientNumber" to "P1", "rpNumber" to 1, "reason" to "架空の故障"), select = "status")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-050 投与の記録の履歴`() {
+        val clinic = clinic()
+        val doctor = clinic.doctor()
+        val stay = clinic.admit(clinic.patient(), doctor)
+        Masters.register(clinic.admin, "2026-06-01", "medicines" to listOf(Masters.medicine("1", form = "注射")))
+        clinic.inject(doctor, stay, clinic.medicine("1", "架空の注射薬", form = "注射", unit = "mL"))
+        val task = clinic.admin.query("scheduledTasks", "from" to "2026-06-15", select = "task { id }").rows.single()["task"].recordId
+        assertConstant(clinic.admin.reading("administrationHistory", "taskId" to task, select = "performerName cancelerName record { comment }")) {
+            val nurse = clinic.staff(occupation = "看護師")
+            nurse.mutate("skipTask", "taskId" to task, "reason" to "架空の理由", select = "status")
+            nurse.mutate("cancelAdministration", "taskId" to task, "reason" to "架空の理由", select = "status")
+        }
+    }
 }
