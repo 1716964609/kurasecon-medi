@@ -442,6 +442,24 @@ object Measurements {
     }
 }
 
+/** 入院料に関わる評価（BR-068） */
+object CareEvaluations {
+    /** その日までの、この入院でいちばん新しい評価。項目名から、選んだ区分へ */
+    fun on(stay: Hospitalization, date: LocalDate): Map<String, String> {
+        val category = MeasurementCategoryTable.list { (MeasurementCategoryTable.name eq Measurements.ADL) and (MeasurementCategoryTable.isStandard eq true) }.firstOrNull() ?: return emptyMap()
+        val record = MeasurementRecordTable.newest(MeasurementRecordTable.recordedAt, 1) {
+            (MeasurementRecordTable.patientId eq stay.patientId) and (MeasurementRecordTable.measurementCategoryId eq category.id) and (MeasurementRecordTable.isDeleted eq false) and
+                (MeasurementRecordTable.recordedAt greaterEq stay.admittedOn!!.atJst()) and (MeasurementRecordTable.recordedAt less date.plusDays(1).atJst())
+        }.singleOrNull()
+        val values = record?.let { MeasurementValueTable.list { MeasurementValueTable.measurementRecordId eq it.id } }.orEmpty()
+        val items = MeasurementItemTable.listByIds(values.map { it.measurementItemId })
+        val evaluated = values.associate { items.getValue(it.measurementItemId).name to it.value }
+        // 評価の記録がなければ、期間で登録した医療区分を使う
+        val registered = MedicalCategories.of(stay.id).firstOrNull { date in Period(it.startDate, it.endDate) }?.let { mapOf("医療区分" to it.medicalCategory.toString()) }.orEmpty()
+        return registered + evaluated
+    }
+}
+
 object MedicalCategories {
     fun of(hospitalizationId: Long) =
         HospitalizationMedicalCategoryTable.list { HospitalizationMedicalCategoryTable.hospitalizationId eq hospitalizationId }.sortedBy { it.startDate }

@@ -42,6 +42,10 @@ class CostCalendarMutation : Mutation {
     @GraphQLDescription("UC-023 A3：入院を取り消す前に、医事課がコストカレンダーを削除する")
     fun deleteCostCalendar(id: Long): Boolean {
         if (CostCalendarTable.lock(id).isLocked) reject("ロックしたコストカレンダーは削除できません")
+        if (InvoiceTable.exists { InvoiceTable.costCalendarId eq id }) reject("請求を作成したコストカレンダーは削除できません")
+        InpatientAccountings.removeUnits(CalculationUnitTable.list { CalculationUnitTable.costCalendarId eq id }.map { it.id })
+        AccountingProblemReportTable.list { AccountingProblemReportTable.costCalendarId eq id }.forEach { AccountingProblemReportTable.remove(it.id) }
+        AccountingRevisionTable.list { AccountingRevisionTable.costCalendarId eq id }.forEach { AccountingRevisionTable.remove(it.id) }
         CostCalendarTable.remove(id)
         return true
     }

@@ -304,6 +304,7 @@ erDiagram
     EQUIPMENT_MASTER |o--o{ CALCULATION_ITEM : "equipment_master_id"
     COMMENT_MASTER |o--o{ CALCULATION_ITEM : "comment_master_id"
     NON_INSURED_SERVICE |o--o{ CALCULATION_ITEM : "non_insured_service_id"
+    MEAL_FEE |o--o{ CALCULATION_ITEM : "meal_fee_id"
     SESSION_ACCOUNTING |o--o{ ACCOUNTING_PROBLEM_REPORT : "session_accounting_id"
     COST_CALENDAR |o--o{ ACCOUNTING_PROBLEM_REPORT : "cost_calendar_id"
     SESSION_ACCOUNTING |o--o{ ACCOUNTING_REVISION : "session_accounting_id"
@@ -682,7 +683,7 @@ Henry を使う職員（ユーザー）。
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
 | id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
-| kind | 種類 | String | 30 | Not Null, Values: 食事（Ⅰ）, 食事（Ⅰ）流動食のみ, 食事（Ⅱ）, 食事（Ⅱ）流動食のみ, 特別食, 食堂, 温度・照明・給水 |
+| kind | 種類 | String | 30 | Not Null, Values: 食事（Ⅰ）, 食事（Ⅰ）流動食のみ, 食事（Ⅱ）, 食事（Ⅱ）流動食のみ, 特別食, 食堂, 温度・照明・給水, 生活療養（Ⅰ）, 生活療養（Ⅰ）流動食のみ, 生活療養（Ⅱ） |
 | income_category | 負担区分。費用そのものの行は空 | String | 50 | Optional |
 | amount | 金額 | Decimal | 10,2 | Not Null, Min: 0, Max: 99999 |
 | effective_from | 適用開始日 | Date | - | Not Null |
@@ -2657,6 +2658,8 @@ Rp の中の薬品または器材。
 | equipment_master_id | 特定器材 | Long | 19 | Optional, Foreign Key (EQUIPMENT_MASTER.id) |
 | comment_master_id | コメント | Long | 19 | Optional, Foreign Key (COMMENT_MASTER.id) |
 | non_insured_service_id | 保険外診療 | Long | 19 | Optional, Foreign Key (NON_INSURED_SERVICE.id) |
+| meal_fee_id | 食事と生活療養の費用 ※ | Long | 19 | Optional, Foreign Key (MEAL_FEE.id) |
+| unit_price | 取り込んだときの単価（税込）。室料差額と食事に使い、後で単価が変わっても変えない（BR-187） ※ | Decimal | 10,2 | Optional, Min: 0, Max: 9999999 |
 | quantity | 数量 | Decimal | 10,5 | Not Null, Min: 0, Max: 99999 |
 | comment_value | コメントに記入した値 | String | 500 | Optional |
 | bundled_by | 何に包括されているか ※ | String | 20 | Optional, Values: 入院料, DPC, 管理料, 手術, なし |

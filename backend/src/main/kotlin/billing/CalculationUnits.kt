@@ -29,7 +29,7 @@ object CalculationUnits {
 /** 項目が指しているマスター */
 class ItemMasters(
     val procedures: Map<Long, MedicalProcedureMaster>, val medicines: Map<Long, MedicineMaster>, val equipment: Map<Long, EquipmentMaster>,
-    val comments: Map<Long, CommentMaster>, val services: Map<Long, NonInsuredService>,
+    val comments: Map<Long, CommentMaster>, val services: Map<Long, NonInsuredService>, val meals: Map<Long, MealFee>,
 ) {
     fun procedureOf(item: CalculationItem) = item.medicalProcedureMasterId?.let(procedures::getValue)
 
@@ -39,13 +39,13 @@ class ItemMasters(
     /** 特別の料金がかかる薬には、印を付ける（UC-060） */
     fun nameOf(item: CalculationItem): String =
         procedureOf(item)?.name ?: item.medicineMasterId?.let { id -> medicines.getValue(id).name.let { item.specialCharge?.markOn(it) ?: it } } ?: item.equipmentMasterId?.let { equipment.getValue(it).name }
-            ?: item.commentMasterId?.let { comments.getValue(it).text } ?: services.getValue(item.nonInsuredServiceId!!).name
+            ?: item.commentMasterId?.let { comments.getValue(it).text } ?: item.mealFeeId?.let { meals.getValue(it).kind.name } ?: services.getValue(item.nonInsuredServiceId!!).name
 
     companion object {
         fun of(items: Collection<CalculationItem>) = ItemMasters(
             MedicalProcedureMasterTable.listByIds(items.mapNotNull { it.medicalProcedureMasterId }), MedicineMasterTable.listByIds(items.mapNotNull { it.medicineMasterId }),
             EquipmentMasterTable.listByIds(items.mapNotNull { it.equipmentMasterId }), CommentMasterTable.listByIds(items.mapNotNull { it.commentMasterId }),
-            NonInsuredServiceTable.listByIds(items.mapNotNull { it.nonInsuredServiceId }),
+            NonInsuredServiceTable.listByIds(items.mapNotNull { it.nonInsuredServiceId }), MealFeeTable.listByIds(items.mapNotNull { it.mealFeeId }),
         )
     }
 }

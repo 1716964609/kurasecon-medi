@@ -75,6 +75,9 @@ object TestApp {
     }
 
     /** 1 リクエストを送る */
+    /** 処理の失敗を起こすため、一つの表だけを空にする */
+    fun empty(table: String) = connect { it.execute("TRUNCATE $table") }
+
     fun send(document: String, token: String? = null, institutionId: Long? = null): JsonNode = runBlocking {
         val response = client.post("/graphql") {
             token?.let { header("Authorization", "Bearer $it") }

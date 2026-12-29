@@ -10,7 +10,9 @@ import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.actor
 import com.sunlightjetrans.henrypoc.common.atJst
 import com.sunlightjetrans.henrypoc.common.contains
+import com.sunlightjetrans.henrypoc.common.enqueue
 import com.sunlightjetrans.henrypoc.common.reject
+import com.sunlightjetrans.henrypoc.common.Topic
 import com.sunlightjetrans.henrypoc.common.toJstDate
 import com.sunlightjetrans.henrypoc.common.validate
 import com.sunlightjetrans.henrypoc.karte.DiseaseView
@@ -87,6 +89,10 @@ private class DpcDayCount(val start: LocalDate, val isSameSeries: Boolean, val c
     fun billedIn(month: YearMonth, classification: DpcClassification): List<Int> =
         (dpcDates + careDates.filter { numberOn(it) <= classification.day2 }).filter { YearMonth.from(it) == month }.map(::numberOn)
 
+    fun isInWard(date: LocalDate) = date in dpcDates
+
+    fun isBilled(date: LocalDate, classification: DpcClassification) = numbers[date].let { it != null && ((date in dpcDates && it <= classification.day3) || (date in careDates && it <= classification.day2)) }
+
     val months: List<YearMonth> get() = (dpcDates + careDates).map { YearMonth.from(it) }.distinct().sorted()
 }
 
@@ -95,6 +101,9 @@ private class DpcDiseases(val roles: List<DiseaseView>, val main: List<DiseaseVi
 
 /** 分類の根拠 */
 private class DpcBasis(val diseases: DpcDiseases, val days: DpcDayCount, val treatments: List<DpcTreatment>, val candidates: List<DpcCandidate>, val obstacles: List<String>, val doubts: List<String>)
+
+/** ある日の費用が、DPC の点数に含まれるか */
+enum class DpcDayState { 対象外, 未決定, 包括, 出来高 }
 
 object DpcCodings {
     private const val SERIES_DAYS = 7L
@@ -126,6 +135,19 @@ object DpcCodings {
         day <= row.day2 -> DpcStage(day, "Ⅱ", row.points2)
         day <= row.day3 -> DpcStage(day, "Ⅲ", row.points3)
         else -> DpcStage(day, "出来高", 0)
+    }
+
+    /** UC-064：その日の費用を、DPC の点数に含めるか */
+    fun stateOn(stay: Hospitalization, date: LocalDate): DpcDayState {
+        val coding = of(stay.id)
+        val days = daysOf(stay, null, coding?.isSameSeries ?: false, isFinal = stay.dischargedOn != null) ?: return DpcDayState.対象外
+        val classification = coding?.dpcClassificationId?.let(DpcClassificationTable::get)
+        return when {
+            classification != null && days.isBilled(date, classification) -> DpcDayState.包括
+            !days.isInWard(date) -> DpcDayState.対象外
+            coding == null -> DpcDayState.未決定
+            else -> DpcDayState.出来高
+        }
     }
 
     /** 主治医が分類を決める。候補の中からだけ選べる */
@@ -356,6 +378,8 @@ class DpcCodingMutation : Mutation {
         if (stay.status == HospitalizationStatus.入院予定) reject("まだ入院していません")
         requireAttending(stay)
         change(stay)
+        // コストカレンダーの包括の判定も変わる（UC-064）
+        enqueue(Topic.入院費用の再計算, stay.id)
         return DpcCodings.view(stay)
     }
 

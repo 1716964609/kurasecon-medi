@@ -10,6 +10,8 @@ import com.sunlightjetrans.henrypoc.Masters.procedure
 import com.sunlightjetrans.henrypoc.billing.ACCOUNTING
 import com.sunlightjetrans.henrypoc.billing.DPC
 import com.sunlightjetrans.henrypoc.billing.DpcScene
+import com.sunlightjetrans.henrypoc.billing.CALENDAR
+import com.sunlightjetrans.henrypoc.billing.InpatientScene
 import com.sunlightjetrans.henrypoc.billing.OutpatientScene
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
@@ -923,5 +925,42 @@ class QueryCountTest : HenryTest() {
             disease(patient, "${it % 2 + 5}", "入院後発症疾患")
             treat(stay, "${it % 5 + 1}")
         }
+    }
+
+    @Test
+    fun `NFR-005 UC-064 コストカレンダーと取り込みの一覧`(): Unit = with(InpatientScene(this)) {
+        fees()
+        val stay = admit(clinic.patient())
+        treat(stay, "6")
+        prescribe(stay)
+        meal(stay)
+        night("2026-06-16")
+        val calendar = clerk.reading("costCalendar", "id" to calendarId(stay), select = CALENDAR)
+        val syncs = clerk.reading("inpatientCostSyncs", "date" to "2026-06-15", select = "patient { patientNumber } status")
+        val before = calendar.run() to syncs.run()
+        repeat(3) {
+            treat(stay, "7", "16", on = "2026-06-15")
+            prescribe(stay, days = it + 1, on = "2026-06-15")
+            admit(clinic.patient(), "2026-06-15")
+        }
+        import(stay, "2026-06-15", "2026-06-15")
+        calendar.assertConstant(before.first)
+        night("2026-06-17")
+        clerk.reading("inpatientCostSyncs", "date" to "2026-06-16", select = "patient { patientNumber } status").assertConstant(before.second)
+    }
+
+    @Test
+    fun `NFR-005 UC-064 費用の競合の一覧`(): Unit = with(InpatientScene(this)) {
+        val conflicts = clerk.reading("openInpatientCostConflicts", select = "conflict { id } patient { patientNumber } serviceDate orderKind")
+        fun overlap() {
+            val patient = clinic.patient()
+            val first = admit(patient, "2026-06-14")
+            clerk.mutate("completeDischarge", "hospitalizationId" to first, "dischargeDestination" to "家庭", select = "hospitalization { id }")
+            import(admit(patient, "2026-06-15"), "2026-06-15", "2026-06-15")
+        }
+        overlap()
+        val few = conflicts.run()
+        repeat(3) { overlap() }
+        conflicts.assertConstant(few)
     }
 }

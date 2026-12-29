@@ -11,7 +11,6 @@ import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
-import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.lessEq
 
 /**
@@ -23,13 +22,7 @@ val recordAdministrationCost = JobHandler { recordId ->
     val order = OrderTable.get(TaskTable.get(record.taskId).orderId)
     val date = record.performedAt.toJstDate()
     if (order.scope == OrderScope.外来) return@JobHandler reviewOutpatientAdministration(order.patientId, date)
-    if (record.canceledAt != null) return@JobHandler
-    val requests = requestsOn(order.patientId, date)
-    val request = requests.maxByOrNull { it.id } ?: return@JobHandler
-    val isRecorded = CostInvocationTable.exists {
-        (CostInvocationTable.costSyncRequestId inList requests.map { it.id }) and (CostInvocationTable.sourceKind eq CostInvocationSourceKind.実施記録) and (CostInvocationTable.sourceId eq recordId)
-    }
-    if (!isRecorded) CostInvocationTable.add(CostInvocation(0, request.id, CostInvocationSourceKind.実施記録, recordId, date))
+    InpatientCostSyncs.reviewAdministration(record, order)
 }
 
 private fun requestsOn(patientId: Long, date: LocalDate) = CostSyncRequestTable.list {

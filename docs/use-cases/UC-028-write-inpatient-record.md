@@ -8,7 +8,7 @@
 | 領域 | 電子カルテ |
 | 主アクター | 医師、看護師、療法士 |
 | ゴール | 各職種の経過を時系列で一か所に残す |
-| 状態 | In Progress |
+| 状態 | Implemented |
 | 対応する要求 | FR-040 記録テンプレート、FR-044 入院診療録、FR-045 各職種の記録 |
 | 書き込むエンティティ | CLINICAL_DOCUMENT_TYPE、CLINICAL_DOCUMENT、CLINICAL_DOCUMENT_REVISION |
 | 読み取るエンティティ | PATIENT、HOSPITALIZATION、RECORD_TEMPLATE |

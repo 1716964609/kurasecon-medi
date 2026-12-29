@@ -1,0 +1,219 @@
+package com.sunlightjetrans.henrypoc.billing
+
+import com.sunlightjetrans.henrypoc.billing.AccountingProblemReportSeverity.`赤（確定できない）` as RED
+import com.sunlightjetrans.henrypoc.billing.AccountingProblemReportSeverity.`青（要確認）` as BLUE
+import com.sunlightjetrans.henrypoc.billing.AccountingProblemReportSeverity.`黄（請求に問題のおそれ）` as YELLOW
+import com.sunlightjetrans.henrypoc.karte.ClinicalDocumentTypeTable
+import com.sunlightjetrans.henrypoc.karte.InsuranceCombinations
+import com.sunlightjetrans.henrypoc.karte.DiseaseMasterTable
+import com.sunlightjetrans.henrypoc.karte.Diseases
+import com.sunlightjetrans.henrypoc.karte.Patient
+import com.sunlightjetrans.henrypoc.karte.PatientDisease
+import com.sunlightjetrans.henrypoc.karte.PatientDiseaseScope
+import com.sunlightjetrans.henrypoc.karte.PatientDiseaseStatus
+import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
+import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterPointType
+import com.sunlightjetrans.henrypoc.order.OrderKind
+import com.sunlightjetrans.henrypoc.order.OrderRpDispensing
+import com.sunlightjetrans.henrypoc.order.OrderRpDosageForm
+import com.sunlightjetrans.henrypoc.order.OrderView
+import com.sunlightjetrans.henrypoc.order.Prescription
+import com.sunlightjetrans.henrypoc.order.RpView
+import java.math.BigDecimal
+import java.time.LocalDate
+
+typealias Problem = Pair<AccountingProblemReportSeverity, String>
+
+/** ある日の会計を直すときの、外来と入院に共通の部分。計算の順序は、費用の取得、包括の判定、点数の計算（BR-153） */
+abstract class AccountingWork(val patient: Patient, val date: LocalDate, val catalog: MasterCatalog) {
+    protected val orderCosts = OrderCosts(catalog, date)
+
+    /** この日の算定単位。回数は、この日の分 */
+    abstract fun units(): List<UnitWithItems>
+    abstract fun addUnit(draft: UnitDraft, combinationId: Long, invocationId: Long?, claimType: CalculationUnitClaimType = CalculationUnitClaimType.自動): CalculationUnit
+    abstract fun removeEmptyUnits()
+
+    /** 保険組合せを指定していないときに使う */
+    abstract val defaultCombinationId: Long
+
+    /** 自動で付ける算定単位の保険組合せ */
+    protected abstract fun combinationForAutomatic(units: List<UnitWithItems>): Long
+
+    /** ルールで付け直す項目か */
+    protected open fun isRefreshed(item: CalculationItem) = item.origin == CalculationItemOrigin.自動
+
+    /** 条件を満たしても、自動では付けない行為がある */
+    protected open fun allowsAutomatic(procedure: MedicalProcedureMaster) = true
+
+    fun removeItems(items: List<CalculationItem>) {
+        items.forEach { CalculationItemTable.remove(it.id) }
+        removeEmptyUnits()
+    }
+
+    protected fun sourceOf(item: CalculationItem): List<Long?>? =
+        listOf(item.medicalProcedureMasterId, item.medicineMasterId, item.equipmentMasterId, item.nonInsuredServiceId).takeIf { ids -> ids.count { it != null } == 1 }
+
+    protected fun diseasesOf(excluded: PatientDiseaseScope): List<PatientDisease> = Diseases.of(patient.id).filter {
+        it.status == PatientDiseaseStatus.承認済 && !it.isSuspected && it.scope != excluded && it.startDate <= date && (it.endDate == null || it.endDate >= date)
+    }
+
+    protected fun diseaseFacts(diseases: List<PatientDisease>): Map<String, Set<String>> {
+        val masters = DiseaseMasterTable.listByIds(diseases.map { it.diseaseMasterId })
+        // BR-063：特定疾患は、主病のときだけ当てはまる
+        val isSpecific = diseases.any { it.isMain && masters.getValue(it.diseaseMasterId).isSpecificDisease }
+        return mapOf(
+            "病名" to diseases.flatMap { listOf(it.displayName, masters.getValue(it.diseaseMasterId).name) }.toSet() + setOfNotNull("特定疾患".takeIf { isSpecific }),
+            "病名コード" to masters.values.map { it.code }.toSet(),
+        )
+    }
+
+    /** 取り込んだオーダーと、作成した文書の種類から求める事実 */
+    protected fun orderFacts(views: List<OrderView>, documentTypeIds: List<Long?>): Map<String, Set<String>> {
+        val rps = views.flatMap { (it.content as? Prescription)?.rps.orEmpty() }
+        val types = documentTypeIds.toSet()
+        return mapOf(
+            "実施" to views.map { it.order.kind.name }.toSet() + rps.mapNotNull { it.rp.dispensing }.map { if (it == OrderRpDispensing.院内) "院内処方" else "院外処方" },
+            "記録" to ClinicalDocumentTypeTable.listByIds(types.filterNotNull()).values.map { it.name }.toSet() + setOfNotNull("診療録".takeIf { null in types }),
+            "内服薬の種類数" to setOf(internalMedicines(rps).toString()),
+        )
+    }
+
+    /** BR-155：頓用を除く内服薬の種類。14 日以内の臨時の投薬は数えない */
+    private fun internalMedicines(rps: List<RpView>): Int = rps
+        .filter { it.rp.dosageForm == OrderRpDosageForm.内用 && !it.rp.isAsNeeded && !(it.rp.isExcludedFromPolypharmacy && (it.rp.days ?: 0) <= TEMPORARY_DAYS) }
+        .flatMap { rp -> rp.items.filter { it.item.facilityMedicineId != null }.map { it.code } }.distinct().size
+
+    /** 使えない保険組合せの問題 */
+    protected fun insuranceProblems(units: List<UnitWithItems>, combinations: List<InsuranceCombinations.Combination>, usable: List<InsuranceCombinations.Combination>): List<Problem> {
+        val used = units.map { it.unit.insuranceCombinationId }.toSet()
+        return combinations.filter { it.record.id in used && it !in usable }.map { RED to "保険組合せ「${it.record.name}」は、診療日に使えません" }
+    }
+
+    protected fun presentIn(units: List<UnitWithItems>, masters: ItemMasters): List<CountedProcedure> = units.filter { it.unit.claimType != CalculationUnitClaimType.算定しない }
+        .flatMap { target -> target.items.mapNotNull { item -> masters.procedureOf(item)?.let { it to PastCalculations.countOf(item.quantity, target.unit.times) } } }
+        .groupBy { it.first.code }.map { (code, all) -> CountedProcedure(code, all.first().first.name, all.first().first.categoryCode, all.sumOf { it.second }) }
+
+    /** 自動で付けた項目（★）をいったん外し、条件を満たすものを付け直す */
+    protected fun refreshAutomatic(engine: () -> RuleEngine) {
+        removeItems(units().flatMap { it.items }.filter(::isRefreshed))
+        val rules = engine()
+        // 自動で付けた行為が、次の加算の前提になることがある
+        repeat(MAX_CHAIN) {
+            val units = units()
+            val masters = ItemMasters.of(units.flatMap { it.items })
+            val present = presentIn(units, masters)
+            replaceProcedures(rules, units, masters, present)
+            val suggestions = rules.suggestions(present)
+            val procedures = catalog.proceduresOn(suggestions.map { it.code }, date).filterValues(::allowsAutomatic)
+            val found = suggestions.filter { it.code in procedures }
+            if (found.isEmpty()) return
+            for (suggestion in found) add(suggestion, procedures.getValue(suggestion.code), units, masters)
+        }
+    }
+
+    private fun add(suggestion: RuleEngine.Suggestion, procedure: MedicalProcedureMaster, units: List<UnitWithItems>, masters: ItemMasters) {
+        val item = CalculationItem(calculationUnitId = 0, medicalProcedureMasterId = procedure.id, quantity = BigDecimal.ONE, isBroughtIn = false, origin = CalculationItemOrigin.自動)
+        // 前提となる行為があれば、同じ算定単位に入れる
+        val base = suggestion.related?.let { code -> units.firstOrNull { unit -> unit.items.any { masters.procedureOf(it)?.code == code } } }
+        val category = Categories.of(procedure.categoryCode)
+        if (base != null) {
+            CalculationItemTable.add(item.copy(calculationUnitId = base.unit.id))
+        } else if (procedure.pointType == MedicalProcedureMasterPointType.割合加算 || procedure.pointType == MedicalProcedureMasterPointType.割合減算) {
+            // 割合は、同じ診療識別の算定単位の合計に、保険組合せごとに掛ける
+            units.filter { it.unit.categoryCode == category }.map { it.unit.insuranceCombinationId }.distinct().forEach { addUnit(UnitDraft(category, 1, listOf(item)), it, null) }
+        } else {
+            addUnit(UnitDraft(category, 1, listOf(item)), combinationForAutomatic(units), null)
+        }
+    }
+
+    private fun replaceProcedures(engine: RuleEngine, units: List<UnitWithItems>, masters: ItemMasters, present: List<CountedProcedure>) {
+        val replacements = engine.replacements(present)
+        if (replacements.isEmpty()) return
+        val procedures = catalog.proceduresOn(replacements.values, date)
+        for (item in units.flatMap { it.items }.filter { it.origin != CalculationItemOrigin.手動 }) {
+            val new = replacements[masters.procedureOf(item)?.code]?.let(procedures::get) ?: continue
+            CalculationItemTable.overwrite(item.copy(medicalProcedureMasterId = new.id))
+        }
+    }
+
+    /** 包括を判定し、点数を計算した結果 */
+    protected class Calculated(val units: List<UnitWithItems>, val masters: ItemMasters, val present: List<CountedProcedure>, val engine: RuleEngine)
+
+    /** [otherBundle] は、ルールのほかに項目を包括するもの（DPC） */
+    protected fun calculate(engine: RuleEngine, otherBundle: (UnitWithItems, CalculationItem, ItemMasters) -> CalculationItemBundledBy? = { _, _, _ -> null }): Calculated {
+        val before = units()
+        val masters = ItemMasters.of(before.flatMap { it.items })
+        val present = presentIn(before, masters)
+        val bundles = engine.bundles(present)
+        val bundled = before.map { target ->
+            target.copy(
+                items = target.items.map { item ->
+                    val bundle = if (target.unit.claimType == CalculationUnitClaimType.常に出来高) null else otherBundle(target, item, masters) ?: bundles[masters.procedureOf(item)?.code]
+                    if (bundle == item.bundledBy) item else item.copy(bundledBy = bundle).also(CalculationItemTable::overwrite)
+                },
+            )
+        }
+        val points = PointCalculator(masters, engine.adjustments(present), SpecialPrices.of(before.flatMap { it.items }, masters.medicines, date)).pointsOf(bundled)
+        val units = bundled.map { target ->
+            val unit = target.unit.copy(points = points.getValue(target.unit.id), isAutoCalculated = target.items.isNotEmpty() && target.items.all { it.origin == CalculationItemOrigin.自動 })
+            if (unit != target.unit) CalculationUnitTable.overwrite(unit)
+            target.copy(unit = unit)
+        }
+        return Calculated(units, masters, present, engine)
+    }
+
+    /** 外来と入院のどちらでも調べる問題 */
+    protected fun commonProblems(calculated: Calculated): List<Problem> = buildList {
+        val masters = calculated.masters
+        val items = calculated.units.flatMap { it.items }
+        addAll(masterProblems(items, masters))
+        val unconsented = items.filter { it.unitPrice == null }.mapNotNull { it.nonInsuredServiceId }.map(masters.services::getValue).filter { it.needsConsent }.distinct()
+        if (unconsented.isNotEmpty()) {
+            val consented = UninsuredConsents.collectibleOn(patient.id, date).map { it.nonInsuredServiceId }
+            unconsented.filter { it.id !in consented }.forEach { add(RED to "「${it.name}」の同意がないので、徴収できません") }
+        }
+        for ((code, judgement) in calculated.engine.judgeAll(calculated.present)) {
+            val name = calculated.present.first { it.code == code }.name
+            judgement.problems.forEach { add(YELLOW to "「$name」：$it") }
+            judgement.notes.forEach { add(BLUE to "「$name」：$it") }
+        }
+        val suggested = catalog.proceduresOn(calculated.engine.suggestions(calculated.present).map { it.code }, date).values
+        suggested.filter(::allowsAutomatic).forEach { add(BLUE to "算定漏れのおそれ：「${it.name}」の条件を満たしています") }
+        items.filter { it.origin == CalculationItemOrigin.手動 && it.commentMasterId == null }.map(masters::nameOf).distinct().forEach { add(BLUE to "「$it」は会計で追加した項目です。診療録に記載があるか確かめてください（BR-149）") }
+    }
+
+    private fun masterProblems(items: List<CalculationItem>, masters: ItemMasters): List<Problem> {
+        val procedures = catalog.proceduresOn(masters.procedures.values.map { it.code }, date).mapValues { it.value.id }
+        val medicines = catalog.medicinesOn(masters.medicines.values.map { it.code }, date).mapValues { it.value.id }
+        val equipment = catalog.equipmentOn(masters.equipment.values.map { it.code }, date).mapValues { it.value.id }
+        return items.mapNotNull { item ->
+            val code = masters.codeOf(item)
+            val (used, current) = when {
+                item.medicalProcedureMasterId != null -> item.medicalProcedureMasterId to procedures[code]
+                item.medicineMasterId != null -> item.medicineMasterId to medicines[code]
+                item.equipmentMasterId != null -> item.equipmentMasterId to equipment[code]
+                else -> return@mapNotNull null
+            }
+            when (current) {
+                used -> null
+                null -> RED to "「${masters.nameOf(item)}」は、診療日に使えないコードです"
+                else -> YELLOW to "「${masters.nameOf(item)}」は、診療日に合わない版の点数です。取り込み直すか、入れ直してください"
+            }
+        }.distinct()
+    }
+
+    companion object {
+        /** 診療行為のコードを持たないオーダー */
+        val WITHOUT_CODE = setOf(OrderKind.照射, OrderKind.リハビリ, OrderKind.輸血)
+        private const val MAX_CHAIN = 5
+        private const val TEMPORARY_DAYS = 14
+        const val MAX_MESSAGE = 500
+
+        /** 問題を作り直す。前と同じ内容なら、解決済みの印を残す（BR-151） */
+        fun replaceProblems(old: List<AccountingProblemReport>, found: List<Problem>, create: (AccountingProblemReportSeverity, String) -> AccountingProblemReport) {
+            val messages = found.map { (severity, message) -> severity to message.take(MAX_MESSAGE) }.toSet()
+            old.filter { (it.severity to it.message) !in messages }.forEach { AccountingProblemReportTable.remove(it.id) }
+            AccountingProblemReportTable.addAll((messages - old.map { it.severity to it.message }.toSet()).map { (severity, message) -> create(severity, message) })
+        }
+    }
+}

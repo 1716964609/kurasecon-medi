@@ -351,7 +351,7 @@ object CopaymentLimitTable : RecordTable<CopaymentLimit>("copayment_limit", "高
 }
 
 /** 食事と生活療養の費用と標準負担額：種類 */
-enum class MealFeeKind { `食事（Ⅰ）`, `食事（Ⅰ）流動食のみ`, `食事（Ⅱ）`, `食事（Ⅱ）流動食のみ`, 特別食, 食堂, `温度・照明・給水` }
+enum class MealFeeKind { `食事（Ⅰ）`, `食事（Ⅰ）流動食のみ`, `食事（Ⅱ）`, `食事（Ⅱ）流動食のみ`, 特別食, 食堂, `温度・照明・給水`, `生活療養（Ⅰ）`, `生活療養（Ⅰ）流動食のみ`, `生活療養（Ⅱ）` }
 
 @GraphQLDescription("食事と生活療養の費用と標準負担額。")
 data class MealFee(

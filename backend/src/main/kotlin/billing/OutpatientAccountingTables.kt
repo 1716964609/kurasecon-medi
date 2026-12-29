@@ -292,6 +292,8 @@ data class CalculationItem(
     @GraphQLDescription("特定器材") val equipmentMasterId: Long? = null,
     @GraphQLDescription("コメント") val commentMasterId: Long? = null,
     @GraphQLDescription("保険外診療") val nonInsuredServiceId: Long? = null,
+    @GraphQLDescription("食事と生活療養の費用") val mealFeeId: Long? = null,
+    @GraphQLDescription("取り込んだときの単価（税込）。室料差額と食事に使い、後で単価が変わっても変えない（BR-187）") val unitPrice: BigDecimal? = null,
     @GraphQLDescription("数量") val quantity: BigDecimal,
     @GraphQLDescription("コメントに記入した値") val commentValue: String? = null,
     @GraphQLDescription("何に包括されているか") val bundledBy: CalculationItemBundledBy? = null,
@@ -307,6 +309,8 @@ object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "
     val equipmentMasterId = long("equipment_master_id").nullable()
     val commentMasterId = long("comment_master_id").nullable()
     val nonInsuredServiceId = long("non_insured_service_id").nullable()
+    val mealFeeId = long("meal_fee_id").nullable()
+    val unitPrice = decimal("unit_price", 10, 2).nullable()
     val quantity = decimal("quantity", 10, 5)
     val commentValue = varchar("comment_value", 500).nullable()
     val bundledBy = enumerationByName("bundled_by", 20, CalculationItemBundledBy::class).nullable()
@@ -323,6 +327,8 @@ object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "
         row[equipmentMasterId],
         row[commentMasterId],
         row[nonInsuredServiceId],
+        row[mealFeeId],
+        row[unitPrice],
         row[quantity],
         row[commentValue],
         row[bundledBy],
@@ -337,6 +343,8 @@ object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "
         to[equipmentMasterId] = record.equipmentMasterId
         to[commentMasterId] = record.commentMasterId
         to[nonInsuredServiceId] = record.nonInsuredServiceId
+        to[mealFeeId] = record.mealFeeId
+        to[unitPrice] = record.unitPrice
         to[quantity] = record.quantity
         to[commentValue] = record.commentValue
         to[bundledBy] = record.bundledBy

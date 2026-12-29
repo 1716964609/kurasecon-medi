@@ -33,6 +33,7 @@ object Categories {
     const val INJECTION = "33"
     const val TREATMENT = "40"
     const val OTHER = "80"
+    const val MEAL = "97"
     const val NON_INSURED = "自費"
 
     fun of(masterCategory: String) = masterCategory.take(2)
@@ -119,7 +120,7 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
     }
 
     private fun item(quantity: BigDecimal, procedureId: Long? = null, medicineId: Long? = null, equipmentId: Long? = null, serviceId: Long? = null, isBroughtIn: Boolean = false) =
-        CalculationItem(0, 0, procedureId, medicineId, equipmentId, null, serviceId, quantity, null, null, isBroughtIn, CalculationItemOrigin.取り込み)
+        CalculationItem(0, 0, procedureId, medicineId, equipmentId, nonInsuredServiceId = serviceId, quantity = quantity, isBroughtIn = isBroughtIn, origin = CalculationItemOrigin.取り込み)
 
     private fun unitNote(name: String, medicine: Medicine, unit: String): String? =
         if (medicine.master.unit != unit) "「$name」の単位（$unit）が、薬価の単位（${medicine.master.unit}）と違います。数量を確かめてください" else null

@@ -65,7 +65,7 @@ object Invoices {
     /** 保険外の費用の合計。税込の単価を 1 円単位にしてから、数量を掛ける（BR-167） */
     fun privateAmountOf(units: List<UnitWithItems>, masters: ItemMasters): BigDecimal = Calculators.roundToYen(
         units.filter { it.unit.claimType != CalculationUnitClaimType.算定しない }
-            .flatMap { target -> target.items.mapNotNull { item -> item.nonInsuredServiceId?.let { Calculators.roundToYen(masters.services.getValue(it).priceWithTax) * item.quantity * BigDecimal(target.unit.times) } } }
+            .flatMap { target -> target.items.mapNotNull { item -> item.nonInsuredServiceId?.let { (item.unitPrice ?: Calculators.roundToYen(masters.services.getValue(it).priceWithTax)) * item.quantity * BigDecimal(target.unit.times) } } }
             .fold(BigDecimal.ZERO, BigDecimal::add),
     )
 

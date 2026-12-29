@@ -33,7 +33,9 @@ object DpcScope {
     private val BUNDLED = setOf("2", "3", "4", "6", "7", "9")
 
     /** 国のマスターの DPC 適用区分に従う。区分がなければ、投薬、注射、処置、検査、画像診断、入院料を含まれるものとする */
-    fun isBundled(procedure: MedicalProcedureMaster): Boolean = procedure.isDpcBundled ?: (procedure.categoryCode.take(1) in BUNDLED)
+    fun isBundled(procedure: MedicalProcedureMaster): Boolean = procedure.isDpcBundled ?: isBundled(procedure.categoryCode)
+
+    fun isBundled(categoryCode: String): Boolean = categoryCode.take(1) in BUNDLED
 }
 
 object DpcTreatments {

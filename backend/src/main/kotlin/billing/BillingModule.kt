@@ -46,4 +46,7 @@ val billingModule = module {
     single { AccountingConfirmationMutation() } bind Mutation::class
     single { DpcCodingQuery() } bind Query::class
     single { DpcCodingMutation() } bind Mutation::class
+    single { InpatientCostQuery() } bind Query::class
+    single { InpatientCostMutation() } bind Mutation::class
+    single { CostCalendarEditingMutation() } bind Mutation::class
 }

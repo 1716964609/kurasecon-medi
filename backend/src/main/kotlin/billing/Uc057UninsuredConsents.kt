@@ -10,6 +10,7 @@ import com.sunlightjetrans.henrypoc.common.isValidOn
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.toJstDate
 import com.sunlightjetrans.henrypoc.common.validate
+import com.sunlightjetrans.henrypoc.karte.Hospitalization
 import com.sunlightjetrans.henrypoc.karte.HospitalizationTable
 import com.sunlightjetrans.henrypoc.karte.PatientFileTable
 import com.sunlightjetrans.henrypoc.karte.PatientTable
@@ -67,7 +68,10 @@ object UninsuredConsents {
     private val MIN_AREA = BigDecimal("6.4")
 
     private fun amountOf(service: NonInsuredService, room: Room?): BigDecimal =
-        if (room == null) service.priceWithTax else ((room.roomCharge ?: BigDecimal.ZERO) * BigDecimal(100 + service.taxRate)).divide(BigDecimal(100), 0, RoundingMode.HALF_UP).setScale(2)
+        if (room == null) service.priceWithTax else roomChargeWithTax(service, room.roomCharge ?: BigDecimal.ZERO)
+
+    fun roomChargeWithTax(service: NonInsuredService, charge: BigDecimal): BigDecimal =
+        (charge * BigDecimal(100 + service.taxRate)).divide(BigDecimal(100), 0, RoundingMode.HALF_UP).setScale(2)
 
     /** 手順 2 と A1 */
     fun check(input: UninsuredExplanationInput): List<UninsuredChargeCheck> {
@@ -210,6 +214,13 @@ object UninsuredConsents {
         val consents = UninsuredConsentTable.list { UninsuredConsentTable.patientId eq patientId }.filter { it.consentedOn != null && it.consentedOn <= date }
         val states = stateOf(consents, date)
         return consents.filter { states.getValue(it.id) == UninsuredConsentState.同意済 }
+    }
+
+    /** その日に使える、差額ベッドの同意。病室は、版が変わっても同じ名前なら同じとみなす */
+    fun forRoomOn(stay: Hospitalization, room: Room, date: LocalDate): UninsuredConsent? {
+        val consents = collectibleOn(stay.patientId, date).filter { it.hospitalizationId == stay.id && it.roomId != null }
+        val rooms = RoomTable.listByIds(consents.mapNotNull { it.roomId })
+        return consents.lastOrNull { consent -> rooms.getValue(consent.roomId!!).let { it.wardId == room.wardId && it.name == room.name } }
     }
 
     /** 手順 3：同意書。患者が署名する */

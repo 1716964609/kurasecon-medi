@@ -328,7 +328,7 @@ class OutpatientAccountingMutation : Mutation {
             checkQuantity(it.quantity)
             CalculationItem(
                 0, 0, it.procedureCode?.let(procedures::getValue)?.id, it.medicineCode?.let(medicines::getValue)?.id, it.equipmentCode?.let(equipment::getValue)?.id,
-                it.commentCode?.let(comments::getValue)?.id, it.nonInsuredServiceId, it.quantity, it.commentValue?.ifBlank { null }, null, false, CalculationItemOrigin.手動,
+                it.commentCode?.let(comments::getValue)?.id, it.nonInsuredServiceId, null, null, it.quantity, it.commentValue?.ifBlank { null }, null, false, CalculationItemOrigin.手動,
             )
         }
     }
