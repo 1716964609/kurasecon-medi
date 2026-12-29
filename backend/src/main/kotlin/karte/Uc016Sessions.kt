@@ -24,7 +24,13 @@ data class SessionInput(
     @GraphQLDescription("実日数に数えるか") val countsAsVisitDay: Boolean = true,
 )
 
-data class SessionView(val session: Session, val patient: Patient, val visitPurpose: VisitPurpose, val doctor: Staff)
+data class SessionView(
+    val session: Session,
+    val patient: Patient,
+    val visitPurpose: VisitPurpose,
+    val doctor: Staff,
+    @GraphQLDescription("氏名の横に出す、アレルギーと感染症の注意（BR-223）") val alerts: PatientAlerts,
+)
 
 object Sessions {
     fun on(date: LocalDate, doctorId: Long? = null, patientId: Long? = null, status: SessionStatus? = null): List<Session> = SessionTable.list {
@@ -38,7 +44,10 @@ object Sessions {
         val patients = PatientTable.listByIds(sessions.map { it.patientId })
         val purposes = VisitPurposeTable.listByIds(sessions.map { it.visitPurposeId })
         val doctors = StaffTable.listByIds(sessions.map { it.doctorId })
-        return sessions.map { SessionView(it, patients.getValue(it.patientId), purposes.getValue(it.visitPurposeId), doctors.getValue(it.doctorId)) }
+        val alerts = Precautions.alerts(patients.keys)
+        return sessions.map {
+            SessionView(it, patients.getValue(it.patientId), purposes.getValue(it.visitPurposeId), doctors.getValue(it.doctorId), alerts.getValue(it.patientId))
+        }
     }
 }
 

@@ -50,6 +50,7 @@ data class HospitalizationView(
     @GraphQLDescription("いまの保険組合せの名前。設定がなければ自費（BR-052）") val insuranceName: String,
     @GraphQLDescription("入院起算日を確認していない印（UC-022）") val isStartDateUnverified: Boolean,
     @GraphQLDescription("起算日から数えた、今日の入院日数。入院予定のときは空") val dayNumber: Int?,
+    @GraphQLDescription("氏名の横に出す、アレルギーと感染症の注意（BR-223）") val alerts: PatientAlerts,
 )
 
 object Hospitalizations {
@@ -134,6 +135,7 @@ object Hospitalizations {
         val departmentNames = DepartmentTable.listByIds(current.values.mapNotNull { it.second?.departmentId })
         val doctors = StaffTable.listByIds(current.values.mapNotNull { it.second?.doctorId })
         val combinations = InsuranceCombinationTable.listByIds(current.values.mapNotNull { it.third?.insuranceCombinationId })
+        val alerts = Precautions.alerts(patients.keys)
         return records.map { record ->
             val (location, department, insurance) = current.getValue(record.id)
             HospitalizationView(
@@ -141,6 +143,7 @@ object Hospitalizations {
                 department?.let { departmentNames[it.departmentId] }, department?.let { doctors[it.doctorId] },
                 insurance?.let { combinations[it.insuranceCombinationId]?.name } ?: InsuranceCombinations.SELF_PAY, record.startDateReason == null,
                 if (record.status == HospitalizationStatus.入院予定) null else dayNumber(record, if (record.status == HospitalizationStatus.退院済) record.dischargedOn!! else today),
+                alerts.getValue(record.patientId),
             )
         }
     }

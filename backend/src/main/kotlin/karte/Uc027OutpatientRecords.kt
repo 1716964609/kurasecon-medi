@@ -34,6 +34,7 @@ data class OutpatientRecordView(
     @GraphQLDescription("過去の外来診療録。新しい順に 20 件。続きは pastOutpatientRecords で見る") val pastRecords: List<ClinicalDocument>,
     @GraphQLDescription("いま編集している人の名前") val editorName: String?,
     @GraphQLDescription("自分が編集できるか。ほかの人が編集していれば、閲覧だけできる（A1）") val isEditable: Boolean,
+    @GraphQLDescription("氏名の横に出す、アレルギーと感染症の注意（BR-223）") val alerts: PatientAlerts,
 )
 
 /** 本文に入れた図と写真（FR-041） */
@@ -101,6 +102,7 @@ object OutpatientRecords {
         return OutpatientRecordView(
             session, PatientTable.get(session.patientId), of(session.id), pastOf(session.patientId, session.id),
             lock?.let { StaffTable.get(it.staffId).name }, lock?.staffId == actor().staffId,
+            Precautions.alerts(listOf(session.patientId)).getValue(session.patientId),
         )
     }
 

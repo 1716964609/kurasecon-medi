@@ -277,4 +277,22 @@ class QueryCountTest : HenryTest() {
             drainQueue()
         }
     }
+
+    @Test
+    fun `NFR-005 UC-074 アレルギーと感染症`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        assertConstant(
+            clinic.admin.reading("patients", select = "alerts { allergyNames hasInfection }"),
+            clinic.admin.reading("patientPrecautions", "patientId" to patient, select = "allergies { name } infections { name } statuses { lastRecordedBy active { name } }"),
+            clinic.admin.reading("allergyConfirmations", "patientId" to patient, select = "id kind"),
+        ) {
+            for (id in listOf(patient, clinic.patient())) {
+                val category = listOf("薬剤", "食品", "その他")[it % 3]
+                val nurse = clinic.staff()
+                nurse.mutate("registerPatientAllergy", "patientId" to id, "input" to mapOf("category" to category, "name" to "架空$it", "startedOn" to "2026-06-01"), select = "allergies { id }")
+                nurse.mutate("registerPatientInfection", "patientId" to id, "input" to mapOf("name" to "架空$it", "startedOn" to "2026-06-01"), select = "infections { id }")
+            }
+        }
+    }
 }

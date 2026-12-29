@@ -47,6 +47,7 @@ data class PatientView(
     @GraphQLDescription("請求から除外する患者か（BR-026）") val isExcludedFromClaim: Boolean,
     @GraphQLDescription("請求で使う氏名（BR-025）") val claimName: String,
     @GraphQLDescription("会計ができるか。生年月日がなければできない（A1）") val canBeAccounted: Boolean,
+    @GraphQLDescription("氏名の横に出す、アレルギーと感染症の注意（BR-223）") val alerts: PatientAlerts,
 )
 
 /** 満年齢。誕生日の前日に 1 歳増える（BR-027） */
@@ -117,10 +118,11 @@ object PatientRules {
 
     fun view(patients: List<Patient>, today: LocalDate = AppClock.today()): List<PatientView> {
         val sameNames = PatientNames.sharedBy(patients)
+        val alerts = Precautions.alerts(patients.map { it.id })
         return patients.map { patient ->
             PatientView(
                 patient, patient.birthDate?.let { Ages.display(it, patient.diedAt?.toJstDate() ?: today) }, patient.id in sameNames,
-                isExcludedFromClaim(patient), claimName(patient), patient.birthDate != null,
+                isExcludedFromClaim(patient), claimName(patient), patient.birthDate != null, alerts.getValue(patient.id),
             )
         }
     }

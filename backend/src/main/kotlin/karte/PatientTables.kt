@@ -168,3 +168,129 @@ object SessionTable : RecordTable<Session>("session", "1 回の外来受診") {
         to[countsAsVisitDay] = record.countsAsVisitDay
     }
 }
+
+/** 患者のアレルギーの原因になる物質：種類 */
+enum class PatientAllergyCategory { 薬剤, 食品, その他 }
+
+@GraphQLDescription("患者のアレルギーの原因になる物質。")
+data class PatientAllergy(
+    val id: Long = 0,
+    @GraphQLDescription("患者") val patientId: Long,
+    @GraphQLDescription("種類") val category: PatientAllergyCategory,
+    @GraphQLDescription("原因の物質。候補から選ぶか、自由に書く") val name: String,
+    @GraphQLDescription("施設薬剤から選んだときの医薬品コード") val medicineCode: String? = null,
+    @GraphQLDescription("開始日") val startedOn: LocalDate,
+    @GraphQLDescription("終了日") val endedOn: LocalDate? = null,
+)
+
+object PatientAllergyTable : RecordTable<PatientAllergy>("patient_allergy", "患者のアレルギーの原因になる物質") {
+    val patientId = long("patient_id")
+    val category = enumerationByName("category", 10, PatientAllergyCategory::class)
+    val name = varchar("name", 300)
+    val medicineCode = varchar("medicine_code", 9).nullable()
+    val startedOn = date("started_on")
+    val endedOn = date("ended_on").nullable()
+
+    override fun idOf(record: PatientAllergy) = record.id
+    override fun read(row: ResultRow) = PatientAllergy(
+        row[id],
+        row[patientId],
+        row[category],
+        row[name],
+        row[medicineCode],
+        row[startedOn],
+        row[endedOn],
+    )
+    override fun write(to: UpdateBuilder<*>, record: PatientAllergy) {
+        to[patientId] = record.patientId
+        to[category] = record.category
+        to[name] = record.name
+        to[medicineCode] = record.medicineCode
+        to[startedOn] = record.startedOn
+        to[endedOn] = record.endedOn
+    }
+}
+
+/** アレルギーの種類ごとの、確認と変更の記録。最後の 1 件で「なし」「未確認」などの表示が決まる（BR-220）：種類 */
+enum class PatientAllergyConfirmationCategory { 薬剤, 食品, その他 }
+
+/** アレルギーの種類ごとの、確認と変更の記録。最後の 1 件で「なし」「未確認」などの表示が決まる（BR-220）：記録の種類 */
+enum class PatientAllergyConfirmationKind { 確認, 変更 }
+
+@GraphQLDescription("アレルギーの種類ごとの、確認と変更の記録。最後の 1 件で「なし」「未確認」などの表示が決まる（BR-220）。")
+data class PatientAllergyConfirmation(
+    val id: Long = 0,
+    @GraphQLDescription("患者") val patientId: Long,
+    @GraphQLDescription("種類") val category: PatientAllergyConfirmationCategory,
+    @GraphQLDescription("記録の種類") val kind: PatientAllergyConfirmationKind,
+    @GraphQLDescription("確認または変更をした職員") val recordedBy: Long,
+    @GraphQLDescription("日時") val recordedAt: OffsetDateTime,
+    @GraphQLDescription("確認を取り消した日時") val cancelledAt: OffsetDateTime? = null,
+)
+
+object PatientAllergyConfirmationTable : RecordTable<PatientAllergyConfirmation>("patient_allergy_confirmation", "アレルギーの種類ごとの、確認と変更の記録") {
+    val patientId = long("patient_id")
+    val category = enumerationByName("category", 10, PatientAllergyConfirmationCategory::class)
+    val kind = enumerationByName("kind", 10, PatientAllergyConfirmationKind::class)
+    val recordedBy = long("recorded_by")
+    val recordedAt = timestampWithTimeZone("recorded_at")
+    val cancelledAt = timestampWithTimeZone("cancelled_at").nullable()
+
+    override fun idOf(record: PatientAllergyConfirmation) = record.id
+    override fun read(row: ResultRow) = PatientAllergyConfirmation(
+        row[id],
+        row[patientId],
+        row[category],
+        row[kind],
+        row[recordedBy],
+        row[recordedAt],
+        row[cancelledAt],
+    )
+    override fun write(to: UpdateBuilder<*>, record: PatientAllergyConfirmation) {
+        to[patientId] = record.patientId
+        to[category] = record.category
+        to[kind] = record.kind
+        to[recordedBy] = record.recordedBy
+        to[recordedAt] = record.recordedAt
+        to[cancelledAt] = record.cancelledAt
+    }
+}
+
+@GraphQLDescription("患者の感染症。")
+data class PatientInfection(
+    val id: Long = 0,
+    @GraphQLDescription("患者") val patientId: Long,
+    @GraphQLDescription("感染症名。候補から選ぶか、自由に書く") val name: String,
+    @GraphQLDescription("疑いかどうか") val isSuspected: Boolean,
+    @GraphQLDescription("患者に告知済みかどうか") val isDisclosed: Boolean,
+    @GraphQLDescription("開始日") val startedOn: LocalDate,
+    @GraphQLDescription("終了日") val endedOn: LocalDate? = null,
+)
+
+object PatientInfectionTable : RecordTable<PatientInfection>("patient_infection", "患者の感染症") {
+    val patientId = long("patient_id")
+    val name = varchar("name", 300)
+    val isSuspected = bool("is_suspected")
+    val isDisclosed = bool("is_disclosed")
+    val startedOn = date("started_on")
+    val endedOn = date("ended_on").nullable()
+
+    override fun idOf(record: PatientInfection) = record.id
+    override fun read(row: ResultRow) = PatientInfection(
+        row[id],
+        row[patientId],
+        row[name],
+        row[isSuspected],
+        row[isDisclosed],
+        row[startedOn],
+        row[endedOn],
+    )
+    override fun write(to: UpdateBuilder<*>, record: PatientInfection) {
+        to[patientId] = record.patientId
+        to[name] = record.name
+        to[isSuspected] = record.isSuspected
+        to[isDisclosed] = record.isDisclosed
+        to[startedOn] = record.startedOn
+        to[endedOn] = record.endedOn
+    }
+}
