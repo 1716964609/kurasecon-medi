@@ -703,4 +703,46 @@ class QueryCountTest : HenryTest() {
             clinic.staff().mutate("updateMeasurement", "id" to record, "values" to values(36 + it), select = "record { id }")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-076 検体検査の結果`() {
+        val clinic = clinic()
+        val doctor = clinic.doctor()
+        val patient = clinic.patient()
+        val visit = clinic.session(patient, doctor)
+        fun test(name: String, code: String, parent: Long? = null) =
+            clinic.admin.mutate("registerLabTest", "input" to mapOf("name" to name, "testCode" to code, "parentTestId" to parent, "femaleUpperLimit" to "1"), select = "id").recordId
+        val parent = test("架空の親", "P")
+        var last = 0L
+        var number = 0
+        fun add() {
+            val child = test("架空の子${++number}", "C$number", parent)
+            last = doctor.mutate(
+                "orderLabTests", "header" to mapOf("sessionId" to visit, "acceptsWarnings" to true), "input" to mapOf("items" to listOf(mapOf("labTestId" to parent))), select = "order { id }",
+            )["order"].recordId
+            clinic.admin.mutate("acceptOrders", "ids" to listOf(last), select = "order { id }")
+            clinic.staff().mutate("enterLabTestResults", "orderId" to last, "results" to listOf(mapOf("labTestId" to child, "value" to "2")), select = "order { id }")
+        }
+        val period = arrayOf<Pair<String, Any?>>("patientId" to patient, "from" to "2026-06-10", "to" to "2026-06-16")
+        val select = "name rows { range { upperLimit } cells { enteredByName result { value } } }"
+        assertConstant(clinic.admin.reading("labTestResults", *period, select = select), clinic.admin.reading("patientCalendar", *period, select = "labTestResults { $select }")) { add() }
+        assertConstant(clinic.admin.reading("labTestResultSheet", "orderId" to last, select = "entries { enteredByName range { upperLimit } }")) {
+            val child = test("架空の子${++number}", "C$number", parent)
+            clinic.staff().mutate("enterLabTestResults", "orderId" to last, "results" to listOf(mapOf("labTestId" to child, "value" to "2")), select = "order { id }")
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-077 病棟の状況`() {
+        val clinic = clinic()
+        val select = "wards { occupancy { occupiedBeds } rooms { patients { patient { name } alerts { allergyNames } department { name } doctor { name } } } } arrivals { toRoom { name } } departures { fromRoom { name } }"
+        assertConstant(clinic.admin.reading("wardStatus", select = select)) {
+            val doctor = clinic.doctor()
+            val ward = clinic.ward("架空の病棟$it")
+            val place = arrayOf<Pair<String, Any?>>("wardId" to ward, "roomId" to clinic.room(ward))
+            val stay = clinic.admit(clinic.patient(), doctor, "2026-06-15", *place)
+            clinic.admin.mutate("planDischarge", "hospitalizationId" to stay, "plannedOn" to "2026-06-20", select = "hospitalization { id }")
+            clinic.plan(clinic.patient(), doctor, "2026-06-20", *place)
+        }
+    }
 }

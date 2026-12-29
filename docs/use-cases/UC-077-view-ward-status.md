@@ -9,7 +9,7 @@
 | 主アクター | 病棟職員 |
 | 協力者 | 医師、医事課職員 |
 | ゴール | どの病室が空いていて、誰が入り、誰が出るかをつかみ、入院と移動の受け入れを決められる |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-133 病棟の状況 |
 | 書き込むエンティティ | ROOM |
 | 読み取るエンティティ | WARD、STAFF、DEPARTMENT、PATIENT、HOSPITALIZATION、HOSPITALIZATION_LOCATION、HOSPITALIZATION_DEPARTMENT |
