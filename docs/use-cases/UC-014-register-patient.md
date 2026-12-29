@@ -8,7 +8,7 @@
 | 領域 | 患者・受付 |
 | 主アクター | 医事課職員 |
 | ゴール | 新しく来院した患者に、システム内で唯一の患者情報を作る |
-| 状態 | In Progress |
+| 状態 | Implemented |
 | 対応する要求 | FR-016 患者の登録 |
 | 書き込むエンティティ | PATIENT |
 | 読み取るエンティティ | MEDICAL_INSTITUTION、WARD、ROOM、STAFF、SESSION、HOSPITALIZATION、HOSPITALIZATION_LOCATION、HOSPITALIZATION_DEPARTMENT |
