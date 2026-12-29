@@ -8,7 +8,7 @@
 | 領域 | 入退院 |
 | 主アクター | 病棟職員 |
 | ゴール | 入院の記録、オーダー、会計が同じ日から始まる |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-033 入院の登録 |
 | 書き込むエンティティ | HOSPITALIZATION、HOSPITALIZATION_LOCATION、HOSPITALIZATION_DEPARTMENT、HOSPITALIZATION_INSURANCE、COST_CALENDAR |
 | 読み取るエンティティ | WARD、ROOM、DEPARTMENT、PATIENT、INSURANCE_COMBINATION |

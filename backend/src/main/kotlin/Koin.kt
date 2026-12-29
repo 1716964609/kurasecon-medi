@@ -1,10 +1,12 @@
 package com.sunlightjetrans.henrypoc
 
 import com.sunlightjetrans.henrypoc.billing.billingModule
+import com.sunlightjetrans.henrypoc.billing.prepareCostCalendar
 import com.sunlightjetrans.henrypoc.common.FileStorage
 import com.sunlightjetrans.henrypoc.common.JobHandlers
 import com.sunlightjetrans.henrypoc.common.LocalFileStorage
 import com.sunlightjetrans.henrypoc.common.QueueWorker
+import com.sunlightjetrans.henrypoc.common.Topic
 import com.sunlightjetrans.henrypoc.karte.IdentityProvider
 import com.sunlightjetrans.henrypoc.karte.QualificationVerifier
 import com.sunlightjetrans.henrypoc.karte.SetupKey
@@ -33,7 +35,7 @@ private fun outsideModule(config: ApplicationConfig) = module {
     single<FileStorage> {
         LocalFileStorage(Path.of(config.property("simulator.fileDirectory").getString()), config.property("simulator.maxFileBytes").getString().toLong())
     }
-    single { JobHandlers(emptyMap()) }
+    single { JobHandlers(mapOf(Topic.入院の内容変更 to listOf(prepareCostCalendar))) }
     single { QueueWorker(get()) }
 }
 

@@ -153,7 +153,7 @@ data class HospitalizationLocation(
     @GraphQLDescription("病棟") val wardId: Long,
     @GraphQLDescription("病室。予定の段階ではなくてもよい") val roomId: Long? = null,
     @GraphQLDescription("室内の位置") val bedPosition: Int? = null,
-    @GraphQLDescription("移動日時") val movedAt: OffsetDateTime,
+    @GraphQLDescription("移動日時。入院日が未定の予定ではなくてもよい") val movedAt: OffsetDateTime? = null,
     @GraphQLDescription("完了したか") val isCompleted: Boolean,
     @GraphQLDescription("変更後の室料差額") val roomCharge: BigDecimal? = null,
 )
@@ -163,7 +163,7 @@ object HospitalizationLocationTable : RecordTable<HospitalizationLocation>("hosp
     val wardId = long("ward_id")
     val roomId = long("room_id").nullable()
     val bedPosition = integer("bed_position").nullable()
-    val movedAt = timestampWithTimeZone("moved_at")
+    val movedAt = timestampWithTimeZone("moved_at").nullable()
     val isCompleted = bool("is_completed")
     val roomCharge = decimal("room_charge", 10, 2).nullable()
 
@@ -195,14 +195,16 @@ data class HospitalizationDepartment(
     @GraphQLDescription("入院") val hospitalizationId: Long,
     @GraphQLDescription("診療科") val departmentId: Long,
     @GraphQLDescription("担当医") val doctorId: Long,
-    @GraphQLDescription("開始日（転科日）") val startDate: LocalDate,
+    @GraphQLDescription("開始日（転科日）。入院日が未定の予定ではなくてもよい") val startDate: LocalDate? = null,
+    @GraphQLDescription("完了したか。予定の間は、診療科を変えない") val isCompleted: Boolean,
 )
 
 object HospitalizationDepartmentTable : RecordTable<HospitalizationDepartment>("hospitalization_department", "入院中の診療科") {
     val hospitalizationId = long("hospitalization_id")
     val departmentId = long("department_id")
     val doctorId = long("doctor_id")
-    val startDate = date("start_date")
+    val startDate = date("start_date").nullable()
+    val isCompleted = bool("is_completed")
 
     override fun idOf(record: HospitalizationDepartment) = record.id
     override fun read(row: ResultRow) = HospitalizationDepartment(
@@ -211,12 +213,14 @@ object HospitalizationDepartmentTable : RecordTable<HospitalizationDepartment>("
         row[departmentId],
         row[doctorId],
         row[startDate],
+        row[isCompleted],
     )
     override fun write(to: UpdateBuilder<*>, record: HospitalizationDepartment) {
         to[hospitalizationId] = record.hospitalizationId
         to[departmentId] = record.departmentId
         to[doctorId] = record.doctorId
         to[startDate] = record.startDate
+        to[isCompleted] = record.isCompleted
     }
 }
 

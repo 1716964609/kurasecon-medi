@@ -214,6 +214,31 @@ class Clinic(val id: Long, val admin: User) {
         "input" to mapOf("visitPurposeId" to visitPurpose(purpose), "doctorId" to doctor.staffId, "scheduledAt" to at), select = "session { id }",
     )["session"].recordId
 
+    fun ward(name: String = "架空病棟", type: String = "一般", vararg more: Pair<String, Any?>): Long = admin.query("hospitalSettings", select = "wards { ward { id name } }")["wards"]
+        .rows.firstOrNull { it["ward"].text("name") == name }?.get("ward")?.recordId
+        ?: admin.mutate("registerWard", "input" to mapOf("name" to name, "wardType" to type, "isCommunityCare" to false) + more, select = "id").recordId
+
+    fun room(wardId: Long, name: String = "101", vararg more: Pair<String, Any?>): Long = admin.query("hospitalSettings", select = "wards { rooms { id wardId name } }")["wards"]
+        .rows.flatMap { it["rooms"].rows }.firstOrNull { it["wardId"].asLong() == wardId && it.text("name") == name }?.recordId
+        ?: admin.mutate("registerRoom", "wardId" to wardId, "input" to mapOf<String, Any?>("name" to name, "bedCount" to 4) + more, select = "id").recordId
+
+    fun department(name: String = "内科"): Long =
+        admin.query("departments", select = "id name").rows.firstOrNull { it.text("name") == name }?.recordId
+            ?: admin.mutate("registerDepartment", "input" to mapOf("name" to name), select = "id").recordId
+
+    fun admissionInput(doctor: User, admittedOn: String?, vararg more: Pair<String, Any?>): Map<String, Any?> {
+        val ward = ward()
+        return mapOf("admittedOn" to admittedOn, "wardId" to ward, "roomId" to room(ward), "departmentId" to department(), "doctorId" to doctor.staffId) + more
+    }
+
+    fun plan(patientId: Long, doctor: User, admittedOn: String? = "2026-06-15", vararg more: Pair<String, Any?>): Long =
+        admin.mutate("planHospitalization", "patientId" to patientId, "input" to admissionInput(doctor, admittedOn, *more), select = "hospitalization { id }")["hospitalization"].recordId
+
+    /** 入院を登録し、午前 9 時に到着したことにする */
+    fun admit(patientId: Long, doctor: User, on: String = "2026-06-15", vararg more: Pair<String, Any?>): Long = plan(patientId, doctor, on, *more).also {
+        admin.mutate("completeAdmission", "id" to it, "admittedAt" to "${on}T09:00:00+09:00", select = "hospitalization { id }")
+    }
+
     fun doctor(vararg permissions: String, input: Map<String, Any?> = emptyMap()) =
         staff("医師", "医師", *permissions, input = input)
 }

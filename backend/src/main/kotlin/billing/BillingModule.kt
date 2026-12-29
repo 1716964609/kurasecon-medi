@@ -18,4 +18,6 @@ val billingModule = module {
     single { RevisionConfirmationMutation() } bind Mutation::class
     single { PaymentMethodQuery() } bind Query::class
     single { PaymentMethodMutation() } bind Mutation::class
+    single { CostCalendarQuery() } bind Query::class
+    single { CostCalendarMutation() } bind Mutation::class
 }

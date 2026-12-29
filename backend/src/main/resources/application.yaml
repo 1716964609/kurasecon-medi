@@ -7,6 +7,7 @@ ktor:
       - com.sunlightjetrans.henrypoc.DatabaseKt.configureDatabase
       - com.sunlightjetrans.henrypoc.common.GraphQlServerKt.configureGraphQl
       - com.sunlightjetrans.henrypoc.RoutingKt.configureRouting
+      - com.sunlightjetrans.henrypoc.BackgroundKt.configureBackground
 
 database:
   url: "jdbc:postgresql://localhost:5432/henrypoc"

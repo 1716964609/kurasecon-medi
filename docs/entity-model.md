@@ -1477,13 +1477,14 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | ward_id | 病棟 | Long | 19 | Not Null, Foreign Key (WARD.id) |
 | room_id | 病室。予定の段階ではなくてもよい | Long | 19 | Optional, Foreign Key (ROOM.id) |
 | bed_position | 室内の位置 | Integer | 10 | Optional, Min: 1, Max: 99 |
-| moved_at | 移動日時 | DateTime | - | Not Null |
+| moved_at | 移動日時。入院日が未定の予定ではなくてもよい ※ | DateTime | - | Optional |
 | is_completed | 完了したか | Boolean | 1 | Not Null |
 | room_charge | 変更後の室料差額 | Decimal | 10,2 | Optional, Min: 0, Max: 99999999 |
 
 #### Constraints
 
 - 入院中と退院後は、病棟と病室に必ず値が必要
+- 完了した移動には、移動日時と病室が必要 ※
 
 ### HOSPITALIZATION_DEPARTMENT
 
@@ -1497,7 +1498,8 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | hospitalization_id | 入院 | Long | 19 | Not Null, Foreign Key (HOSPITALIZATION.id) |
 | department_id | 診療科 | Long | 19 | Not Null, Foreign Key (DEPARTMENT.id) |
 | doctor_id | 担当医 | Long | 19 | Not Null, Foreign Key (STAFF.id) |
-| start_date | 開始日（転科日） | Date | - | Not Null |
+| start_date | 開始日（転科日）。入院日が未定の予定ではなくてもよい ※ | Date | - | Optional |
+| is_completed | 完了したか。予定の間は、診療科を変えない ※ | Boolean | 1 | Not Null |
 
 ### HOSPITALIZATION_INSURANCE
 
