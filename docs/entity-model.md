@@ -2612,6 +2612,7 @@ Rp の中の薬品または器材。
 | session_id | 受診 | Long | 19 | Not Null, Unique, Foreign Key (SESSION.id) |
 | status | 状態 | String | 20 | Not Null, Values: 未確定, 確定, 要再確定 |
 | confirmed_at | 確定日時 | DateTime | - | Optional |
+| visit_kind | 診察の区分。基本診療料の自動算定に使う ※ | String | 10 | Not Null, Values: 初診, 再診, なし |
 
 ### CALCULATION_UNIT
 
@@ -2630,6 +2631,8 @@ Rp の中の薬品または器材。
 | claim_type | 包括の有無 | String | 30 | Not Null, Values: 自動, 常に出来高, 入院料に包括, 算定しない |
 | is_auto_calculated | 自動で算定したか（★） | Boolean | 1 | Not Null |
 | cost_invocation_id | 根拠 | Long | 19 | Optional, Foreign Key (COST_INVOCATION.id) |
+| times | 回数。内服薬では日数 ※ | Integer | 10 | Not Null, Min: 1, Max: 999 |
+| points | 1 回の点数。減算ではマイナスになる ※ | Integer | 10 | Not Null |
 
 #### Constraints
 
@@ -2655,6 +2658,7 @@ Rp の中の薬品または器材。
 | comment_value | コメントに記入した値 | String | 500 | Optional |
 | bundled_by | 何に包括されているか ※ | String | 20 | Optional, Values: 入院料, DPC, 管理料, 手術, なし |
 | is_brought_in | 持参薬かどうか ※ | Boolean | 1 | Not Null |
+| origin | どのように入ったか。取り込み直しても「手動」は残る ※ | String | 10 | Not Null, Values: 取り込み, 自動, 手動 |
 
 ### ACCOUNTING_PROBLEM_REPORT
 

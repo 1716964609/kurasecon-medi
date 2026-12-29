@@ -182,18 +182,23 @@ object CostSyncConflictTable : RecordTable<CostSyncConflict>("cost_sync_conflict
 /** 1 回の外来受診の会計：状態 */
 enum class SessionAccountingStatus { 未確定, 確定, 要再確定 }
 
+/** 1 回の外来受診の会計：診察の区分。基本診療料の自動算定に使う */
+enum class SessionAccountingVisitKind { 初診, 再診, なし }
+
 @GraphQLDescription("1 回の外来受診の会計。")
 data class SessionAccounting(
     val id: Long = 0,
     @GraphQLDescription("受診") val sessionId: Long,
     @GraphQLDescription("状態") val status: SessionAccountingStatus,
     @GraphQLDescription("確定日時") val confirmedAt: OffsetDateTime? = null,
+    @GraphQLDescription("診察の区分。基本診療料の自動算定に使う") val visitKind: SessionAccountingVisitKind,
 )
 
 object SessionAccountingTable : RecordTable<SessionAccounting>("session_accounting", "1 回の外来受診の会計") {
     val sessionId = long("session_id")
     val status = enumerationByName("status", 20, SessionAccountingStatus::class)
     val confirmedAt = timestampWithTimeZone("confirmed_at").nullable()
+    val visitKind = enumerationByName("visit_kind", 10, SessionAccountingVisitKind::class)
 
     override fun idOf(record: SessionAccounting) = record.id
     override fun read(row: ResultRow) = SessionAccounting(
@@ -201,11 +206,13 @@ object SessionAccountingTable : RecordTable<SessionAccounting>("session_accounti
         row[sessionId],
         row[status],
         row[confirmedAt],
+        row[visitKind],
     )
     override fun write(to: UpdateBuilder<*>, record: SessionAccounting) {
         to[sessionId] = record.sessionId
         to[status] = record.status
         to[confirmedAt] = record.confirmedAt
+        to[visitKind] = record.visitKind
     }
 }
 
@@ -223,6 +230,8 @@ data class CalculationUnit(
     @GraphQLDescription("包括の有無") val claimType: CalculationUnitClaimType,
     @GraphQLDescription("自動で算定したか（★）") val isAutoCalculated: Boolean,
     @GraphQLDescription("根拠") val costInvocationId: Long? = null,
+    @GraphQLDescription("回数。内服薬では日数") val times: Int,
+    @GraphQLDescription("1 回の点数。減算ではマイナスになる") val points: Int,
 )
 
 object CalculationUnitTable : RecordTable<CalculationUnit>("calculation_unit", "算定単位") {
@@ -234,6 +243,8 @@ object CalculationUnitTable : RecordTable<CalculationUnit>("calculation_unit", "
     val claimType = enumerationByName("claim_type", 30, CalculationUnitClaimType::class)
     val isAutoCalculated = bool("is_auto_calculated")
     val costInvocationId = long("cost_invocation_id").nullable()
+    val times = integer("times")
+    val points = integer("points")
 
     override fun idOf(record: CalculationUnit) = record.id
     override fun read(row: ResultRow) = CalculationUnit(
@@ -246,6 +257,8 @@ object CalculationUnitTable : RecordTable<CalculationUnit>("calculation_unit", "
         row[claimType],
         row[isAutoCalculated],
         row[costInvocationId],
+        row[times],
+        row[points],
     )
     override fun write(to: UpdateBuilder<*>, record: CalculationUnit) {
         to[sessionAccountingId] = record.sessionAccountingId
@@ -256,11 +269,16 @@ object CalculationUnitTable : RecordTable<CalculationUnit>("calculation_unit", "
         to[claimType] = record.claimType
         to[isAutoCalculated] = record.isAutoCalculated
         to[costInvocationId] = record.costInvocationId
+        to[times] = record.times
+        to[points] = record.points
     }
 }
 
 /** 算定単位の中の 1 項目：何に包括されているか */
 enum class CalculationItemBundledBy { 入院料, DPC, 管理料, 手術, なし }
+
+/** 算定単位の中の 1 項目：どのように入ったか。取り込み直しても「手動」は残る */
+enum class CalculationItemOrigin { 取り込み, 自動, 手動 }
 
 @GraphQLDescription("算定単位の中の 1 項目。")
 data class CalculationItem(
@@ -275,6 +293,7 @@ data class CalculationItem(
     @GraphQLDescription("コメントに記入した値") val commentValue: String? = null,
     @GraphQLDescription("何に包括されているか") val bundledBy: CalculationItemBundledBy? = null,
     @GraphQLDescription("持参薬かどうか") val isBroughtIn: Boolean,
+    @GraphQLDescription("どのように入ったか。取り込み直しても「手動」は残る") val origin: CalculationItemOrigin,
 )
 
 object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "算定単位の中の 1 項目") {
@@ -288,6 +307,7 @@ object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "
     val commentValue = varchar("comment_value", 500).nullable()
     val bundledBy = enumerationByName("bundled_by", 20, CalculationItemBundledBy::class).nullable()
     val isBroughtIn = bool("is_brought_in")
+    val origin = enumerationByName("origin", 10, CalculationItemOrigin::class)
 
     override fun idOf(record: CalculationItem) = record.id
     override fun read(row: ResultRow) = CalculationItem(
@@ -302,6 +322,7 @@ object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "
         row[commentValue],
         row[bundledBy],
         row[isBroughtIn],
+        row[origin],
     )
     override fun write(to: UpdateBuilder<*>, record: CalculationItem) {
         to[calculationUnitId] = record.calculationUnitId
@@ -314,6 +335,7 @@ object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "
         to[commentValue] = record.commentValue
         to[bundledBy] = record.bundledBy
         to[isBroughtIn] = record.isBroughtIn
+        to[origin] = record.origin
     }
 }
 

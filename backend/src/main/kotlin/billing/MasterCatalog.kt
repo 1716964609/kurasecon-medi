@@ -9,7 +9,7 @@ import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
 import com.sunlightjetrans.henrypoc.order.MedicineMaster
 import com.sunlightjetrans.henrypoc.order.MedicineMasterTable
 import java.time.LocalDate
-import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 
 val procedureTimeline = Timeline(
     MedicalProcedureMasterTable, { it.code }, { Period(it.validFrom, it.validTo) },
@@ -37,14 +37,22 @@ class MasterCatalog(private val testing: ScoreTableRevision? = null) {
     fun revisionOn(date: LocalDate): ScoreTableRevision? =
         usable.filter { it.effectiveFrom <= date }.maxWithOrNull(compareBy({ it.effectiveFrom }, { it.id == testing?.id }, { it.confirmedAt }, { it.id }))
 
-    fun procedureOn(code: String, date: LocalDate): MedicalProcedureMaster? =
-        pick(MedicalProcedureMasterTable.list { MedicalProcedureMasterTable.code eq code }, date) { Period(it.validFrom, it.validTo) }
+    fun procedureOn(code: String, date: LocalDate): MedicalProcedureMaster? = proceduresOn(listOf(code), date)[code]
+    fun medicineOn(code: String, date: LocalDate): MedicineMaster? = medicinesOn(listOf(code), date)[code]
+    fun equipmentOn(code: String, date: LocalDate): EquipmentMaster? = equipmentOn(listOf(code), date)[code]
 
-    fun medicineOn(code: String, date: LocalDate): MedicineMaster? =
-        pick(MedicineMasterTable.list { MedicineMasterTable.code eq code }, date) { Period(it.validFrom, it.validTo) }
+    /** コードをまとめて渡す。使えないコードは結果に入らない */
+    fun proceduresOn(codes: Collection<String>, date: LocalDate): Map<String, MedicalProcedureMaster> =
+        pickEach(MedicalProcedureMasterTable.list { MedicalProcedureMasterTable.code inList codes.toSet() }, date, { it.code }) { Period(it.validFrom, it.validTo) }
 
-    fun equipmentOn(code: String, date: LocalDate): EquipmentMaster? =
-        pick(EquipmentMasterTable.list { EquipmentMasterTable.code eq code }, date) { Period(it.validFrom, it.validTo) }
+    fun medicinesOn(codes: Collection<String>, date: LocalDate): Map<String, MedicineMaster> =
+        pickEach(MedicineMasterTable.list { MedicineMasterTable.code inList codes.toSet() }, date, { it.code }) { Period(it.validFrom, it.validTo) }
+
+    fun equipmentOn(codes: Collection<String>, date: LocalDate): Map<String, EquipmentMaster> =
+        pickEach(EquipmentMasterTable.list { EquipmentMasterTable.code inList codes.toSet() }, date, { it.code }) { Period(it.validFrom, it.validTo) }
+
+    private fun <R : Any> pickEach(rows: List<R>, date: LocalDate, codeOf: (R) -> String, period: (R) -> Period): Map<String, R> =
+        rows.groupBy(codeOf).mapNotNull { (code, versions) -> pick(versions, date, period)?.let { code to it } }.toMap()
 
     private fun <R> pick(rows: List<R>, date: LocalDate, period: (R) -> Period): R? = rows
         .filter { period(it).from!! <= date && period(it).from !in unusableDates }

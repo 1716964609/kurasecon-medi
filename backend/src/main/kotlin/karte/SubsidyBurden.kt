@@ -104,6 +104,17 @@ class SubsidyBurden(
         return amount
     }
 
+    /** BR-154：医療保険の負担割合（割）が、公費の負担割合より大きいときだけ、公費の給付がある */
+    fun hasBenefit(visit: SubsidyVisit, insuranceRate: Int): Boolean {
+        val rule = ruleFor(visit) ?: return false
+        val rate = BigDecimal(insuranceRate).movePointLeft(1)
+        return when (rule.calculationType) {
+            PublicSubsidyBurdenRuleCalculationType.定率と上限 -> rate > BigDecimal(rule.burdenRate!!).movePointLeft(1)
+            PublicSubsidyBurdenRuleCalculationType.医療費の分数 -> rate * BigDecimal(rule.burdenDenominator!!) > BigDecimal(rule.burdenNumerator!!)
+            else -> rate.signum() > 0
+        }
+    }
+
     private fun ruleFor(visit: SubsidyVisit): PublicSubsidyBurdenRule? = rules.firstOrNull {
         when (it.timeCondition) {
             PublicSubsidyBurdenRuleTimeCondition.常に -> true

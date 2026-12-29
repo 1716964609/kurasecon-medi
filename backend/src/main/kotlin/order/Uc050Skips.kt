@@ -4,7 +4,9 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.Topic
 import com.sunlightjetrans.henrypoc.common.actor
+import com.sunlightjetrans.henrypoc.common.enqueue
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.karte.StaffTable
 import java.time.OffsetDateTime
@@ -43,6 +45,8 @@ object Skips {
         requireReason(reason)
         val record = Tasks.recordsOf(listOf(taskId))[taskId] ?: reject("取り消す記録がありません")
         AdministrationRecordTable.overwrite(record.copy(canceledAt = AppClock.now(), cancelReason = reason, canceledBy = actor().staffId))
+        // 会計に取り込んだ後なら、会計で項目を削除する（BR-150）
+        if (record.result == AdministrationRecordResult.実施) enqueue(Topic.投与の実施, record.id)
         return Tasks.view(TaskTable.save(task.copy(status = TaskStatus.未投与)))
     }
 

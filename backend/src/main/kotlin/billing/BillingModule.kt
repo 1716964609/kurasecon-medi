@@ -32,4 +32,6 @@ val billingModule = module {
     single { FacilityCheckMutation() } bind Mutation::class
     single { UninsuredConsentQuery() } bind Query::class
     single { UninsuredConsentMutation() } bind Mutation::class
+    single { OutpatientAccountingQuery() } bind Query::class
+    single { OutpatientAccountingMutation() } bind Mutation::class
 }

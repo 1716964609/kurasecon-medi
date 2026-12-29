@@ -1,0 +1,106 @@
+package com.sunlightjetrans.henrypoc.billing
+
+import com.sunlightjetrans.henrypoc.order.EquipmentMaster
+import com.sunlightjetrans.henrypoc.order.EquipmentMasterTable
+import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
+import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterPointType
+import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
+import com.sunlightjetrans.henrypoc.order.MedicineMaster
+import com.sunlightjetrans.henrypoc.order.MedicineMasterTable
+import com.sunlightjetrans.henrypoc.order.NonInsuredService
+import com.sunlightjetrans.henrypoc.order.NonInsuredServiceTable
+import java.math.BigDecimal
+import java.math.RoundingMode
+import org.jetbrains.exposed.v1.core.inList
+
+/** 算定単位と、その中の項目 */
+data class UnitWithItems(val unit: CalculationUnit, val items: List<CalculationItem>) {
+    /** BR-156：摘要欄にだけ送り、実日数に数えない */
+    val isCommentOnly get() = items.isNotEmpty() && items.all { it.commentMasterId != null }
+}
+
+object CalculationUnits {
+    fun withItems(units: List<CalculationUnit>): List<UnitWithItems> {
+        val items = CalculationItemTable.list { CalculationItemTable.calculationUnitId inList units.map { it.id } }.groupBy { it.calculationUnitId }
+        return units.map { UnitWithItems(it, items[it.id].orEmpty()) }
+    }
+}
+
+/** 項目が指しているマスター */
+class ItemMasters(
+    val procedures: Map<Long, MedicalProcedureMaster>, val medicines: Map<Long, MedicineMaster>, val equipment: Map<Long, EquipmentMaster>,
+    val comments: Map<Long, CommentMaster>, val services: Map<Long, NonInsuredService>,
+) {
+    fun procedureOf(item: CalculationItem) = item.medicalProcedureMasterId?.let(procedures::getValue)
+
+    fun codeOf(item: CalculationItem): String? =
+        procedureOf(item)?.code ?: item.medicineMasterId?.let { medicines.getValue(it).code } ?: item.equipmentMasterId?.let { equipment.getValue(it).code } ?: item.commentMasterId?.let { comments.getValue(it).code }
+
+    fun nameOf(item: CalculationItem): String =
+        procedureOf(item)?.name ?: item.medicineMasterId?.let { medicines.getValue(it).name } ?: item.equipmentMasterId?.let { equipment.getValue(it).name }
+            ?: item.commentMasterId?.let { comments.getValue(it).text } ?: services.getValue(item.nonInsuredServiceId!!).name
+
+    companion object {
+        fun of(items: Collection<CalculationItem>) = ItemMasters(
+            MedicalProcedureMasterTable.listByIds(items.mapNotNull { it.medicalProcedureMasterId }), MedicineMasterTable.listByIds(items.mapNotNull { it.medicineMasterId }),
+            EquipmentMasterTable.listByIds(items.mapNotNull { it.equipmentMasterId }), CommentMasterTable.listByIds(items.mapNotNull { it.commentMasterId }),
+            NonInsuredServiceTable.listByIds(items.mapNotNull { it.nonInsuredServiceId }),
+        )
+    }
+}
+
+/** 診療行為ごとに、点数を変えるルール */
+data class PointAdjustment(
+    /** 準用する行為の点数 */
+    val borrowedPoints: BigDecimal? = null,
+    /** 掛ける割合（95 は 100 分の 95） */
+    val ratePercents: List<Int> = emptyList(),
+)
+
+/** 包括を判定した後の、点数の計算（BR-153）。端数処理は、項目または薬剤料ごとに 1 回だけ行う */
+class PointCalculator(private val masters: ItemMasters, private val adjustments: Map<String, PointAdjustment>) {
+    private val rates = setOf(MedicalProcedureMasterPointType.割合加算, MedicalProcedureMasterPointType.割合減算)
+
+    fun isCounted(unit: CalculationUnit, item: CalculationItem): Boolean = when (unit.claimType) {
+        CalculationUnitClaimType.算定しない, CalculationUnitClaimType.入院料に包括 -> false
+        CalculationUnitClaimType.常に出来高 -> !item.isBroughtIn
+        CalculationUnitClaimType.自動 -> !item.isBroughtIn && (item.bundledBy == null || item.bundledBy == CalculationItemBundledBy.なし)
+    }
+
+    /** 算定単位ごとの、1 回の点数 */
+    fun pointsOf(units: List<UnitWithItems>): Map<Long, Int> {
+        val bases = units.associate { it.unit.id to baseOf(it) }
+        return units.associate { target ->
+            val own = bases.getValue(target.unit.id)
+            // 前提になる行為が同じ算定単位になければ、同じ診療識別と保険の算定単位の合計に掛ける（多剤投与の減算など）
+            val base = if (own.signum() != 0) own else units.filter { it.unit.categoryCode == target.unit.categoryCode && it.unit.insuranceCombinationId == target.unit.insuranceCombinationId }
+                .fold(BigDecimal.ZERO) { sum, it -> sum + bases.getValue(it.unit.id) * BigDecimal(it.unit.times) }
+            val rated = target.items.filter { isCounted(target.unit, it) }.mapNotNull(masters::procedureOf).filter { it.pointType in rates }.fold(BigDecimal.ZERO) { sum, it ->
+                val part = percentOf(base, it.points)
+                if (it.pointType == MedicalProcedureMasterPointType.割合加算) sum + part else sum - part
+            }
+            target.unit.id to (own + rated).intValueExact()
+        }
+    }
+
+    private fun percentOf(points: BigDecimal, percent: BigDecimal) = (points * percent.movePointLeft(2)).setScale(0, RoundingMode.HALF_UP)
+
+    /** 割合の行為を除いた点数 */
+    private fun baseOf(target: UnitWithItems): BigDecimal {
+        val counted = target.items.filter { isCounted(target.unit, it) }
+        val procedures = counted.mapNotNull { item -> masters.procedureOf(item)?.takeIf { it.pointType !in rates }?.let { item to it } }.fold(BigDecimal.ZERO) { sum, (item, procedure) -> sum + pointsOf(item, procedure) }
+        val medicineYen = counted.mapNotNull { item -> item.medicineMasterId?.let { masters.medicines.getValue(it).price * item.quantity } }.fold(BigDecimal.ZERO, BigDecimal::add)
+        val equipment = counted.mapNotNull { item -> item.equipmentMasterId?.let { toPoints(masters.equipment.getValue(it).price * item.quantity) } }.fold(BigDecimal.ZERO, BigDecimal::add)
+        return procedures + Calculators.medicinePoints(medicineYen) + equipment
+    }
+
+    private fun pointsOf(item: CalculationItem, procedure: MedicalProcedureMaster): BigDecimal {
+        if (procedure.pointType == MedicalProcedureMasterPointType.金額) return toPoints(procedure.points * item.quantity)
+        val adjustment = adjustments[procedure.code] ?: PointAdjustment()
+        val full = (adjustment.borrowedPoints ?: procedure.points) * item.quantity
+        return adjustment.ratePercents.fold(full) { points, percent -> points * BigDecimal(percent).movePointLeft(2) }.setScale(0, RoundingMode.HALF_UP)
+    }
+
+    /** 材料の価格を 10 円で割り、1 点未満を四捨五入する */
+    private fun toPoints(yen: BigDecimal) = yen.divide(BigDecimal.TEN, 0, RoundingMode.HALF_UP)
+}

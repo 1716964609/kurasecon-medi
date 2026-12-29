@@ -1,0 +1,164 @@
+package com.sunlightjetrans.henrypoc.billing
+
+import com.sunlightjetrans.henrypoc.order.AccountingRequestContent
+import com.sunlightjetrans.henrypoc.order.EquipmentMasterTable
+import com.sunlightjetrans.henrypoc.order.FacilityMedicine
+import com.sunlightjetrans.henrypoc.order.FacilityMedicineTable
+import com.sunlightjetrans.henrypoc.order.ImagingContent
+import com.sunlightjetrans.henrypoc.order.Injection
+import com.sunlightjetrans.henrypoc.order.LabTestContent
+import com.sunlightjetrans.henrypoc.order.MealContent
+import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
+import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
+import com.sunlightjetrans.henrypoc.order.MedicineMaster
+import com.sunlightjetrans.henrypoc.order.MedicineMasterTable
+import com.sunlightjetrans.henrypoc.order.OrderRpDispensing
+import com.sunlightjetrans.henrypoc.order.OrderRpDosageForm
+import com.sunlightjetrans.henrypoc.order.OrderView
+import com.sunlightjetrans.henrypoc.order.PhysiologicalContent
+import com.sunlightjetrans.henrypoc.order.Prescription
+import com.sunlightjetrans.henrypoc.order.RehabilitationContent
+import com.sunlightjetrans.henrypoc.order.RpItemView
+import com.sunlightjetrans.henrypoc.order.RpView
+import com.sunlightjetrans.henrypoc.order.TransfusionContent
+import java.math.BigDecimal
+import java.time.LocalDate
+
+/** 診療識別。診療行為のものは、マスターの診療識別の上 2 桁を使う */
+object Categories {
+    const val HOME = "14"
+    const val INTERNAL = "21"
+    const val AS_NEEDED = "22"
+    const val EXTERNAL = "23"
+    const val INJECTION = "33"
+    const val TREATMENT = "40"
+    const val OTHER = "80"
+    const val NON_INSURED = "自費"
+
+    fun of(masterCategory: String) = masterCategory.take(2)
+}
+
+/** これから作る算定単位。項目の番号と所属は、保存するときに決まる */
+data class UnitDraft(val categoryCode: String, val times: Int, val items: List<CalculationItem>)
+
+/** 一つのオーダーから求めた費用。[notes] は、職員が確かめること */
+data class OrderCost(val units: List<UnitDraft>, val notes: List<String>)
+
+/** オーダーの内容を、計上すべき費用に変える。コードは、診療日の確定した版で選び直す（BR-017） */
+class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate) {
+    /** 施設薬剤と、薬価の行 */
+    private class Medicine(val facility: FacilityMedicine, val master: MedicineMaster)
+
+    private class Sources(val procedures: Map<Long, MedicalProcedureMaster>, val medicines: Map<Long, Medicine>, val equipment: Map<Long, Long>)
+
+    fun of(views: List<OrderView>): Map<Long, OrderCost> {
+        val sources = sourcesOf(views)
+        return views.associate { it.order.id to costOf(it, sources) }
+    }
+
+    /** 注射の Rp ごとの、1 回の実施の費用（BR-125） */
+    fun ofAdministrations(views: List<OrderView>): Map<Long, UnitDraft> {
+        val sources = sourcesOf(views)
+        return views.flatMap { (it.content as? Injection)?.rps.orEmpty() }.associate { it.rp.id to costOfRps(listOf(it), sources).units.single() }
+    }
+
+    /** オーダーが指しているマスターの行を、診療日に使う行に対応させる。使えないコードは、元の行のままにして後で知らせる */
+    private fun sourcesOf(views: List<OrderView>): Sources {
+        val procedureIds = views.flatMap { view ->
+            when (val content = view.content) {
+                is LabTestContent -> content.billedTests.mapNotNull { it.medicalProcedureMasterId }
+                is PhysiologicalContent -> content.items.map { it.item.medicalProcedureMasterId }
+                is AccountingRequestContent -> content.items.mapNotNull { it.item.medicalProcedureMasterId }
+                else -> emptyList()
+            }
+        }
+        val rpItems = views.flatMap { rpsOf(it) }.flatMap { it.items }.map { it.item }
+        val requested = views.mapNotNull { it.content as? AccountingRequestContent }.flatMap { it.items }.map { it.item }
+        val facilities = FacilityMedicineTable.listByIds(rpItems.mapNotNull { it.facilityMedicineId } + requested.mapNotNull { it.facilityMedicineId })
+        val procedures = MedicalProcedureMasterTable.listByIds(procedureIds)
+        val medicines = MedicineMasterTable.listByIds(facilities.values.map { it.medicineMasterId })
+        val equipment = EquipmentMasterTable.listByIds(rpItems.mapNotNull { it.equipmentMasterId } + requested.mapNotNull { it.equipmentMasterId })
+        val currentProcedures = catalog.proceduresOn(procedures.values.map { it.code }, date)
+        val currentMedicines = catalog.medicinesOn(medicines.values.map { it.code }, date)
+        val currentEquipment = catalog.equipmentOn(equipment.values.map { it.code }, date)
+        return Sources(
+            procedures.mapValues { (_, it) -> currentProcedures[it.code] ?: it },
+            facilities.mapValues { (_, it) -> Medicine(it, medicines.getValue(it.medicineMasterId).let { old -> currentMedicines[old.code] ?: old }) },
+            equipment.mapValues { (id, it) -> currentEquipment[it.code]?.id ?: id },
+        )
+    }
+
+    private fun rpsOf(view: OrderView): List<RpView> = when (val content = view.content) {
+        is Prescription -> content.rps.filter { it.rp.dispensing == OrderRpDispensing.院内 }
+        is Injection -> content.rps
+        else -> emptyList()
+    }
+
+    private fun costOf(view: OrderView, sources: Sources): OrderCost = when (val content = view.content) {
+        is Prescription -> costOfRps(rpsOf(view), sources)
+        // 注射は、オーダーではなく実施の記録から求める（BR-125）
+        is Injection -> OrderCost(emptyList(), costOfRps(content.rps, sources).notes)
+        is LabTestContent -> OrderCost(
+            content.billedTests.mapNotNull { test -> test.medicalProcedureMasterId?.let { procedure(sources, it, BigDecimal.ONE) } },
+            content.billedTests.filter { it.medicalProcedureMasterId == null }.map { "検体検査「${it.name}」に、診療行為のコードがありません" },
+        )
+        is PhysiologicalContent -> OrderCost(content.items.map { procedure(sources, it.item.medicalProcedureMasterId, BigDecimal.ONE) }, emptyList())
+        is AccountingRequestContent -> OrderCost(
+            costOfRequest(content, sources),
+            content.items.mapNotNull { view -> view.item.facilityMedicineId?.let(sources.medicines::getValue)?.let { unitNote(view.name, it, it.facility.unit) } },
+        )
+        // これらのオーダーは、診療行為のコードを持たない
+        is ImagingContent, is RehabilitationContent, is TransfusionContent, is MealContent -> OrderCost(emptyList(), emptyList())
+    }
+
+    private fun procedure(sources: Sources, id: Long, quantity: BigDecimal): UnitDraft {
+        val current = sources.procedures.getValue(id)
+        return UnitDraft(Categories.of(current.categoryCode), 1, listOf(item(quantity, procedureId = current.id)))
+    }
+
+    private fun item(quantity: BigDecimal, procedureId: Long? = null, medicineId: Long? = null, equipmentId: Long? = null, serviceId: Long? = null, isBroughtIn: Boolean = false) =
+        CalculationItem(0, 0, procedureId, medicineId, equipmentId, null, serviceId, quantity, null, null, isBroughtIn, CalculationItemOrigin.取り込み)
+
+    private fun unitNote(name: String, medicine: Medicine, unit: String): String? =
+        if (medicine.master.unit != unit) "「$name」の単位（$unit）が、薬価の単位（${medicine.master.unit}）と違います。数量を確かめてください" else null
+
+    /** 内服薬は 1 日分、頓服薬は 1 回分、外用薬は 1 回の調剤分、注射は 1 回分の数量にする */
+    private fun costOfRps(rps: List<RpView>, sources: Sources): OrderCost {
+        val units = rps.map { view ->
+            val rp = view.rp
+            val (category, times) = when {
+                rp.dosageForm == OrderRpDosageForm.注射 && rp.dispensing == null -> Categories.INJECTION to 1
+                rp.dosageForm == OrderRpDosageForm.注射 -> Categories.HOME to 1
+                rp.dosageForm == OrderRpDosageForm.外用 -> Categories.EXTERNAL to 1
+                rp.isAsNeeded -> Categories.AS_NEEDED to (rp.repeatCount ?: 1)
+                else -> Categories.INTERNAL to (rp.days ?: 1)
+            }
+            // 1 回の調剤分にまとめるときは、日数を数量に掛ける
+            val factor = if (category == Categories.EXTERNAL || category == Categories.HOME) BigDecimal(rp.days ?: 1) else BigDecimal.ONE
+            UnitDraft(category, times, view.items.map { itemOf(it, factor, sources) })
+        }
+        val notes = rps.flatMap { it.items }.filter { it.item.billingQuantity == null }
+            .mapNotNull { view -> view.item.facilityMedicineId?.let { unitNote(view.name, sources.medicines.getValue(it), view.item.unit) } }
+        return OrderCost(units, notes)
+    }
+
+    private fun itemOf(view: RpItemView, factor: BigDecimal, sources: Sources): CalculationItem {
+        val source = view.item
+        return item(
+            (source.billingQuantity ?: source.dose) * factor, medicineId = source.facilityMedicineId?.let { sources.medicines.getValue(it).master.id },
+            equipmentId = source.equipmentMasterId?.let(sources.equipment::getValue), isBroughtIn = source.isBroughtIn,
+        )
+    }
+
+    /** 行為ごとに一つの算定単位にし、薬と器材は最初の行為と一緒に計算する。保険外診療は分ける */
+    private fun costOfRequest(content: AccountingRequestContent, sources: Sources): List<UnitDraft> {
+        val items = content.items.map { it.item }
+        val procedures = items.filter { it.medicalProcedureMasterId != null }.map { procedure(sources, it.medicalProcedureMasterId!!, it.quantity) }
+        val supplies = items.filter { it.facilityMedicineId != null || it.equipmentMasterId != null }
+            .map { item(it.quantity, medicineId = it.facilityMedicineId?.let { id -> sources.medicines.getValue(id).master.id }, equipmentId = it.equipmentMasterId?.let(sources.equipment::getValue)) }
+        val services = items.mapNotNull { source -> source.nonInsuredServiceId?.let { UnitDraft(Categories.NON_INSURED, 1, listOf(item(source.quantity, serviceId = it))) } }
+        if (supplies.isEmpty()) return procedures + services
+        val first = procedures.firstOrNull() ?: UnitDraft(Categories.TREATMENT, 1, emptyList())
+        return listOf(first.copy(items = first.items + supplies)) + procedures.drop(1) + services
+    }
+}

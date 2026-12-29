@@ -82,7 +82,10 @@ object RuleForms {
             optional("relatedProcedureCode", "同じ日に必要な、前提となる行為"),
             optional("ageFrom", "年齢の下限"), optional("ageTo", "年齢の上限"),
         )
-        包括 -> listOf(required("relatedProcedureCode", "対象の行為を含んでいる、相手側の行為"))
+        包括 -> listOf(
+            required("relatedProcedureCode", "対象の行為を含んでいる、相手側の行為"),
+            optional("unit", "相手側を算定してから、いつまで含まれるか。空なら同じ日。「月」なら 1 か月以内"),
+        )
         背反 -> listOf(required("relatedProcedureCode", "同時に算定できない行為"), optional("unit", "どの範囲で同時に算定できないか。空なら同じ日"))
         算定回数 -> listOf(
             required("unit", "回数の単位"), required("maxCount", "回数の上限"), optional("countScope", "回数を合計する範囲"),

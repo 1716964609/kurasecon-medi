@@ -7,6 +7,8 @@ import ch.qos.logback.core.AppenderBase
 import com.sunlightjetrans.henrypoc.Masters.disease
 import com.sunlightjetrans.henrypoc.Masters.medicine
 import com.sunlightjetrans.henrypoc.Masters.procedure
+import com.sunlightjetrans.henrypoc.billing.ACCOUNTING
+import com.sunlightjetrans.henrypoc.billing.OutpatientScene
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -818,6 +820,19 @@ class QueryCountTest : HenryTest() {
             val key = staff.upload("架空の同意書".toByteArray(), "application/pdf").second.text("key")!!
             val file = staff.mutate("savePatientFile", "patientId" to patient, "storageKey" to key, "input" to mapOf("title" to "架空"), select = "id").recordId
             staff.mutate("recordUninsuredConsent", "ids" to listOf(consent), "patientFileId" to file, select = "state")
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-058 外来会計`(): Unit = with(OutpatientScene(this)) {
+        val patient = clinic.patient()
+        clinic.insurance(patient)
+        val session = visit(patient)
+        prescribe(session, rp(1))
+        finish(session)
+        assertConstant(clerk.reading("sessionAccounting", "sessionId" to session, select = ACCOUNTING)) {
+            prescribe(session, rp(it + 1))
+            clerk.mutate("reimportSessionAccounting", "sessionAccountingId" to accounting(session)["accounting"].recordId, select = "totalPoints")
         }
     }
 }

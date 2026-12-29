@@ -9,7 +9,7 @@
 | 主アクター | 医師 |
 | 協力者 | 各部門の職員 |
 | ゴール | 薬を止める、変えるという意思が、どの担当にも正確に伝わる |
-| 状態 | In Progress |
+| 状態 | Implemented |
 | 対応する要求 | FR-060 日付未定オーダー、FR-070 中止、取消、スキップ |
 | 書き込むエンティティ | ORDER、ORDER_STATUS_HISTORY、ORDER_RP、TASK |
 | 読み取るエンティティ | PATIENT、ADMINISTRATION_RECORD、LAB_TEST_RESULT |

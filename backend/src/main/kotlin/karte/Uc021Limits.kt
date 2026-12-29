@@ -42,13 +42,15 @@ data class PatientLimits(
 
 object PatientLimitRules {
     fun ceilingsOf(patientId: Long) = PatientCeilingAmountApplicationTable.list { PatientCeilingAmountApplicationTable.patientId eq patientId }
-    fun ceilingOn(patientId: Long, date: LocalDate) = ceilingsOf(patientId).firstOrNull { date in Period(it.validFrom, it.validTo) }
+    fun ceilingOn(patientId: Long, date: LocalDate) = ceilingOn(ceilingsOf(patientId), date)
+    fun ceilingOn(applications: List<PatientCeilingAmountApplication>, date: LocalDate) = applications.firstOrNull { date in Period(it.validFrom, it.validTo) }
 
     fun exemptionsOf(patientId: Long) = PatientBurdenExemptionTable.list { PatientBurdenExemptionTable.patientId eq patientId }
 
     /** BR-046：免除と支払猶予だけを 0 円とする。減額は自動では計算しない */
-    fun isBurdenZeroOn(patientId: Long, date: LocalDate) =
-        exemptionsOf(patientId).any { it.kind != PatientBurdenExemptionKind.減額 && date in Period(it.validFrom, it.validTo) }
+    fun isBurdenZeroOn(patientId: Long, date: LocalDate) = isBurdenZeroOn(exemptionsOf(patientId), date)
+    fun isBurdenZeroOn(exemptions: List<PatientBurdenExemption>, date: LocalDate) =
+        exemptions.any { it.kind != PatientBurdenExemptionKind.減額 && date in Period(it.validFrom, it.validTo) }
 
     fun careOf(patientId: Long) = PatientCareInsuranceTable.list { PatientCareInsuranceTable.patientId eq patientId }
 

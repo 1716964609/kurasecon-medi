@@ -5,6 +5,7 @@ import com.sunlightjetrans.henrypoc.billing.checkFacilityCriteria
 import com.sunlightjetrans.henrypoc.billing.prepareCostCalendar
 import com.sunlightjetrans.henrypoc.billing.recordAdministrationCost
 import com.sunlightjetrans.henrypoc.billing.requestOutpatientCosts
+import com.sunlightjetrans.henrypoc.billing.reviewOutpatientAccounting
 import com.sunlightjetrans.henrypoc.billing.writeOutsideVisitRemarks
 import com.sunlightjetrans.henrypoc.billing.writePrescriptionRemarks
 import com.sunlightjetrans.henrypoc.common.FileStorage
@@ -58,6 +59,7 @@ private fun outsideModule(config: ApplicationConfig) = module {
         JobHandlers(
             mapOf(
                 Topic.診察終了 to listOf(requestOutpatientCosts),
+                Topic.外来会計の内容変更 to listOf(reviewOutpatientAccounting),
                 Topic.オーダーの内容変更 to listOf(writePrescriptionRemarks),
                 Topic.入院の内容変更 to listOf(adjustMealsToDischarge, prepareCostCalendar, writeOutsideVisitRemarks),
                 Topic.投与の実施 to listOf(recordAdministrationCost),
