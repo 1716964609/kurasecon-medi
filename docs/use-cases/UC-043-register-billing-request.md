@@ -8,7 +8,7 @@
 | 領域 | オーダー |
 | 主アクター | 看護師 |
 | ゴール | 行った処置と指導を漏れなく算定する |
-| 状態 | Open |
+| 状態 | In Progress |
 | 対応する要求 | FR-064 会計依頼（実施実績） |
 | 書き込むエンティティ | ORDER、ORDER_STATUS_HISTORY、ACCOUNTING_REQUEST_ITEM |
 | 読み取るエンティティ | MEDICAL_PROCEDURE_MASTER、EQUIPMENT_MASTER、NON_INSURED_SERVICE、FACILITY_MEDICINE、ORDER_SET、PATIENT、SESSION、HOSPITALIZATION |

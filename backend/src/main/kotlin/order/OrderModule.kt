@@ -30,4 +30,6 @@ val orderModule = module {
     single { ImagingOrderMutation() } bind Mutation::class
     single { RehabilitationMutation() } bind Mutation::class
     single { MealOrderMutation() } bind Mutation::class
+    single { AccountingRequestQuery() } bind Query::class
+    single { AccountingRequestMutation() } bind Mutation::class
 }

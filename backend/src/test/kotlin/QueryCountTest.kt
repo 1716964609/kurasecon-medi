@@ -474,4 +474,18 @@ class QueryCountTest : HenryTest() {
             clinic.doctor().mutate("orderMeal", "header" to mapOf("hospitalizationId" to stay), "input" to mapOf("startTiming" to "朝", "stapleFood" to "架空の米飯"), select = "order { id }")
         }
     }
+
+    @Test
+    fun `NFR-005 UC-043 会計依頼と項目の検索`() {
+        val clinic = clinic()
+        Masters.register(clinic.admin, "2026-06-01", "procedures" to (1..4).map { procedure("$it") }, "medicines" to (1..4).map { medicine("$it", form = "外用") })
+        val stay = clinic.admit(clinic.patient(), clinic.doctor())
+        assertConstant(
+            clinic.admin.reading("orders", "hospitalizationId" to stay, select = "order { id } content { ... on AccountingRequestContent { items { name code } } }"),
+            clinic.admin.reading("searchAccountingItems", "keyword" to "架空の薬", select = "medicines { medicine { name } }"),
+        ) {
+            val items = listOf(mapOf("procedureCode" to "$it"), mapOf("facilityMedicineId" to clinic.medicine("$it", form = "外用")))
+            clinic.doctor().mutate("requestAccounting", "header" to mapOf("hospitalizationId" to stay), "input" to mapOf("items" to items), select = "order { id }")
+        }
+    }
 }
