@@ -36,4 +36,5 @@ val orderModule = module {
     single { TransfusionMutation() } bind Mutation::class
     single { ApplyOrderSetQuery() } bind Query::class
     single { ApplyOrderSetMutation() } bind Mutation::class
+    single { OrderApprovalMutation() } bind Mutation::class
 }

@@ -13,9 +13,11 @@ import com.sunlightjetrans.henrypoc.karte.PatientTable
 import com.sunlightjetrans.henrypoc.karte.Precautions
 import com.sunlightjetrans.henrypoc.karte.StaffTable
 import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.compoundAnd
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNotNull
 
 /** 種類ごとの内容（NFR-041）。GraphQL では union になる */
 @GraphQLDescription("オーダーの種類ごとの内容")
@@ -28,7 +30,11 @@ data class OrderView(
     @GraphQLDescription("入力した職員") val createdByName: String,
 )
 
-data class OrderRequest(val patient: Patient, val alerts: PatientAlerts, val wardName: String?, val roomName: String?, val request: OrderView)
+data class OrderRequest(
+    val patient: Patient, val alerts: PatientAlerts, val wardName: String?, val roomName: String?, val request: OrderView,
+    @GraphQLDescription("変更する前のオーダー。変更したものでなければ空") val previous: OrderView?,
+    @GraphQLDescription("同じオーダーを編集したときの、最後の差分") val changes: String?,
+)
 
 data class OrderHistoryEntry(val status: String, val changedBy: String, val changedAt: OffsetDateTime, val reason: String?, @GraphQLDescription("編集の前後の差分") val changes: String?)
 
@@ -54,6 +60,9 @@ object OrderViews {
     }
 }
 
+private val WITHOUT_APPROVAL_HISTORY = setOf(OrderKind.リハビリ, OrderKind.食事, OrderKind.会計依頼)
+private val APPROVED = setOf(OrderStatus.有効.name, OrderStatus.準備中.name)
+
 class OrderQuery : Query {
     @GraphQLDescription("UC-027、UC-034～UC-044：受付または入院のオーダー。取り消したものは、includesCancelled のときだけ返す")
     fun orders(sessionId: Long? = null, hospitalizationId: Long? = null, kind: OrderKind? = null, includesCancelled: Boolean = false): List<OrderView> {
@@ -66,10 +75,11 @@ class OrderQuery : Query {
 
     fun order(id: Long): OrderView = OrderViews.of(OrderTable.get(id))
 
-    @GraphQLDescription("オーダーの登録、編集、取消などの履歴。古い順")
+    @GraphQLDescription("オーダーの登録、編集、取消などの履歴。古い順。リハビリ、食事、会計依頼では、承認と受諾の履歴を返さない（BR-114）")
     fun orderHistory(orderId: Long): List<OrderHistoryEntry> {
-        OrderTable.get(orderId)
+        val hidesApproval = OrderTable.get(orderId).kind in WITHOUT_APPROVAL_HISTORY
         val entries = OrderStatusHistoryTable.list { OrderStatusHistoryTable.orderId eq orderId }.sortedBy { it.id }
+            .filter { !hidesApproval || it.status !in APPROVED || it.changes != null || it.reason != null }
         val staff = StaffTable.listByIds(entries.map { it.changedBy })
         return entries.map { OrderHistoryEntry(it.status, staff.getValue(it.changedBy).name, it.changedAt, it.reason, it.changes) }
     }
@@ -90,9 +100,12 @@ class OrderQuery : Query {
         }
         val patients = PatientTable.listByIds(selected.map { it.patientId })
         val alerts = Precautions.alerts(patients.keys)
+        val previous = OrderViews.of(OrderTable.listByIds(selected.mapNotNull { it.previousOrderId }).values.toList()).associateBy { it.order.id }
+        val changes = OrderStatusHistoryTable.list { (OrderStatusHistoryTable.orderId inList selected.map { it.id }) and OrderStatusHistoryTable.changes.isNotNull() }
+            .sortedBy { it.id }.associate { it.orderId to it.changes }
         return OrderViews.of(selected).map { view ->
             val stay = view.order.hospitalizationId?.let(stays::get)
-            OrderRequest(patients.getValue(view.order.patientId), alerts.getValue(view.order.patientId), stay?.ward?.name, stay?.room?.name, view)
+            OrderRequest(patients.getValue(view.order.patientId), alerts.getValue(view.order.patientId), stay?.ward?.name, stay?.room?.name, view, view.order.previousOrderId?.let(previous::get), changes[view.order.id])
         }
     }
 

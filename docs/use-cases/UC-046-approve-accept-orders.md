@@ -9,7 +9,7 @@
 | 主アクター | 医師、各部門の職員 |
 | 協力者 | その他の職員（代行入力） |
 | ゴール | オーダーを出した人と実施する人の両方が、指示が確定したことを知る |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-060 日付未定オーダー、FR-067 代行入力の承認、FR-068 オーダーの受諾、FR-069 依頼一覧 |
 | 書き込むエンティティ | CLINICAL_DOCUMENT、PATIENT_DISEASE、CONFIRMATION_REQUEST、ORDER、ORDER_STATUS_HISTORY |
 | 読み取るエンティティ | STAFF、DISEASE_MASTER、PATIENT、CLINICAL_DOCUMENT_TYPE |
