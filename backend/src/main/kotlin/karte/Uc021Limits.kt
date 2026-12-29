@@ -79,12 +79,12 @@ class PatientLimitMutation : Mutation {
             id ?: 0, patientId, input.incomeCategory, input.isMultipleApplicable, input.isLongTerm, input.highCostCount, input.validFrom, input.validTo,
         )
         return save(patientId, id, PatientCeilingAmountApplicationTable, record, { it.patientId }) {
-            check(input.highCostCount == null || input.highCostCount in 0..12) { "上限に達した回数は 0～12 とする" }
+            check(input.highCostCount == null || input.highCostCount in 0..12) { "上限に達した回数は 0～12 にしてください" }
             check(
                 !input.isMultipleApplicable || input.incomeCategory != PatientCeilingAmountApplicationIncomeCategory.`住民税非課税Ⅱ` ||
                     input.validFrom >= PatientLimitRules.LOW_INCOME_MULTIPLE_FROM,
                 "BR-045",
-            ) { "住民税非課税Ⅱの多数回該当は、2026-08-01 から登録できる" }
+            ) { "住民税非課税Ⅱの多数回該当は、2026-08-01 から登録できます" }
             val others = PatientLimitRules.ceilingsOf(patientId).filter { it.id != record.id }
             checkPeriod(Period(input.validFrom, input.validTo), others.map { Period(it.validFrom, it.validTo) }, "限度額認定")
         }
@@ -103,7 +103,7 @@ class PatientLimitMutation : Mutation {
     fun saveCareInsurance(patientId: Long, input: CareInsuranceInput, id: Long? = null): PatientCareInsurance {
         val record = PatientCareInsurance(id ?: 0, patientId, input.careLevel, input.certificationStatus, input.validFrom, input.validTo)
         return save(patientId, id, PatientCareInsuranceTable, record, { it.patientId }) {
-            check(input.careLevel.isNotBlank()) { "要介護度を入力する" }
+            check(input.careLevel.isNotBlank()) { "要介護度を入力してください" }
             val others = PatientLimitRules.careOf(patientId).filter { it.id != record.id }
             checkPeriod(Period(input.validFrom, input.validTo), others.map { Period(it.validFrom, it.validTo) }, "介護保険")
         }

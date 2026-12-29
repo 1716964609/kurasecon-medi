@@ -12,9 +12,12 @@ import com.sunlightjetrans.henrypoc.common.requireDoctor
 import com.sunlightjetrans.henrypoc.common.serialize
 import com.sunlightjetrans.henrypoc.common.toJstDate
 import com.sunlightjetrans.henrypoc.common.validate
+import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.compoundAnd
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.isNull
+import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.neq
 
 data class RecordInput(
@@ -28,7 +31,7 @@ data class OutpatientRecordView(
     val session: Session,
     val patient: Patient,
     @GraphQLDescription("今日の診療録。まだ書いていなければ空") val record: ClinicalDocument?,
-    @GraphQLDescription("過去の外来診療録。新しい順") val pastRecords: List<ClinicalDocument>,
+    @GraphQLDescription("過去の外来診療録。新しい順に 20 件。続きは pastOutpatientRecords で見る") val pastRecords: List<ClinicalDocument>,
     @GraphQLDescription("いま編集している人の名前") val editorName: String?,
     @GraphQLDescription("自分が編集できるか。ほかの人が編集していれば、閲覧だけできる（A1）") val isEditable: Boolean,
 )
@@ -42,8 +45,8 @@ object DocumentImages {
         val files = PatientFileTable.listByIds(ids)
         for (id in ids) {
             val file = files[id]
-            if (file == null || file.patientId != patientId) reject("本文に入れたファイルが、この患者のものではない")
-            if (!file.mimeType.startsWith("image/")) reject("本文に入れられるのは、図と写真だけである")
+            if (file == null || file.patientId != patientId) reject("本文に入れたファイルが、この患者のものではありません")
+            if (!file.mimeType.startsWith("image/")) reject("本文に入れられるのは、図と写真だけです")
         }
     }
 }
@@ -66,8 +69,8 @@ object OutpatientLocks {
     }
 
     fun requireMine(sessionId: Long) {
-        val lock = current(sessionId) ?: reject("診療録を開いてから編集する", "BR-057")
-        if (lock.staffId != actor().staffId) reject("${StaffTable.get(lock.staffId).name}が編集している", "BR-057")
+        val lock = current(sessionId) ?: reject("診療録を開いてから編集してください", "BR-057")
+        if (lock.staffId != actor().staffId) reject("${StaffTable.get(lock.staffId).name}が編集しています", "BR-057")
     }
 
     fun release(sessionId: Long) {
@@ -81,10 +84,17 @@ object OutpatientRecords {
             (ClinicalDocumentTable.status neq ClinicalDocumentStatus.削除済)
     }.singleOrNull()
 
-    fun pastOf(patientId: Long, exceptSessionId: Long? = null): List<ClinicalDocument> = ClinicalDocumentTable.list {
-        (ClinicalDocumentTable.patientId eq patientId) and ClinicalDocumentTable.clinicalDocumentTypeId.isNull() and
-            (ClinicalDocumentTable.status neq ClinicalDocumentStatus.削除済)
-    }.filter { it.sessionId != exceptSessionId }.sortedByDescending { it.performedAt }
+    /** 新しい順に、最大で [limit] 件 */
+    fun pastOf(patientId: Long, exceptSessionId: Long, before: OffsetDateTime? = null, limit: Int = PAST_LIMIT): List<ClinicalDocument> =
+        ClinicalDocumentTable.newest(ClinicalDocumentTable.performedAt, limit) {
+            listOfNotNull(
+                ClinicalDocumentTable.patientId eq patientId, ClinicalDocumentTable.clinicalDocumentTypeId.isNull(),
+                ClinicalDocumentTable.status neq ClinicalDocumentStatus.削除済, ClinicalDocumentTable.sessionId neq exceptSessionId,
+                before?.let { ClinicalDocumentTable.performedAt less it },
+            ).compoundAnd()
+        }
+
+    const val PAST_LIMIT = 20
 
     fun view(session: Session): OutpatientRecordView {
         val lock = OutpatientLocks.current(session.id)
@@ -100,7 +110,7 @@ object OutpatientRecords {
 
     /** ロックを確かめた後に呼ぶ。職員の入力は未承認とし、担当医に確認を頼む（BR-059） */
     fun write(session: Session, content: String, format: ClinicalDocumentFormat?): ClinicalDocument {
-        if (content.isBlank()) reject("本文を入力する")
+        if (content.isBlank()) reject("本文を入力してください")
         DocumentImages.check(content, session.patientId)
         val old = of(session.id)
         val isDoctor = actor().isDoctor
@@ -139,6 +149,10 @@ class OutpatientRecordQuery : Query {
     @GraphQLDescription("UC-027：外来診療録を見る。編集ロックはかけない")
     fun outpatientRecord(sessionId: Long): OutpatientRecordView = OutpatientRecords.view(SessionTable.get(sessionId))
 
+    @GraphQLDescription("UC-027：もっと前の外来診療録。before より前のものを、新しい順に返す")
+    fun pastOutpatientRecords(sessionId: Long, before: OffsetDateTime): List<ClinicalDocument> =
+        OutpatientRecords.pastOf(SessionTable.get(sessionId).patientId, sessionId, before)
+
     @GraphQLDescription("UC-027 BR-058、UC-028 A2：記録の変更履歴。誰が、いつ、どの内容にしたか")
     fun documentRevisions(clinicalDocumentId: Long): List<DocumentRevisionView> {
         ClinicalDocumentTable.get(clinicalDocumentId)
@@ -149,7 +163,9 @@ class OutpatientRecordQuery : Query {
 
     @GraphQLDescription("UC-027 A4、UC-046 A1：職員が変更した診療録と傷病名の、確認の依頼")
     fun confirmationRequests(doctorId: Long? = null, status: ConfirmationRequestStatus = ConfirmationRequestStatus.未確認): List<ConfirmationRequest> =
-        ConfirmationRequestTable.list { ConfirmationRequestTable.status eq status }.filter { doctorId == null || it.doctorId == doctorId }
+        ConfirmationRequestTable.list {
+            listOfNotNull(ConfirmationRequestTable.status eq status, doctorId?.let { ConfirmationRequestTable.doctorId eq it }).compoundAnd()
+        }
 }
 
 class OutpatientRecordMutation : Mutation {
@@ -181,8 +197,8 @@ class OutpatientRecordMutation : Mutation {
         val session = editable(sessionId)
         val source = ClinicalDocumentTable.get(clinicalDocumentId)
         validate {
-            check(source.patientId == session.patientId) { "ほかの患者の記録は引用できない" }
-            check(source.status != ClinicalDocumentStatus.削除済) { "削除した記録は引用できない" }
+            check(source.patientId == session.patientId) { "ほかの患者の記録は引用できません" }
+            check(source.status != ClinicalDocumentStatus.削除済) { "削除した記録は引用できません" }
         }
         return append(session, source.content, source.format)
     }
@@ -199,9 +215,9 @@ class OutpatientRecordMutation : Mutation {
         val session = editable(sessionId)
         val record = OutpatientRecords.of(sessionId)
         validate {
-            check(session.status == SessionStatus.診察中) { "診察中の患者だけを、診察終了にできる" }
-            check(record != null) { "診療録を書いてから、診察を終える" }
-            check(record?.status != ClinicalDocumentStatus.未承認, "BR-059") { "職員が代行入力した内容を、承認するか破棄する" }
+            check(session.status == SessionStatus.診察中) { "診察中の患者だけを、診察終了にできます" }
+            check(record != null) { "診療録を書いてから、診察を終えてください" }
+            check(record?.status != ClinicalDocumentStatus.未承認, "BR-059") { "職員が代行入力した内容を、承認するか破棄してください" }
         }
         val saved = SessionTable.save(session.copy(status = SessionStatus.会計待))
         OutpatientLocks.release(sessionId)

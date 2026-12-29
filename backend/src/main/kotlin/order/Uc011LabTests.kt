@@ -44,10 +44,10 @@ val labTestMaster = VersionedMaster(
     LabTestMasterTable, { it.name }, { Period(it.validFrom, it.validTo) }, { r, p -> r.copy(validFrom = p.from, validTo = p.to) },
     key = { listOf(it.name, it.laboratoryName, it.parentTestId) },
     check = { test ->
-        check(test.jlac10Code == null || JLAC10.matches(test.jlac10Code), "BR-019") { "JLAC10 は 17 桁とする" }
-        check(!test.isExternal || !test.laboratoryName.isNullOrBlank()) { "院外検査には検査機関を入力する" }
+        check(test.jlac10Code == null || JLAC10.matches(test.jlac10Code), "BR-019") { "JLAC10 は 17 桁にしてください" }
+        check(!test.isExternal || !test.laboratoryName.isNullOrBlank()) { "院外検査には検査機関を入力してください" }
         val parent = test.parentTestId?.let(LabTestMasterTable::get)
-        check(parent?.parentTestId == null) { "親項目には、ほかの項目の子を選べない" }
+        check(parent?.parentTestId == null) { "親項目には、ほかの項目の子を選べません" }
     },
 )
 
@@ -78,7 +78,7 @@ class LabTestMutation : Mutation {
         requirePermission(MASTER_EDIT)
         val old = LabTestMasterTable.get(id)
         if (old.laboratoryName != input.laboratoryName || old.isExternal != input.isExternal) {
-            reject("検査機関は登録後に変えられない。この項目に終了日を設定し、新しい項目を作る", "BR-020")
+            reject("検査機関は登録後に変えられません。この項目に終了日を設定し、新しい項目を作ってください", "BR-020")
         }
         val new = labTestMaster.change(id, effectiveFrom, input.toRecord(effectiveFrom))
         moveChildren(old, new, effectiveFrom)
@@ -109,13 +109,13 @@ class LabTestMutation : Mutation {
     }
 
     private fun checkGroup(name: String, labTestIds: List<Long>) = validate {
-        check(name.isNotBlank()) { "グループ名を入力する" }
-        check(labTestIds.isNotEmpty() && labTestIds.distinct().size == labTestIds.size) { "検査項目を重複なく 1 件以上選ぶ" }
+        check(name.isNotBlank()) { "グループ名を入力してください" }
+        check(labTestIds.isNotEmpty() && labTestIds.distinct().size == labTestIds.size) { "検査項目を重複なく 1 件以上選んでください" }
     }
 
     private fun saveMembers(group: LabTestGroup, labTestIds: List<Long>): LabTestGroupWithTests {
         LabTestGroupMemberTable.list { LabTestGroupMemberTable.labTestGroupId eq group.id }.forEach { LabTestGroupMemberTable.remove(it.id) }
-        val tests = labTestIds.map(LabTestMasterTable::get)
+        val tests = LabTestMasterTable.getAll(labTestIds)
         tests.forEach { LabTestGroupMemberTable.add(LabTestGroupMember(0, group.id, it.id)) }
         return LabTestGroupWithTests(group, tests)
     }

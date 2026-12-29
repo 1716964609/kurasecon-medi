@@ -58,7 +58,7 @@ class Uc007PublicSubsidiesTest : HenryTest() {
         assertEquals(2, missing.reasons.size)
         admin.register(subsidy(rule("負担なし")))
         val overlap = admin.refused("registerPublicSubsidy", "input" to subsidy(rule("負担なし"), from = "2027-04-01"), select = select)
-        assertContains(overlap.reasons.single(), "期間が重なる")
+        assertContains(overlap.reasons.single(), "期間が重なります")
         assertEquals(1, admin.query("publicSubsidies", select = select).size())
     }
 

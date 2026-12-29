@@ -73,7 +73,7 @@ class Uc010HospitalMastersTest : HenryTest() {
         assertEquals(checked, saved)
         assertEquals(2, saved["registered"].asInt())
         assertEquals(listOf(3, 4, 6, 7), saved["rejected"].rows.map { it["line"].asInt() })
-        assertEquals("「順序」の値が正しくない", saved["rejected"][0]["reasons"][0].asString())
+        assertEquals("「順序」の値が正しくありません", saved["rejected"][0]["reasons"][0].asString())
         assertEquals(listOf<String?>("内科", "眼科, 午後"), admin.query("visitPurposes", select = "name").texts("name"))
     }
 

@@ -11,11 +11,11 @@ data class CsvImportResult(val registered: Int, val rejected: List<CsvRejection>
 /** 見出しの名前で値を取り出す 1 行。値の誤りは、まとめて示せるように集める */
 class CsvRow(private val values: Map<String, String>, private val problems: Problems) {
     fun text(name: String): String? = values[name]?.trim()?.ifEmpty { null }
-    fun required(name: String): String = text(name) ?: "".also { problems.add("「$name」を入力する") }
+    fun required(name: String): String = text(name) ?: "".also { problems.add("「$name」を入力してください") }
 
     private fun <T> parsed(name: String, parse: (String) -> T?): T? {
         val value = text(name) ?: return null
-        return runCatching { parse(value) }.getOrNull().also { if (it == null) problems.add("「$name」の値が正しくない") }
+        return runCatching { parse(value) }.getOrNull().also { if (it == null) problems.add("「$name」の値が正しくありません") }
     }
 
     fun date(name: String): LocalDate? = parsed(name) { LocalDate.parse(it) }
@@ -57,8 +57,8 @@ object Csv {
      */
     fun import(csv: String, headers: List<String>, isCheckOnly: Boolean, register: (CsvRow) -> Unit): CsvImportResult {
         val lines = parse(csv)
-        val names = lines.firstOrNull()?.map { it.trim() } ?: reject("CSV に内容がない")
-        (headers - names.toSet()).takeIf { it.isNotEmpty() }?.let { reject("CSV に見出しがない：${it.joinToString("、")}") }
+        val names = lines.firstOrNull()?.map { it.trim() } ?: reject("CSV に内容がありません")
+        (headers - names.toSet()).takeIf { it.isNotEmpty() }?.let { reject("CSV に見出しがありません：${it.joinToString("、")}") }
         val rejected = mutableListOf<CsvRejection>()
         var registered = 0
         val all = savepoint("csv")
@@ -68,7 +68,7 @@ object Csv {
             try {
                 val problems = Problems()
                 val record = CsvRow(names.zip(values).toMap(), problems)
-                if (values.size != names.size) problems.add("列の数が見出しと違う")
+                if (values.size != names.size) problems.add("列の数が見出しと違います")
                 problems.throwIfAny()
                 val result = runCatching { register(record) }
                 problems.throwIfAny()

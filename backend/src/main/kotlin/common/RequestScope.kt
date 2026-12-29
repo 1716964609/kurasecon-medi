@@ -25,15 +25,15 @@ fun interface Authenticator {
 private val currentActor = ThreadLocal<Actor?>()
 
 /** ログイン中の職員。ログインしていなければ断る */
-fun actor(): Actor = currentActor.get() ?: reject("ログインが必要である", code = ErrorCode.UNAUTHENTICATED)
+fun actor(): Actor = currentActor.get() ?: reject("ログインが必要です", code = ErrorCode.UNAUTHENTICATED)
 fun actorOrNull(): Actor? = currentActor.get()
 
 fun requirePermission(permission: String) {
-    if (permission !in actor().permissions) reject("「$permission」の権限がない", code = ErrorCode.FORBIDDEN)
+    if (permission !in actor().permissions) reject("「$permission」の権限がありません", code = ErrorCode.FORBIDDEN)
 }
 
 fun requireDoctor(operation: String, rule: String? = null) {
-    if (!actor().isDoctor) reject("${operation}は医師だけができる", rule, ErrorCode.FORBIDDEN)
+    if (!actor().isDoctor) reject("${operation}は医師だけができます", rule, ErrorCode.FORBIDDEN)
 }
 
 /**
@@ -84,7 +84,7 @@ private fun JdbcTransaction.currentInstitutionId(): Long? =
     exec("SELECT current_institution_id()") { rs -> if (rs.next()) rs.getLong(1).takeUnless { rs.wasNull() } else null }
 
 fun institutionId(): Long = TransactionManager.current().currentInstitutionId()
-    ?: reject("医療機関が選ばれていない", code = ErrorCode.UNAUTHENTICATED)
+    ?: reject("医療機関が選ばれていません", code = ErrorCode.UNAUTHENTICATED)
 
 /** 番号の割り当てなど、同時に行うと壊れる処理を順番に行う。トランザクションの終わりまで有効 */
 fun serialize(key: String) {

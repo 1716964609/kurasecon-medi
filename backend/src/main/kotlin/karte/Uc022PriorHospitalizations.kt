@@ -52,7 +52,7 @@ object StartDateRules {
     private data class Stay(val name: String, val from: LocalDate, val to: LocalDate, val isSame: Boolean)
 
     fun propose(target: Hospitalization, facts: StartDateFactsInput): StartDateProposal {
-        val admitted = target.admittedOn ?: reject("入院日を決めてから、起算日を判断する")
+        val admitted = target.admittedOn ?: reject("入院日を決めてから、起算日を判断してください")
         val own = Hospitalizations.ofPatient(target.patientId)
             .filter { it.id != target.id && it.status != HospitalizationStatus.入院予定 && it.admittedOn!! <= admitted }
             .map { Stay("自院", it.admittedOn!!, minOf(it.dischargedOn ?: admitted, admitted), true) }
@@ -60,8 +60,8 @@ object StartDateRules {
             Stay(it.institutionName, it.admittedOn, minOf(it.dischargedOn ?: admitted, admitted), it.isSpecialRelation && it.feeKind?.contains(CARE_FACILITY) != true)
         }
         val stays = (own + others).sortedByDescending { it.to }
-        if (stays.isEmpty()) return new(admitted, HospitalizationStartDateReason.新規, "以前の入院の記録がない")
-        if (facts.isRecurrenceAfterCure) return new(admitted, HospitalizationStartDateReason.治癒後の再発, "治癒後に再び発病したので、新しく数え始める")
+        if (stays.isEmpty()) return new(admitted, HospitalizationStartDateReason.新規, "以前の入院の記録がありません")
+        if (facts.isRecurrenceAfterCure) return new(admitted, HospitalizationStartDateReason.治癒後の再発, "治癒後に再び発病したので、新しく数え始めます")
 
         val months = if (facts.isMalignancyOrIntractableDisease) 1L else 3L
         val chain = mutableListOf<Stay>()
@@ -74,15 +74,15 @@ object StartDateRules {
         val gap = stays.first()
         if (chain.isEmpty()) {
             val reason = if (months == 1L) HospitalizationStartDateReason.`難病等で１月以上の経過` else HospitalizationStartDateReason.`３月以上の経過`
-            return new(admitted, reason, "最後の退院（${gap.name}、${gap.to}）から $months か月以上、入院も入所もない")
+            return new(admitted, reason, "最後の退院（${gap.name}、${gap.to}）から $months か月以上、入院も入所もありません")
         }
         val counted = chain.filter { it.isSame }
-        if (counted.isEmpty()) return new(admitted, HospitalizationStartDateReason.新規, "以前の入院は、特別の関係のない医療機関だけである")
+        if (counted.isEmpty()) return new(admitted, HospitalizationStartDateReason.新規, "以前の入院は、特別の関係のない医療機関だけです")
         // 転院の日のように、同じ日が二つの入院に入っても 1 日と数える
         val days = counted.flatMap { stay -> stay.from.datesUntil(stay.to.plusDays(1)).toList() }.filter { it < admitted }.toSet().size
         return StartDateProposal(
             counted.minOf { it.from }, HospitalizationStartDateReason.通算, days,
-            counted.reversed().map { "${it.name}：${it.from}～${it.to}" } + "$months か月以上の間隔がないので、続けて数える",
+            counted.reversed().map { "${it.name}：${it.from}～${it.to}" } + "$months か月以上の間隔がないので、続けて数えます",
         )
     }
 
@@ -139,9 +139,9 @@ class PriorHospitalizationMutation : Mutation {
 
     private fun checked(input: PriorHospitalizationInput, patientId: Long, id: Long): PriorHospitalization {
         validate {
-            check(input.institutionName.isNotBlank()) { "医療機関名を入力する" }
-            check(input.dischargedOn == null || input.dischargedOn >= input.admittedOn) { "退院日が入院日より前である" }
-            check(input.selectiveDays == null || input.selectiveDays >= 0) { "選定療養の日数は 0 以上にする" }
+            check(input.institutionName.isNotBlank()) { "医療機関名を入力してください" }
+            check(input.dischargedOn == null || input.dischargedOn >= input.admittedOn) { "退院日が入院日より前です" }
+            check(input.selectiveDays == null || input.selectiveDays >= 0) { "選定療養の日数は 0 以上にしてください" }
         }
         return input.toRecord(patientId, id)
     }

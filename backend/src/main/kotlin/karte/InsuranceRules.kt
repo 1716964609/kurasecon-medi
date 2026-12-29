@@ -9,6 +9,7 @@ import com.sunlightjetrans.henrypoc.common.validate
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNull
 
 val PatientHealthInsurance.period get() = Period(validFrom, validTo)
@@ -25,8 +26,8 @@ object CheckDigit {
 
     /** 誤りがあっても保存はできるので、理由だけを返す */
     fun warning(label: String, number: String, vararg lengths: Int): String? = when {
-        number.length !in lengths || !number.all { it in '0'..'9' } -> "${label}は ${lengths.joinToString("桁または ")}桁の数字とする"
-        !isValid(number) -> "${label}の検証番号が合わない"
+        number.length !in lengths || !number.all { it in '0'..'9' } -> "${label}は ${lengths.joinToString("桁または ")}桁の数字にしてください"
+        !isValid(number) -> "${label}の検証番号が合いません"
         else -> null
     }
 }
@@ -56,15 +57,15 @@ object HealthInsurances {
     fun normalized(insurance: PatientHealthInsurance) = if (isSpecialCare(insurance.insuranceSystem)) insurance.copy(burdenRate = 10) else insurance
 
     fun check(insurance: PatientHealthInsurance) = validate {
-        check(insurance.number.isNotBlank()) { "番号を入力する" }
-        check(insurance.insurerNumber.isNotBlank() || insurance.insuranceSystem in WITHOUT_INSURER) { "保険者番号を入力する" }
-        check(insurance.burdenRate in setOf(0, 1, 2, 3, 10)) { "負担割合は 0、1、2、3、10 割のどれかにする" }
+        check(insurance.number.isNotBlank()) { "番号を入力してください" }
+        check(insurance.insurerNumber.isNotBlank() || insurance.insuranceSystem in WITHOUT_INSURER) { "保険者番号を入力してください" }
+        check(insurance.burdenRate in setOf(0, 1, 2, 3, 10)) { "負担割合は 0、1、2、3、10 割のどれかにしてください" }
         checkPeriod(insurance.period, of(insurance.patientId).filter { it.id != insurance.id }.map { it.period }, "保険")
     }
 
     fun Problems.checkPeriod(period: Period, others: List<Period>, label: String) {
-        check(period.isOrdered) { "終了日が開始日より前である" }
-        others.filter { it.overlaps(period) }.forEach { add("ほかの$label（${it.from}～${it.to ?: ""}）と期間が重なる") }
+        check(period.isOrdered) { "終了日が開始日より前です" }
+        others.filter { it.overlaps(period) }.forEach { add("ほかの$label（${it.from}～${it.to ?: ""}）と期間が重なります") }
     }
 
     private fun startOfNextMonth(date: LocalDate) = date.withDayOfMonth(1).plusMonths(1)
@@ -88,7 +89,7 @@ object HealthInsurances {
         val birthDate = patient.birthDate ?: return null
         if (Ages.yearsOn(birthDate, date) < 75) return null
         val current = insurances.firstOrNull { date in it.period } ?: return null
-        return if (current.insuranceSystem in ELDERLY) null else "75 歳以上だが、後期高齢者の保険に変わっていない"
+        return if (current.insuranceSystem in ELDERLY) null else "75 歳以上だが、後期高齢者の保険に変わっていません"
     }
 }
 
@@ -103,20 +104,28 @@ object InsuranceCombinations {
         InsuranceCombinationSubsidyTable.list { InsuranceCombinationSubsidyTable.insuranceCombinationId eq combinationId }
             .sortedBy { it.priority }.map { it.patientPublicSubsidyId }
 
-    fun of(patientId: Long): List<Combination> =
-        InsuranceCombinationTable.list { InsuranceCombinationTable.patientId eq patientId }.map { Combination(it, subsidyIdsOf(it.id)) }
 
-    /** 組合せの部品が、すべてその日に有効か */
-    fun isUsable(combination: Combination, date: LocalDate): Boolean {
-        val insurance = combination.record.patientHealthInsuranceId?.let(PatientHealthInsuranceTable::get)
-        return (insurance == null || date in insurance.period) &&
-            combination.subsidyIds.all { date in PatientPublicSubsidyTable.get(it).period }
+    fun of(patientId: Long): List<Combination> {
+        val records = InsuranceCombinationTable.list { InsuranceCombinationTable.patientId eq patientId }
+        val subsidies = InsuranceCombinationSubsidyTable.list { InsuranceCombinationSubsidyTable.insuranceCombinationId inList records.map { it.id } }
+            .sortedBy { it.priority }.groupBy({ it.insuranceCombinationId }, { it.patientPublicSubsidyId })
+        return records.map { Combination(it, subsidies[it.id].orEmpty()) }
+    }
+
+    /** 組合せの部品が、すべてその日に有効なもの */
+    fun usable(combinations: List<Combination>, date: LocalDate): List<Combination> {
+        val insurances = PatientHealthInsuranceTable.listByIds(combinations.mapNotNull { it.record.patientHealthInsuranceId })
+        val subsidies = PatientPublicSubsidyTable.listByIds(combinations.flatMap { it.subsidyIds })
+        return combinations.filter { combination ->
+            combination.record.patientHealthInsuranceId.let { it == null || date in insurances.getValue(it).period } &&
+                combination.subsidyIds.all { date in subsidies.getValue(it).period }
+        }
     }
 
     fun requireUsable(combinationId: Long, patientId: Long, date: LocalDate): InsuranceCombination {
         val record = InsuranceCombinationTable.get(combinationId)
-        if (record.patientId != patientId) reject("ほかの患者の保険組合せである")
-        if (!isUsable(Combination(record, subsidyIdsOf(record.id)), date)) reject("保険組合せ「${record.name}」は、$date には使えない")
+        if (record.patientId != patientId) reject("ほかの患者の保険組合せです")
+        if (usable(listOf(Combination(record, subsidyIdsOf(record.id))), date).isEmpty()) reject("保険組合せ「${record.name}」は、$date には使えません")
         return record
     }
 

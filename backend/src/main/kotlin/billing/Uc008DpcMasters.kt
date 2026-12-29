@@ -4,14 +4,22 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.Period
+import com.sunlightjetrans.henrypoc.common.RecordTable
 import com.sunlightjetrans.henrypoc.common.duplicatesBy
 import com.sunlightjetrans.henrypoc.common.institutionId
+import com.sunlightjetrans.henrypoc.common.isValidOn
 import com.sunlightjetrans.henrypoc.common.requirePermission
 import com.sunlightjetrans.henrypoc.common.validate
 import com.sunlightjetrans.henrypoc.karte.MASTER_EDIT
 import java.math.BigDecimal
 import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greaterEq
+import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.core.max
+import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.update
 
 data class DpcClassificationRow(
     val code: String,
@@ -64,12 +72,12 @@ object DpcMasters {
         DpcHospitalCoefficientTable.listAll().firstOrNull { date in Period(it.effectiveFrom, it.effectiveTo) }
 
     /** 定義表と点検ルールには終了日がないので、その日までに始まった最新の一式を使う */
-    fun definitionsOn(date: LocalDate): List<DpcDefinition> = latest(DpcDefinitionTable.listAll(), date) { it.effectiveFrom }
-    fun codingChecksOn(date: LocalDate): List<CodingCheckRule> = latest(CodingCheckRuleTable.listAll(), date) { it.effectiveFrom }
+    fun definitionsOn(date: LocalDate): List<DpcDefinition> = latest(DpcDefinitionTable, DpcDefinitionTable.effectiveFrom, date)
+    fun codingChecksOn(date: LocalDate): List<CodingCheckRule> = latest(CodingCheckRuleTable, CodingCheckRuleTable.effectiveFrom, date)
 
-    private fun <R> latest(rows: List<R>, date: LocalDate, from: (R) -> LocalDate): List<R> {
-        val start = rows.map(from).filter { it <= date }.maxOrNull() ?: return emptyList()
-        return rows.filter { from(it) == start }
+    private fun <R : Any> latest(table: RecordTable<R>, from: Column<LocalDate>, date: LocalDate): List<R> {
+        val start = table.select(from.max()).where { from lessEq date }.single()[from.max()] ?: return emptyList()
+        return table.list { from eq start }
     }
 }
 
@@ -87,8 +95,9 @@ class DpcMasterMutation : Mutation {
         requirePermission(MASTER_EDIT)
         check(files)
         val from = files.effectiveFrom
-        DpcClassificationTable.listAll().filter { from in Period(it.effectiveFrom, it.effectiveTo) }
-            .forEach { DpcClassificationTable.save(it.copy(effectiveTo = from.minusDays(1))) }
+        DpcClassificationTable.update({ isValidOn(DpcClassificationTable.effectiveFrom, DpcClassificationTable.effectiveTo, from) }) {
+            it[effectiveTo] = from.minusDays(1)
+        }
         DpcClassificationTable.addAll(
             files.classifications.map { DpcClassification(0, it.code, it.diseaseName, it.day1, it.day2, it.day3, it.points1, it.points2, it.points3, from) },
         )
@@ -102,29 +111,29 @@ class DpcMasterMutation : Mutation {
 
     private fun check(files: DpcFiles) = validate {
         val from = files.effectiveFrom
-        check(files.classifications.isNotEmpty()) { "分類が 1 件もない" }
-        check(DpcClassificationTable.listAll().none { it.effectiveFrom >= from }) { "$from 以後に始まる分類がすでにある" }
-        files.classifications.duplicatesBy { it.code }.forEach { add("$it：同じ分類番号が 2 件以上ある") }
+        check(files.classifications.isNotEmpty()) { "分類が 1 件もありません" }
+        check(!DpcClassificationTable.exists { DpcClassificationTable.effectiveFrom greaterEq from }) { "$from 以後に始まる分類がすでにあります" }
+        files.classifications.duplicatesBy { it.code }.forEach { add("$it：同じ分類番号が 2 件以上あります") }
         for (row in files.classifications) {
-            check(row.code.length == 14) { "${row.code}：分類番号は 14 桁とする" }
-            check(row.day1 < row.day2 && row.day2 < row.day3) { "${row.code}：入院日Ⅰ、Ⅱ、Ⅲの順になっていない" }
-            check(minOf(row.points1, row.points2, row.points3) >= 0) { "${row.code}：点数が正しくない" }
+            check(row.code.length == 14) { "${row.code}：分類番号は 14 桁にしてください" }
+            check(row.day1 < row.day2 && row.day2 < row.day3) { "${row.code}：入院日Ⅰ、Ⅱ、Ⅲの順になっていません" }
+            check(minOf(row.points1, row.points2, row.points3) >= 0) { "${row.code}：点数が正しくありません" }
         }
         val majors = files.classifications.map { it.code.take(6) }.toSet()
         val codes = files.classifications.map { it.code }.toSet()
         for (row in files.definitions) {
-            check(row.majorCode in majors) { "${row.majorCode}：定義表にあるが、分類がない" }
-            check(row.classificationCode == null || row.classificationCode in codes) { "${row.classificationCode}：定義表にあるが、分類がない" }
+            check(row.majorCode in majors) { "${row.majorCode}：定義表にあるが、分類がありません" }
+            check(row.classificationCode == null || row.classificationCode in codes) { "${row.classificationCode}：定義表にあるが、分類がありません" }
         }
         val defined = files.definitions.filter { it.kind == DpcDefinitionKind.ICD }.map { it.majorCode }.toSet()
-        (majors - defined).forEach { add("$it：定義表に ICD がない") }
+        (majors - defined).forEach { add("$it：定義表に ICD がありません") }
     }
 
     @GraphQLDescription("UC-008：自院の係数を入力する。年の途中に係数だけを変えるときも同じ（A1）")
     fun registerDpcHospitalCoefficient(effectiveFrom: LocalDate, input: CoefficientInput): CoefficientView {
         requirePermission(MASTER_EDIT)
         val existing = DpcHospitalCoefficientTable.listAll()
-        validate { check(existing.none { it.effectiveFrom >= effectiveFrom }) { "$effectiveFrom 以後に始まる係数がすでにある" } }
+        validate { check(existing.none { it.effectiveFrom >= effectiveFrom }) { "$effectiveFrom 以後に始まる係数がすでにあります" } }
         existing.filter { effectiveFrom in Period(it.effectiveFrom, it.effectiveTo) }
             .forEach { DpcHospitalCoefficientTable.save(it.copy(effectiveTo = effectiveFrom.minusDays(1))) }
         val saved = DpcHospitalCoefficientTable.add(

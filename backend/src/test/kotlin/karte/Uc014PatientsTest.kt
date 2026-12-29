@@ -36,7 +36,7 @@ class Uc014PatientsTest : HenryTest() {
         val staff = clinic().staff()
         assertEquals(2, staff.refused("registerPatient", "input" to input("", name = ""), select = select).reasons.size)
         staff.register(input("1001"))
-        assertEquals(listOf("同じ患者番号の患者がいる"), staff.refused("registerPatient", "input" to input("1001"), select = select).reasons)
+        assertEquals(listOf("同じ患者番号の患者がいます"), staff.refused("registerPatient", "input" to input("1001"), select = select).reasons)
         assertEquals(1, staff.query("patients", select = select).size())
     }
 
@@ -72,6 +72,23 @@ class Uc014PatientsTest : HenryTest() {
         val sameName = staff.register(input("3", kana = "カソラ タロウ", more = arrayOf("birthDate" to "2001-01-01")))
         val different = staff.register(input("4", name = "架空 花子", kana = "カクウ ハナコ"))
         assertEquals(listOf(true, true, false), listOf(sameKana, sameName, different).map { it["hasSameName"].asBoolean() })
+    }
+
+    @Test
+    fun `BR-024 氏名の空白の有無や、全角と半角の空白の違いがあっても、同姓同名とする`() {
+        val staff = clinic().staff()
+        staff.register(input("1", name = "架空　太郎", kana = "カクウ　タロウ"))
+        assertTrue(staff.register(input("2", name = "架空太郎", kana = "ベツノ ヨミ"))["hasSameName"].asBoolean())
+        assertTrue(staff.register(input("3", name = "別の 氏名", kana = "カクウ タロウ"))["hasSameName"].asBoolean())
+    }
+
+    @Test
+    fun `UC-014 検索の言葉に記号が入っていても、その文字どおりに探す`() {
+        val staff = clinic().staff()
+        staff.register(input("1"))
+        staff.register(input("2", name = "架空 100%"))
+        fun found(word: String) = staff.query("patients", "search" to word, select = select).size()
+        assertEquals(listOf(1, 0, 2), listOf(found("%"), found("_"), found("架空")))
     }
 
     @Test

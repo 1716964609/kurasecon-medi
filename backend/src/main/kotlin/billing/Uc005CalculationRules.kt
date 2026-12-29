@@ -13,10 +13,12 @@ import com.sunlightjetrans.henrypoc.karte.MASTER_EDIT
 import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
 import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
 import com.sunlightjetrans.henrypoc.order.MedicineMasterTable
+import com.sunlightjetrans.henrypoc.order.NationalMasterLookup
 import java.math.BigDecimal
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 
 data class CalculationRuleInput(
     val scoreTableRevisionId: Long,
@@ -105,11 +107,11 @@ object RuleForms {
             "unit" to input.unit, "maxCount" to input.maxCount, "ratePercent" to input.ratePercent, "timeCondition" to input.timeCondition,
         )
         fieldsOf(input.ruleType).filter { it.isRequired && values[it.name] == null }
-            .forEach { problems.add("「${input.ruleType}」のルールには ${it.name}（${it.meaning}）が必要である", "BR-011") }
-        if (input.ruleType == 年齢 && input.ageFrom == null && input.ageTo == null) problems.add("年齢の下限か上限が必要である", "BR-011")
-        problems.check(input.ageFrom == null || input.ageTo == null || input.ageFrom <= input.ageTo) { "年齢の上限が下限より小さい" }
-        problems.check(!input.source.isNullOrBlank()) { "根拠を入力する" }
-        problems.check(input.relatedProcedureCode != input.procedureCode) { "対象の行為と相手側の行為が同じである" }
+            .forEach { problems.add("「${input.ruleType}」のルールには ${it.name}（${it.meaning}）が必要です", "BR-011") }
+        if (input.ruleType == 年齢 && input.ageFrom == null && input.ageTo == null) problems.add("年齢の下限か上限が必要です", "BR-011")
+        problems.check(input.ageFrom == null || input.ageTo == null || input.ageFrom <= input.ageTo) { "年齢の上限が下限より小さいです" }
+        problems.check(!input.source.isNullOrBlank()) { "根拠を入力してください" }
+        problems.check(input.relatedProcedureCode != input.procedureCode) { "対象の行為と相手側の行為が同じです" }
         input.requirement?.let { text -> RuleRequirement.problemsIn(text).forEach { problems.add(it, "BR-011") } }
     }
 }
@@ -144,7 +146,7 @@ class RuleRequirement private constructor(val terms: List<Term>) {
         private val TERM = Regex("^(.+?)(>=|<=|!=|=)(.+)$")
 
         fun parse(text: String?): RuleRequirement =
-            RuleRequirement(text.orEmpty().lines().filter { it.isNotBlank() }.map { term(it) ?: reject("条件の書き方が正しくない：$it") })
+            RuleRequirement(text.orEmpty().lines().filter { it.isNotBlank() }.map { term(it) ?: reject("条件の書き方が正しくありません：$it") })
 
         private fun term(line: String) =
             TERM.find(line.trim())?.destructured?.let { (name, operator, value) -> Term(name.trim(), operator, value.trim()) }
@@ -152,9 +154,9 @@ class RuleRequirement private constructor(val terms: List<Term>) {
         fun problemsIn(text: String): List<String> = text.lines().filter { it.isNotBlank() }.mapNotNull { line ->
             val term = term(line)
             when {
-                term == null -> "条件の書き方が正しくない：$line"
-                term.name !in FACTS -> "条件に使えない名前である：${term.name}"
-                term.operator in setOf(">=", "<=") && term.value.toBigDecimalOrNull() == null -> "数で比べる条件に、数ではない値がある：$line"
+                term == null -> "条件の書き方が正しくありません：$line"
+                term.name !in FACTS -> "条件に使えない名前です：${term.name}"
+                term.operator in setOf(">=", "<=") && term.value.toBigDecimalOrNull() == null -> "数で比べる条件に、数ではない値があります：$line"
                 else -> null
             }
         }
@@ -168,7 +170,7 @@ object RuleBook {
 
     fun openRevision(revisionId: Long): ScoreTableRevision {
         val revision = ScoreTableRevisionTable.lock(revisionId)
-        if (revision.status != ScoreTableRevisionStatus.準備中) reject("確定した版のルールは変えられない。新しい版を作る")
+        if (revision.status != ScoreTableRevisionStatus.準備中) reject("確定した版のルールは変えられません。新しい版を作ってください")
         return revision
     }
 
@@ -180,14 +182,14 @@ object RuleBook {
         val types = setOf(rule.ruleType, other.ruleType)
         val content = rule.copy(id = 0, note = null, source = null)
         when {
-            content == other.copy(id = 0, note = null, source = null) -> "重複：ルール ${other.id} と同じ内容である（根拠：${other.source}）"
+            content == other.copy(id = 0, note = null, source = null) -> "重複：ルール ${other.id} と同じ内容です（根拠：${other.source}）"
             isSamePair && rule.ruleType == other.ruleType && rule.ruleType in scopedCounts &&
-                rule.unit == other.unit && rule.countScope == other.countScope -> "矛盾：ルール ${other.id} に、同じ範囲で別の上限がある（根拠：${other.source}）"
-            isSamePair && rule.ruleType == other.ruleType && rule.ruleType == 準用 -> "重複：ルール ${other.id} と同じ準用である（根拠：${other.source}）"
-            isReversed && types == setOf(包括) -> "矛盾：ルール ${other.id} と、互いに相手を含んでいる（根拠：${other.source}）"
-            isReversed && types == setOf(背反) -> "重複：ルール ${other.id} と、向きが逆の同じ背反である（根拠：${other.source}）"
+                rule.unit == other.unit && rule.countScope == other.countScope -> "矛盾：ルール ${other.id} に、同じ範囲で別の上限があります（根拠：${other.source}）"
+            isSamePair && rule.ruleType == other.ruleType && rule.ruleType == 準用 -> "重複：ルール ${other.id} と同じ準用です（根拠：${other.source}）"
+            isReversed && types == setOf(包括) -> "矛盾：ルール ${other.id} と、互いに相手を含んでいます（根拠：${other.source}）"
+            isReversed && types == setOf(背反) -> "重複：ルール ${other.id} と、向きが逆の同じ背反です（根拠：${other.source}）"
             isSamePair && rule.relatedProcedureId != null && types == setOf(加算, 背反) ->
-                "矛盾：ルール ${other.id} と、同時に必要と同時に算定できないが両方ある（根拠：${other.source}）"
+                "矛盾：ルール ${other.id} と、同時に必要と同時に算定できないが両方あります（根拠：${other.source}）"
             else -> null
         }
     }
@@ -223,17 +225,22 @@ data class ReferenceDates(val service: LocalDate, val admission: LocalDate? = nu
 /** 新旧どちらの版のルールを使うかを、ルールごとの日で選ぶ（BR-010） */
 class RuleSelector(private val catalog: MasterCatalog) {
     private val rules = mutableMapOf<Long, List<CalculationRule>>()
-    private val codes = mutableMapOf<Long, String>()
-
-    fun codeOf(procedureId: Long) = codes.getOrPut(procedureId) { MedicalProcedureMasterTable.get(procedureId).code }
 
     fun allRules(dates: ReferenceDates): List<CalculationRule> = CalculationRuleReferenceDate.entries.flatMap { reference ->
         val revision = catalog.revisionOn(dates.of(reference)) ?: return@flatMap emptyList()
         rules.getOrPut(revision.id) { RuleBook.rulesOf(revision.id) }.filter { it.referenceDate == reference }
     }
 
-    fun rulesFor(code: String, dates: ReferenceDates): List<CalculationRule> =
-        allRules(dates).filter { codeOf(it.medicalProcedureMasterId) == code }
+    fun rulesFor(code: String, dates: ReferenceDates): List<CalculationRule> {
+        val ids = MedicalProcedureMasterTable.list { MedicalProcedureMasterTable.code eq code }.map { it.id }
+        return CalculationRuleReferenceDate.entries.flatMap { reference ->
+            val revision = catalog.revisionOn(dates.of(reference)) ?: return@flatMap emptyList()
+            CalculationRuleTable.list {
+                (CalculationRuleTable.scoreTableRevisionId eq revision.id) and (CalculationRuleTable.referenceDate eq reference) and
+                    (CalculationRuleTable.medicalProcedureMasterId inList ids)
+            }
+        }
+    }
 }
 
 class CalculationRuleMutation : Mutation {
@@ -265,9 +272,12 @@ class CalculationRuleMutation : Mutation {
         val source = RuleBook.rulesOf(ScoreTableRevisionTable.get(fromRevisionId).id)
         val present = RuleBook.rulesOf(target.id)
         val abolished = mutableListOf<CalculationRule>()
+        // 行為の番号は版ごとに違うので、同じコードの新しい番号に置き換える
+        val codes = MedicalProcedureMasterTable.listByIds(source.flatMap { listOfNotNull(it.medicalProcedureMasterId, it.relatedProcedureId) }).mapValues { it.value.code }
+        val successors = NationalMasterLookup.proceduresOn(codes.values, target.effectiveFrom)
         val copies = source.mapNotNull { rule ->
-            val procedure = successor(rule.medicalProcedureMasterId, target.effectiveFrom)
-            val related = rule.relatedProcedureId?.let { successor(it, target.effectiveFrom) }
+            val procedure = successors[codes.getValue(rule.medicalProcedureMasterId)]
+            val related = rule.relatedProcedureId?.let { successors[codes.getValue(it)] }
             if (procedure == null || (rule.relatedProcedureId != null && related == null)) {
                 abolished += rule
                 null
@@ -284,11 +294,11 @@ class CalculationRuleMutation : Mutation {
         requirePermission(MASTER_EDIT)
         val period = Period(input.effectiveFrom, input.effectiveTo)
         validate {
-            check(input.notation.isNotBlank() && input.name.isNotBlank() && input.formula.isNotBlank()) { "略称、条件、分子と分母の定義を入力する" }
-            check(period.isOrdered) { "適用終了日が適用開始日より前である" }
+            check(input.notation.isNotBlank() && input.name.isNotBlank() && input.formula.isNotBlank()) { "略称、条件、分子と分母の定義を入力してください" }
+            check(period.isOrdered) { "適用終了日が適用開始日より前です" }
             val same = FacilityCriterionTable.list { (FacilityCriterionTable.notation eq input.notation) and (FacilityCriterionTable.name eq input.name) }
             same.filter { Period(it.effectiveFrom, it.effectiveTo).overlaps(period) }
-                .forEach { add("同じ条件と期間が重なる（${it.effectiveFrom} から）") }
+                .forEach { add("同じ条件と期間が重なります（${it.effectiveFrom} から）") }
         }
         return FacilityCriterionTable.add(
             FacilityCriterion(
@@ -302,25 +312,25 @@ class CalculationRuleMutation : Mutation {
     fun endFacilityCriterion(id: Long, effectiveTo: LocalDate): FacilityCriterion {
         requirePermission(MASTER_EDIT)
         val criterion = FacilityCriterionTable.lock(id)
-        if (effectiveTo < criterion.effectiveFrom) reject("適用終了日が適用開始日より前である")
+        if (effectiveTo < criterion.effectiveFrom) reject("適用終了日が適用開始日より前です")
         return FacilityCriterionTable.save(criterion.copy(effectiveTo = effectiveTo))
     }
 
     @GraphQLDescription("UC-005 A2：看護必要度の評価項目と、レセプト電算コードの対応を登録する")
     fun registerNursingNeedItem(input: NursingNeedItemInput): NursingNeedItem {
         requirePermission(MASTER_EDIT)
-        if ((input.procedureCode == null) == (input.medicineCode == null)) reject("診療行為と医薬品のどちらか一つを選ぶ")
-        val procedure = input.procedureCode?.let { procedureAt(it, input.effectiveFrom) ?: reject("診療行為のコードがマスターにない：$it") }
+        if ((input.procedureCode == null) == (input.medicineCode == null)) reject("診療行為と医薬品のどちらか一つを選んでください")
+        val procedure = input.procedureCode?.let { procedureAt(it, input.effectiveFrom) ?: reject("診療行為のコードがマスターにありません：$it") }
         val medicine = input.medicineCode?.let { code ->
             MedicineMasterTable.list { MedicineMasterTable.code eq code }
-                .firstOrNull { input.effectiveFrom in Period(it.validFrom, it.validTo) } ?: reject("医薬品のコードがマスターにない：$code")
+                .firstOrNull { input.effectiveFrom in Period(it.validFrom, it.validTo) } ?: reject("医薬品のコードがマスターにありません：$code")
         }
         val item = NursingNeedItem(0, input.itemCode, procedure?.id, medicine?.id, input.points, input.maxDays, input.effectiveFrom)
         val isDuplicate = NursingNeedItemTable.list { NursingNeedItemTable.itemCode eq input.itemCode }.any {
             it.medicalProcedureMasterId == item.medicalProcedureMasterId && it.medicineMasterId == item.medicineMasterId &&
                 it.effectiveFrom == item.effectiveFrom
         }
-        if (isDuplicate) reject("同じ項目、コード、適用開始日の対応がすでにある")
+        if (isDuplicate) reject("同じ項目、コード、適用開始日の対応がすでにあります")
         return NursingNeedItemTable.add(item)
     }
 
@@ -329,9 +339,9 @@ class CalculationRuleMutation : Mutation {
         val problems = Problems()
         RuleForms.check(input, problems)
         val procedure = procedureAt(input.procedureCode, revision.effectiveFrom)
-        if (procedure == null) problems.add("この版にないコードである：${input.procedureCode}")
+        if (procedure == null) problems.add("この版にないコードです：${input.procedureCode}")
         val related = input.relatedProcedureCode?.let { code ->
-            procedureAt(code, revision.effectiveFrom).also { if (it == null) problems.add("この版にないコードである：$code") }
+            procedureAt(code, revision.effectiveFrom).also { if (it == null) problems.add("この版にないコードです：$code") }
         }
         problems.throwIfAny()
         val rule = CalculationRule(
@@ -342,8 +352,6 @@ class CalculationRuleMutation : Mutation {
         validate { RuleBook.conflicts(rule, RuleBook.rulesOf(revision.id)).forEach { add(it) } }
         return rule
     }
-
-    private fun successor(procedureId: Long, on: LocalDate) = procedureAt(MedicalProcedureMasterTable.get(procedureId).code, on)
 }
 
 /** 「準備中」の版の内容も含めて、その日に有効なコード */

@@ -19,7 +19,7 @@ class Timeline<R : Any, K : Any>(
     /** 適用開始日より前から有効で、適用開始日にも有効な内容 */
     fun currentOn(existing: List<R>, date: LocalDate): Map<K, R> = existing.filter { date in period(it) }.associateBy(key)
 
-    /** 前の内容との違い。同じ内容の行は含めない。existing は同じ種類のすべての行 */
+    /** 前の内容との違い。同じ内容の行は含めない。existing は、適用開始日の前日か、それより後に有効な行 */
     fun changes(existing: List<R>, incoming: List<R>, from: LocalDate): List<Change<R>> {
         val before = currentOn(existing.filter { (period(it).from ?: LocalDate.MIN) < from }, from.minusDays(1))
         return incoming.mapNotNull { row ->
@@ -40,10 +40,10 @@ class Timeline<R : Any, K : Any>(
             val sameStart = sameKey.firstOrNull { period(it).from == from }
             val old = sameKey.firstOrNull { (period(it).from ?: LocalDate.MIN) < from && (period(it).to == null || period(it).to!! >= from) }
             when {
-                sameStart != null -> table.save(withId(row, table.idOf(sameStart)))
+                sameStart != null -> table.overwrite(withId(row, table.idOf(sameStart)))
                 old != null && content(old) == content(row) && period(row).to == null -> Unit
                 else -> {
-                    if (old != null) table.save(withPeriod(old, Period(period(old).from, from.minusDays(1))))
+                    if (old != null) table.overwrite(withPeriod(old, Period(period(old).from, from.minusDays(1))))
                     added += row
                 }
             }
@@ -53,7 +53,7 @@ class Timeline<R : Any, K : Any>(
 
     /** 適用開始日の前日で終える */
     fun end(records: List<R>, from: LocalDate) =
-        records.forEach { table.save(withPeriod(it, Period(period(it).from, from.minusDays(1)))) }
+        records.forEach { table.overwrite(withPeriod(it, Period(period(it).from, from.minusDays(1)))) }
 
     /** 適用開始日より後に始まる行があると、期間が重なる */
     fun overlapping(existing: List<R>, incoming: List<R>, from: LocalDate): Set<K> {

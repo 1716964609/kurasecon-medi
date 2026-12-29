@@ -50,9 +50,9 @@ object InpatientRecords {
         ClinicalDocumentTypeTable.get(input.clinicalDocumentTypeId)
         val at = input.performedAt ?: default
         validate {
-            check(input.content.isNotBlank()) { "本文を入力する" }
-            check(!at.isAfter(AppClock.now())) { "まだ来ていない日時の記録は書けない" }
-            check(Hospitalizations.isStayingOn(hospitalization, at.toJstDate())) { "実施日時が、入院の期間の外である" }
+            check(input.content.isNotBlank()) { "本文を入力してください" }
+            check(!at.isAfter(AppClock.now())) { "まだ来ていない日時の記録は書けません" }
+            check(Hospitalizations.isStayingOn(hospitalization, at.toJstDate())) { "実施日時が、入院の期間の外です" }
         }
         DocumentImages.check(input.content, hospitalization.patientId)
         return at
@@ -104,7 +104,7 @@ class InpatientRecordMutation : Mutation {
     @GraphQLDescription("UC-028：分類の名称と順序を変える。固定の分類は、順序だけを変えられる（BR-061）")
     fun updateClinicalDocumentType(id: Long, name: String, sortOrder: Int): ClinicalDocumentType {
         val old = ClinicalDocumentTypeTable.lock(id)
-        if (old.isFixed && name != old.name) reject("固定の分類は改名できない", "BR-061")
+        if (old.isFixed && name != old.name) reject("固定の分類は改名できません", "BR-061")
         return ClinicalDocumentTypeTable.save(old.copy(name = checkedName(name, id), sortOrder = sortOrder))
     }
 
@@ -112,8 +112,8 @@ class InpatientRecordMutation : Mutation {
     fun deleteClinicalDocumentType(id: Long): Boolean {
         val type = ClinicalDocumentTypeTable.lock(id)
         validate {
-            check(!type.isFixed, "BR-061") { "固定の分類は削除できない" }
-            check(ClinicalDocumentTable.list { ClinicalDocumentTable.clinicalDocumentTypeId eq id }.isEmpty(), "BR-061") { "記録がある分類は削除できない" }
+            check(!type.isFixed, "BR-061") { "固定の分類は削除できません" }
+            check(!ClinicalDocumentTable.exists { ClinicalDocumentTable.clinicalDocumentTypeId eq id }, "BR-061") { "記録がある分類は削除できません" }
         }
         ClinicalDocumentTypeTable.remove(id)
         return true
@@ -121,16 +121,16 @@ class InpatientRecordMutation : Mutation {
 
     private fun checkedName(name: String, id: Long): String {
         validate {
-            check(name.isNotBlank()) { "分類の名称を入力する" }
-            check(ClinicalDocumentTypeTable.list { ClinicalDocumentTypeTable.name eq name.trim() }.none { it.id != id }) { "同じ名称の分類がある" }
+            check(name.isNotBlank()) { "分類の名称を入力してください" }
+            check(ClinicalDocumentTypeTable.list { ClinicalDocumentTypeTable.name eq name.trim() }.none { it.id != id }) { "同じ名称の分類があります" }
         }
         return name.trim()
     }
 
     private fun editable(id: Long): Pair<ClinicalDocument, Hospitalization> {
         val old = ClinicalDocumentTable.lock(id)
-        val hospitalizationId = old.hospitalizationId ?: reject("入院記録ではない")
-        if (old.status == ClinicalDocumentStatus.削除済) reject("削除した記録は変えられない")
+        val hospitalizationId = old.hospitalizationId ?: reject("入院記録ではありません")
+        if (old.status == ClinicalDocumentStatus.削除済) reject("削除した記録は変えられません")
         return old to HospitalizationTable.get(hospitalizationId)
     }
 

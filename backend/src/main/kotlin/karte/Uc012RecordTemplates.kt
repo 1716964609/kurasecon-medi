@@ -52,8 +52,8 @@ class RecordTemplateMutation : Mutation {
     private fun checked(input: RecordTemplateInput, id: Long): RecordTemplate {
         ClinicalDocumentTypeTable.get(input.clinicalDocumentTypeId)
         validate {
-            check(input.name.isNotBlank()) { "テンプレートの名称を入力する" }
-            check(input.content.isNotBlank()) { "テンプレートの内容を入力する" }
+            check(input.name.isNotBlank()) { "テンプレートの名称を入力してください" }
+            check(input.content.isNotBlank()) { "テンプレートの内容を入力してください" }
         }
         return RecordTemplate(id, input.clinicalDocumentTypeId, input.name, input.content)
     }

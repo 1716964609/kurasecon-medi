@@ -75,7 +75,7 @@ class Uc004NationalMastersTest : HenryTest() {
         Masters.register(admin, "2026-06-01", "procedures" to listOf(procedure("1"), procedure("2")))
         val broken = Masters.files("2027-06-01", "次", "procedures" to listOf(procedure("1"), procedure("1")))
         val refusal = admin.refused("importNationalMasters", "files" to broken, select = "id")
-        assertEquals(setOf("点数 1：同じコードが 2 件以上ある", "点数 2：前の版にあるコードが抜けている"), refusal.reasons.toSet())
+        assertEquals(setOf("点数 1：同じコードが 2 件以上あります", "点数 2：前の版にあるコードが抜けています"), refusal.reasons.toSet())
         assertEquals(1, admin.query("scoreTableRevisions", select = "id").size())
     }
 

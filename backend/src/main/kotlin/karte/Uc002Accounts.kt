@@ -50,12 +50,12 @@ val Staff.employment get() = Period(joinedOn, retiredOn)
 object StaffRegistry {
     fun add(input: StaffInput): Staff {
         validate {
-            check(input.name.isNotBlank()) { "氏名を入力する" }
-            check(EMAIL.matches(input.email)) { "メールアドレスの形が正しくない" }
+            check(input.name.isNotBlank()) { "氏名を入力してください" }
+            check(EMAIL.matches(input.email)) { "メールアドレスの形が正しくありません" }
         }
         val email = input.email.lowercase()
         if (StaffTable.list { StaffTable.email eq email }.isNotEmpty()) {
-            reject("このメールアドレスは、すでに使われている", "BR-007", ErrorCode.CONFLICT)
+            reject("このメールアドレスは、すでに使われています", "BR-007", ErrorCode.CONFLICT)
         }
         input.departmentId?.let(DepartmentTable::get)
         return StaffTable.add(
@@ -92,13 +92,13 @@ class AccountMutation(private val identityProvider: IdentityProvider) : Mutation
     @GraphQLDescription("UC-002：招待された職員がパスワードを決める。ワンタイムパスワードのアプリに登録する鍵を返す")
     fun acceptInvitation(email: String, invitationCode: String, password: String): String {
         requireStrong(password)
-        return identityProvider.acceptInvitation(email, invitationCode, password) ?: reject("招待の確認コードが正しくない")
+        return identityProvider.acceptInvitation(email, invitationCode, password) ?: reject("招待の確認コードが正しくありません")
     }
 
     @PublicOperation
     @GraphQLDescription("UC-002：最初のワンタイムパスワードを確かめ、アカウントを有効にする")
     fun activateAccount(email: String, otp: String): Boolean {
-        if (!identityProvider.activate(email, otp)) reject("ワンタイムパスワードが正しくない")
+        if (!identityProvider.activate(email, otp)) reject("ワンタイムパスワードが正しくありません")
         return true
     }
 
@@ -107,10 +107,10 @@ class AccountMutation(private val identityProvider: IdentityProvider) : Mutation
         requirePermission(INVITE)
         val staff = StaffTable.lock(staffId)
         validate {
-            check(input.name.isNotBlank()) { "氏名を入力する" }
-            check(Period(input.joinedOn, input.retiredOn).isOrdered) { "退職日が入職日より前である" }
+            check(input.name.isNotBlank()) { "氏名を入力してください" }
+            check(Period(input.joinedOn, input.retiredOn).isOrdered) { "退職日が入職日より前です" }
             check((staff.occupation in PHYSICIANS) == (input.occupation in PHYSICIANS), "BR-005") {
-                "医師・歯科医師と、その他の職種の間では変更できない"
+                "医師・歯科医師と、その他の職種の間では変更できません"
             }
         }
         input.departmentId?.let(DepartmentTable::get)
@@ -125,7 +125,7 @@ class AccountMutation(private val identityProvider: IdentityProvider) : Mutation
     @GraphQLDescription("UC-002 A1：アカウントを削除する。ログインを止め、過去の記録は残す")
     fun deleteStaffAccount(staffId: Long): Staff {
         requirePermission(INVITE)
-        if (staffId == actor().staffId) reject("自分のアカウントは削除できない")
+        if (staffId == actor().staffId) reject("自分のアカウントは削除できません")
         val staff = StaffTable.lock(staffId)
         val today = AppClock.today()
         val saved = StaffTable.save(staff.copy(retiredOn = minOf(staff.retiredOn ?: today, maxOf(today, staff.joinedOn ?: today))))
@@ -160,5 +160,5 @@ class AccountMutation(private val identityProvider: IdentityProvider) : Mutation
 internal fun requireStrong(password: String) {
     val isStrong = password.length >= 8 && password.any { it in 'A'..'Z' } && password.any { it in 'a'..'z' } &&
         password.any { it in '0'..'9' } && password.any { !it.isLetterOrDigit() }
-    if (!isStrong) reject("パスワードは 8 文字以上で、英大文字、英小文字、数字、記号を含める")
+    if (!isStrong) reject("パスワードは 8 文字以上で、英大文字、英小文字、数字、記号を含めてください")
 }

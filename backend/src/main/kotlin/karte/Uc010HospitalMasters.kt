@@ -168,8 +168,8 @@ class HospitalMasterMutation : Mutation {
     }
 
     private fun checkFolder(name: String, id: Long) = validate {
-        check(name.isNotBlank()) { "フォルダの名称を入力する" }
-        check(PatientFileFolderTable.listAll().none { it.name == name && it.id != id }) { "同じ名称のフォルダがある" }
+        check(name.isNotBlank()) { "フォルダの名称を入力してください" }
+        check(PatientFileFolderTable.listAll().none { it.name == name && it.id != id }) { "同じ名称のフォルダがあります" }
     }
 
     private fun addNursingProblem(input: NursingProblemInput): NursingProblem {
@@ -178,19 +178,19 @@ class HospitalMasterMutation : Mutation {
     }
 
     private fun checkNursingProblem(input: NursingProblemInput, id: Long) = validate {
-        check(input.largeItem.isNotBlank()) { "大項目を入力する" }
-        check(input.smallItem == null || input.middleItem != null) { "小項目には中項目が必要である" }
+        check(input.largeItem.isNotBlank()) { "大項目を入力してください" }
+        check(input.smallItem == null || input.middleItem != null) { "小項目には中項目が必要です" }
         check(
             NursingProblemTable.listAll().none {
                 it.id != id && it.largeItem == input.largeItem && it.middleItem == input.middleItem && it.smallItem == input.smallItem
             },
-        ) { "同じ看護問題がある" }
+        ) { "同じ看護問題があります" }
     }
 
     private fun requireUnused(id: Long) {
         NursingProblemTable.lock(id)
         if (NursingPlanTable.list { NursingPlanTable.nursingProblemId eq id }.isNotEmpty()) {
-            reject("患者の計画に使用済みの看護問題は、変えることも削除することもできない", "BR-018")
+            reject("患者の計画に使用済みの看護問題は、変えることも削除することもできません", "BR-018")
         }
     }
 }

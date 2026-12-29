@@ -3,18 +3,21 @@ package com.sunlightjetrans.henrypoc.order
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
+import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.Csv
 import com.sunlightjetrans.henrypoc.common.CsvImportResult
 import com.sunlightjetrans.henrypoc.common.CsvRow
 import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.VersionedMaster
+import com.sunlightjetrans.henrypoc.common.contains
 import com.sunlightjetrans.henrypoc.common.institutionId
 import com.sunlightjetrans.henrypoc.common.requirePermission
-import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.karte.MASTER_EDIT
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.Op
+import org.jetbrains.exposed.v1.core.or
 
 data class NonInsuredServiceInput(
     val name: String,
@@ -81,15 +84,15 @@ data class DosageUsageInput(
 
 val nonInsuredServiceMaster = VersionedMaster(
     NonInsuredServiceTable, { it.name }, { Period(it.validFrom, it.validTo) }, { r, p -> r.copy(validFrom = p.from, validTo = p.to) },
-    check = { check(it.taxRate in setOf(0, 8, 10)) { "税率は 0、8、10 のどれかにする" } },
+    check = { check(it.taxRate in setOf(0, 8, 10)) { "税率は 0、8、10 のどれかにしてください" } },
 )
 
 val facilityMedicineMaster = VersionedMaster(
     FacilityMedicineTable, { it.name }, { Period(it.validFrom, it.validTo) }, { r, p -> r.copy(validFrom = p.from, validTo = p.to) },
     check = {
-        check(it.unit.isNotBlank()) { "単位を入力する" }
+        check(it.unit.isNotBlank()) { "単位を入力してください" }
         val forms = MedicineMasterDosageForm.entries.map { form -> form.name }
-        check(it.dosageForms.split("、").all { form -> form in forms }) { "剤形は ${forms.joinToString("、")} から選ぶ" }
+        check(it.dosageForms.split("、").all { form -> form in forms }) { "剤形は ${forms.joinToString("、")} から選んでください" }
     },
 )
 
@@ -109,12 +112,13 @@ class HospitalOrderMasterQuery : Query {
     @GraphQLDescription("UC-010：採用薬。院内の名称、読み、キーワードで探せる。国のマスターで廃止された薬は返さない")
     fun facilityMedicines(on: LocalDate? = null, search: String? = null): List<UsableMedicine> {
         val date = on ?: AppClock.today()
-        val usable = facilityMedicineMaster.usableOn(date)
-            .filter { m -> search.isNullOrBlank() || listOfNotNull(m.name, m.kana, m.searchKeyword).any { search in it } }
-        val codes = MedicineMasterTable.listByIds(usable.map { it.medicineMasterId })
-        return usable.mapNotNull { m ->
-            NationalMasterLookup.medicineOn(codes.getValue(m.medicineMasterId).code, date)?.let { UsableMedicine(m, it) }
+        val usable = facilityMedicineMaster.usableOn(date) {
+            if (search.isNullOrBlank()) Op.TRUE
+            else (FacilityMedicineTable.name contains search) or (FacilityMedicineTable.kana contains search) or (FacilityMedicineTable.searchKeyword contains search)
         }
+        val codes = MedicineMasterTable.listByIds(usable.map { it.medicineMasterId }).mapValues { it.value.code }
+        val medicines = NationalMasterLookup.medicinesOn(codes.values, date)
+        return usable.mapNotNull { m -> medicines[codes[m.medicineMasterId]]?.let { UsableMedicine(m, it) } }
     }
 }
 

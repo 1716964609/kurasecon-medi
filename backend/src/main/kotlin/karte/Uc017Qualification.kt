@@ -25,14 +25,12 @@ data class QualificationResult(
 private val json = jacksonObjectMapper()
 
 private object QualificationChecks {
-    fun qualificationOf(check: QualificationCheck): Qualification = check.content?.let { json.readValue<Qualification>(it) } ?: reject("取得した内容が残っていない")
+    fun qualificationOf(check: QualificationCheck): Qualification = check.content?.let { json.readValue<Qualification>(it) } ?: reject("取得した内容が残っていません")
 
     /** 患者番号、または氏名と生年月日で探す。一人に決まらなければ、職員が選ぶ */
     fun findPatient(q: Qualification): Patient? {
-        fun plain(value: String) = value.filterNot { it.isWhitespace() || it == '\u3000' }
-        val sameNameAndBirth = { p: Patient -> plain(p.name) == plain(q.name) && p.birthDate == q.birthDate }
-        val all = PatientTable.listAll()
-        return all.firstOrNull { q.patientNumber != null && it.patientNumber == q.patientNumber } ?: all.filter(sameNameAndBirth).singleOrNull()
+        val byNumber = q.patientNumber?.let { number -> PatientTable.list(1) { PatientTable.patientNumber eq number }.singleOrNull() }
+        return byNumber ?: PatientNames.idsOf(q.name, q.birthDate).singleOrNull()?.let(PatientTable::get)
     }
 
     /** BR-034：終了日がなければ、取得日の 1 年後の月初を入れる */
@@ -56,11 +54,11 @@ private object QualificationChecks {
         val patient = check.patientId?.let(PatientTable::get)
         val differences = patient?.let { differences(it, q, AppClock.today()) }.orEmpty()
         val message = when {
-            q.isUncommissioned -> "生活保護が未委託である。福祉事務所に確認する。この番号のまま請求してはならない（BR-036）"
-            check.result == QualificationCheckResult.無効 -> "資格を喪失している。新しい保険を患者に確認する"
-            patient == null -> "該当する患者が見つからない。患者を選ぶか、新しく登録する"
-            differences.isEmpty() -> "登録内容と一致した"
-            else -> "登録内容と違う。更新するかどうかを確認する"
+            q.isUncommissioned -> "生活保護が未委託です。福祉事務所に確認してください。この番号のまま請求しないでください（BR-036）"
+            check.result == QualificationCheckResult.無効 -> "資格を喪失しています。新しい保険を患者に確認してください"
+            patient == null -> "該当する患者が見つかりません。患者を選ぶか、新しく登録してください"
+            differences.isEmpty() -> "登録内容と一致しました"
+            else -> "登録内容と違います。更新するかどうかを確認してください"
         }
         return QualificationResult(check, q, patient, differences, message)
     }
@@ -88,8 +86,7 @@ class QualificationQuery : Query {
     @GraphQLDescription("UC-017 BR-033：保険証などを確認した記録。新しい順に、最大で 100 件")
     fun insuranceConfirmations(patientId: Long): List<InsuranceConfirmation> {
         PatientTable.get(patientId)
-        return InsuranceConfirmationTable.list { InsuranceConfirmationTable.patientId eq patientId }
-            .sortedWith(compareByDescending<InsuranceConfirmation> { it.confirmedAt }.thenByDescending { it.id }).take(100)
+        return InsuranceConfirmationTable.newest(InsuranceConfirmationTable.confirmedAt, 100) { InsuranceConfirmationTable.patientId eq patientId }
     }
 
     @GraphQLDescription("UC-017：資格確認の結果をもう一度見る")
@@ -107,7 +104,7 @@ class QualificationMutation(private val verifier: QualificationVerifier) : Mutat
     @GraphQLDescription("UC-017 A4：取得した結果を、患者に関連付ける")
     fun linkQualificationCheck(checkId: Long, patientId: Long): QualificationResult {
         val check = QualificationCheckTable.lock(checkId)
-        if (check.patientId != null) reject("この結果は、すでに患者に関連付けられている")
+        if (check.patientId != null) reject("この結果は、すでに患者に関連付けられています")
         val patient = PatientTable.get(patientId)
         val q = QualificationChecks.qualificationOf(check)
         val saved = QualificationCheckTable.save(check.copy(patientId = patientId, result = QualificationChecks.resultKind(patient, q)))
@@ -118,11 +115,11 @@ class QualificationMutation(private val verifier: QualificationVerifier) : Mutat
     @GraphQLDescription("UC-017 BR-032：職員が差異を確認した後で、保険情報を更新する")
     fun applyQualification(checkId: Long): PatientHealthInsurance {
         val check = QualificationCheckTable.lock(checkId)
-        val patientId = check.patientId ?: reject("先に患者を選ぶ")
+        val patientId = check.patientId ?: reject("先に患者を選んでください")
         val q = QualificationChecks.qualificationOf(check)
-        if (check.appliedAt != null) reject("この結果は、すでに反映している")
-        if (q.isUncommissioned) reject("生活保護が未委託である。福祉事務所に確認する", "BR-036")
-        if (check.result == QualificationCheckResult.無効) reject("資格を喪失しているので、反映できない")
+        if (check.appliedAt != null) reject("この結果は、すでに反映しています")
+        if (q.isUncommissioned) reject("生活保護が未委託です。福祉事務所に確認してください", "BR-036")
+        if (check.result == QualificationCheckResult.無効) reject("資格を喪失しているので、反映できません")
         val insurance = replaceInsurance(patientId, q, QualificationChecks.endOf(q, check.checkedAt.toJstDate()))
         InsuranceCombinations.sync(patientId)
         QualificationCheckTable.save(check.copy(appliedAt = AppClock.now()))
@@ -140,8 +137,8 @@ class QualificationMutation(private val verifier: QualificationVerifier) : Mutat
     private fun record(method: QualificationCheckMethod, answer: QualificationAnswer): QualificationResult {
         val q = when (answer) {
             is QualificationAnswer.Found -> answer.qualification
-            QualificationAnswer.NotFound -> reject("該当する資格が見つからない。番号を確認する")
-            QualificationAnswer.NoAnswer -> reject("オンライン資格確認システムが応答しない。資格情報がないまま受け付ける（UC-018）")
+            QualificationAnswer.NotFound -> reject("該当する資格が見つかりません。番号を確認してください")
+            QualificationAnswer.NoAnswer -> reject("オンライン資格確認システムが応答しません。資格情報がないまま受け付けてください（UC-018）")
         }
         val patient = QualificationChecks.findPatient(q)
         val check = QualificationCheckTable.add(
@@ -161,7 +158,7 @@ class QualificationMutation(private val verifier: QualificationVerifier) : Mutat
         val overlapping = HealthInsurances.of(patientId).filter { it.period.overlaps(new.period) }
         val (started, later) = overlapping.partition { it.validFrom < q.validFrom }
         started.forEach { PatientHealthInsuranceTable.save(it.copy(validTo = q.validFrom.minusDays(1))) }
-        if (later.size > 1) reject("取得した期間に、登録済みの保険が 2 件以上ある。先に保険を整理する")
+        if (later.size > 1) reject("取得した期間に、登録済みの保険が 2 件以上あります。先に保険を整理してください")
         val corrected = later.singleOrNull()
         val record = HealthInsurances.normalized(new.copy(id = corrected?.id ?: 0))
         HealthInsurances.check(record)

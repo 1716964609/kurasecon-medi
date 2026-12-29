@@ -14,7 +14,7 @@ class BusinessException(
 fun reject(reason: String, rule: String? = null, code: ErrorCode = ErrorCode.INVALID): Nothing =
     throw BusinessException(code, listOf(reason), rule)
 
-fun notFound(label: String): Nothing = reject("${label}が見つからない", code = ErrorCode.NOT_FOUND)
+fun notFound(label: String): Nothing = reject("${label}が見つかりません", code = ErrorCode.NOT_FOUND)
 
 /** 問題をすべて集めてから、まとめて示す（NFR-031） */
 class Problems {
@@ -42,12 +42,12 @@ fun toBusinessException(cause: Throwable): BusinessException? = when {
     cause is BusinessException -> cause
     // 長すぎる文字列は、SQL を送る前に Exposed が見つける
     cause is IllegalArgumentException && cause.stackTrace.firstOrNull()?.className.orEmpty().endsWith("CharColumnType") ->
-        BusinessException(ErrorCode.INVALID, listOf("入力した文字が長すぎる"))
+        BusinessException(ErrorCode.INVALID, listOf("入力した文字が長すぎます"))
     cause !is SQLException -> null
-    cause.sqlState == "23505" -> BusinessException(ErrorCode.CONFLICT, listOf("同じ内容がすでに登録されている"))
-    cause.sqlState == "23P01" -> BusinessException(ErrorCode.CONFLICT, listOf("期間がほかの登録と重なる"))
-    cause.sqlState == "23503" -> BusinessException(ErrorCode.INVALID, listOf("指定した対象が見つからないか、ほかから使われている"))
+    cause.sqlState == "23505" -> BusinessException(ErrorCode.CONFLICT, listOf("同じ内容がすでに登録されています"))
+    cause.sqlState == "23P01" -> BusinessException(ErrorCode.CONFLICT, listOf("期間がほかの登録と重なります"))
+    cause.sqlState == "23503" -> BusinessException(ErrorCode.INVALID, listOf("指定した対象が見つからないか、ほかから使われています"))
     cause.sqlState in setOf("23514", "23502", "22001", "22003") ->
-        BusinessException(ErrorCode.INVALID, listOf("入力した値が、決められた範囲または組合せに合わない"))
+        BusinessException(ErrorCode.INVALID, listOf("入力した値が、決められた範囲または組合せに合いません"))
     else -> null
 }

@@ -43,7 +43,7 @@ class TransferMutation : Mutation {
     fun planTransfer(hospitalizationId: Long, input: TransferInput): HospitalizationLocation {
         val record = Hospitalizations.requireStaying(hospitalizationId)
         checkTransfer(record, input.movedAt)
-        if (input.roomCharge != null && input.roomCharge < BigDecimal.ZERO) reject("室料差額は 0 円以上にする")
+        if (input.roomCharge != null && input.roomCharge < BigDecimal.ZERO) reject("室料差額は 0 円以上にしてください")
         Hospitalizations.requireUsableBed(input.wardId, input.roomId, input.bedPosition, input.movedAt.toJstDate())
         return HospitalizationLocationTable.add(
             HospitalizationLocation(0, record.id, input.wardId, input.roomId, input.bedPosition, input.movedAt, false, input.roomCharge ?: chargeOf(input.roomId)),
@@ -53,7 +53,7 @@ class TransferMutation : Mutation {
     @GraphQLDescription("UC-024：移動の後に完了し、居場所を確定する。予定と違ったときは、実際の内容を渡す")
     fun completeTransfer(id: Long, actual: TransferInput? = null): HospitalizationView {
         val plan = HospitalizationLocationTable.lock(id)
-        if (plan.isCompleted) reject("この移動は完了している")
+        if (plan.isCompleted) reject("この移動は完了しています")
         val record = Hospitalizations.requireStaying(plan.hospitalizationId)
         val new = if (actual == null) plan else plan.copy(
             wardId = actual.wardId, roomId = actual.roomId, bedPosition = actual.bedPosition, movedAt = actual.movedAt, roomCharge = actual.roomCharge ?: chargeOf(actual.roomId),
@@ -61,8 +61,8 @@ class TransferMutation : Mutation {
         val at = new.movedAt!!
         checkTransfer(record, at)
         validate {
-            check(!at.isAfter(AppClock.now())) { "まだ来ていない日時の移動は、完了できない" }
-            check(new.roomId != null) { "病室を決めてから、移動を完了する" }
+            check(!at.isAfter(AppClock.now())) { "まだ来ていない日時の移動は、完了できません" }
+            check(new.roomId != null) { "病室を決めてから、移動を完了してください" }
         }
         Hospitalizations.requireUsableBed(new.wardId, new.roomId, new.bedPosition, at.toJstDate())
         HospitalizationLocationTable.save(new.copy(isCompleted = true))
@@ -72,7 +72,7 @@ class TransferMutation : Mutation {
 
     @GraphQLDescription("UC-024 A1：転棟または転室の予定を削除する")
     fun cancelTransfer(id: Long): Boolean {
-        if (HospitalizationLocationTable.lock(id).isCompleted) reject("完了した移動は削除できない")
+        if (HospitalizationLocationTable.lock(id).isCompleted) reject("完了した移動は削除できません")
         requireNotAdmissionPlan(HospitalizationLocationTable.get(id).hospitalizationId)
         HospitalizationLocationTable.remove(id)
         return true
@@ -88,11 +88,11 @@ class TransferMutation : Mutation {
     @GraphQLDescription("UC-024：転科または担当医の変更を完了する。その日から、新しい診療科になる")
     fun completeDepartmentChange(id: Long, actual: DepartmentChangeInput? = null): HospitalizationView {
         val plan = HospitalizationDepartmentTable.lock(id)
-        if (plan.isCompleted) reject("この転科は完了している")
+        if (plan.isCompleted) reject("この転科は完了しています")
         val record = Hospitalizations.requireStaying(plan.hospitalizationId)
         val new = if (actual == null) plan else plan.copy(departmentId = actual.departmentId, doctorId = actual.doctorId, startDate = actual.startDate)
         checkDepartment(record, new.departmentId, new.doctorId, new.startDate!!)
-        if (new.startDate > AppClock.today()) reject("まだ来ていない日の転科は、完了できない")
+        if (new.startDate > AppClock.today()) reject("まだ来ていない日の転科は、完了できません")
         HospitalizationDepartmentTable.save(new.copy(isCompleted = true))
         enqueue(Topic.入院の内容変更, record.id)
         return Hospitalizations.view(record)
@@ -101,7 +101,7 @@ class TransferMutation : Mutation {
     @GraphQLDescription("UC-024 A1：転科または担当医の変更の予定を削除する")
     fun cancelDepartmentChange(id: Long): Boolean {
         val plan = HospitalizationDepartmentTable.lock(id)
-        if (plan.isCompleted) reject("完了した転科は削除できない")
+        if (plan.isCompleted) reject("完了した転科は削除できません")
         requireNotAdmissionPlan(plan.hospitalizationId)
         HospitalizationDepartmentTable.remove(id)
         return true
@@ -111,17 +111,17 @@ class TransferMutation : Mutation {
 
     /** 入院の予定の病棟と診療科は、入院の登録の一部である */
     private fun requireNotAdmissionPlan(hospitalizationId: Long) {
-        if (HospitalizationTable.get(hospitalizationId).status == HospitalizationStatus.入院予定) reject("入院の予定は、入院の登録で直す")
+        if (HospitalizationTable.get(hospitalizationId).status == HospitalizationStatus.入院予定) reject("入院の予定は、入院の登録で直してください")
     }
 
     private fun checkTransfer(record: Hospitalization, at: OffsetDateTime) {
         val last = Hospitalizations.locations(record.id).last { it.isCompleted }
-        if (!at.isAfter(last.movedAt)) reject("移動の日時は、最後に完了した移動より後にする")
+        if (!at.isAfter(last.movedAt)) reject("移動の日時は、最後に完了した移動より後にしてください")
     }
 
     private fun checkDepartment(record: Hospitalization, departmentId: Long, doctorId: Long, date: LocalDate) {
         val last = Hospitalizations.departments(record.id).last { it.isCompleted }
-        if (date < last.startDate!!) reject("転科日は、最後に完了した転科より前にできない")
+        if (date < last.startDate!!) reject("転科日は、最後に完了した転科より前にできません")
         departmentMaster.requireUsable(departmentId, date)
         Hospitalizations.requireDoctorOn(doctorId, date)
     }

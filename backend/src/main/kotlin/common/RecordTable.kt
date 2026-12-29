@@ -1,15 +1,26 @@
 package com.sunlightjetrans.henrypoc.common
 
+import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.Column
+import org.jetbrains.exposed.v1.core.Expression
+import org.jetbrains.exposed.v1.core.LikePattern
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNull
+import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.core.like
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 
@@ -34,9 +45,14 @@ abstract class RecordTable<R : Any>(tableName: String, val recordLabel: String) 
     }
 
     fun save(record: R): R {
+        overwrite(record)
+        return get(idOf(record))
+    }
+
+    /** 保存した後の行を読み直さない。たくさんの行を続けて直すときに使う */
+    fun overwrite(record: R) {
         val updated = update({ id eq idOf(record) }) { write(it, record) }
         if (updated == 0) notFound(recordLabel)
-        return get(idOf(record))
     }
 
     /** ほかの医療機関の行は RLS で見えないので、存在しないものと同じ扱いになる */
@@ -51,7 +67,21 @@ abstract class RecordTable<R : Any>(tableName: String, val recordLabel: String) 
     fun list(where: () -> Op<Boolean>): List<R> =
         selectAll().where(where()).orderBy(id, SortOrder.ASC).map(::read)
 
+    /** 最大で [limit] 件。患者のように増え続ける表の一覧で使う */
+    fun list(limit: Int, where: () -> Op<Boolean>): List<R> =
+        selectAll().where(where()).orderBy(id, SortOrder.ASC).limit(limit).map(::read)
+
+    /** [by] の新しい順に、最大で [limit] 件 */
+    fun newest(by: Expression<*>, limit: Int, where: () -> Op<Boolean>): List<R> =
+        selectAll().where(where()).orderBy(by to SortOrder.DESC, id to SortOrder.DESC).limit(limit).map(::read)
+
+    fun exists(where: () -> Op<Boolean>): Boolean = !select(id).where(where()).limit(1).empty()
+
+    /** 件数が少なく、増え続けない表だけで使う（NFR-005） */
     fun listAll(): List<R> = selectAll().orderBy(id, SortOrder.ASC).map(::read)
+
+    /** 一つでも見つからなければ断る。渡した順に返す */
+    fun getAll(ids: List<Long>): List<R> = listByIds(ids).let { found -> ids.map { found[it] ?: notFound(recordLabel) } }
 
     fun listByIds(ids: Collection<Long>): Map<Long, R> =
         if (ids.isEmpty()) emptyMap() else list { id inList ids.toSet() }.associateBy(::idOf)
@@ -61,3 +91,16 @@ abstract class RecordTable<R : Any>(tableName: String, val recordLabel: String) 
         if (removed == 0) notFound(recordLabel)
     }
 }
+
+/** SQL の条件：その日が、終了日を含む期間の中にある */
+fun isValidOn(from: Column<LocalDate>, to: Column<LocalDate?>, date: LocalDate): Op<Boolean> = (from lessEq date) and (to.isNull() or (to greaterEq date))
+
+@JvmName("isValidOnOptional")
+fun isValidOn(from: Column<LocalDate?>, to: Column<LocalDate?>, date: LocalDate): Op<Boolean> =
+    (from.isNull() or (from lessEq date)) and (to.isNull() or (to greaterEq date))
+
+/** SQL の条件：その日か、その日より後に有効な日がある */
+fun isValidAfter(to: Column<LocalDate?>, date: LocalDate): Op<Boolean> = to.isNull() or (to greaterEq date)
+
+/** SQL の条件：文字を含む。% と _ も、ただの文字として探す */
+infix fun Column<out String?>.contains(word: String): Op<Boolean> = like(LikePattern("%" + LikePattern.ofLiteral(word).pattern + "%", '\\'))

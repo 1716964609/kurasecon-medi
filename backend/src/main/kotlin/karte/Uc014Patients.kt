@@ -4,12 +4,22 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.contains
 import com.sunlightjetrans.henrypoc.common.institutionId
 import com.sunlightjetrans.henrypoc.common.toJstDate
 import com.sunlightjetrans.henrypoc.common.validate
 import java.nio.charset.Charset
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.core.Op
+import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.core.or
+import org.jetbrains.exposed.v1.javatime.date
+import org.jetbrains.exposed.v1.jdbc.select
 
 data class PatientInput(
     val patientNumber: String,
@@ -61,15 +71,34 @@ object Ages {
     }
 }
 
+/** 空白を除いた氏名と読み。データベースが自動で作る列なので、読むだけにする */
+object PatientNames : Table("patient") {
+    private val SPACE = Regex("[\\s\u3000]+")
+    val id = long("id")
+    val birthDate = date("birth_date").nullable()
+    val nameKey = text("name_key")
+    val kanaKey = text("kana_key")
+
+    fun keyOf(value: String) = value.replace(SPACE, "")
+
+    /** BR-024：漢字氏名または読みが、ほかの患者と同じ患者。生年月日が違っても同姓同名とする */
+    fun sharedBy(patients: List<Patient>): Set<Long> {
+        if (patients.isEmpty()) return emptySet()
+        val rows = select(id, nameKey, kanaKey)
+            .where { (nameKey inList patients.map { keyOf(it.name) }.toSet()) or (kanaKey inList patients.map { keyOf(it.kana) }.toSet()) }
+            .map { Triple(it[id], it[nameKey], it[kanaKey]) }
+        val byName = rows.groupingBy { it.second }.eachCount()
+        val byKana = rows.groupingBy { it.third }.eachCount()
+        return patients.filter { (byName[keyOf(it.name)] ?: 0) > 1 || (byKana[keyOf(it.kana)] ?: 0) > 1 }.map { it.id }.toSet()
+    }
+
+    fun idsOf(name: String, birth: LocalDate): List<Long> =
+        select(id).where { (nameKey eq keyOf(name)) and (birthDate eq birth) }.limit(2).map { it[id] }
+}
+
 object PatientRules {
     private val SPACE = Regex("[\\s\u3000]+")
     private val CLAIM_CHARSET: Charset = Charset.forName("Shift_JIS")
-
-    private fun withoutSpace(value: String) = value.replace(SPACE, "")
-
-    /** BR-024：漢字氏名または読みが同じなら、生年月日が違っても同姓同名とする */
-    fun isSameName(a: Patient, b: Patient) =
-        a.id != b.id && (withoutSpace(a.name) == withoutSpace(b.name) || withoutSpace(a.kana) == withoutSpace(b.kana))
 
     /** BR-026：印だけでは除外しない。氏名の条件もそろったときだけ除外する */
     fun isExcludedFromClaim(patient: Patient): Boolean {
@@ -84,50 +113,58 @@ object PatientRules {
 
     fun toKatakana(value: String) = value.map { if (it in 'ぁ'..'ゖ') it + ('ァ' - 'ぁ') else it }.joinToString("")
 
-    fun view(patient: Patient, all: List<Patient>, today: LocalDate = AppClock.today()) = PatientView(
-        patient, patient.birthDate?.let { Ages.display(it, patient.diedAt?.toJstDate() ?: today) }, all.any { isSameName(patient, it) },
-        isExcludedFromClaim(patient), claimName(patient), patient.birthDate != null,
-    )
+    fun view(patient: Patient): PatientView = view(listOf(patient)).single()
+
+    fun view(patients: List<Patient>, today: LocalDate = AppClock.today()): List<PatientView> {
+        val sameNames = PatientNames.sharedBy(patients)
+        return patients.map { patient ->
+            PatientView(
+                patient, patient.birthDate?.let { Ages.display(it, patient.diedAt?.toJstDate() ?: today) }, patient.id in sameNames,
+                isExcludedFromClaim(patient), claimName(patient), patient.birthDate != null,
+            )
+        }
+    }
 }
 
 class PatientQuery : Query {
     @GraphQLDescription("UC-014：患者一覧。患者番号、氏名、読みの一部で探せる")
     fun patients(search: String? = null, limit: Int = 100): List<PatientView> {
-        val all = PatientTable.listAll()
         val words = search.orEmpty().trim().split(Regex("[\\s\u3000]+")).filter { it.isNotEmpty() }
-        return all.filter { p -> words.all { w -> w in p.patientNumber || w in p.name || w in p.kana } }
-            .take(limit.coerceIn(1, 1000)).map { PatientRules.view(it, all) }
+        val found = PatientTable.list(limit.coerceIn(1, 1000)) {
+            words.fold(Op.TRUE as Op<Boolean>) { conditions, word ->
+                conditions and ((PatientTable.patientNumber contains word) or (PatientTable.name contains word) or (PatientTable.kana contains word))
+            }
+        }
+        return PatientRules.view(found)
     }
 
     @GraphQLDescription("UC-014：患者画面の基本情報")
-    fun patient(id: Long): PatientView = PatientRules.view(PatientTable.get(id), PatientTable.listAll())
+    fun patient(id: Long): PatientView = PatientRules.view(PatientTable.get(id))
 }
 
 class PatientMutation : Mutation {
     @GraphQLDescription("UC-014：患者を登録する。同姓同名の患者がいれば、返る患者に印が付く")
     fun registerPatient(input: PatientInput): PatientView {
         check(input, 0)
-        return view(PatientTable.add(input.toRecord(0)))
+        return PatientRules.view(PatientTable.add(input.toRecord(0)))
     }
 
     @GraphQLDescription("UC-014：患者の情報を変える")
     fun updatePatient(id: Long, input: PatientInput): PatientView {
         PatientTable.lock(id)
         check(input, id)
-        return view(PatientTable.save(input.toRecord(id)))
+        return PatientRules.view(PatientTable.save(input.toRecord(id)))
     }
 
-    private fun view(patient: Patient) = PatientRules.view(patient, PatientTable.listAll())
-
     private fun check(input: PatientInput, id: Long) = validate {
-        check(input.patientNumber.isNotBlank()) { "患者番号を入力する" }
-        check(input.name.isNotBlank()) { "氏名を入力する" }
-        check(input.kana.isNotBlank()) { "読みを入力する" }
-        check(input.birthDate == null || input.birthDate <= AppClock.today()) { "生年月日が未来の日付である" }
-        check(input.postalCode == null || POSTAL_CODE.matches(input.postalCode)) { "郵便番号は「100-0001」の形で入力する" }
-        check(input.phoneNumber == null || isPhoneNumber(input.phoneNumber)) { "電話番号の形が正しくない" }
-        check(input.diedAt == null || input.diedAt <= AppClock.now()) { "死亡日時が未来である" }
-        check(PatientTable.listAll().none { it.patientNumber == input.patientNumber && it.id != id }) { "同じ患者番号の患者がいる" }
+        check(input.patientNumber.isNotBlank()) { "患者番号を入力してください" }
+        check(input.name.isNotBlank()) { "氏名を入力してください" }
+        check(input.kana.isNotBlank()) { "読みを入力してください" }
+        check(input.birthDate == null || input.birthDate <= AppClock.today()) { "生年月日が未来の日付です" }
+        check(input.postalCode == null || POSTAL_CODE.matches(input.postalCode)) { "郵便番号は「100-0001」の形で入力してください" }
+        check(input.phoneNumber == null || isPhoneNumber(input.phoneNumber)) { "電話番号の形が正しくありません" }
+        check(input.diedAt == null || input.diedAt <= AppClock.now()) { "死亡日時が未来です" }
+        check(!PatientTable.exists { (PatientTable.patientNumber eq input.patientNumber) and (PatientTable.id neq id) }) { "同じ患者番号の患者がいます" }
     }
 
     private companion object {

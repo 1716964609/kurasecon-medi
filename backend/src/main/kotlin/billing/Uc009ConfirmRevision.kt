@@ -4,8 +4,9 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.Problems
+import com.sunlightjetrans.henrypoc.common.atJst
+import com.sunlightjetrans.henrypoc.common.isValidOn
 import com.sunlightjetrans.henrypoc.common.parseYearMonth
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.requirePermission
@@ -16,6 +17,10 @@ import com.sunlightjetrans.henrypoc.order.MedicineMasterTable
 import com.sunlightjetrans.henrypoc.order.OtcSimilarMedicineTable
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.YearMonth
+import org.jetbrains.exposed.v1.core.greaterEq
+import org.jetbrains.exposed.v1.core.innerJoin
+import org.jetbrains.exposed.v1.jdbc.select
 
 enum class ExampleKind { 診療行為の点数, 一部保険外療養, 長期収載品, 高額療養費, 食事の費用, DPC }
 
@@ -75,7 +80,7 @@ class ExampleVerifier(private val revision: ScoreTableRevision) {
     private fun differences(example: OfficialExample): List<ExampleDifference> {
         val date = example.serviceDate ?: revision.effectiveFrom
         val (actual, basis) = calculate(example, date)
-        if (example.expected.isEmpty()) reject("${example.source}：公式の答えを入力する")
+        if (example.expected.isEmpty()) reject("${example.source}：公式の答えを入力してください")
         // 1 円でも違えば異常とする（BR-015）
         return example.expected.filter { actual[it.item]?.compareTo(it.amount) != 0 }
             .map { ExampleDifference(example.source, it.item, it.amount, actual[it.item], basis) }
@@ -83,49 +88,45 @@ class ExampleVerifier(private val revision: ScoreTableRevision) {
 
     private fun calculate(example: OfficialExample, date: LocalDate): Pair<Map<String, BigDecimal>, String> = when (example.kind) {
         ExampleKind.診療行為の点数 -> {
-            val rows = example.procedureCodes.map { catalog.procedureOn(it, date) ?: reject("${example.source}：$date に有効なコードがない：$it") }
+            val rows = example.procedureCodes.map { catalog.procedureOn(it, date) ?: reject("${example.source}：$date に有効なコードがありません：$it") }
             mapOf("点数" to rows.sumOf { it.points }) to rows.joinToString { "${it.code} ${it.points}点" }
         }
         ExampleKind.一部保険外療養 -> {
             val medicine = medicineOf(example, date)
-            val otc = OtcSimilarMedicineTable.listAll()
-                .firstOrNull { MedicineMasterTable.get(it.medicineMasterId).code == medicine.code && date in Period(it.effectiveFrom, it.effectiveTo) }
-                ?: reject("${example.source}：一部保険外療養の対象薬ではない")
+            val otc = SpecialChargeMedicines.otcSimilarOn(listOf(medicine.code), date)[medicine.code]
+                ?: reject("${example.source}：一部保険外療養の対象薬ではありません")
             val charged = charged(example, otc.quarterPrice, otc.insuredPrice)
             amounts(SpecialCharges.otcSimilar(listOf(charged)), charged, example) to "薬価 ${medicine.price}、四分の一 ${otc.quarterPrice}、保険 ${otc.insuredPrice}"
         }
         ExampleKind.長期収載品 -> {
             val medicine = medicineOf(example, date)
-            val listed = LongListedMedicineTable.listAll()
-                .firstOrNull { MedicineMasterTable.get(it.medicineMasterId).code == medicine.code && date in Period(it.effectiveFrom, it.effectiveTo) }
-                ?: reject("${example.source}：長期収載品の対象薬ではない")
+            val listed = SpecialChargeMedicines.longListedOn(listOf(medicine.code), date)[medicine.code]
+                ?: reject("${example.source}：長期収載品の対象薬ではありません")
             val charged = charged(example, listed.halfDifference, listed.insuredPrice)
             amounts(SpecialCharges.longListed(listOf(charged), date, CONSUMPTION_TAX_PERCENT), charged, example) to
                 "薬価 ${medicine.price}、差額の二分の一 ${listed.halfDifference}、保険 ${listed.insuredPrice}"
         }
         ExampleKind.高額療養費 -> {
-            val limit = CopaymentLimitTable.listAll().firstOrNull {
-                it.ageGroup == example.ageGroup && it.incomeCategory == example.incomeCategory && date in Period(it.effectiveFrom, it.effectiveTo)
-            } ?: reject("${example.source}：$date に有効な上限額がない")
+            val limit = CopaymentLimitTable.list { isValidOn(CopaymentLimitTable.effectiveFrom, CopaymentLimitTable.effectiveTo, date) }
+                .firstOrNull { it.ageGroup == example.ageGroup && it.incomeCategory == example.incomeCategory } ?: reject("${example.source}：$date に有効な上限額がありません")
             mapOf("上限額" to Calculators.highCostLimit(limit, required(example, example.medicalCost, "医療費"), example.isMultiple)) to
                 "定額 ${limit.baseAmount}、医療費の基準 ${limit.baseMedicalCost}、多数回 ${limit.multipleAmount}"
         }
         ExampleKind.食事の費用 -> {
-            val fee = MealFeeTable.listAll().firstOrNull {
-                it.kind == example.mealKind && it.incomeCategory == example.incomeCategory && date in Period(it.effectiveFrom, it.effectiveTo)
-            } ?: reject("${example.source}：$date に有効な食事の費用がない")
+            val fee = MealFeeTable.list { isValidOn(MealFeeTable.effectiveFrom, MealFeeTable.effectiveTo, date) }
+                .firstOrNull { it.kind == example.mealKind && it.incomeCategory == example.incomeCategory } ?: reject("${example.source}：$date に有効な食事の費用がありません")
             mapOf("金額" to fee.amount * BigDecimal(required(example, example.meals, "食数"))) to "${fee.kind} ${fee.amount}円"
         }
         ExampleKind.DPC -> {
-            val classification = DpcMasters.classificationOn(required(example, example.dpcCode, "分類番号"), date) ?: reject("${example.source}：分類がない")
-            val coefficient = example.coefficient ?: DpcMasters.coefficientOn(date)?.total ?: reject("${example.source}：係数がない")
+            val classification = DpcMasters.classificationOn(required(example, example.dpcCode, "分類番号"), date) ?: reject("${example.source}：分類がありません")
+            val coefficient = example.coefficient ?: DpcMasters.coefficientOn(date)?.total ?: reject("${example.source}：係数がありません")
             val days = Calculators.dpcDays(classification, required(example, example.fromDay, "開始日"), required(example, example.toDay, "終了日"))
             mapOf("点数" to Calculators.dpcPoints(classification, days, coefficient)) to "${classification.code}、係数 $coefficient、$days"
         }
     }
 
     private fun medicineOf(example: OfficialExample, date: LocalDate) = required(example, example.medicineCode, "薬のコード").let {
-        catalog.medicineOn(it, date) ?: reject("${example.source}：$date に有効な薬がない：$it")
+        catalog.medicineOn(it, date) ?: reject("${example.source}：$date に有効な薬がありません：$it")
     }
 
     private fun charged(example: OfficialExample, charge: BigDecimal, insured: BigDecimal) =
@@ -136,15 +137,16 @@ class ExampleVerifier(private val revision: ScoreTableRevision) {
         return mapOf("特別の料金" to charge.total, "保険の自己負担" to burden, "合計" to charge.total + burden)
     }
 
-    private fun <T : Any> required(example: OfficialExample, value: T?, label: String): T = value ?: reject("${example.source}：$label を入力する")
+    private fun <T : Any> required(example: OfficialExample, value: T?, label: String): T = value ?: reject("${example.source}：$label を入力してください")
 }
 
 /** 適用日以後に計算済みの会計（NFR-039） */
 private fun accountingsSince(date: LocalDate): List<AccountingToRecalculate> {
-    val sessions = SessionTable.listAll().associate { it.id to it.scheduledAt.toJstDate() }
-    val outpatient = SessionAccountingTable.listAll().filter { sessions.getValue(it.sessionId) >= date }
-        .map { AccountingToRecalculate(sessionAccountingId = it.id, serviceDate = sessions[it.sessionId]) }
-    val inpatient = CostCalendarTable.listAll().filter { parseYearMonth(it.yearMonth).atEndOfMonth() >= date }
+    val outpatient = SessionAccountingTable.innerJoin(SessionTable, { sessionId }, { id })
+        .select(SessionAccountingTable.id, SessionTable.scheduledAt).where { SessionTable.scheduledAt greaterEq date.atJst() }.orderBy(SessionAccountingTable.id)
+        .map { AccountingToRecalculate(sessionAccountingId = it[SessionAccountingTable.id], serviceDate = it[SessionTable.scheduledAt].toJstDate()) }
+    // 年月は「2026-06」の形なので、文字の順と日付の順が同じになる
+    val inpatient = CostCalendarTable.list { CostCalendarTable.yearMonth greaterEq YearMonth.from(date).toString() }
         .map { AccountingToRecalculate(costCalendarId = it.id, yearMonth = it.yearMonth) }
     return outpatient + inpatient
 }
@@ -166,8 +168,8 @@ class RevisionConfirmationMutation : Mutation {
     fun confirmRevision(revisionId: Long, examples: List<OfficialExample>): ConfirmedRevision {
         requirePermission(MASTER_EDIT)
         val revision = ScoreTableRevisionTable.lock(revisionId)
-        if (revision.status == ScoreTableRevisionStatus.確定) reject("この版は、すでに確定している")
-        if (examples.isEmpty()) reject("公式の計算例を 1 件以上選ぶ", "BR-015")
+        if (revision.status == ScoreTableRevisionStatus.確定) reject("この版は、すでに確定しています")
+        if (examples.isEmpty()) reject("公式の計算例を 1 件以上選んでください", "BR-015")
         val result = ExampleVerifier(revision).verify(examples)
         Problems().apply {
             result.differences.forEach { add("${it.source} ${it.item}：公式 ${it.expected}、計算 ${it.actual ?: "なし"}（${it.basis}）", "BR-015") }

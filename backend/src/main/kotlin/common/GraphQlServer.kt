@@ -75,7 +75,7 @@ private class HenryExceptionHandler : DataFetcherExceptionHandler {
             log.error("想定外のエラー：{}", parameters.path, withoutMessage(parameters.exception))
         }
         val error = GraphqlErrorBuilder.newError()
-            .message(business?.message ?: "システムの内部でエラーが起きた")
+            .message(business?.message ?: "システムの内部でエラーが起きました")
             .path(parameters.path)
             .location(parameters.sourceLocation)
             .extensions(
@@ -129,7 +129,7 @@ fun Route.graphQlRoute(application: Application) {
     post("/graphql") {
         val request = runCatching { json.readValue(call.receiveText(), GraphQLRequest::class.java) }.getOrNull()
         val response: GraphQLResponse<*> = if (request == null) {
-            GraphQLResponse<Any?>(errors = listOf(GraphQLServerError("リクエストの形が正しくない")))
+            GraphQLResponse<Any?>(errors = listOf(GraphQLServerError("リクエストの形が正しくありません")))
         } else {
             val credentials = call.credentials()
             withContext(Dispatchers.IO) { execute(handler, authenticator, credentials, request) }

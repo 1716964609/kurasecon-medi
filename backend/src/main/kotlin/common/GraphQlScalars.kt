@@ -32,11 +32,11 @@ private fun <T : Any> scalar(name: String, description: String, toOutput: (Any) 
         override fun serialize(value: Any, context: GraphQLContext, locale: Locale): Any = toOutput(value)
 
         override fun parseValue(input: Any, context: GraphQLContext, locale: Locale): T =
-            runCatching { parse(input) }.getOrElse { throw CoercingParseValueException("$name の値が正しくない") }
+            runCatching { parse(input) }.getOrElse { throw CoercingParseValueException("$name の値が正しくありません") }
 
         override fun parseLiteral(input: Value<*>, variables: CoercedVariables, context: GraphQLContext, locale: Locale): T {
             val raw: Any? = (input as? StringValue)?.value ?: (input as? IntValue)?.value
-            return runCatching { parse(raw!!) }.getOrElse { throw CoercingParseLiteralException("$name の値が正しくない") }
+            return runCatching { parse(raw!!) }.getOrElse { throw CoercingParseLiteralException("$name の値が正しくありません") }
         }
     }
     return GraphQLScalarType.newScalar().name(name).description(description).coercing(coercing).build()

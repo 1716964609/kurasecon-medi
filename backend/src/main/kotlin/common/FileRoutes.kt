@@ -67,7 +67,7 @@ fun Route.fileRoutes(application: Application) {
     post("/files") {
         call.answering("uploadFile") { actor ->
             val type = call.request.contentType().withoutParameters().toString()
-            if (!FileTypes.isAccepted(type)) reject("使える種類は、${FileTypes.DESCRIPTION}である", "BR-029")
+            if (!FileTypes.isAccepted(type)) reject("使える種類は、${FileTypes.DESCRIPTION}です", "BR-029")
             val stored = withContext(Dispatchers.IO) { storage.save(actor.medicalInstitutionId, type, call.receiveChannel().toInputStream()) }
             call.respondText(json.writeValueAsString(stored), ContentType.Application.Json, HttpStatusCode.Created)
         }

@@ -34,12 +34,12 @@ object Confirmations {
     fun requireDecider(doctorId: Long, rule: String) {
         requireDoctor("承認", rule)
         if (actor().staffId == doctorId) return
-        if (AppClock.today() in StaffTable.get(doctorId).employment) reject("担当医が確認する。担当医が退職した後だけ、別の医師が確認できる", rule)
+        if (AppClock.today() in StaffTable.get(doctorId).employment) reject("担当医が確認します。担当医が退職した後だけ、別の医師が確認できます", rule)
     }
 
     fun decide(id: Long, isApproved: Boolean): ConfirmationRequest {
         val request = ConfirmationRequestTable.lock(id)
-        if (request.status != ConfirmationRequestStatus.未確認) reject("この依頼は処理済みである")
+        if (request.status != ConfirmationRequestStatus.未確認) reject("この依頼は処理済みです")
         requireDecider(request.doctorId, "BR-113")
         request.clinicalDocumentId?.let { OutpatientRecords.decide(it, isApproved, request.previousContent) }
         val hasDisease = request.patientDiseaseId?.let { Diseases.decide(it, isApproved, request.previousContent) } ?: true

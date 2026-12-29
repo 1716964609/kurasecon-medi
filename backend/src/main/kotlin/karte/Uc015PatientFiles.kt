@@ -30,8 +30,8 @@ class PatientFileMutation(private val storage: FileStorage) : Mutation {
     fun savePatientFile(patientId: Long, storageKey: String, input: PatientFileInput): PatientFile {
         PatientTable.get(patientId)
         val file = storage.get(storageKey)
-        if (!FileTypes.isForPatient(file.mimeType)) reject("使える種類は、${FileTypes.DESCRIPTION}である", "BR-029")
-        if (PatientFileTable.list { PatientFileTable.storageKey eq storageKey }.isNotEmpty()) reject("このファイルは、すでに保存されている")
+        if (!FileTypes.isForPatient(file.mimeType)) reject("使える種類は、${FileTypes.DESCRIPTION}です", "BR-029")
+        if (PatientFileTable.list { PatientFileTable.storageKey eq storageKey }.isNotEmpty()) reject("このファイルは、すでに保存されています")
         check(input)
         return PatientFileTable.add(
             PatientFile(0, patientId, input.patientFileFolderId, input.title, input.memo, file.mimeType, file.key, AppClock.now()),
@@ -46,7 +46,7 @@ class PatientFileMutation(private val storage: FileStorage) : Mutation {
     }
 
     private fun check(input: PatientFileInput) {
-        if (input.title.isBlank()) reject("タイトルを入力する")
+        if (input.title.isBlank()) reject("タイトルを入力してください")
         input.patientFileFolderId?.let(PatientFileFolderTable::get)
     }
 }

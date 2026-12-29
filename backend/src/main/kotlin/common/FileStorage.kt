@@ -36,7 +36,7 @@ class LocalFileStorage(private val directory: Path, private val maxBytes: Long) 
                     val read = content.read(buffer)
                     if (read < 0) break
                     size += read
-                    if (size > maxBytes) reject("ファイルが大きすぎる。1 ファイルの最大は ${maxBytes / GIGABYTE} GB とする", "BR-029")
+                    if (size > maxBytes) reject("ファイルが大きすぎます。1 ファイルの最大は ${maxBytes / GIGABYTE} GB です", "BR-029")
                     out.write(buffer, 0, read)
                 }
             }

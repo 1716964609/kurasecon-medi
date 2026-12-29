@@ -31,7 +31,7 @@ data class Period(val from: LocalDate?, val to: LocalDate?) {
 }
 
 fun parseYearMonth(value: String): YearMonth =
-    runCatching { YearMonth.parse(value) }.getOrElse { reject("年月は「2026-06」の形で入力する") }
+    runCatching { YearMonth.parse(value) }.getOrElse { reject("年月は「2026-06」の形で入力してください") }
 
 private val TIME_OF_DAY = Regex("([01][0-9]|2[0-3]):[0-5][0-9]")
 fun isTimeOfDay(value: String) = TIME_OF_DAY.matches(value)

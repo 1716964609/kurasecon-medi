@@ -97,11 +97,11 @@ class Uc006ChargeStandardsTest : HenryTest() {
         val admin = clinic().admin
         admin.limits("2026-06-01", limit("架空の区分1", "80000"), limit("架空の区分2", "50000"))
         val missing = admin.refused("updateCopaymentLimits", "effectiveFrom" to "2026-08-01", "rows" to listOf(limit("架空の区分1", "85000")), select = "id")
-        assertEquals(listOf("70歳未満 架空の区分2：いま有効な内容が抜けている"), missing.reasons)
+        assertEquals(listOf("70歳未満 架空の区分2：いま有効な内容が抜けています"), missing.reasons)
 
         val both = listOf(limit("架空の区分1", "1"), limit("架空の区分2", "1"))
         val overlap = admin.refused("updateCopaymentLimits", "effectiveFrom" to "2026-05-01", "rows" to both, select = "id")
-        assertEquals(2, overlap.reasons.count { "重なる" in it })
+        assertEquals(2, overlap.reasons.count { "重なります" in it })
         assertEquals(setOf<String?>("80000.00", "50000.00"), admin.amounts("2026-08-01", "copaymentLimits", "baseAmount").toSet())
     }
 

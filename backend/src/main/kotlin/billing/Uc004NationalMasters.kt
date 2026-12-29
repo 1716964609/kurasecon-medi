@@ -7,6 +7,7 @@ import com.sunlightjetrans.henrypoc.common.Problems
 import com.sunlightjetrans.henrypoc.common.RecordTable
 import com.sunlightjetrans.henrypoc.common.Timeline
 import com.sunlightjetrans.henrypoc.common.duplicatesBy
+import com.sunlightjetrans.henrypoc.common.isValidAfter
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.requirePermission
 import com.sunlightjetrans.henrypoc.karte.DiseaseMaster
@@ -23,6 +24,8 @@ import com.sunlightjetrans.henrypoc.order.MedicineMasterTable
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.Column
+import org.jetbrains.exposed.v1.core.inList
 
 data class ProcedureRow(
     val code: String,
@@ -76,8 +79,14 @@ private class DatedMaster<R : Any>(
     val code: (R) -> String,
     val summary: (R) -> String,
     val rows: List<R>?,
+    private val from: LocalDate,
 ) {
-    val existing: List<R> by lazy { table.listAll() }
+    /** 終わった内容は読まない。前の版と比べるので、適用開始日の前日か、それより後に有効な行はすべて読む */
+    val existing: List<R> by lazy {
+        @Suppress("UNCHECKED_CAST")
+        val validTo = table.columns.first { it.name == "valid_to" } as Column<LocalDate?>
+        table.list { isValidAfter(validTo, from.minusDays(1)) }
+    }
 }
 
 class NationalMasterImport(private val files: NationalMasterFiles) {
@@ -85,7 +94,7 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
     private val dated = listOf<DatedMaster<*>>(
         DatedMaster(
             "点数", MedicalProcedureMasterTable, procedureTimeline, { it.code }, { "${it.name} ${it.points}（${it.pointType}）" },
-            files.procedures?.map { MedicalProcedureMaster(0, it.code, it.name, it.points.yen(), it.pointType, it.categoryCode, from) },
+            files.procedures?.map { MedicalProcedureMaster(0, it.code, it.name, it.points.yen(), it.pointType, it.categoryCode, from) }, from,
         ),
         DatedMaster(
             "医薬品", MedicineMasterTable, medicineTimeline, { it.code }, { "${it.name} ${it.price}円/${it.unit}" },
@@ -94,11 +103,11 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
                     0, it.code, it.name, it.unit, it.price.yen(), it.dosageForm, it.isNarcotic, it.isOriginalWithGeneric, it.maxDays,
                     it.isRefillable, it.isSelfInjectable, it.isBiosimilar, from,
                 )
-            },
+            }, from,
         ),
         DatedMaster(
             "器材", EquipmentMasterTable, equipmentTimeline, { it.code }, { "${it.name} ${it.price}円" },
-            files.equipment?.map { EquipmentMaster(0, it.code, it.name, it.unit, it.price.yen(), from) },
+            files.equipment?.map { EquipmentMaster(0, it.code, it.name, it.unit, it.price.yen(), from) }, from,
         ),
     )
 
@@ -106,23 +115,23 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
         val problems = mutableListOf<String>()
         val differences = mutableListOf<MasterDifference>()
         dated.forEach { inspect(it, problems, differences) }
-        inspectUndated("コメント", files.comments, { it.code }, CommentMasterTable.listAll().associate { it.code to it.text }, { it.text }, problems, differences)
-        inspectUndated("病名", files.diseases, { it.code }, DiseaseMasterTable.listAll().associate { it.code to it.name }, { it.name }, problems, differences)
+        inspectUndated("コメント", files.comments, { it.code }, commentsIn(files.comments).mapValues { it.value.text }, { it.text }, problems, differences)
+        inspectUndated("病名", files.diseases, { it.code }, diseasesIn(files.diseases).mapValues { it.value.name }, { it.name }, problems, differences)
         val confirmed = ScoreTableRevisionTable.listAll().any { it.effectiveFrom == from && it.status == ScoreTableRevisionStatus.確定 }
-        if (confirmed) problems += "適用開始日 $from の版は、すでに確定している"
+        if (confirmed) problems += "適用開始日 $from の版は、すでに確定しています"
         return ImportPreview(problems, differences)
     }
 
     private fun <R : Any> inspect(master: DatedMaster<R>, problems: MutableList<String>, differences: MutableList<MasterDifference>) {
         val rows = master.rows ?: return
-        rows.duplicatesBy(master.code).forEach { problems += "${master.label} $it：同じコードが 2 件以上ある" }
-        master.timeline.overlapping(master.existing, rows, from).forEach { problems += "${master.label} $it：$from より後に始まる内容と期間が重なる" }
+        rows.duplicatesBy(master.code).forEach { problems += "${master.label} $it：同じコードが 2 件以上あります" }
+        master.timeline.overlapping(master.existing, rows, from).forEach { problems += "${master.label} $it：$from より後に始まる内容と期間が重なります" }
         val codes = rows.map(master.code).toSet()
         val abolished = files.abolishedCodes.toSet()
-        for (code in codes intersect abolished) problems += "${master.label} $code：廃止するコードがファイルにも入っている"
+        for (code in codes intersect abolished) problems += "${master.label} $code：廃止するコードがファイルにも入っています"
         for ((code, old) in currentBefore(master) - codes) {
             if (code in abolished) differences += MasterDifference(master.label, code, "廃止", master.summary(old), null)
-            else problems += "${master.label} $code：前の版にあるコードが抜けている"
+            else problems += "${master.label} $code：前の版にあるコードが抜けています"
         }
         master.timeline.changes(master.existing, rows, from).forEach { (before, after) ->
             differences += MasterDifference(
@@ -139,7 +148,7 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
         problems: MutableList<String>, differences: MutableList<MasterDifference>,
     ) {
         if (rows == null) return
-        rows.duplicatesBy(code).forEach { problems += "$label $it：同じコードが 2 件以上ある" }
+        rows.duplicatesBy(code).forEach { problems += "$label $it：同じコードが 2 件以上あります" }
         for (row in rows) {
             val before = existing[code(row)]
             if (before != text(row)) {
@@ -149,7 +158,7 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
     }
 
     fun register(): ScoreTableRevision {
-        if (files.name.isBlank()) reject("版の名称を入力する")
+        if (files.name.isBlank()) reject("版の名称を入力してください")
         val preview = preview()
         Problems().apply { preview.problems.forEach { add(it, "BR-009") } }.throwIfAny()
         dated.forEach { store(it) }
@@ -166,27 +175,36 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
         master.timeline.replace(master.existing, rows, from)
     }
 
+    private fun commentsIn(rows: List<CommentRow>?) =
+        rows.orEmpty().chunked(CHUNK).flatMap { part -> CommentMasterTable.list { CommentMasterTable.code inList part.map { it.code } } }.associateBy { it.code }
+
+    private fun diseasesIn(rows: List<DiseaseRow>?) =
+        rows.orEmpty().chunked(CHUNK).flatMap { part -> DiseaseMasterTable.list { DiseaseMasterTable.code inList part.map { it.code } } }.associateBy { it.code }
+
+    private companion object {
+        const val CHUNK = 5000
+    }
+
     /** コメントと病名には期間がないので、コードごとに 1 件を保つ */
     private fun storeComments(rows: List<CommentRow>) {
-        val existing = CommentMasterTable.listAll().associateBy { it.code }
-        rows.forEach { row ->
-            val record = CommentMaster(existing[row.code]?.id ?: 0, row.code, row.text, row.needsValue)
-            if (record.id == 0L) CommentMasterTable.add(record) else CommentMasterTable.save(record)
-        }
+        val existing = commentsIn(rows)
+        val (known, new) = rows.map { CommentMaster(existing[it.code]?.id ?: 0, it.code, it.text, it.needsValue) }.partition { it.id != 0L }
+        known.filter { it != existing[it.code] }.forEach(CommentMasterTable::overwrite)
+        CommentMasterTable.addAll(new)
     }
 
     private fun storeDiseases(rows: List<DiseaseRow>) {
-        val existing = DiseaseMasterTable.listAll().associateBy { it.code }
+        val existing = diseasesIn(rows)
         val (known, new) = rows.map { DiseaseMaster(existing[it.code]?.id ?: 0, it.code, it.name, it.icd10Code, it.isSpecificDisease) }
             .partition { it.id != 0L }
-        known.filter { it != existing[it.code] }.forEach(DiseaseMasterTable::save)
+        known.filter { it != existing[it.code] }.forEach(DiseaseMasterTable::overwrite)
         DiseaseMasterTable.addAll(new)
     }
 }
 
 /** データベースの桁（小数 2 桁）にそろえる。桁が足りなくなる値は受け取らない */
 fun BigDecimal.yen(): BigDecimal =
-    runCatching { setScale(2, RoundingMode.UNNECESSARY) }.getOrElse { reject("金額と点数は、小数 2 桁までとする") }
+    runCatching { setScale(2, RoundingMode.UNNECESSARY) }.getOrElse { reject("金額と点数は、小数 2 桁までにしてください") }
 
 class NationalMasterQuery : Query {
     @GraphQLDescription("UC-004：点数表の版の一覧")

@@ -1,0 +1,280 @@
+package com.sunlightjetrans.henrypoc
+
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.AppenderBase
+import com.sunlightjetrans.henrypoc.Masters.disease
+import com.sunlightjetrans.henrypoc.Masters.medicine
+import com.sunlightjetrans.henrypoc.Masters.procedure
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import org.slf4j.LoggerFactory
+
+/** NFR-005：データが増えても、一覧と詳細で発行する SQL の本数は増えない */
+class QueryCountTest : HenryTest() {
+    private val statements = CopyOnWriteArrayList<String>()
+    private val logger = LoggerFactory.getLogger("Exposed") as Logger
+    private val counter = object : AppenderBase<ILoggingEvent>() {
+        override fun append(event: ILoggingEvent) {
+            statements += event.formattedMessage
+        }
+    }
+
+    @BeforeTest
+    fun startCounting() {
+        counter.start()
+        logger.addAppender(counter)
+        logger.isAdditive = false
+        logger.level = Level.DEBUG
+    }
+
+    @AfterTest
+    fun stopCounting() {
+        logger.level = null
+        logger.isAdditive = true
+        logger.detachAppender(counter)
+    }
+
+    private inner class Reading(private val user: User, private val name: String, private val select: String, private val args: Array<out Pair<String, Any?>>) {
+        fun run(): Pair<Int, List<String>> {
+            user.query(name, *args, select = select) // ログインの記録など、1 回目だけの SQL を除く
+            statements.clear()
+            val answer = user.query(name, *args, select = select).toString()
+            assertTrue(statements.isNotEmpty(), "SQL を数えられていない")
+            return answer.length to statements.toList()
+        }
+
+        fun assertConstant(before: Pair<Int, List<String>>) {
+            val after = run()
+            assertTrue(after.first > before.first, "$name：データが増えていない")
+            assertEquals(before.second.size, after.second.size, "$name の SQL が増えた：\n${after.second.joinToString("\n") { it.take(200) }}")
+        }
+    }
+
+    private fun User.reading(name: String, vararg args: Pair<String, Any?>, select: String) = Reading(this, name, select, args)
+
+    /** [add] で 1 件作ったときと、さらに 3 件増やしたときの本数を比べる */
+    private fun assertConstant(vararg readings: Reading, add: (Int) -> Unit) {
+        add(1)
+        val before = readings.map { it.run() }
+        (2..4).forEach(add)
+        readings.zip(before).forEach { (reading, first) -> reading.assertConstant(first) }
+    }
+
+    @Test
+    fun `NFR-005 UC-014 患者の一覧と詳細`() {
+        val clinic = clinic()
+        assertConstant(clinic.admin.reading("patients", select = "patient { id name } hasSameName age")) { clinic.patient() }
+    }
+
+    @Test
+    fun `NFR-005 UC-016 受付一覧`() {
+        val clinic = clinic()
+        val select = "session { id } patient { name } visitPurpose { name } doctor { name }"
+        assertConstant(clinic.admin.reading("sessions", select = select)) { clinic.session(clinic.patient(), clinic.doctor(), purpose = "架空の目的$it") }
+    }
+
+    @Test
+    fun `NFR-005 UC-001 UC-002 UC-010 UC-013 病院の設定と、院内のマスター`() {
+        val clinic = clinic()
+        val admin = clinic.admin
+        val nursing = admin.query("clinicalDocumentTypes", select = "id name").rows.first { it.text("name") == "看護" }.recordId
+        val names = listOf("departments", "visitPurposes", "dosageUsages", "nonInsuredServices", "paymentMethods", "nursingProblems", "patientFileFolders", "recordTemplates")
+        val readings = names.map { admin.reading(it, select = "id") } + listOf(
+            admin.reading("hospitalSettings", select = "wards { ward { name } rooms { name } }"),
+            admin.reading("availableWards", "on" to "2026-06-15", select = "ward { name } rooms { name }"),
+            admin.reading("staffMembers", select = "staff { name } permissions"),
+            admin.reading("regularPrescriptionPlans", select = "schedule { name } wardIds dates { prescriptionDate }"),
+        )
+        assertConstant(*readings.toTypedArray()) {
+            admin.mutate("registerDosageUsage", "input" to mapOf("name" to "架空の用法$it"), select = "id")
+            admin.mutate("registerNonInsuredService", "input" to mapOf("name" to "架空の文書$it", "priceWithTax" to "1000", "taxRate" to 10), select = "id")
+            admin.mutate("registerPaymentMethod", "input" to mapOf("name" to "架空の支払$it", "sortOrder" to it), select = "id")
+            admin.mutate("registerNursingProblem", "input" to mapOf("largeItem" to "架空$it", "middleItem" to "架空"), select = "id")
+            admin.mutate("registerPatientFileFolder", "name" to "架空のフォルダ$it", select = "id")
+            admin.mutate("registerRecordTemplate", "input" to mapOf("clinicalDocumentTypeId" to nursing, "name" to "架空の型$it", "content" to "S:"), select = "id")
+            clinic.department("架空の科$it")
+            clinic.visitPurpose("架空の目的$it")
+            val ward = clinic.ward("架空病棟$it")
+            clinic.room(ward)
+            val pharmacist = clinic.staff(occupation = "薬剤師")
+            clinic.doctor("職員の招待").mutate("grantPermission", "staffId" to pharmacist.staffId, "permission" to "定期処方締切の設定", select = "permissions")
+            val rule = mapOf(
+                "name" to "架空の定期処方$it", "cycleDays" to 7, "prescriptionWeekday" to "水", "deadlineDaysBefore" to 2, "deadlineTime" to "17:00",
+                "appliedFrom" to "2026-06-15", "wardIds" to listOf(ward),
+            )
+            pharmacist.mutate("registerRegularPrescriptionSchedule", "input" to rule, select = "schedule { id }")
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-007 UC-019 UC-020 UC-021 制度と、患者の保険と公費`() {
+        val clinic = clinic()
+        val admin = clinic.admin
+        val patient = clinic.patient()
+        val burden = mapOf("scope" to "外来", "calculationType" to "負担なし", "counterRounding" to "10円未満四捨五入", "claimRounding" to "1円未満四捨五入")
+        assertConstant(
+            admin.reading("publicSubsidies", select = "subsidy { name } burdenRules { calculationType }"),
+            admin.reading("patientSubsidies", "patientId" to patient, select = "patientSubsidy { id } subsidy { name } warnings"),
+            admin.reading("insuranceCombinations", "patientId" to patient, "on" to "2026-04-10", select = "id name"),
+            admin.reading("patientInsurances", "patientId" to patient, select = "healthInsurances { insurance { id } }"),
+            admin.reading("patientLimits", "patientId" to patient, select = "ceilingAmounts { id }"),
+        ) {
+            val month = "2026-0${it + 3}"
+            clinic.insurance(patient, 3, "number" to "$it", "validFrom" to "$month-01", "validTo" to "$month-28")
+            admin.mutate("saveCeilingAmount", "patientId" to patient, "input" to mapOf("incomeCategory" to "区分ウ", "validFrom" to "$month-01", "validTo" to "$month-28"), select = "id")
+            val subsidy = mapOf(
+                "name" to "架空の制度$it", "issuer" to "架空", "lawNumber" to "9$it", "appliesToOutpatient" to true, "appliesToInpatient" to true,
+                "validFrom" to "2026-04-01", "burdenRules" to listOf(burden),
+            )
+            val id = admin.mutate("registerPublicSubsidy", "input" to subsidy, select = "subsidy { id }")["subsidy"].recordId
+            admin.mutate(
+                "registerPatientSubsidy", "patientId" to patient,
+                "input" to mapOf("publicSubsidyId" to id, "payerNumber" to "99999997", "validFrom" to "2026-04-01"), select = "patientSubsidy { id }",
+            )
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-023 入院中と入院予定の一覧`() {
+        val clinic = clinic()
+        val select = "hospitalization { id } patient { name } ward { name } room { name } department { name } doctor { name } insuranceName dayNumber"
+        assertConstant(
+            clinic.admin.reading("inpatients", select = select),
+            clinic.admin.reading("plannedHospitalizations", "status" to "入院予定", select = select),
+        ) {
+            val ward = clinic.ward("架空病棟$it")
+            val more = arrayOf("wardId" to ward, "roomId" to clinic.room(ward), "departmentId" to clinic.department("架空の科$it"))
+            clinic.admit(clinic.patient(), clinic.doctor(), "2026-06-15", *more)
+            clinic.plan(clinic.patient(), clinic.doctor(), "2026-06-20", *more)
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-015 UC-022 UC-024 UC-026 UC-028 入院の履歴、移動、他院の受診、記録`() {
+        val clinic = clinic()
+        val admin = clinic.admin
+        val patient = clinic.patient()
+        val id = clinic.admit(patient, clinic.doctor(), "2026-06-10")
+        val type = admin.query("clinicalDocumentTypes", select = "id name").rows.first { it.text("name") == "看護" }.recordId
+        val record = admin.mutate(
+            "addInpatientRecord", "hospitalizationId" to id, "input" to mapOf("clinicalDocumentTypeId" to type, "content" to "初め"), select = "record { id }",
+        )["record"].recordId
+        assertConstant(
+            admin.reading("inpatientRecords", "hospitalizationId" to id, select = "record { content } type { name } author { name }"),
+            admin.reading("documentRevisions", "clinicalDocumentId" to record, select = "revision { content } editedBy { name }"),
+            admin.reading("movementHistory", "hospitalizationId" to id, select = "locations { id } departments { id }"),
+            admin.reading("outsideVisits", "hospitalizationId" to id, select = "outsideVisit { id } explanation"),
+            admin.reading("priorHospitalizationSheet", "hospitalizationId" to id, select = "priorHospitalizations { id }"),
+            admin.reading("patientFiles", "patientId" to patient, select = "id title"),
+            admin.reading("receiptRemarks", "patientId" to patient, select = "text"),
+        ) {
+            val nurse = clinic.staff(occupation = "看護師")
+            val content = mapOf("clinicalDocumentTypeId" to type, "content" to "架空の記録$it")
+            nurse.mutate("addInpatientRecord", "hospitalizationId" to id, "input" to content, select = "record { id }")
+            nurse.mutate("updateInpatientRecord", "id" to record, "input" to content, select = "record { id }")
+            val ward = clinic.ward("移動先$it")
+            val move = mapOf("movedAt" to "2026-06-1${it}T10:00:00+09:00", "wardId" to ward, "roomId" to clinic.room(ward))
+            val plan = admin.mutate("planTransfer", "hospitalizationId" to id, "input" to move, select = "id").recordId
+            admin.mutate("completeTransfer", "id" to plan, select = "hospitalization { id }")
+            val visit = mapOf(
+                "visitedOn" to "2026-06-1$it", "institutionName" to "架空眼科$it", "institutionCode" to "999999$it", "departmentName" to "眼科", "reason" to "架空の検査",
+                "claim" to emptyMap<String, Any?>(),
+            )
+            admin.mutate("registerOutsideVisit", "hospitalizationId" to id, "input" to visit, select = "outsideVisit { id }")
+            val prior = mapOf("institutionName" to "架空第二病院", "admittedOn" to "2025-0$it-01", "dischargedOn" to "2025-0$it-05", "source" to "退院証明書")
+            admin.mutate("registerPriorHospitalization", "patientId" to patient, "input" to prior, select = "id")
+            val key = admin.upload("架空$it".toByteArray(), "image/png").second.text("key")
+            admin.mutate("savePatientFile", "patientId" to patient, "storageKey" to key, "input" to mapOf("title" to "写真$it"), select = "id")
+            drainQueue()
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-027 UC-029 外来診療録、確認の依頼、病名`() {
+        val clinic = clinic()
+        val admin = clinic.admin
+        Masters.register(admin, "2026-04-01", "diseases" to (1..4).map { disease("999900$it", "架空炎$it") })
+        val doctor = clinic.doctor()
+        val patient = clinic.patient()
+        val today = clinic.session(patient, doctor, "2026-06-15T18:00:00+09:00", "今日の目的")
+        assertConstant(
+            doctor.reading("outpatientRecord", "sessionId" to today, select = "record { id } pastRecords { content }"),
+            doctor.reading("patientDiseases", "patientId" to patient, select = "disease { displayName } modifiers { name } master { icd10Code }"),
+            doctor.reading("searchDiseases", "keyword" to "架空", select = "name"),
+            doctor.reading("confirmationRequests", "doctorId" to doctor.staffId, select = "id"),
+        ) {
+            val session = clinic.session(patient, doctor, "2026-06-15T1$it:00:00+09:00", "架空の目的$it")
+            doctor.mutate("openOutpatientRecord", "sessionId" to session, select = "isEditable")
+            doctor.mutate("saveOutpatientRecord", "sessionId" to session, "input" to mapOf("content" to "架空の記録$it"), select = "id")
+            val modifiers = listOf(mapOf("code" to "900$it", "name" to "急性$it", "position" to "接頭語"))
+            val input = mapOf("diseaseCode" to "999900$it", "startDate" to "2026-06-01", "scope" to "入院・外来", "modifiers" to modifiers)
+            clinic.staff().mutate("registerPatientDisease", "patientId" to patient, "input" to input, "doctorId" to doctor.staffId, select = "disease { id }")
+            if (it > 1) Masters.register(admin, "2026-0${it + 5}-01", "diseases" to listOf(disease("888800$it", "架空症$it")))
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-010 UC-011 UC-012 採用薬、検査、オーダーセット`() {
+        val clinic = clinic()
+        val admin = clinic.admin
+        Masters.register(
+            admin, "2026-06-01", "medicines" to (1..4).map { medicine("$it") }, "procedures" to (1..4).map { procedure("$it") },
+        )
+        val old = clinic.doctor()
+        assertConstant(
+            admin.reading("facilityMedicines", "search" to "架空", select = "facilityMedicine { name } medicine { name }"),
+            admin.reading("labTests", select = "name"),
+            admin.reading("labTestGroups", select = "group { name } labTests { name }"),
+            admin.reading("orderSets", select = "orderSet { name } items { content }"),
+        ) {
+            val input = mapOf("medicineCode" to "$it", "name" to "架空の採用薬$it", "kana" to "カクウ", "dosageForms" to "内用", "unit" to "錠")
+            admin.mutate("registerFacilityMedicine", "input" to input, select = "id")
+            val test = admin.mutate("registerLabTest", "input" to mapOf("name" to "架空の検査$it", "procedureCode" to "$it"), select = "id").recordId
+            admin.mutate("registerLabTestGroup", "name" to "架空の組$it", "labTestIds" to listOf(test), select = "labTests { id }")
+            old.mutate("registerOrderSet", "input" to orderSet("架空のセット$it", "$it"), select = "orderSet { id }")
+        }
+    }
+
+    private fun orderSet(name: String, code: String) =
+        mapOf("name" to name, "kind" to "外来診療録", "items" to listOf(mapOf("itemKind" to "算定項目", "content" to """{"procedureCode":"$code"}""")))
+
+    @Test
+    fun `NFR-005 UC-012 A1 使えなくなったコードを含むセットの一覧`() {
+        val clinic = clinic()
+        val codes = (1..4).map { "$it" }
+        Masters.register(clinic.admin, "2026-06-01", "procedures" to (codes + "5").map { procedure(it) })
+        Masters.register(clinic.admin, "2027-06-01", "procedures" to listOf(procedure("5")), "abolishedCodes" to codes)
+        assertConstant(clinic.admin.reading("orderSetsWithAbolishedCodes", "on" to "2027-06-01", select = "orderSet { name } codes")) {
+            clinic.doctor().mutate("registerOrderSet", "input" to orderSet("架空のセット$it", "$it"), select = "orderSet { id }")
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-005 UC-006 UC-009 算定ルール、薬の特別の料金、改定で計算し直す会計`() {
+        val clinic = clinic()
+        val admin = clinic.admin
+        val revision = Masters.register(
+            admin, "2026-06-01", "procedures" to (1..4).map { procedure("$it") }, "medicines" to (1..4).map { medicine("$it", price = "100.00") },
+        )
+        assertConstant(
+            admin.reading("calculationRules", "scoreTableRevisionId" to revision, select = "id source"),
+            admin.reading("chargeStandards", "on" to "2026-06-15", select = "longListedMedicines { id } copaymentLimits { id } mealFees { id }"),
+            admin.reading("accountingsToRecalculate", "revisionId" to revision, select = "costCalendarId serviceDate"),
+        ) {
+            val rule = mapOf(
+                "scoreTableRevisionId" to revision, "procedureCode" to "$it", "ruleType" to "算定回数", "unit" to "月", "maxCount" to 1, "source" to "架空の通知",
+            )
+            admin.mutate("registerCalculationRule", "input" to rule, select = "id")
+            val listed = (1..it).map { code -> mapOf("medicineCode" to "$code", "highestGenericPrice" to "49.30", "halfDifference" to "25.35", "insuredPrice" to "74.65") }
+            admin.mutate("updateLongListedMedicines", "effectiveFrom" to "2026-06-0$it", "rows" to listed, select = "id")
+            clinic.admit(clinic.patient(), clinic.doctor())
+            drainQueue()
+        }
+    }
+}

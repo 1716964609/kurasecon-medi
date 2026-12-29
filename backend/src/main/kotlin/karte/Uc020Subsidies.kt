@@ -9,6 +9,7 @@ import com.sunlightjetrans.henrypoc.common.validate
 import java.math.BigDecimal
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 
 /** 生活保護の 3 種類（BR-040）。患者の公費の所得区分に、この名前で残す */
 enum class PublicAssistanceKind { 本人支払額なし, `本人支払額あり（入外合算）`, `本人支払額あり（入外別）` }
@@ -64,21 +65,27 @@ object PatientSubsidies {
     fun paymentsElsewhere(patientSubsidyId: Long): List<OtherInstitutionPayment> =
         OtherInstitutionPaymentTable.list { OtherInstitutionPaymentTable.patientPublicSubsidyId eq patientSubsidyId }
 
-    fun view(record: PatientPublicSubsidy): PatientSubsidyView {
-        val subsidy = PublicSubsidyTable.get(record.publicSubsidyId)
-        return PatientSubsidyView(record, subsidy, paymentsElsewhere(record.id), warnings(record, subsidy))
+    fun view(record: PatientPublicSubsidy): PatientSubsidyView = view(PatientTable.get(record.patientId), listOf(record)).single()
+
+    fun view(patient: Patient, records: List<PatientPublicSubsidy>): List<PatientSubsidyView> {
+        val subsidies = PublicSubsidyTable.listByIds(records.map { it.publicSubsidyId })
+        val payments = OtherInstitutionPaymentTable.list { OtherInstitutionPaymentTable.patientPublicSubsidyId inList records.map { it.id } }
+            .groupBy { it.patientPublicSubsidyId }
+        val hospital = Prefectures.find(MedicalInstitutionTable.get(patient.medicalInstitutionId).address)
+        return records.map {
+            val subsidy = subsidies.getValue(it.publicSubsidyId)
+            PatientSubsidyView(it, subsidy, payments[it.id].orEmpty(), warnings(it, subsidy, patient, hospital))
+        }
     }
 
-    private fun warnings(record: PatientPublicSubsidy, subsidy: PublicSubsidy): List<String> {
-        val patient = PatientTable.get(record.patientId)
+    private fun warnings(record: PatientPublicSubsidy, subsidy: PublicSubsidy, patient: Patient, hospital: String?): List<String> {
         val region = subsidy.regionCode?.let { Prefectures.nameOf(it.take(2)) }
         val home = patient.address?.let(Prefectures::find)
-        val hospital = Prefectures.find(MedicalInstitutionTable.get(patient.medicalInstitutionId).address)
         return listOfNotNull(
             CheckDigit.warning("負担者番号", record.payerNumber, 8),
             record.recipientNumber?.let { if (region == null) CheckDigit.warning("受給者番号", it, 7) else null },
-            if (region != null && home != region) "地方の制度は、患者の住所地のルールを適用する。患者の住所が${region}か確かめる（BR-042）" else null,
-            if (region != null && hospital != null && hospital != region) "都道府県をまたぐので、償還払いになることがある（BR-042）" else null,
+            if (region != null && home != region) "地方の制度は、患者の住所地のルールを適用します。患者の住所が${region}か確かめてください（BR-042）" else null,
+            if (region != null && hospital != null && hospital != region) "都道府県をまたぐので、償還払いになることがあります（BR-042）" else null,
         )
     }
 }
@@ -107,8 +114,8 @@ class PatientSubsidyQuery : Query {
 
     @GraphQLDescription("UC-020：患者の公費")
     fun patientSubsidies(patientId: Long): List<PatientSubsidyView> {
-        PatientTable.get(patientId)
-        return PatientSubsidies.of(patientId).map(PatientSubsidies::view)
+        val patient = PatientTable.get(patientId)
+        return PatientSubsidies.view(patient, PatientSubsidies.of(patientId))
     }
 
     @GraphQLDescription("UC-020：この公費を使ったときの外来の自己負担額を試算する。受診の順に渡す。他院で支払った額も、当月の上限に算入する")
@@ -134,7 +141,7 @@ class PatientSubsidyMutation : Mutation {
     @GraphQLDescription("UC-020：患者の公費を直す。届いた医療券の番号を補うときも使う（A3）")
     fun updatePatientSubsidy(id: Long, input: PatientSubsidyInput): PatientSubsidyView {
         val old = PatientPublicSubsidyTable.lock(id)
-        if (old.publicSubsidyId != input.publicSubsidyId) reject("制度は変えられない。期間を終えて、別の公費として登録する")
+        if (old.publicSubsidyId != input.publicSubsidyId) reject("制度は変えられません。期間を終えて、別の公費として登録してください")
         val record = PatientPublicSubsidyTable.save(checked(input, old.patientId, id))
         InsuranceCombinations.sync(old.patientId)
         return PatientSubsidies.view(record)
@@ -144,8 +151,8 @@ class PatientSubsidyMutation : Mutation {
     fun recordOtherInstitutionPayment(patientSubsidyId: Long, paidOn: LocalDate, amount: BigDecimal): OtherInstitutionPayment {
         val record = PatientPublicSubsidyTable.lock(patientSubsidyId)
         validate {
-            check(amount > BigDecimal.ZERO) { "支払済み額は 0 円より大きくする" }
-            check(paidOn in record.period) { "日付が、公費の期間の外である" }
+            check(amount > BigDecimal.ZERO) { "支払済み額は 0 円より大きくしてください" }
+            check(paidOn in record.period) { "日付が、公費の期間の外です" }
         }
         return OtherInstitutionPaymentTable.add(OtherInstitutionPayment(0, record.id, paidOn, amount))
     }
@@ -163,18 +170,18 @@ class PatientSubsidyMutation : Mutation {
         val categories = SubsidyRegistry.rulesOf(subsidy.id)
         val income = if (isAssistance) input.publicAssistanceKind?.name else input.incomeCategory
         validate {
-            check(input.payerNumber.isNotBlank()) { "負担者番号を入力する。届いていなければ仮の番号にする" }
-            check(period.isOrdered) { "終了日が開始日より前である" }
-            check(input.validFrom in Period(subsidy.validFrom, subsidy.validTo)) { "この制度は、${input.validFrom} には使えない" }
-            check(PatientSubsidies.of(patientId).none { it.id != id && it.publicSubsidyId == subsidy.id && it.period.overlaps(period) }) { "同じ制度の公費と期間が重なる" }
-            check(!isAssistance || input.publicAssistanceKind != null, "BR-040") { "生活保護では、本人支払額の有無と、外来・入院を合算するかを選ぶ" }
-            check(isAssistance || input.publicAssistanceKind == null, "BR-040") { "本人支払額の区分は、生活保護だけに使う" }
+            check(input.payerNumber.isNotBlank()) { "負担者番号を入力してください。届いていなければ仮の番号にしてください" }
+            check(period.isOrdered) { "終了日が開始日より前です" }
+            check(input.validFrom in Period(subsidy.validFrom, subsidy.validTo)) { "この制度は、${input.validFrom} には使えません" }
+            check(PatientSubsidies.of(patientId).none { it.id != id && it.publicSubsidyId == subsidy.id && it.period.overlaps(period) }) { "同じ制度の公費と期間が重なります" }
+            check(!isAssistance || input.publicAssistanceKind != null, "BR-040") { "生活保護では、本人支払額の有無と、外来・入院を合算するかを選んでください" }
+            check(isAssistance || input.publicAssistanceKind == null, "BR-040") { "本人支払額の区分は、生活保護だけに使えます" }
             val needsAmount = isAssistance && input.publicAssistanceKind != null && input.publicAssistanceKind != PublicAssistanceKind.本人支払額なし
-            check(!needsAmount || input.ceilingAmount != null, "BR-040") { "本人支払額を入力する" }
-            check(input.publicAssistanceKind != PublicAssistanceKind.本人支払額なし || input.ceilingAmount == null, "BR-040") { "本人支払額がないときは、金額を入力しない" }
-            check(input.ceilingAmount == null || isAssistance || subsidy.isCeilingManaged) { "上限額は、上限額管理票を使う制度だけに登録する" }
-            check(isAssistance || income == null || categories.any { it.incomeCategory == income }) { "この制度にない所得区分である" }
-            check(isAssistance || income != null || categories.any { it.incomeCategory == null }) { "所得区分を選ぶ" }
+            check(!needsAmount || input.ceilingAmount != null, "BR-040") { "本人支払額を入力してください" }
+            check(input.publicAssistanceKind != PublicAssistanceKind.本人支払額なし || input.ceilingAmount == null, "BR-040") { "本人支払額がないときは、金額を入力しないでください" }
+            check(input.ceilingAmount == null || isAssistance || subsidy.isCeilingManaged) { "上限額は、上限額管理票を使う制度だけに登録してください" }
+            check(isAssistance || income == null || categories.any { it.incomeCategory == income }) { "この制度にない所得区分です" }
+            check(isAssistance || income != null || categories.any { it.incomeCategory == null }) { "所得区分を選んでください" }
         }
         return PatientPublicSubsidy(id, patientId, subsidy.id, input.payerNumber, input.recipientNumber, income, input.ceilingAmount, input.validFrom, input.validTo)
     }

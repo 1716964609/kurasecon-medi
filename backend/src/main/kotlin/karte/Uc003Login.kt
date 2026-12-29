@@ -26,12 +26,12 @@ class StaffAuthenticator(private val identityProvider: IdentityProvider) : Authe
     override fun authenticate(accessToken: String?, medicalInstitutionId: Long?): Actor? {
         if (accessToken == null) return null
         val identity = identityProvider.identify(accessToken)
-            ?: reject("ログインの期限が切れている", code = ErrorCode.UNAUTHENTICATED)
+            ?: reject("ログインの期限が切れています", code = ErrorCode.UNAUTHENTICATED)
         val institutionId = medicalInstitutionId ?: return null
-        if (institutionId !in identity.medicalInstitutionIds) reject("この医療機関には所属していない", code = ErrorCode.FORBIDDEN)
+        if (institutionId !in identity.medicalInstitutionIds) reject("この医療機関には所属していません", code = ErrorCode.FORBIDDEN)
         return withInstitution(institutionId) {
             val staff = employedStaff(identity.email)
-                ?: reject("在籍期間の外なので、ログインできない", code = ErrorCode.UNAUTHENTICATED)
+                ?: reject("在籍期間の外なので、ログインできません", code = ErrorCode.UNAUTHENTICATED)
             Actor(
                 staff.id, institutionId, staff.email, staff.role == StaffRole.医師, staff.occupation,
                 StaffRegistry.permissionsOf(staff.id).map { it.name }.toSet(),
@@ -49,13 +49,13 @@ class LoginMutation(private val identityProvider: IdentityProvider) : Mutation {
     fun login(email: String, password: String, otp: String): LoginResult {
         val signIn = when (val result = identityProvider.signIn(email, password, otp)) {
             is SignIn.Succeeded -> result
-            is SignIn.Locked -> reject("続けて間違えたため、${result.until.toLocalTime().withNano(0)} までロックしている", code = ErrorCode.UNAUTHENTICATED)
-            SignIn.Failed -> reject("メールアドレス、パスワード、ワンタイムパスワードのどれかが正しくない", "BR-008", ErrorCode.UNAUTHENTICATED)
+            is SignIn.Locked -> reject("続けて間違えたため、${result.until.toLocalTime().withNano(0)} までロックしています", code = ErrorCode.UNAUTHENTICATED)
+            SignIn.Failed -> reject("メールアドレス、パスワード、ワンタイムパスワードのどれかが正しくありません", "BR-008", ErrorCode.UNAUTHENTICATED)
         }
         val institutions = signIn.identity.medicalInstitutionIds.sorted().mapNotNull { id ->
             withInstitution(id) { employedStaff(signIn.identity.email)?.let { MedicalInstitutionTable.get(id) } }
         }
-        if (institutions.isEmpty()) reject("在籍期間の外なので、ログインできない", code = ErrorCode.UNAUTHENTICATED)
+        if (institutions.isEmpty()) reject("在籍期間の外なので、ログインできません", code = ErrorCode.UNAUTHENTICATED)
         return LoginResult(signIn.accessToken, institutions)
     }
 
@@ -70,7 +70,7 @@ class LoginMutation(private val identityProvider: IdentityProvider) : Mutation {
     @GraphQLDescription("UC-003 A2：パスワードを再設定する")
     fun resetPassword(email: String, code: String, password: String): Boolean {
         requireStrong(password)
-        if (!identityProvider.resetPassword(email, code, password)) reject("確認コードが正しくない")
+        if (!identityProvider.resetPassword(email, code, password)) reject("確認コードが正しくありません")
         return true
     }
 }

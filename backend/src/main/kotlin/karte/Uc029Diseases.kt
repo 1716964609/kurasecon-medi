@@ -5,11 +5,12 @@ import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.actor
+import com.sunlightjetrans.henrypoc.common.contains
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.validate
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.core.like
+import org.jetbrains.exposed.v1.core.inList
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import tools.jackson.module.kotlin.readValue
 
@@ -43,7 +44,7 @@ object Diseases {
     private data class Snapshot(val disease: PatientDisease, val modifiers: List<PatientDiseaseModifier>)
 
     fun masterOf(code: String): DiseaseMaster =
-        DiseaseMasterTable.list { DiseaseMasterTable.code eq code }.singleOrNull() ?: reject("傷病名コードがマスターにない：$code")
+        DiseaseMasterTable.list { DiseaseMasterTable.code eq code }.singleOrNull() ?: reject("傷病名コードがマスターにありません：$code")
 
     fun modifiersOf(diseaseId: Long): List<PatientDiseaseModifier> =
         PatientDiseaseModifierTable.list { PatientDiseaseModifierTable.patientDiseaseId eq diseaseId }.sortedBy { it.sortOrder }
@@ -53,7 +54,14 @@ object Diseases {
 
     val PatientDisease.period get() = Period(startDate, endDate)
 
-    fun view(disease: PatientDisease) = DiseaseView(disease, modifiersOf(disease.id), DiseaseMasterTable.get(disease.diseaseMasterId))
+    fun view(disease: PatientDisease): DiseaseView = view(listOf(disease)).single()
+
+    fun view(diseases: List<PatientDisease>): List<DiseaseView> {
+        val modifiers = PatientDiseaseModifierTable.list { PatientDiseaseModifierTable.patientDiseaseId inList diseases.map { it.id } }
+            .sortedBy { it.sortOrder }.groupBy { it.patientDiseaseId }
+        val masters = DiseaseMasterTable.listByIds(diseases.map { it.diseaseMasterId })
+        return diseases.map { DiseaseView(it, modifiers[it.id].orEmpty(), masters.getValue(it.diseaseMasterId)) }
+    }
 
     fun displayName(master: DiseaseMaster, modifiers: List<DiseaseModifierInput>, isSuspected: Boolean): String {
         val (before, after) = modifiers.partition { it.position == PatientDiseaseModifierPosition.接頭語 }
@@ -63,10 +71,10 @@ object Diseases {
     private fun checked(patientId: Long, input: DiseaseInput, id: Long): PatientDisease {
         val master = masterOf(input.diseaseCode)
         validate {
-            check(input.modifiers.all { it.code.isNotBlank() && it.name.isNotBlank() }) { "修飾語のコードと名称を入力する" }
-            check((input.outcome == null) == (input.endDate == null)) { "転帰と転帰日は、両方を入力する" }
-            check(input.endDate == null || input.endDate >= input.startDate) { "転帰日が、開始日より前である" }
-            check(input.insuranceCombinationId == null || InsuranceCombinationTable.get(input.insuranceCombinationId).patientId == patientId, "BR-064") { "ほかの患者の保険組合せである" }
+            check(input.modifiers.all { it.code.isNotBlank() && it.name.isNotBlank() }) { "修飾語のコードと名称を入力してください" }
+            check((input.outcome == null) == (input.endDate == null)) { "転帰と転帰日は、両方を入力してください" }
+            check(input.endDate == null || input.endDate >= input.startDate) { "転帰日が、開始日より前です" }
+            check(input.insuranceCombinationId == null || InsuranceCombinationTable.get(input.insuranceCombinationId).patientId == patientId, "BR-064") { "ほかの患者の保険組合せです" }
         }
         return PatientDisease(
             id, patientId, master.id, displayName(master, input.modifiers, input.isSuspected), input.isMain, input.isSuspected, input.scope, input.dpcRole,
@@ -135,8 +143,8 @@ object Diseases {
             Confirmations.openOfDisease(disease.id)?.let { Confirmations.close(it, ConfirmationRequestStatus.承認済) }
             return
         }
-        val doctor = StaffTable.get(doctorId ?: reject("職員が入力するときは、確認を頼む担当医を選ぶ"))
-        if (doctor.role != StaffRole.医師) reject("担当医には医師を選ぶ")
+        val doctor = StaffTable.get(doctorId ?: reject("職員が入力するときは、確認を頼む担当医を選んでください"))
+        if (doctor.role != StaffRole.医師) reject("担当医には医師を選んでください")
         Confirmations.requestForDisease(disease, doctor.id, previous)
     }
 
@@ -150,10 +158,9 @@ class DiseaseQuery : Query {
     @GraphQLDescription("UC-029：病名を、名称の一部またはコードで検索する")
     fun searchDiseases(keyword: String): List<DiseaseMaster> {
         val word = keyword.trim()
-        if (word.isEmpty()) reject("検索する言葉を入力する")
-        val escaped = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        return (DiseaseMasterTable.list { DiseaseMasterTable.code eq word } + DiseaseMasterTable.list { DiseaseMasterTable.name like "%$escaped%" })
-            .distinct().sortedBy { it.name.length }.take(100)
+        if (word.isEmpty()) reject("検索する言葉を入力してください")
+        return (DiseaseMasterTable.list { DiseaseMasterTable.code eq word } + DiseaseMasterTable.list(100) { DiseaseMasterTable.name contains word })
+            .distinct().sortedBy { it.name.length }
     }
 
     @GraphQLDescription("UC-029：修飾語を組み合わせた病名と、ICD-10 を示す。まだ保存しない")
@@ -165,7 +172,7 @@ class DiseaseQuery : Query {
     @GraphQLDescription("UC-029：患者の傷病名。主病を先に並べる")
     fun patientDiseases(patientId: Long): List<DiseaseView> {
         PatientTable.get(patientId)
-        return Diseases.of(patientId).map(Diseases::view)
+        return Diseases.view(Diseases.of(patientId))
     }
 }
 
@@ -178,15 +185,15 @@ class DiseaseMutation : Mutation {
 
     @GraphQLDescription("UC-029 A2：複数の傷病名の転帰を、まとめて更新する")
     fun updateDiseaseOutcomes(ids: List<Long>, outcome: PatientDiseaseOutcome, endDate: LocalDate, doctorId: Long? = null): List<DiseaseView> {
-        if (ids.isEmpty()) reject("病名を選ぶ")
-        return ids.distinct().map { id ->
-            Diseases.view(
+        if (ids.isEmpty()) reject("病名を選んでください")
+        return Diseases.view(
+            ids.distinct().map { id ->
                 Diseases.change(id, doctorId) {
-                    if (endDate < it.startDate) reject("「${it.displayName}」の転帰日が、開始日より前である")
+                    if (endDate < it.startDate) reject("「${it.displayName}」の転帰日が、開始日より前です")
                     it.copy(outcome = outcome, endDate = endDate)
-                },
-            )
-        }
+                }
+            },
+        )
     }
 
     @GraphQLDescription("UC-029 BR-065：保険の種類が変わったとき、変更日以降の病名を別に作り、新しい保険を指定する。元の病名には、元の保険を指定する")
@@ -197,11 +204,11 @@ class DiseaseMutation : Mutation {
         validate {
             check(
                 old.patientHealthInsuranceId != new.patientHealthInsuranceId || old.patientAccidentInsuranceId != new.patientAccidentInsuranceId, "BR-065",
-            ) { "公費だけが変わったときは、病名を分けず、保険に「すべて」を選ぶ" }
-            check(changedOn > source.startDate && (source.endDate == null || source.endDate >= changedOn), "BR-065") { "変更日が、病名の期間の中にない" }
+            ) { "公費だけが変わったときは、病名を分けず、保険に「すべて」を選んでください" }
+            check(changedOn > source.startDate && (source.endDate == null || source.endDate >= changedOn), "BR-065") { "変更日が、病名の期間の中にありません" }
         }
         val added = Diseases.duplicate(source, doctorId) { it.copy(startDate = changedOn, insuranceCombinationId = new.id) }
         val kept = Diseases.change(id, doctorId) { it.copy(insuranceCombinationId = old.id) }
-        return listOf(kept, added).map(Diseases::view)
+        return Diseases.view(listOf(kept, added))
     }
 }

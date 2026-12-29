@@ -42,7 +42,7 @@ class Uc012OrderSetsTest : HenryTest() {
     fun `UC-012 使えないコードを含むセットは保存できない`() {
         val doctor = clinic().run { admin.masters(); doctor() }
         val refusal = doctor.refused("registerOrderSet", "input" to set("誤り", "オーダー" to """{"type":"処方","input":{"items":[{"medicineCode":"9"}]}}"""), select = select)
-        assertContains(refusal.reasons.single(), "使えないコード：9")
+        assertContains(refusal.reasons.single(), "使えないコードがあります：9")
         assertEquals(emptyList(), doctor.names("2026-06-15"))
     }
 

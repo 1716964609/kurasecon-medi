@@ -4,12 +4,15 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.atJst
 import com.sunlightjetrans.henrypoc.common.parseYearMonth
-import com.sunlightjetrans.henrypoc.common.toJstDate
 import com.sunlightjetrans.henrypoc.common.validate
 import java.time.LocalDate
 import java.time.YearMonth
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.neq
 
 data class QualificationDeclarationInput(
     @GraphQLDescription("保険者の名称。分からなければ空") val insurerName: String? = null,
@@ -72,8 +75,9 @@ class QualificationDeclarationQuery : Query {
 private object Declarations {
     /** 今日より前に来院したことがあるか */
     fun hasVisited(patientId: Long): Boolean =
-        SessionTable.list { SessionTable.patientId eq patientId }.any { it.status != SessionStatus.受付 && it.scheduledAt.toJstDate() < AppClock.today() } ||
-            HospitalizationTable.list { HospitalizationTable.patientId eq patientId }.any { it.status == HospitalizationStatus.退院済 }
+        SessionTable.exists {
+            (SessionTable.patientId eq patientId) and (SessionTable.status neq SessionStatus.受付) and (SessionTable.scheduledAt less AppClock.today().atJst())
+        } || HospitalizationTable.exists { (HospitalizationTable.patientId eq patientId) and (HospitalizationTable.status eq HospitalizationStatus.退院済) }
 }
 
 class QualificationDeclarationMutation : Mutation {
@@ -81,8 +85,8 @@ class QualificationDeclarationMutation : Mutation {
     fun declareQualification(patientId: Long, input: QualificationDeclarationInput): QualificationDeclaration {
         PatientTable.lock(patientId)
         validate {
-            check(input.content.isNotBlank()) { "申立書の内容を入力する" }
-            check(!input.isOral || Declarations.hasVisited(patientId), "BR-035") { "初めて来院した患者には、申立書の記入を求める" }
+            check(input.content.isNotBlank()) { "申立書の内容を入力してください" }
+            check(!input.isOral || Declarations.hasVisited(patientId), "BR-035") { "初めて来院した患者には、申立書の記入を求めてください" }
         }
         return QualificationDeclarationTable.add(
             QualificationDeclaration(0, patientId, AppClock.today(), input.insurerName, input.content, input.isOral, null),

@@ -63,11 +63,11 @@ object WardCatalog {
     /** BR-001：有効期間内の病棟と病室だけを使う */
     fun requireUsable(wardId: Long, roomId: Long?, on: LocalDate) {
         val ward = WardTable.get(wardId)
-        if (on !in ward.period) reject("病棟が有効期間外である", "BR-001")
+        if (on !in ward.period) reject("病棟が有効期間外です", "BR-001")
         if (roomId == null) return
         val room = RoomTable.get(roomId)
-        if (room.wardId != ward.id) reject("病室が、選んだ病棟のものではない")
-        if (on !in room.period) reject("病室が有効期間外である", "BR-001")
+        if (room.wardId != ward.id) reject("病室が、選んだ病棟のものではありません")
+        if (on !in room.period) reject("病室が有効期間外です", "BR-001")
     }
 
     /** 病棟の内容が変わった後は、同じ名前の新しい 1 件を使う */
@@ -163,7 +163,7 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
     fun endWard(wardId: Long, lastDay: LocalDate): Ward {
         requirePermission(MASTER_EDIT)
         val ward = WardTable.lock(wardId)
-        if (ward.validFrom != null && lastDay < ward.validFrom) reject("終了日が開始日より前である")
+        if (ward.validFrom != null && lastDay < ward.validFrom) reject("終了日が開始日より前です")
         RoomTable.list { RoomTable.wardId eq wardId }
             .filter { it.validTo == null || it.validTo > lastDay }
             .forEach { RoomTable.save(it.copy(validTo = maxOf(lastDay, it.validFrom ?: lastDay))) }
@@ -189,17 +189,17 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
     fun endRoom(roomId: Long, lastDay: LocalDate): Room {
         requirePermission(MASTER_EDIT)
         val room = RoomTable.lock(roomId)
-        if (room.validFrom != null && lastDay < room.validFrom) reject("終了日が開始日より前である")
+        if (room.validFrom != null && lastDay < room.validFrom) reject("終了日が開始日より前です")
         return RoomTable.save(room.copy(validTo = lastDay))
     }
 
     private fun addWard(input: WardInput): Ward {
         val period = Period(input.validFrom, input.validTo)
         validate {
-            check(input.name.isNotBlank()) { "病棟名を入力する" }
-            check(period.isOrdered) { "終了日が開始日より前である" }
+            check(input.name.isNotBlank()) { "病棟名を入力してください" }
+            check(period.isOrdered) { "終了日が開始日より前です" }
             check(WardTable.list { WardTable.name eq input.name }.none { it.period.overlaps(period) }) {
-                "同じ名前の病棟と期間が重なる"
+                "同じ名前の病棟と期間が重なります"
             }
         }
         return WardTable.add(
@@ -211,13 +211,13 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
         val ward = WardTable.lock(wardId)
         val period = Period(input.validFrom, input.validTo)
         validate {
-            check(input.name.isNotBlank()) { "病室名を入力する" }
-            check(input.bedCount in 1..99) { "病床数は 1～99 とする" }
-            check(input.roomCharge == null || input.roomCharge >= BigDecimal.ZERO) { "差額は 0 円以上とする" }
-            check(period.isOrdered) { "終了日が開始日より前である" }
-            check(period.overlaps(ward.period)) { "病室の期間が、病棟の期間と重ならない" }
+            check(input.name.isNotBlank()) { "病室名を入力してください" }
+            check(input.bedCount in 1..99) { "病床数は 1～99 にしてください" }
+            check(input.roomCharge == null || input.roomCharge >= BigDecimal.ZERO) { "差額は 0 円以上にしてください" }
+            check(period.isOrdered) { "終了日が開始日より前です" }
+            check(period.overlaps(ward.period)) { "病室の期間が、病棟の期間と重なりません" }
             val sameName = RoomTable.list { (RoomTable.wardId eq wardId) and (RoomTable.name eq input.name) }
-            check(sameName.none { it.period.overlaps(period) }) { "同じ名前の病室と期間が重なる" }
+            check(sameName.none { it.period.overlaps(period) }) { "同じ名前の病室と期間が重なります" }
         }
         return RoomTable.add(
             Room(0, wardId, input.name, input.bedCount, input.roomCharge, input.memo, input.validFrom, input.validTo),
@@ -225,14 +225,14 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
     }
 
     private fun requireLaterThanStart(validFrom: LocalDate?, effectiveFrom: LocalDate) {
-        if (validFrom != null && effectiveFrom <= validFrom) reject("適用日は、いまの内容の開始日より後にする")
+        if (validFrom != null && effectiveFrom <= validFrom) reject("適用日は、いまの内容の開始日より後にしてください")
     }
 
     private fun checkInstitution(input: MedicalInstitutionInput) = validate {
-        check(input.institutionCode.isNotBlank()) { "医療機関番号を入力する" }
-        check(input.name.isNotBlank()) { "医療機関名を入力する" }
-        check(input.address.isNotBlank()) { "住所を入力する" }
-        check(isPhoneNumber(input.phoneNumber)) { "電話番号の形が正しくない" }
+        check(input.institutionCode.isNotBlank()) { "医療機関番号を入力してください" }
+        check(input.name.isNotBlank()) { "医療機関名を入力してください" }
+        check(input.address.isNotBlank()) { "住所を入力してください" }
+        check(isPhoneNumber(input.phoneNumber)) { "電話番号の形が正しくありません" }
     }
 
     private fun MedicalInstitutionInput.toRecord(id: Long) = MedicalInstitution(
@@ -253,6 +253,6 @@ fun isPhoneNumber(value: String) = PHONE.matches(value)
 class SetupKey(private val expected: String) {
     fun verify(given: String) {
         val isValid = expected.isNotEmpty() && MessageDigest.isEqual(expected.toByteArray(), given.toByteArray())
-        if (!isValid) reject("設定用の鍵が正しくない", code = ErrorCode.FORBIDDEN)
+        if (!isValid) reject("設定用の鍵が正しくありません", code = ErrorCode.FORBIDDEN)
     }
 }

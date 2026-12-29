@@ -54,7 +54,7 @@ class Uc008DpcMastersTest : HenryTest() {
         admin.import(files("2026-06-01", classification(3000)))
         val broken = files("2027-04-01", classification(3100, code = "999999xx"), classification(3100, code = "888888xx99xxxx", day1 = 20))
         val reasons = admin.refused("importDpcMasters", "files" to broken, select = "classifications").reasons
-        assertTrue(reasons.any { "14 桁" in it } && reasons.any { "順になっていない" in it } && reasons.any { "ICD がない" in it }, "$reasons")
+        assertTrue(reasons.any { "14 桁" in it } && reasons.any { "順になっていません" in it } && reasons.any { "ICD がありません" in it }, "$reasons")
         assertEquals("3000", admin.points("2027-04-01"))
     }
 

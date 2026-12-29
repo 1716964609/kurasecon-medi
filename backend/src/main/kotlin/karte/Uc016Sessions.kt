@@ -11,6 +11,8 @@ import com.sunlightjetrans.henrypoc.common.toJstDate
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.compoundAnd
+import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.less
 
@@ -25,8 +27,12 @@ data class SessionInput(
 data class SessionView(val session: Session, val patient: Patient, val visitPurpose: VisitPurpose, val doctor: Staff)
 
 object Sessions {
-    fun on(date: LocalDate): List<Session> =
-        SessionTable.list { (SessionTable.scheduledAt greaterEq date.atJst()) and (SessionTable.scheduledAt less date.plusDays(1).atJst()) }
+    fun on(date: LocalDate, doctorId: Long? = null, patientId: Long? = null, status: SessionStatus? = null): List<Session> = SessionTable.list {
+        listOfNotNull(
+            SessionTable.scheduledAt greaterEq date.atJst(), SessionTable.scheduledAt less date.plusDays(1).atJst(),
+            doctorId?.let { SessionTable.doctorId eq it }, patientId?.let { SessionTable.patientId eq it }, status?.let { SessionTable.status eq it },
+        ).compoundAnd()
+    }
 
     fun view(sessions: List<Session>): List<SessionView> {
         val patients = PatientTable.listByIds(sessions.map { it.patientId })
@@ -43,8 +49,7 @@ class SessionQuery : Query {
         doctorId: Long? = null,
         patientId: Long? = null,
         status: SessionStatus? = null,
-    ): List<SessionView> = Sessions.on(on ?: AppClock.today())
-        .filter { (doctorId == null || it.doctorId == doctorId) && (patientId == null || it.patientId == patientId) && (status == null || it.status == status) }
+    ): List<SessionView> = Sessions.on(on ?: AppClock.today(), doctorId, patientId, status)
         .sortedWith(compareBy({ it.scheduledAt }, { it.id })).let(Sessions::view)
 }
 
@@ -69,7 +74,7 @@ class SessionMutation : Mutation {
         )
         val isMoved = new.visitPurposeId != old.visitPurposeId || new.doctorId != old.doctorId || !new.scheduledAt.isEqual(old.scheduledAt)
         if (isMoved) {
-            if (old.status != SessionStatus.受付) reject("診察が始まった受付の、日時、来院目的、担当医は変えられない")
+            if (old.status != SessionStatus.受付) reject("診察が始まった受付の、日時、来院目的、担当医は変えられません")
             check(old.patientId, input, id)
         }
         return view(SessionTable.save(new))
@@ -78,7 +83,7 @@ class SessionMutation : Mutation {
     @GraphQLDescription("UC-016 A2：間違えた受付を取り消す。診察が始まっていれば取り消せない")
     fun cancelSession(id: Long): Boolean {
         val session = SessionTable.lock(id)
-        if (session.status != SessionStatus.受付) reject("診察が始まった受付は取り消せない")
+        if (session.status != SessionStatus.受付) reject("診察が始まった受付は取り消せません")
         SessionTable.remove(id)
         return true
     }
@@ -87,10 +92,10 @@ class SessionMutation : Mutation {
         val date = input.scheduledAt.toJstDate()
         val purpose = visitPurposeMaster.requireUsable(input.visitPurposeId, date)
         val doctor = StaffTable.get(input.doctorId)
-        if (doctor.role != StaffRole.医師 || date !in doctor.employment) reject("担当医には、その日に在籍している医師を選ぶ")
+        if (doctor.role != StaffRole.医師 || date !in doctor.employment) reject("担当医には、その日に在籍している医師を選んでください")
         serialize("session:$patientId")
-        if (Sessions.on(date).any { it.patientId == patientId && it.visitPurposeId == purpose.id && it.id != id }) {
-            reject("この患者は、同じ日に「${purpose.name}」で受付済みである", "BR-030")
+        if (Sessions.on(date, patientId = patientId).any { it.visitPurposeId == purpose.id && it.id != id }) {
+            reject("この患者は、同じ日に「${purpose.name}」で受付済みです", "BR-030")
         }
     }
 

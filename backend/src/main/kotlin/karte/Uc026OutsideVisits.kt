@@ -4,10 +4,14 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.Topic
+import com.sunlightjetrans.henrypoc.common.atJst
+import com.sunlightjetrans.henrypoc.common.contains
 import com.sunlightjetrans.henrypoc.common.enqueue
+import com.sunlightjetrans.henrypoc.common.institutionId
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.validate
 import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 
 data class OutsideClaimInput(
@@ -58,29 +62,38 @@ object OutsideVisitRules {
     }
 
     fun wardOn(record: Hospitalization, date: LocalDate): Ward {
-        if (!Hospitalizations.isStayingOn(record, date)) reject("受診日に、この患者は入院していない")
+        if (!Hospitalizations.isStayingOn(record, date)) reject("受診日に、この患者は入院していません")
         return WardTable.get(Hospitalizations.locationOn(record.id, date)!!.wardId)
     }
 
-    fun letters(patientId: Long) = PatientFileTable.list { PatientFileTable.patientId eq patientId }.filter { LETTER in it.title }
+    fun letters(patientId: Long) = PatientFileTable.list { (PatientFileTable.patientId eq patientId) and (PatientFileTable.title contains LETTER) }
 
-    fun view(record: OutsideVisit): OutsideVisitView {
-        val hospitalization = HospitalizationTable.get(record.hospitalizationId)
-        val ward = wardOn(hospitalization, record.visitedOn)
-        val hospital = MedicalInstitutionTable.get(ward.medicalInstitutionId)
-        val department = Hospitalizations.departmentOn(hospitalization.id, record.visitedOn)?.let { DepartmentTable.get(it.departmentId).name }
+    fun view(record: OutsideVisit): OutsideVisitView = view(record.hospitalizationId, listOf(record)).single()
+
+    fun view(hospitalizationId: Long, records: List<OutsideVisit>): List<OutsideVisitView> {
+        if (records.isEmpty()) return emptyList()
+        val locations = Hospitalizations.locations(hospitalizationId)
+        val departments = Hospitalizations.departments(hospitalizationId)
+        val wards = WardTable.listByIds(locations.map { it.wardId })
+        val names = DepartmentTable.listByIds(departments.map { it.departmentId })
+        val hospital = MedicalInstitutionTable.get(institutionId())
+        return records.map { record ->
+            val ward = wards.getValue(with(Hospitalizations) { locations.at(record.visitedOn.plusDays(1).atJst().minusNanos(1000)) }!!.wardId)
+            val department = with(Hospitalizations) { departments.on(record.visitedOn) }?.let { names[it.departmentId]?.name }
+            OutsideVisitView(record, explanation(record, ward, department, hospital))
+        }
+    }
+
+    private fun explanation(record: OutsideVisit, ward: Ward, department: String?, hospital: MedicalInstitution): String {
         val billing = when (record.settlement) {
             OutsideVisitSettlement.他院が請求 -> "費用は、貴院から請求してください。当院は当日の入院料を ${record.deductionPercent}% 減算します。"
             OutsideVisitSettlement.当院が請求し合議 -> "費用は、当院がまとめて請求します。貴院からは請求せず、当院との合議で精算してください。"
         }
-        return OutsideVisitView(
-            record,
-            listOf(
-                "${record.institutionName} ${record.departmentName} 御中", "この患者は、当院に入院中です。",
-                "入院している医療機関：${hospital.name}（医療機関コード ${hospital.institutionCode}）", "病棟の種別：${ward.wardType}${if (ward.isDpc) "（DPC の対象）" else ""}",
-                "診療科：${department.orEmpty()}", "受診日：${record.visitedOn}", "受診の理由：${record.reason}", billing,
-            ).joinToString("\n"),
-        )
+        return listOf(
+            "${record.institutionName} ${record.departmentName} 御中", "この患者は、当院に入院中です。",
+            "入院している医療機関：${hospital.name}（医療機関コード ${hospital.institutionCode}）", "病棟の種別：${ward.wardType}${if (ward.isDpc) "（DPC の対象）" else ""}",
+            "診療科：${department.orEmpty()}", "受診日：${record.visitedOn}", "受診の理由：${record.reason}", billing,
+        ).joinToString("\n")
     }
 }
 
@@ -95,7 +108,7 @@ class OutsideVisitQuery : Query {
     @GraphQLDescription("UC-026：入院中に受診した、他の医療機関の記録")
     fun outsideVisits(hospitalizationId: Long): List<OutsideVisitView> {
         HospitalizationTable.get(hospitalizationId)
-        return OutsideVisitRules.of(hospitalizationId).map(OutsideVisitRules::view)
+        return OutsideVisitRules.view(hospitalizationId, OutsideVisitRules.of(hospitalizationId))
     }
 }
 
@@ -121,10 +134,10 @@ class OutsideVisitMutation : Mutation {
 
     private fun save(hospitalization: Hospitalization, input: OutsideVisitInput, id: Long): OutsideVisitView {
         validate {
-            check(input.institutionName.isNotBlank()) { "医療機関名を入力する" }
-            check(input.institutionCode.isNotBlank(), "BR-056") { "摘要に書くので、医療機関コードを入力する" }
-            check(input.departmentName.isNotBlank(), "BR-056") { "摘要に書くので、診療科を入力する" }
-            check(input.reason.isNotBlank(), "BR-056") { "摘要に書くので、受診の理由を入力する" }
+            check(input.institutionName.isNotBlank()) { "医療機関名を入力してください" }
+            check(input.institutionCode.isNotBlank(), "BR-056") { "摘要に書くので、医療機関コードを入力してください" }
+            check(input.departmentName.isNotBlank(), "BR-056") { "摘要に書くので、診療科を入力してください" }
+            check(input.reason.isNotBlank(), "BR-056") { "摘要に書くので、受診の理由を入力してください" }
         }
         val ward = OutsideVisitRules.wardOn(hospitalization, input.visitedOn)
         val record = OutsideVisit(

@@ -61,14 +61,14 @@ object SubsidyRegistry {
     fun add(input: PublicSubsidyInput): SubsidyWithRules {
         val period = Period(input.validFrom, input.validTo)
         validate {
-            check(input.name.isNotBlank() && input.issuer.isNotBlank()) { "制度名と運営者を入力する" }
-            check(input.lawNumber == null || Regex("[0-9]{2}").matches(input.lawNumber)) { "法別番号は 2 桁の数字とする" }
-            check(input.regionCode == null || Regex("[0-9]{2}([0-9]{3})?").matches(input.regionCode)) { "地域は、都道府県（2 桁）または市区町村（5 桁）のコードとする" }
-            check(input.appliesToOutpatient || input.appliesToInpatient) { "外来と入院の少なくとも一方に適用する" }
-            check(period.isOrdered) { "終了日が開始日より前である" }
+            check(input.name.isNotBlank() && input.issuer.isNotBlank()) { "制度名と運営者を入力してください" }
+            check(input.lawNumber == null || Regex("[0-9]{2}").matches(input.lawNumber)) { "法別番号は 2 桁の数字にしてください" }
+            check(input.regionCode == null || Regex("[0-9]{2}([0-9]{3})?").matches(input.regionCode)) { "地域は、都道府県（2 桁）または市区町村（5 桁）のコードにしてください" }
+            check(input.appliesToOutpatient || input.appliesToInpatient) { "外来と入院の少なくとも一方に適用してください" }
+            check(period.isOrdered) { "終了日が開始日より前です" }
             PublicSubsidyTable.list { PublicSubsidyTable.name eq input.name }
                 .filter { it.issuer == input.issuer && it.regionCode == input.regionCode && Period(it.validFrom, it.validTo).overlaps(period) }
-                .forEach { add("同じ制度（${it.validFrom} から）と期間が重なる") }
+                .forEach { add("同じ制度（${it.validFrom} から）と期間が重なります") }
             checkRules(input.burdenRules)
         }
         val subsidy = PublicSubsidyTable.add(
@@ -91,25 +91,25 @@ object SubsidyRegistry {
     fun rulesOf(subsidyId: Long) = PublicSubsidyBurdenRuleTable.list { PublicSubsidyBurdenRuleTable.publicSubsidyId eq subsidyId }
 
     private fun Problems.checkRules(rules: List<BurdenRuleInput>) {
-        check(rules.isNotEmpty()) { "自己負担ルールを 1 件以上入力する" }
+        check(rules.isNotEmpty()) { "自己負担ルールを 1 件以上入力してください" }
         for (rule in rules) {
             val label = "${rule.scope} ${rule.incomeCategory ?: "全区分"} ${rule.calculationType}"
             val given = mapOf(
                 "monthlyLimit" to rule.monthlyLimit, "dailyLimit" to rule.dailyLimit, "burdenRate" to rule.burdenRate,
                 "burdenNumerator" to rule.burdenNumerator, "burdenDenominator" to rule.burdenDenominator,
             )
-            requiredNumbers(rule.calculationType).filter { given[it] == null }.forEach { add("$label：$it が必要である") }
+            requiredNumbers(rule.calculationType).filter { given[it] == null }.forEach { add("$label：$it が必要です") }
             val isFraction = rule.calculationType == PublicSubsidyBurdenRuleCalculationType.医療費の分数
-            check(isFraction || (rule.burdenNumerator == null && rule.burdenDenominator == null)) { "$label：分子と分母は「医療費の分数」だけに使う" }
-            check(rule.burdenNumerator == null || rule.burdenDenominator == null || rule.burdenNumerator <= rule.burdenDenominator) { "$label：分子が分母より大きい" }
+            check(isFraction || (rule.burdenNumerator == null && rule.burdenDenominator == null)) { "$label：分子と分母は「医療費の分数」だけに使えます" }
+            check(rule.burdenNumerator == null || rule.burdenDenominator == null || rule.burdenNumerator <= rule.burdenDenominator) { "$label：分子が分母より大きいです" }
         }
         rules.groupBy { it.scope to it.incomeCategory }.forEach { (key, same) ->
             val conditions = same.map { it.timeCondition }
             val label = "${key.first} ${key.second ?: "全区分"}"
-            conditions.duplicatesBy { it }.forEach { add("$label：「$it」のルールが 2 件以上ある") }
+            conditions.duplicatesBy { it }.forEach { add("$label：「$it」のルールが 2 件以上あります") }
             val always = PublicSubsidyBurdenRuleTimeCondition.常に
-            check(always !in conditions || conditions.size == 1) { "$label：「常に」と、時間内・時間外のルールを一緒に登録できない" }
-            check(always in conditions || conditions.toSet().size == 2) { "$label：時間内と時間外のルールを 1 件ずつ登録する" }
+            check(always !in conditions || conditions.size == 1) { "$label：「常に」と、時間内・時間外のルールを一緒に登録できません" }
+            check(always in conditions || conditions.toSet().size == 2) { "$label：時間内と時間外のルールを 1 件ずつ登録してください" }
         }
     }
 }
@@ -137,7 +137,7 @@ class PublicSubsidyMutation : Mutation {
     fun revisePublicSubsidy(publicSubsidyId: Long, input: PublicSubsidyInput): SubsidyWithRules {
         requirePermission(MASTER_EDIT)
         val old = PublicSubsidyTable.lock(publicSubsidyId)
-        if (input.validFrom <= old.validFrom) reject("新しい制度の開始日は、古い制度の開始日より後にする")
+        if (input.validFrom <= old.validFrom) reject("新しい制度の開始日は、古い制度の開始日より後にしてください")
         PublicSubsidyTable.save(old.copy(validTo = input.validFrom.minusDays(1)))
         return SubsidyRegistry.add(input)
     }

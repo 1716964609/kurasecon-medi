@@ -74,7 +74,7 @@ class InsuranceQuery : Query {
     fun insuranceCombinations(patientId: Long, on: LocalDate? = null): List<InsuranceCombination> {
         PatientTable.get(patientId)
         val date = on ?: AppClock.today()
-        return InsuranceCombinations.of(patientId).filter { InsuranceCombinations.isUsable(it, date) }.map { it.record }
+        return InsuranceCombinations.usable(InsuranceCombinations.of(patientId), date).map { it.record }
     }
 }
 
@@ -101,7 +101,7 @@ class InsuranceMutation : Mutation {
     @GraphQLDescription("UC-019 BR-037：負担割合を、適用日から手動で変える。それより前の会計は古い割合のまま")
     fun changeBurdenRate(id: Long, effectiveFrom: LocalDate, burdenRate: Int): SavedHealthInsurance {
         val old = PatientHealthInsuranceTable.lock(id)
-        if (effectiveFrom <= old.validFrom || (old.validTo != null && effectiveFrom > old.validTo)) reject("適用日は、保険の期間の中で、開始日より後にする")
+        if (effectiveFrom <= old.validFrom || (old.validTo != null && effectiveFrom > old.validTo)) reject("適用日は、保険の期間の中で、開始日より後にしてください")
         PatientHealthInsuranceTable.save(old.copy(validTo = effectiveFrom.minusDays(1)))
         val new = HealthInsurances.normalized(old.copy(id = 0, burdenRate = burdenRate, validFrom = effectiveFrom))
         HealthInsurances.check(new)
@@ -131,7 +131,7 @@ class InsuranceMutation : Mutation {
     }
 
     private fun check(input: AccidentInsuranceInput) = validate {
-        check(input.laborInsuranceNumber == null || Regex("[0-9]{1,14}").matches(input.laborInsuranceNumber)) { "労働保険番号は 14 桁までの数字とする" }
-        check(input.injuredOn == null || input.injuredOn <= AppClock.today()) { "負傷の日が未来の日付である" }
+        check(input.laborInsuranceNumber == null || Regex("[0-9]{1,14}").matches(input.laborInsuranceNumber)) { "労働保険番号は 14 桁までの数字にしてください" }
+        check(input.injuredOn == null || input.injuredOn <= AppClock.today()) { "負傷の日が未来の日付です" }
     }
 }

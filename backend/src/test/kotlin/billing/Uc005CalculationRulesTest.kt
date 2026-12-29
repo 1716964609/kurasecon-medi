@@ -36,7 +36,7 @@ class Uc005CalculationRulesTest : HenryTest() {
     fun `UC-005 根拠のないルールは登録できない`() {
         val admin = clinic().admin
         val refusal = admin.refuse(rule(admin.revision(), "1", "割合", "ratePercent" to 95, "source" to null))
-        assertEquals(listOf("根拠を入力する"), refusal.reasons)
+        assertEquals(listOf("根拠を入力してください"), refusal.reasons)
     }
 
     @Test
@@ -85,7 +85,7 @@ class Uc005CalculationRulesTest : HenryTest() {
         assertContains(admin.refuse(count).reasons.single(), "重複")
         assertContains(admin.refuse(count + ("maxCount" to 3)).reasons.single(), "矛盾")
         admin.register(rule(revision, "1", "包括", "relatedProcedureCode" to "2"))
-        assertContains(admin.refuse(rule(revision, "2", "包括", "relatedProcedureCode" to "1")).reasons.single(), "互いに相手を含んでいる")
+        assertContains(admin.refuse(rule(revision, "2", "包括", "relatedProcedureCode" to "1")).reasons.single(), "互いに相手を含んでいます")
     }
 
     @Test

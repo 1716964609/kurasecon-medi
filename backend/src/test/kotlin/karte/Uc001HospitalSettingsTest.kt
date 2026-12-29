@@ -49,11 +49,11 @@ class Uc001HospitalSettingsTest : HenryTest() {
         val admin = clinic().admin
         val ward = admin.ward(from = "2026-06-01", to = "2026-12-31")
         val again = mapOf("name" to "3階病棟", "wardType" to "一般", "isCommunityCare" to false, "validFrom" to "2026-12-31")
-        assertEquals(listOf("同じ名前の病棟と期間が重なる"), admin.refused("registerWard", "input" to again, select = "id").reasons)
+        assertEquals(listOf("同じ名前の病棟と期間が重なります"), admin.refused("registerWard", "input" to again, select = "id").reasons)
 
         admin.mutate("registerRoom", "wardId" to ward, "input" to room(), select = "id")
         val refusal = admin.refused("registerRoom", "wardId" to ward, "input" to room(from = "2026-08-01"), select = "id")
-        assertEquals(listOf("同じ名前の病室と期間が重なる"), refusal.reasons)
+        assertEquals(listOf("同じ名前の病室と期間が重なります"), refusal.reasons)
     }
 
     @Test

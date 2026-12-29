@@ -9,6 +9,7 @@ import com.sunlightjetrans.henrypoc.common.institutionId
 import com.sunlightjetrans.henrypoc.common.isTimeOfDay
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.requirePermission
+import com.sunlightjetrans.henrypoc.common.toJstDate
 import com.sunlightjetrans.henrypoc.common.validate
 import com.sunlightjetrans.henrypoc.karte.StaffPermissionPermission
 import com.sunlightjetrans.henrypoc.karte.WardCatalog
@@ -18,7 +19,10 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.OffsetDateTime
 import java.time.temporal.TemporalAdjusters
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greaterEq
+import org.jetbrains.exposed.v1.core.inList
 
 data class RegularPrescriptionScheduleInput(
     val name: String,
@@ -33,29 +37,29 @@ data class RegularPrescriptionScheduleInput(
 data class RegularPrescriptionPlan(val schedule: RegularPrescriptionSchedule, val wardIds: List<Long>, val dates: List<RegularPrescriptionDate>)
 
 object RegularPrescriptions {
-    fun wardIdsOf(scheduleId: Long): List<Long> =
-        RegularPrescriptionScheduleWardTable.list { RegularPrescriptionScheduleWardTable.regularPrescriptionScheduleId eq scheduleId }.map { it.wardId }
-
     fun datesOf(scheduleId: Long): List<RegularPrescriptionDate> =
         RegularPrescriptionDateTable.list { RegularPrescriptionDateTable.regularPrescriptionScheduleId eq scheduleId }.sortedBy { it.prescriptionDate }
 
-    /** 病棟にその日に適用されるルール。新しいルールの適用開始日からは、古いルールを使わない */
-    fun scheduleOf(wardId: Long, date: LocalDate): RegularPrescriptionSchedule? {
+    /** 病棟のルール。病棟の内容が変わった後も、同じ名前の病棟のルールを続けて使う */
+    private fun schedulesOf(wardId: Long): List<RegularPrescriptionSchedule> {
         val name = WardTable.get(wardId).name
-        val sameWards = WardTable.list { WardTable.name eq name }.map { it.id }.toSet()
-        val ids = RegularPrescriptionScheduleWardTable.listAll().filter { it.wardId in sameWards }.map { it.regularPrescriptionScheduleId }.toSet()
-        return RegularPrescriptionScheduleTable.listAll().filter { it.id in ids && it.appliedFrom <= date }.maxByOrNull { it.appliedFrom }
+        val sameWards = WardTable.list { WardTable.name eq name }.map { it.id }
+        val ids = RegularPrescriptionScheduleWardTable.list { RegularPrescriptionScheduleWardTable.wardId inList sameWards }.map { it.regularPrescriptionScheduleId }
+        return RegularPrescriptionScheduleTable.listByIds(ids).values.toList()
     }
+
+    /** その日に適用されるルール。新しいルールの適用開始日からは、古いルールを使わない */
+    private fun List<RegularPrescriptionSchedule>.on(date: LocalDate) = filter { it.appliedFrom <= date }.maxByOrNull { it.appliedFrom }
 
     /** 締切に間に合う、次の定期処方日。医師が処方するときの初期値になる */
     fun nextFor(wardId: Long, now: OffsetDateTime): Pair<RegularPrescriptionSchedule, RegularPrescriptionDate>? {
-        val today = now.atZoneSameInstant(JST).toLocalDate()
-        val candidates = RegularPrescriptionScheduleTable.listAll().flatMap { schedule -> datesOf(schedule.id).map { schedule to it } }
-        return candidates
-            .filter { (schedule, date) ->
-                date.prescriptionDate >= today && date.deadlineAt >= now && scheduleOf(wardId, date.prescriptionDate)?.id == schedule.id
-            }
-            .minByOrNull { it.second.prescriptionDate }
+        val schedules = schedulesOf(wardId)
+        return RegularPrescriptionDateTable.list {
+            (RegularPrescriptionDateTable.regularPrescriptionScheduleId inList schedules.map { it.id }) and
+                (RegularPrescriptionDateTable.prescriptionDate greaterEq now.toJstDate()) and (RegularPrescriptionDateTable.deadlineAt greaterEq now)
+        }.sortedBy { it.prescriptionDate }.firstNotNullOfOrNull { date ->
+            schedules.on(date.prescriptionDate)?.takeIf { it.id == date.regularPrescriptionScheduleId }?.let { it to date }
+        }
     }
 
     fun deadline(schedule: RegularPrescriptionSchedule, date: LocalDate): OffsetDateTime =
@@ -73,8 +77,15 @@ object RegularPrescriptions {
 
 class RegularPrescriptionQuery : Query {
     @GraphQLDescription("UC-013：定期処方の締切ルールと、展開した処方日")
-    fun regularPrescriptionPlans(): List<RegularPrescriptionPlan> = RegularPrescriptionScheduleTable.listAll()
-        .map { RegularPrescriptionPlan(it, RegularPrescriptions.wardIdsOf(it.id), RegularPrescriptions.datesOf(it.id)) }
+    fun regularPrescriptionPlans(): List<RegularPrescriptionPlan> {
+        val schedules = RegularPrescriptionScheduleTable.listAll()
+        val ids = schedules.map { it.id }
+        val wards = RegularPrescriptionScheduleWardTable.list { RegularPrescriptionScheduleWardTable.regularPrescriptionScheduleId inList ids }
+            .groupBy({ it.regularPrescriptionScheduleId }, { it.wardId })
+        val dates = RegularPrescriptionDateTable.list { RegularPrescriptionDateTable.regularPrescriptionScheduleId inList ids }
+            .sortedBy { it.prescriptionDate }.groupBy { it.regularPrescriptionScheduleId }
+        return schedules.map { RegularPrescriptionPlan(it, wards[it.id].orEmpty(), dates[it.id].orEmpty()) }
+    }
 
     @GraphQLDescription("UC-013：病棟の、締切に間に合う次の定期処方日。入院中の内服薬の初期値に使う（BR-022）")
     fun nextRegularPrescriptionDate(wardId: Long): RegularPrescriptionDate? = RegularPrescriptions.nextFor(wardId, AppClock.now())?.second
@@ -88,16 +99,18 @@ class RegularPrescriptionMutation : Mutation {
         requireAllowed()
         val wardIds = input.wardIds.distinct()
         validate {
-            check(input.name.isNotBlank()) { "ルール名を入力する" }
-            check(input.cycleDays in setOf(7, 14), "BR-022") { "周期は 7 日または 14 日とする" }
-            check(input.deadlineDaysBefore in 1..7) { "締切日は 1～7 日前とする" }
-            check(isTimeOfDay(input.deadlineTime)) { "締切時刻は「17:00」の形で入力する" }
-            check(wardIds.isNotEmpty()) { "病棟を選ぶ" }
+            check(input.name.isNotBlank()) { "ルール名を入力してください" }
+            check(input.cycleDays in setOf(7, 14), "BR-022") { "周期は 7 日または 14 日にしてください" }
+            check(input.deadlineDaysBefore in 1..7) { "締切日は 1～7 日前にしてください" }
+            check(isTimeOfDay(input.deadlineTime)) { "締切時刻は「17:00」の形で入力してください" }
+            check(wardIds.isNotEmpty()) { "病棟を選んでください" }
         }
-        val existing = RegularPrescriptionScheduleTable.listAll().filter { it.appliedFrom == input.appliedFrom }.flatMap { RegularPrescriptions.wardIdsOf(it.id) }
+        val existing = RegularPrescriptionScheduleTable.list { RegularPrescriptionScheduleTable.appliedFrom eq input.appliedFrom }.let { schedules ->
+            RegularPrescriptionScheduleWardTable.list { RegularPrescriptionScheduleWardTable.regularPrescriptionScheduleId inList schedules.map { it.id } }.map { it.wardId }
+        }
         wardIds.forEach {
             WardCatalog.requireUsable(it, null, input.appliedFrom)
-            if (it in existing) reject("病棟「${WardTable.get(it).name}」には、同じ日から適用するルールがある")
+            if (it in existing) reject("病棟「${WardTable.get(it).name}」には、同じ日から適用するルールがあります")
         }
         val schedule = RegularPrescriptionScheduleTable.add(
             RegularPrescriptionSchedule(
@@ -133,9 +146,9 @@ class RegularPrescriptionMutation : Mutation {
     private fun checked(schedule: RegularPrescriptionSchedule, date: LocalDate, deadlineAt: OffsetDateTime?, id: Long): RegularPrescriptionDate {
         val deadline = deadlineAt ?: RegularPrescriptions.deadline(schedule, date)
         validate {
-            check(date >= schedule.appliedFrom) { "処方日が適用開始日より前である" }
-            check(deadline.atZoneSameInstant(JST).toLocalDate() <= date) { "締切が処方日より後である" }
-            check(RegularPrescriptions.datesOf(schedule.id).none { it.prescriptionDate == date && it.id != id }) { "$date は、すでに処方日である" }
+            check(date >= schedule.appliedFrom) { "処方日が適用開始日より前です" }
+            check(deadline.atZoneSameInstant(JST).toLocalDate() <= date) { "締切が処方日より後です" }
+            check(RegularPrescriptions.datesOf(schedule.id).none { it.prescriptionDate == date && it.id != id }) { "$date は、すでに処方日です" }
         }
         return RegularPrescriptionDate(id, schedule.id, date, deadline, true)
     }

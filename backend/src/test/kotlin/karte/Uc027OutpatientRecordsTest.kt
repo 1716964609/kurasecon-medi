@@ -175,4 +175,24 @@ class Uc027OutpatientRecordsTest : HenryTest() {
         assertEquals("NOT_FOUND", other.admin.refused("openOutpatientRecord", "sessionId" to session, select = view).code)
         assertEquals("NOT_FOUND", other.admin.refusedQuery("documentRevisions", "clinicalDocumentId" to record, select = "editedBy { id }").code)
     }
+
+    @Test
+    fun `UC-027 A2 過去の診療録は新しい順に 20 件ずつ示し、もっと前のものは続きを読む`() {
+        val clinic = clinic()
+        val doctor = clinic.doctor()
+        val patient = clinic.patient()
+        for (day in 1..22) {
+            val date = java.time.LocalDate.parse("2026-05-01").plusDays(day.toLong())
+            at("${date}T10:00")
+            val session = clinic.session(patient, doctor, "${date}T10:00:00+09:00")
+            doctor.open(session)
+            doctor.write(session, "記録$day")
+        }
+        at("2026-06-15T10:00")
+        val today = clinic.session(patient, doctor)
+        val shown = doctor.query("outpatientRecord", "sessionId" to today, select = "pastRecords { content performedAt }")["pastRecords"]
+        assertEquals((22 downTo 3).map<Int, String?> { "記録$it" }, shown.texts("content"))
+        val earlier = doctor.query("pastOutpatientRecords", "sessionId" to today, "before" to shown[19].text("performedAt"), select = "content")
+        assertEquals(listOf<String?>("記録2", "記録1"), earlier.texts("content"))
+    }
 }

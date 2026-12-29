@@ -14,8 +14,13 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.temporal.ChronoUnit
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.core.or
 
 data class HospitalizationInput(
     @GraphQLDescription("入院日。未定なら空にする（A1）") val admittedOn: LocalDate? = null,
@@ -49,45 +54,51 @@ data class HospitalizationView(
 
 object Hospitalizations {
     val STAYING = setOf(HospitalizationStatus.入院中, HospitalizationStatus.退院予定)
+    private val LOCATION_ORDER = compareBy<HospitalizationLocation, OffsetDateTime?>(nullsLast()) { it.movedAt }.thenBy { it.id }
+    private val DEPARTMENT_ORDER = compareBy<HospitalizationDepartment, LocalDate?>(nullsLast()) { it.startDate }.thenBy { it.id }
 
     fun ofPatient(patientId: Long): List<Hospitalization> =
         HospitalizationTable.list { HospitalizationTable.patientId eq patientId }.sortedWith(compareBy(nullsLast()) { it.admittedOn })
 
     fun locations(hospitalizationId: Long): List<HospitalizationLocation> =
         HospitalizationLocationTable.list { HospitalizationLocationTable.hospitalizationId eq hospitalizationId }
-            .sortedWith(compareBy<HospitalizationLocation, OffsetDateTime?>(nullsLast()) { it.movedAt }.thenBy { it.id })
+            .sortedWith(LOCATION_ORDER)
 
     fun departments(hospitalizationId: Long): List<HospitalizationDepartment> =
         HospitalizationDepartmentTable.list { HospitalizationDepartmentTable.hospitalizationId eq hospitalizationId }
-            .sortedWith(compareBy<HospitalizationDepartment, LocalDate?>(nullsLast()) { it.startDate }.thenBy { it.id })
+            .sortedWith(DEPARTMENT_ORDER)
 
     /** BR-053：完了した移動だけが、居場所を決める */
-    fun locationAt(hospitalizationId: Long, at: OffsetDateTime): HospitalizationLocation? =
-        locations(hospitalizationId).lastOrNull { it.isCompleted && !it.movedAt!!.isAfter(at) }
+    fun List<HospitalizationLocation>.at(time: OffsetDateTime): HospitalizationLocation? = lastOrNull { it.isCompleted && !it.movedAt!!.isAfter(time) }
+    fun List<HospitalizationDepartment>.on(date: LocalDate): HospitalizationDepartment? = lastOrNull { it.isCompleted && it.startDate!! <= date }
+    private fun List<HospitalizationInsurance>.currentOn(date: LocalDate) =
+        filter { it.startDate <= date }.maxWithOrNull(compareBy({ it.startDate }, { it.id }))
+
+    fun locationAt(hospitalizationId: Long, at: OffsetDateTime): HospitalizationLocation? = locations(hospitalizationId).at(at)
 
     /** その日の終わりにいた場所。病棟を移った日は、移った先の病棟で数える */
     fun locationOn(hospitalizationId: Long, date: LocalDate) = locationAt(hospitalizationId, date.plusDays(1).atJst().minusNanos(1000))
 
-    fun departmentOn(hospitalizationId: Long, date: LocalDate): HospitalizationDepartment? =
-        departments(hospitalizationId).lastOrNull { it.isCompleted && it.startDate!! <= date }
+    fun departmentOn(hospitalizationId: Long, date: LocalDate): HospitalizationDepartment? = departments(hospitalizationId).on(date)
 
     /** BR-052：設定がないときは自費（null）として計算する */
     fun insuranceOn(hospitalizationId: Long, date: LocalDate): InsuranceCombination? =
         HospitalizationInsuranceTable.list { HospitalizationInsuranceTable.hospitalizationId eq hospitalizationId }
-            .filter { it.startDate <= date }.maxWithOrNull(compareBy({ it.startDate }, { it.id }))
-            ?.let { InsuranceCombinationTable.get(it.insuranceCombinationId) }
+            .currentOn(date)?.let { InsuranceCombinationTable.get(it.insuranceCombinationId) }
 
     fun isStayingOn(record: Hospitalization, date: LocalDate): Boolean =
         record.status != HospitalizationStatus.入院予定 && record.admittedOn!! <= date &&
             (record.status != HospitalizationStatus.退院済 || date <= record.dischargedOn!!)
 
     /** その日に入院していた患者。退院の日も含む */
-    fun stayingOn(date: LocalDate): List<Hospitalization> =
-        HospitalizationTable.list { HospitalizationTable.status inList HospitalizationStatus.entries - HospitalizationStatus.入院予定 }.filter { isStayingOn(it, date) }
+    fun stayingOn(date: LocalDate): List<Hospitalization> = HospitalizationTable.list {
+        (HospitalizationTable.status neq HospitalizationStatus.入院予定) and (HospitalizationTable.admittedOn lessEq date) and
+            ((HospitalizationTable.status neq HospitalizationStatus.退院済) or (HospitalizationTable.dischargedOn greaterEq date))
+    }
 
     fun requireStaying(id: Long): Hospitalization {
         val record = HospitalizationTable.lock(id)
-        if (record.status !in STAYING) reject("この患者は入院中ではない")
+        if (record.status !in STAYING) reject("この患者は入院中ではありません")
         return record
     }
 
@@ -100,36 +111,56 @@ object Hospitalizations {
         return prior + ChronoUnit.DAYS.between(admitted, date).toInt() + 1
     }
 
-    fun view(record: Hospitalization): HospitalizationView {
+    fun view(record: Hospitalization): HospitalizationView = view(listOf(record)).single()
+
+    fun view(records: List<Hospitalization>): List<HospitalizationView> {
         val today = AppClock.today()
-        val isPlanned = record.status == HospitalizationStatus.入院予定
-        val until = if (record.status == HospitalizationStatus.退院済) record.dischargedOn!! else today
-        val location = if (isPlanned) locations(record.id).firstOrNull() else locationOn(record.id, until)
-        val department = if (isPlanned) departments(record.id).firstOrNull() else departmentOn(record.id, until)
-        return HospitalizationView(
-            record, PatientTable.get(record.patientId), location, location?.let { WardTable.get(it.wardId) }, location?.roomId?.let(RoomTable::get),
-            department?.let { DepartmentTable.get(it.departmentId) }, department?.let { StaffTable.get(it.doctorId) },
-            insuranceOn(record.id, until)?.name ?: InsuranceCombinations.SELF_PAY,
-            record.startDateReason == null, if (isPlanned) null else dayNumber(record, until),
-        )
+        val ids = records.map { it.id }
+        val locations = HospitalizationLocationTable.list { HospitalizationLocationTable.hospitalizationId inList ids }.sortedWith(LOCATION_ORDER).groupBy { it.hospitalizationId }
+        val departments = HospitalizationDepartmentTable.list { HospitalizationDepartmentTable.hospitalizationId inList ids }.sortedWith(DEPARTMENT_ORDER).groupBy { it.hospitalizationId }
+        val insurances = HospitalizationInsuranceTable.list { HospitalizationInsuranceTable.hospitalizationId inList ids }.groupBy { it.hospitalizationId }
+        val current = records.associate { record ->
+            val until = if (record.status == HospitalizationStatus.退院済) record.dischargedOn!! else today
+            val isPlanned = record.status == HospitalizationStatus.入院予定
+            record.id to Triple(
+                locations[record.id].orEmpty().let { if (isPlanned) it.firstOrNull() else it.at(until.plusDays(1).atJst().minusNanos(1000)) },
+                departments[record.id].orEmpty().let { if (isPlanned) it.firstOrNull() else it.on(until) },
+                insurances[record.id].orEmpty().currentOn(until),
+            )
+        }
+        val patients = PatientTable.listByIds(records.map { it.patientId })
+        val wards = WardTable.listByIds(current.values.mapNotNull { it.first?.wardId })
+        val rooms = RoomTable.listByIds(current.values.mapNotNull { it.first?.roomId })
+        val departmentNames = DepartmentTable.listByIds(current.values.mapNotNull { it.second?.departmentId })
+        val doctors = StaffTable.listByIds(current.values.mapNotNull { it.second?.doctorId })
+        val combinations = InsuranceCombinationTable.listByIds(current.values.mapNotNull { it.third?.insuranceCombinationId })
+        return records.map { record ->
+            val (location, department, insurance) = current.getValue(record.id)
+            HospitalizationView(
+                record, patients.getValue(record.patientId), location, location?.let { wards[it.wardId] }, location?.roomId?.let(rooms::get),
+                department?.let { departmentNames[it.departmentId] }, department?.let { doctors[it.doctorId] },
+                insurance?.let { combinations[it.insuranceCombinationId]?.name } ?: InsuranceCombinations.SELF_PAY, record.startDateReason == null,
+                if (record.status == HospitalizationStatus.入院予定) null else dayNumber(record, if (record.status == HospitalizationStatus.退院済) record.dischargedOn!! else today),
+            )
+        }
     }
 
     fun requireDoctorOn(doctorId: Long, date: LocalDate) {
         val doctor = StaffTable.get(doctorId)
-        if (doctor.role != StaffRole.医師 || date !in doctor.employment) reject("担当医には、その日に在籍している医師を選ぶ")
+        if (doctor.role != StaffRole.医師 || date !in doctor.employment) reject("担当医には、その日に在籍している医師を選んでください")
     }
 
     /** BR-051：有効期間外の病棟と病室には入れない */
     fun requireUsableBed(wardId: Long, roomId: Long?, bedPosition: Int?, date: LocalDate) {
         val ward = WardTable.get(wardId)
         validate {
-            check(date in ward.period, "BR-051") { "病棟が有効期間外である" }
-            check(roomId != null || bedPosition == null) { "室内の位置を選ぶときは、病室も選ぶ" }
+            check(date in ward.period, "BR-051") { "病棟が有効期間外です" }
+            check(roomId != null || bedPosition == null) { "室内の位置を選ぶときは、病室も選んでください" }
             if (roomId != null) {
                 val room = RoomTable.get(roomId)
-                check(room.wardId == ward.id) { "病室が、選んだ病棟のものではない" }
-                check(date in room.period, "BR-051") { "病室が有効期間外である" }
-                check(bedPosition == null || bedPosition in 1..room.bedCount) { "室内の位置が、病床数を超えている" }
+                check(room.wardId == ward.id) { "病室が、選んだ病棟のものではありません" }
+                check(date in room.period, "BR-051") { "病室が有効期間外です" }
+                check(bedPosition == null || bedPosition in 1..room.bedCount) { "室内の位置が、病床数を超えています" }
             }
         }
     }
@@ -142,18 +173,18 @@ class HospitalizationQuery : Query {
     @GraphQLDescription("UC-023：患者の入院の履歴と予定")
     fun hospitalizations(patientId: Long): List<HospitalizationView> {
         PatientTable.get(patientId)
-        return Hospitalizations.ofPatient(patientId).map(Hospitalizations::view)
+        return Hospitalizations.view(Hospitalizations.ofPatient(patientId))
     }
 
     @GraphQLDescription("UC-023：病棟の一覧。いま入院している患者")
     fun inpatients(wardId: Long? = null): List<HospitalizationView> =
-        HospitalizationTable.list { HospitalizationTable.status inList Hospitalizations.STAYING }.map(Hospitalizations::view)
+        Hospitalizations.view(HospitalizationTable.list { HospitalizationTable.status inList Hospitalizations.STAYING })
             .filter { wardId == null || it.ward?.id == wardId }
 
     @GraphQLDescription("UC-023、UC-025：入院予定、または退院予定の患者")
     fun plannedHospitalizations(status: HospitalizationStatus): List<HospitalizationView> {
-        if (status != HospitalizationStatus.入院予定 && status != HospitalizationStatus.退院予定) reject("入院予定か退院予定を選ぶ")
-        return HospitalizationTable.list { HospitalizationTable.status eq status }.map(Hospitalizations::view)
+        if (status != HospitalizationStatus.入院予定 && status != HospitalizationStatus.退院予定) reject("入院予定か退院予定を選んでください")
+        return Hospitalizations.view(HospitalizationTable.list { HospitalizationTable.status eq status })
     }
 }
 
@@ -186,20 +217,20 @@ class HospitalizationMutation : Mutation {
     @GraphQLDescription("UC-023：患者の到着後に入院を完了する。保険組合せを自動で作り、当月のコストカレンダーの作成を知らせる")
     fun completeAdmission(id: Long, admittedAt: OffsetDateTime? = null): HospitalizationView {
         val plan = HospitalizationTable.lock(id)
-        if (plan.status != HospitalizationStatus.入院予定) reject("入院予定ではない")
+        if (plan.status != HospitalizationStatus.入院予定) reject("入院予定ではありません")
         val at = admittedAt ?: AppClock.now()
         val date = at.toJstDate()
         val location = Hospitalizations.locations(id).first()
         val department = Hospitalizations.departments(id).first()
         validate {
-            check(!at.isAfter(AppClock.now())) { "まだ来ていない日時では、入院を完了できない" }
-            check(location.roomId != null) { "病室を決めてから、入院を完了する" }
+            check(!at.isAfter(AppClock.now())) { "まだ来ていない日時では、入院を完了できません" }
+            check(location.roomId != null) { "病室を決めてから、入院を完了してください" }
         }
         Hospitalizations.requireUsableBed(location.wardId, location.roomId, location.bedPosition, date)
         departmentMaster.requireUsable(department.departmentId, date)
         Hospitalizations.requireDoctorOn(department.doctorId, date)
         val feeStart = plan.feeStartDate?.takeIf { it != plan.admittedOn } ?: date
-        if (feeStart > date) reject("入院起算日は、入院日より後にできない", "BR-050")
+        if (feeStart > date) reject("入院起算日は、入院日より後にできません", "BR-050")
         val record = HospitalizationTable.save(plan.copy(status = HospitalizationStatus.入院中, admittedOn = date, feeStartDate = feeStart))
         HospitalizationLocationTable.save(location.copy(movedAt = at, isCompleted = true, roomCharge = location.roomCharge ?: RoomTable.get(location.roomId!!).roomCharge))
         HospitalizationDepartmentTable.save(department.copy(startDate = date, isCompleted = true))
@@ -211,8 +242,8 @@ class HospitalizationMutation : Mutation {
     @GraphQLDescription("UC-023 BR-052：入院の保険組合せを、開始日から変える。保険が変わっても自動では変わらないので、職員が選ぶ")
     fun setHospitalizationInsurance(hospitalizationId: Long, insuranceCombinationId: Long, startDate: LocalDate): HospitalizationView {
         val record = HospitalizationTable.lock(hospitalizationId)
-        if (record.status == HospitalizationStatus.入院予定) reject("入院を完了してから、保険組合せを選ぶ")
-        if (!Hospitalizations.isStayingOn(record, startDate)) reject("開始日が、入院の期間の外である")
+        if (record.status == HospitalizationStatus.入院予定) reject("入院を完了してから、保険組合せを選んでください")
+        if (!Hospitalizations.isStayingOn(record, startDate)) reject("開始日が、入院の期間の外です")
         InsuranceCombinations.requireUsable(insuranceCombinationId, record.patientId, startDate)
         val same = HospitalizationInsuranceTable.list { HospitalizationInsuranceTable.hospitalizationId eq record.id }.firstOrNull { it.startDate == startDate }
         if (same == null) HospitalizationInsuranceTable.add(HospitalizationInsurance(0, record.id, insuranceCombinationId, startDate))
@@ -224,7 +255,7 @@ class HospitalizationMutation : Mutation {
     @GraphQLDescription("UC-023 A3：入院を取り消し、登録を削除する。医事課が、先にコストカレンダーを削除しておく")
     fun cancelHospitalization(id: Long): Boolean {
         val record = HospitalizationTable.lock(id)
-        if (record.status == HospitalizationStatus.退院済) reject("退院を取り消してから、入院を取り消す")
+        if (record.status == HospitalizationStatus.退院済) reject("退院を取り消してから、入院を取り消してください")
         Hospitalizations.locations(id).forEach { HospitalizationLocationTable.remove(it.id) }
         Hospitalizations.departments(id).forEach { HospitalizationDepartmentTable.remove(it.id) }
         HospitalizationInsuranceTable.list { HospitalizationInsuranceTable.hospitalizationId eq id }.forEach { HospitalizationInsuranceTable.remove(it.id) }
@@ -237,9 +268,9 @@ class HospitalizationMutation : Mutation {
         val date = input.admittedOn ?: AppClock.today()
         val feeStart = input.feeStartDate
         validate {
-            check(feeStart == null || input.admittedOn == null || feeStart <= input.admittedOn, "BR-050") { "入院起算日は、入院日より後にできない" }
-            check(!input.isOver90DaysExempt || !input.over90DaysReason.isNullOrBlank()) { "90 日ルールの例外にする理由を入力する" }
-            check(input.roomCharge == null || input.roomCharge >= BigDecimal.ZERO) { "室料差額は 0 円以上にする" }
+            check(feeStart == null || input.admittedOn == null || feeStart <= input.admittedOn, "BR-050") { "入院起算日は、入院日より後にできません" }
+            check(!input.isOver90DaysExempt || !input.over90DaysReason.isNullOrBlank()) { "90 日ルールの例外にする理由を入力してください" }
+            check(input.roomCharge == null || input.roomCharge >= BigDecimal.ZERO) { "室料差額は 0 円以上にしてください" }
         }
         Hospitalizations.requireUsableBed(input.wardId, input.roomId, input.bedPosition, date)
         departmentMaster.requireUsable(input.departmentId, date)
@@ -250,9 +281,9 @@ class HospitalizationMutation : Mutation {
         val moves = Hospitalizations.locations(old.id).filter { it.id != first.id }.mapNotNull { it.movedAt?.toJstDate() } +
             Hospitalizations.departments(old.id).filter { it.id != department.id }.mapNotNull { it.startDate }
         validate {
-            check(input.admittedOn != null && input.admittedOn <= AppClock.today()) { "入院した日を、今日までの日付で入力する" }
-            check(input.roomId != null) { "入院中の患者には、病室が必要である" }
-            check(input.admittedOn == null || moves.all { it >= input.admittedOn }) { "入院日が、転棟または転科より後になる" }
+            check(input.admittedOn != null && input.admittedOn <= AppClock.today()) { "入院した日を、今日までの日付で入力してください" }
+            check(input.roomId != null) { "入院中の患者には、病室が必要です" }
+            check(input.admittedOn == null || moves.all { it >= input.admittedOn }) { "入院日が、転棟または転科より後になります" }
         }
     }
 
