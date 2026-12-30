@@ -16,19 +16,19 @@
 | 領域 | エンティティ数 | 内容 |
 |---|---|---|
 | 医療機関・アカウント | 5 | 医療機関、病棟、病室、職員、権限 |
-| 国のマスター・算定ルール | 20 | 点数・医薬品・病名などのマスター、算定ルール、上限額、特別の料金がかかる薬、公費制度、DPC |
-| 院内マスター | 17 | 診療科、来院目的、採用薬、検査項目、オーダーセット、定期処方 |
+| 国のマスター・算定ルール | 21 | 点数・医薬品・病名などのマスター、算定ルール、上限額、特別の料金がかかる薬、公費制度、DPC |
+| 院内マスター | 20 | 診療科、来院目的、採用薬、検査項目、食事の項目、撮影の装置、オーダーセット、定期処方 |
 | 患者・受付 | 6 | 患者、ファイル、受付、アレルギーと感染症 |
 | 保険・資格 | 12 | 資格確認、医療保険、労災、公費、限度額、減免、保険組合せ |
 | 入退院 | 6 | 過去の入院、入院、移動、他院受診 |
 | 電子カルテ | 19 | 記録、傷病名、数値と評価、看護計画、AI の下書き |
-| オーダー | 14 | 処方、注射、検査、照射、リハビリ、食事、会計依頼、輸血 |
+| オーダー | 16 | 処方、注射、検査、照射、リハビリ、食事、会計依頼、輸血 |
 | 実施・部門 | 6 | タスク、ラベル、投与の実施、部門の受付、検体検査の結果、リハビリの実施 |
 | 施設基準 | 6 | 勤務、看護配置、看護必要度、毎月の実績、届出 |
 | 外来会計 | 14 | 同意書、自動取り込み、算定単位、請求、特別の料金、領収 |
 | 入院会計 | 8 | DPC の分類、コストカレンダー、毎月の自己負担、一括請求 |
 | レセプト・請求 | 12 | レセプト、UKE、返戻、労災、審査支払機関の通知 |
-| 合計 | 145 | － |
+| 合計 | 151 | － |
 
 ## エンティティ関係図
 
@@ -88,6 +88,8 @@ erDiagram
     direction LR
     SCORE_TABLE_REVISION ||--o{ CALCULATION_RULE : "score_table_revision_id"
     MEDICAL_PROCEDURE_MASTER ||--o{ CALCULATION_RULE : "medical_procedure_master_id"
+    SCORE_TABLE_REVISION ||--o{ ORDER_COST_RULE : "score_table_revision_id"
+    MEDICAL_PROCEDURE_MASTER ||--o{ ORDER_COST_RULE : "medical_procedure_master_id"
     MEDICAL_PROCEDURE_MASTER |o--o{ NURSING_NEED_ITEM : "medical_procedure_master_id"
     MEDICINE_MASTER |o--o{ NURSING_NEED_ITEM : "medicine_master_id"
     MEDICINE_MASTER ||--o{ OTC_SIMILAR_MEDICINE : "medicine_master_id"
@@ -119,7 +121,7 @@ erDiagram
     REGULAR_PRESCRIPTION_SCHEDULE ||--o{ REGULAR_PRESCRIPTION_DATE : "regular_prescription_schedule_id"
 ```
 
-図に描いていないもの（省略した線しかない、または独立したマスター）：DEPARTMENT、VISIT_PURPOSE、PAYMENT_METHOD、NON_INSURED_SERVICE、NURSING_PROBLEM、PATIENT_FILE_FOLDER、DOSAGE_USAGE。
+図に描いていないもの（省略した線しかない、または独立したマスター）：DEPARTMENT、VISIT_PURPOSE、PAYMENT_METHOD、NON_INSURED_SERVICE、NURSING_PROBLEM、PATIENT_FILE_FOLDER、DOSAGE_USAGE、MEAL_ITEM、IMAGING_DEVICE、IMAGING_OPTION。
 
 ### 患者・受付
 
@@ -230,21 +232,28 @@ erDiagram
     FACILITY_MEDICINE |o--o{ ORDER_RP_ITEM : "facility_medicine_id"
     EQUIPMENT_MASTER |o--o{ ORDER_RP_ITEM : "equipment_master_id"
     ORDER_RP_ITEM ||--o{ OTC_SIMILAR_JUDGEMENT : "order_rp_item_id"
+    PATIENT ||--o{ PATIENT_PREGNANCY_ANSWER : "patient_id"
     ORDER ||--o{ ELECTRONIC_PRESCRIPTION : "order_id"
     ORDER ||--o{ LAB_TEST_ORDER_ITEM : "order_id"
     LAB_TEST_MASTER ||--o{ LAB_TEST_ORDER_ITEM : "lab_test_master_id"
     ORDER ||--o{ PHYSIOLOGICAL_ORDER_ITEM : "order_id"
     MEDICAL_PROCEDURE_MASTER ||--o{ PHYSIOLOGICAL_ORDER_ITEM : "medical_procedure_master_id"
     ORDER ||--o| IMAGING_ORDER_DETAIL : "order_id"
+    IMAGING_DEVICE |o--o{ IMAGING_ORDER_DETAIL : "imaging_device_id"
+    IMAGING_OPTION |o--o{ IMAGING_ORDER_DETAIL : "body_part_option_id"
+    FACILITY_MEDICINE |o--o{ IMAGING_ORDER_DETAIL : "contrast_medicine_id"
     ORDER ||--o| REHABILITATION_ORDER_DETAIL : "order_id"
+    ORDER ||--o{ REHABILITATION_ACUTE_PERIOD : "order_id"
     PATIENT_DISEASE ||--o{ REHABILITATION_ORDER_DETAIL : "patient_disease_id"
     ORDER ||--o| MEAL_ORDER_DETAIL : "order_id"
+    MEAL_ITEM |o--o{ MEAL_ORDER_DETAIL : "diet_item_id"
     ORDER ||--o{ ACCOUNTING_REQUEST_ITEM : "order_id"
     MEDICAL_PROCEDURE_MASTER |o--o{ ACCOUNTING_REQUEST_ITEM : "medical_procedure_master_id"
     FACILITY_MEDICINE |o--o{ ACCOUNTING_REQUEST_ITEM : "facility_medicine_id"
     EQUIPMENT_MASTER |o--o{ ACCOUNTING_REQUEST_ITEM : "equipment_master_id"
     NON_INSURED_SERVICE |o--o{ ACCOUNTING_REQUEST_ITEM : "non_insured_service_id"
     ORDER ||--o| TRANSFUSION_ORDER_DETAIL : "order_id"
+    FACILITY_MEDICINE |o--o{ TRANSFUSION_ORDER_DETAIL : "facility_medicine_id"
     PATIENT_FILE |o--o{ TRANSFUSION_ORDER_DETAIL : "consent_file_id"
 ```
 
@@ -439,7 +448,7 @@ Henry を使う職員（ユーザー）。
 | kana | 読み | String | 100 | Optional |
 | email | ログイン用のメールアドレス | String | 254 | Not Null, Format: Email |
 | role | ロール | String | 20 | Not Null, Values: 医師, 職員 |
-| occupation | 職種（29 種類。看護師、薬剤師、医療事務など） | String | 50 | Optional |
+| occupation | 職種（29 種類、BR-005） | String | 50 | Optional, Values: 医師, 歯科医師, 看護師, 准看護師, 助産師, 保健師, 看護助手, 薬剤師, 理学療法士, 作業療法士, 言語聴覚士, 視能訓練士, 診療放射線技師, 臨床検査技師, 臨床工学技士, 救急救命士, 管理栄養士, 栄養士, 公認心理師・臨床心理士, 精神保健福祉士, 社会福祉士, 介護福祉士, 歯科衛生士, 医療事務, 医師事務作業補助者, 診療情報管理士, 一般事務, システム管理者, その他 |
 | narcotic_license_number | 麻薬施用者免許番号 | String | 20 | Optional |
 | hpki_verified_at | 直近の HPKI 認証の日時。1 日有効 ※ | DateTime | - | Optional |
 | performer_verified_at | 直近に、実施者としてパスワードを確かめた日時。5 分有効（NFR-016） ※ | DateTime | - | Optional |
@@ -509,11 +518,16 @@ Henry を使う職員（ユーザー）。
 | valid_to | 廃止日 | Date | - | Optional |
 | section_code | 点数表の区分番号（K○○○ など）。DPC の定義表と照らし合わせる ※ | String | 20 | Optional |
 | is_dpc_bundled | DPC の点数に含まれるか（国のマスターの DPC 適用区分。0 は含まれ、1 は出来高）。空なら、診療識別で見分ける ※ | Boolean | 1 | Optional |
+| step_from | きざみ値の下限値。数量で点数が変わる行為だけに入る（国のマスターの項番 31） ※ | Integer | 10 | Optional, Min: 0, Max: 99999999 |
+| step_to | きざみ値の上限値（項番 32） ※ | Integer | 10 | Optional, Min: 0, Max: 99999999 |
+| step_size | きざみ値（項番 33） ※ | Integer | 10 | Optional, Min: 1, Max: 99999999 |
+| step_points | きざみ点数（項番 34） ※ | Decimal | 10,2 | Optional, Min: 0, Max: 99999999 |
 
 #### Constraints
 
 - 同じコードの有効期間は重ならない
 - 同じコード・同じ変更日のデータは重複しない
+- きざみの四つの値は、すべて入っているか、すべて空かのどちらかとする。計算の方法は `docs/score-references.md` の第 2 節とする ※
 
 ### MEDICINE_MASTER
 
@@ -609,6 +623,28 @@ Henry を使う職員（ユーザー）。
 | needs_document | 計画書、説明書、または同意書が必要か ※ | Boolean | 1 | Not Null |
 | note | データで表せない条件 | String | 1000 | Optional |
 | source | 根拠（区分番号、通知の項目、疑義解釈の問番号） ※ | String | 500 | Optional |
+
+### ORDER_COST_RULE ※
+
+オーダーの内容と診療行為の対応。診療行為のコードを持たない照射と輸血の費用を、データで決める。
+
+所管：レセコン。書き込み：UC-005。読み取り：UC-058、UC-064。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| score_table_revision_id | 改定の版 | Long | 19 | Not Null, Foreign Key (SCORE_TABLE_REVISION.id) |
+| order_kind | オーダーの種類 | String | 20 | Not Null, Values: 照射, 輸血 |
+| requirement | 当てはまる条件。「名前=値」を 1 行に一つ書き、すべてを満たすときに当てはまる | String | 1000 | Not Null |
+| medical_procedure_master_id | 算定する行為 | Long | 19 | Not Null, Foreign Key (MEDICAL_PROCEDURE_MASTER.id) |
+| role | 費用の中での役割。割合を掛ける相手と、月 1 回の相手を見分ける | String | 30 | Not Null, Values: 透視診断, 写真診断, 撮影, 造影剤注入手技, 造影剤使用加算, 電子画像管理加算, コンピューター断層診断, 輸血料 |
+| quantity_basis | 数量の求め方 | String | 20 | Not Null, Values: 1回, 枚数, 輸血量の最初の200mL, 輸血量の残り |
+| source | 根拠（区分番号、通知の項目） | String | 500 | Not Null |
+
+#### Constraints
+
+- 条件に使える名前は `docs/score-references.md` の第 2 節にあるものだけとする
+- 確定した版の対応は変えられない（BR-017）
 
 ### FACILITY_CRITERION ※
 
@@ -974,7 +1010,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 
 自院で使う薬。施設薬剤と採用薬。
 
-所管：オーダー。書き込み：UC-010。読み取り：UC-034、UC-037、UC-043。
+所管：オーダー。書き込み：UC-010。読み取り：UC-034、UC-037、UC-040、UC-043、UC-044、UC-058、UC-064。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -986,8 +1022,16 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | search_keyword | 検索キーワード | String | 300 | Optional |
 | dosage_forms | 選択できる剤形 | String | 50 | Not Null |
 | unit | 院内の単位 | String | 20 | Not Null |
+| blood_kind | 血液製剤の種類。血液製剤のときだけ入る（BR-254） ※ | String | 20 | Optional, Values: 赤血球・全血, 血小板, 血漿 |
+| blood_units_per_bag | 1 袋の単位数 ※ | Integer | 10 | Optional, Min: 1, Max: 99 |
+| blood_volume_ml | 1 袋の容量（mL） ※ | Integer | 10 | Optional, Min: 1, Max: 9999 |
+| blood_source_volume_ml | 1 袋の原材料になった血液の量（mL） ※ | Integer | 10 | Optional, Min: 1, Max: 99999 |
 | valid_from | 開始日 | Date | - | Optional |
 | valid_to | 終了日 | Date | - | Optional |
+
+#### Constraints
+
+- 血液製剤の種類を入れたときは、単位数、容量、原材料の量も必要である ※
 
 ### DOSAGE_USAGE
 
@@ -1003,6 +1047,76 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | is_as_needed | 頓用かどうか | Boolean | 1 | Not Null |
 | valid_from | 開始日 | Date | - | Optional |
 | valid_to | 終了日 | Date | - | Optional |
+
+### MEAL_ITEM ※
+
+食事の項目。オーダーの画面で選ぶ治療食、主食、副食、経管食、飲料。
+
+所管：オーダー。書き込み：UC-010。読み取り：UC-042、UC-064。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| medical_institution_id | 医療機関 | Long | 19 | Not Null, Foreign Key (MEDICAL_INSTITUTION.id) |
+| category | 区分 | String | 10 | Not Null, Values: 治療食, 主食, 副食, 経管食, 飲料 |
+| name | 名称 | String | 100 | Not Null |
+| is_none | 「なし」を表す項目か。BR-106 では選んだことにしない | Boolean | 1 | Not Null |
+| is_special_diet | 特別食加算の対象になる治療食か（BR-263） | Boolean | 1 | Not Null |
+| display_order | 表示の順番 | Integer | 10 | Not Null, Min: 0, Max: 9999 |
+| valid_from | 開始日 | Date | - | Optional |
+| valid_to | 終了日 | Date | - | Optional |
+
+#### Constraints
+
+- 特別食加算の対象にできるのは、区分が治療食の項目だけとする
+- 名称を変えると、過去の食事オーダーの表示も変わる（BR-018、BR-252）
+
+### IMAGING_DEVICE ※
+
+撮影の装置。性能によって点数が変わるので、装置ごとに登録する。
+
+所管：オーダー。書き込み：UC-010。読み取り：UC-040、UC-058、UC-064。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| medical_institution_id | 医療機関 | Long | 19 | Not Null, Foreign Key (MEDICAL_INSTITUTION.id) |
+| name | 画面に出す名称 | String | 50 | Not Null |
+| method | 撮影の方法 | String | 20 | Not Null, Values: 単純撮影, 特殊撮影, 造影剤使用撮影, 乳房撮影, 透視, CT, MRI |
+| performance | 性能（例：「16 列以上 64 列未満」） | String | 50 | Optional |
+| is_digital | デジタル撮影で、画像を電子媒体に保存するか | Boolean | 1 | Not Null |
+| facility_notation | その性能の点数に必要な届出の略称 | String | 50 | Optional |
+| display_order | 表示の順番 | Integer | 10 | Not Null, Min: 0, Max: 9999 |
+| valid_from | 開始日 | Date | - | Optional |
+| valid_to | 終了日 | Date | - | Optional |
+
+#### Constraints
+
+- CT と MRI には性能が必要である。使える値は `docs/score-references.md` の第 4 節とする
+
+### IMAGING_OPTION ※
+
+照射オーダーで選ぶ部位、方向、条件。
+
+所管：オーダー。書き込み：UC-010。読み取り：UC-040、UC-058、UC-064。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| medical_institution_id | 医療機関 | Long | 19 | Not Null, Foreign Key (MEDICAL_INSTITUTION.id) |
+| kind | 種類 | String | 10 | Not Null, Values: 部位, 方向, 条件 |
+| method | どの撮影の方法で使うか。空ならすべて | String | 20 | Optional, Values: 単純撮影, 特殊撮影, 造影剤使用撮影, 乳房撮影, 透視, CT, MRI |
+| name | 名称 | String | 100 | Not Null |
+| diagnosis_class | 写真診断の区分。部位だけに入る | String | 30 | Optional, Values: 頭部・胸部・腹部・脊椎, その他 |
+| part_group | 同一の部位とみなすまとまりの名前。空なら、その部位だけ | String | 50 | Optional |
+| has_laterality | 左右があるか | Boolean | 1 | Not Null |
+| display_order | 表示の順番 | Integer | 10 | Not Null, Min: 0, Max: 9999 |
+| valid_from | 開始日 | Date | - | Optional |
+| valid_to | 終了日 | Date | - | Optional |
+
+#### Constraints
+
+- 部位には、写真診断の区分が必要である
 
 ### LAB_TEST_MASTER
 
@@ -1335,7 +1449,12 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
 | patient_id | 患者 | Long | 19 | Not Null, Foreign Key (PATIENT.id) |
 | declared_on | 日付 | Date | - | Not Null |
+| insurance_kind | 保険の種類 ※ | String | 20 | Optional, Values: 社保, 国保, 後期, その他, わからない |
 | insurer_name | 保険者の名称 | String | 200 | Optional |
+| employer_name | 事業所名 ※ | String | 200 | Optional |
+| address | 住所。複数あるときは 1 行に一つ書く ※ | String | 1000 | Optional |
+| phone | 連絡先 ※ | String | 50 | Optional |
+| contacted_on | 患者に連絡した日 ※ | Date | - | Optional |
 | content | 記入された内容 | String | 1000 | Not Null |
 | is_oral | 口頭で確認したか | Boolean | 1 | Not Null |
 | resolved_at | 資格を確認できた日時 | DateTime | - | Optional |
@@ -2112,6 +2231,28 @@ Rp の中の薬品または器材。
 
 - 「―」には理由が必要
 
+### PATIENT_PREGNANCY_ANSWER ※
+
+妊娠と授乳についての回答。確かめるたびに 1 件ずつ足す。
+
+所管：オーダー。書き込み：UC-035。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| patient_id | 患者 | Long | 19 | Not Null, Foreign Key (PATIENT.id) |
+| answered_on | 回答した日 | Date | - | Not Null |
+| pregnancy | 妊娠 | String | 20 | Not Null, Values: していない, 妊娠中, 可能性がある |
+| is_lactating | 授乳中か | Boolean | 1 | Not Null |
+| method | 確かめた方法 | String | 20 | Not Null, Values: 問診票, 口頭, 母子健康手帳, 診療録 |
+| recorded_by | 入力した職員 | Long | 19 | Not Null, Foreign Key (STAFF.id) |
+| recorded_at | 日時 | DateTime | - | Not Null |
+
+#### Constraints
+
+- 女性の患者だけに登録できる
+- 登録した回答は変えられない。間違いは、新しい回答を足して直す
+
 ### ELECTRONIC_PRESCRIPTION
 
 電子処方箋管理サービスに登録する処方情報。
@@ -2158,23 +2299,30 @@ Rp の中の薬品または器材。
 
 照射オーダーの内容。
 
-所管：オーダー。書き込み：UC-040。読み取り：UC-075。
+所管：オーダー。書き込み：UC-040。読み取り：UC-058、UC-064、UC-075。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
 | id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
 | order_id | オーダー | Long | 19 | Not Null, Unique, Foreign Key (ORDER.id) |
-| modality | 装置 | String | 50 | Not Null |
-| body_part | 部位 | String | 100 | Not Null |
+| imaging_device_id | 選んだ装置。古いオーダーは空 ※ | Long | 19 | Optional, Foreign Key (IMAGING_DEVICE.id) |
+| modality | 装置。選んだときの名称を残す | String | 50 | Not Null |
+| body_part_option_id | 選んだ部位。古いオーダーは空 ※ | Long | 19 | Optional, Foreign Key (IMAGING_OPTION.id) |
+| body_part | 部位。選んだときの名称を残す | String | 100 | Not Null |
 | laterality | 左右 | String | 10 | Optional, Values: 右, 左, 両側 |
+| directions | 方向。複数のときは「、」でつなぐ ※ | String | 200 | Optional |
+| image_count | 枚数。エックス線だけに入る（BR-257） ※ | Integer | 10 | Optional, Min: 1, Max: 99 |
 | condition | 撮影条件 | String | 200 | Optional |
+| contrast_method | 造影の方法（BR-258） ※ | String | 20 | Optional, Values: 点滴注射, 動脈注射, 注腸, その他の注入, 嚥下造影, 手技なし |
+| contrast_medicine_id | 造影剤。CT と MRI では、入っていれば造影ありとみなす ※ | Long | 19 | Optional, Foreign Key (FACILITY_MEDICINE.id) |
+| contrast_quantity | 造影剤の量（院内の単位） ※ | Decimal | 10,3 | Optional, Min: 0, Max: 999999 |
 | supplement | 補足 | String | 500 | Optional |
 
 ### REHABILITATION_ORDER_DETAIL
 
 リハビリオーダーの内容。
 
-所管：オーダー。書き込み：UC-041。読み取り：UC-052、UC-075。
+所管：オーダー。書き込み：UC-041。読み取り：UC-052、UC-064、UC-075。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -2195,9 +2343,9 @@ Rp の中の薬品または器材。
 | goal | 治療方針・ゴール | String | 1000 | Optional |
 | location | 実施場所 | String | 100 | Optional |
 | plan_evaluated_on | 計画評価の実施日 | Date | - | Optional |
-| addition_target | 加算の対象 | String | 50 | Optional, Values: 早期リハ, 初期, 急性期リハ, 対象外 |
-| acute_state | 急性期リハビリテーション加算の対象となる状態 | String | 100 | Optional |
-| addition_start_date | 加算の起算日 | Date | - | Optional |
+| addition_target | 早期、初期、急性期、休日の加算の対象か。外来では空。四つは同時に付くので、一つだけを選ぶ形にしない ※ | String | 50 | Optional, Values: 対象, 対象外 |
+| addition_start_reason | 加算の起算日の種別 ※ | String | 20 | Optional, Values: 発症日, 手術日, 急性増悪日 |
+| addition_start_date | 加算の起算日（心大血管と呼吸器では、7 日目を数えるもとの日。BR-259） | Date | - | Optional |
 | early_addition_admission_date | 早期加算に使う入院日。加算の起算日が 2026-06-01 以降のときは必須 | Date | - | Optional |
 | previous_admission_date | 転院前の入院日 | Date | - | Optional |
 | is_transferred_in | 転院前のリハビリを引き継ぐか | Boolean | 1 | Not Null |
@@ -2205,7 +2353,28 @@ Rp の中の薬品または器材。
 #### Constraints
 
 - 実施記録があるときは取り消せない
+- 加算の対象のときは、加算の起算日と種別が必要である ※
 - 診断名を変えた後、会計に取り込み済みのコメントは自動では更新されない
+
+### REHABILITATION_ACUTE_PERIOD ※
+
+急性期リハビリテーション加算の対象の状態と、その期間。一つのオーダーにいくつでも登録できる。
+
+所管：オーダー。書き込み：UC-041。読み取り：UC-064。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| order_id | リハビリオーダー | Long | 19 | Not Null, Foreign Key (ORDER.id) |
+| state | 状態の記号（BR-261） | String | 5 | Not Null, Values: ア, イ, ウ, エ |
+| is_suspected | 感染症の疑いか。状態がエのときだけ使い、開始日だけを対象にする | Boolean | 1 | Not Null |
+| started_on | 開始日 | Date | - | Not Null |
+| ended_on | 終了日 | Date | - | Optional |
+
+#### Constraints
+
+- 終了日は開始日より前にできない
+- 同じオーダーの同じ状態は、期間が重ならない
 
 ### MEAL_ORDER_DETAIL
 
@@ -2219,20 +2388,20 @@ Rp の中の薬品または器材。
 | order_id | オーダー | Long | 19 | Not Null, Unique, Foreign Key (ORDER.id) |
 | start_timing | どの食事から始めるか | String | 5 | Not Null, Values: 朝, 昼, 夕 |
 | end_timing | どの食事まで続けるか | String | 5 | Optional, Values: 朝, 昼, 夕 |
-| diet_type | 治療食 | String | 100 | Optional |
+| diet_item_id | 治療食。名称は項目のマスターから表示する ※ | Long | 19 | Optional, Foreign Key (MEAL_ITEM.id) |
 | special_diet_kind | 特別食加算の種類 | String | 30 | Optional, Values: 治療食, 要嚥下調整食 |
 | special_diet_disease | 特別食の根拠となる疾病 ※ | String | 100 | Optional |
 | is_only_tube_product | 市販の流動食だけを使うか（1 食の金額が異なる） ※ | Boolean | 1 | Not Null |
-| staple_food | 主食 | String | 100 | Optional |
-| side_dish | 副食 | String | 100 | Optional |
-| tube_feeding | 経管食 | String | 100 | Optional |
-| drink | 飲料 | String | 100 | Optional |
+| staple_item_id | 主食。名称は項目のマスターから表示する ※ | Long | 19 | Optional, Foreign Key (MEAL_ITEM.id) |
+| side_item_id | 副食。名称は項目のマスターから表示する ※ | Long | 19 | Optional, Foreign Key (MEAL_ITEM.id) |
+| tube_item_id | 経管食。名称は項目のマスターから表示する ※ | Long | 19 | Optional, Foreign Key (MEAL_ITEM.id) |
+| drink_item_id | 飲料。名称は項目のマスターから表示する ※ | Long | 19 | Optional, Foreign Key (MEAL_ITEM.id) |
 | caution | 注意事項 | String | 500 | Optional |
 | is_ended_by_discharge | 退院によって終了日を入れたか。退院を取り消すと、終了日を空に戻す ※ | Boolean | 1 | Not Null |
 
 #### Constraints
 
-- 主食、副食、経管食、飲料から一つ以上が必要
+- 主食、副食、経管食、飲料から一つ以上が必要。「なし」の項目は数えない
 
 ### ACCOUNTING_REQUEST_ITEM
 
@@ -2259,13 +2428,14 @@ Rp の中の薬品または器材。
 
 輸血オーダーの内容（Henry では試作のみ）。
 
-所管：オーダー。書き込み：UC-044。読み取り：UC-015、UC-075。
+所管：オーダー。書き込み：UC-044。読み取り：UC-015、UC-058、UC-064、UC-075。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
 | id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
 | order_id | オーダー | Long | 19 | Not Null, Unique, Foreign Key (ORDER.id) |
-| product | 血液製剤 | String | 100 | Not Null |
+| facility_medicine_id | 選んだ血液製剤。古いオーダーは空 ※ | Long | 19 | Optional, Foreign Key (FACILITY_MEDICINE.id) |
+| product | 血液製剤。選んだときの名称を残す | String | 100 | Not Null |
 | units | 単位数 | Integer | 10 | Not Null, Min: 1, Max: 99 |
 | blood_type_confirmed | 血液型が確定しているか | Boolean | 1 | Not Null |
 | is_emergency | 緊急かどうか | Boolean | 1 | Not Null |
@@ -2342,7 +2512,7 @@ Rp の中の薬品または器材。
 
 患者が放射線や検査などの部門に来たときの受付。
 
-所管：オーダー。書き込み：UC-051。読み取り：UC-064、UC-075。
+所管：オーダー。書き込み：UC-051。読み取り：UC-058、UC-064、UC-075。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|

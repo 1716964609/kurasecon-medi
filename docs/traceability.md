@@ -16,19 +16,19 @@
 | 領域 | 要求 | ユースケース | 業務ルール | エンティティ | 主なモジュール |
 |---|---|---|---|---|---|
 | 医療機関・アカウント | FR-001～003 | UC-001～003 | BR-001～008 | 5 | カルテ |
-| 国のマスター・算定ルール | FR-004～010 | UC-004～009 | BR-009～017 | 20 | レセコン |
-| 院内マスター | FR-011～015 | UC-010～013 | BR-018～023、BR-240 | 17 | オーダー |
+| 国のマスター・算定ルール | FR-004～010 | UC-004～009 | BR-009～017、BR-265 | 21 | レセコン |
+| 院内マスター | FR-011～015 | UC-010～013 | BR-018～023、BR-240、BR-252～254 | 20 | オーダー |
 | 患者・受付 | FR-016～018、FR-130 | UC-014～016、UC-074 | BR-024～031、BR-220～224、BR-233～234 | 6 | カルテ |
-| 保険・資格 | FR-019～031 | UC-017～021 | BR-032～047 | 12 | カルテ |
+| 保険・資格 | FR-019～031 | UC-017～021 | BR-032～047、BR-255 | 12 | カルテ |
 | 入退院 | FR-032～037、FR-133 | UC-022～026、UC-077 | BR-048～056、BR-246～249 | 6 | カルテ |
 | 電子カルテ | FR-038～053 | UC-027～033 | BR-057～076、BR-235～236、BR-251 | 19 | カルテ |
-| オーダー | FR-054～070 | UC-034～047 | BR-077～121、BR-237 | 14 | オーダー |
+| オーダー | FR-054～070 | UC-034～047 | BR-077～121、BR-237、BR-256～264 | 16 | オーダー |
 | 実施・部門 | FR-071～077、FR-131、FR-132 | UC-048～052、UC-075、UC-076 | BR-122～133、BR-225～232、BR-238～239、BR-241～245、BR-250 | 6 | オーダー |
 | 施設基準 | FR-078～084 | UC-053～056 | BR-134～145 | 6 | レセコン |
-| 外来会計 | FR-085～099 | UC-057～062 | BR-146～172 | 14 | レセコン |
-| 入院会計 | FR-100～119 | UC-063～067 | BR-173～196 | 8 | レセコン |
+| 外来会計 | FR-085～099 | UC-057～062 | BR-146～172、BR-266～268 | 14 | レセコン |
+| 入院会計 | FR-100～119 | UC-063～067 | BR-173～196、BR-269 | 8 | レセコン |
 | レセプト・請求 | FR-120～129 | UC-068～073 | BR-197～219 | 12 | レセコン |
-| 合計 | 133 | 77 | 251 | 145 | － |
+| 合計 | 133 | 77 | 269 | 151 | － |
 
 このほかに、非機能要求が 46 件、制約が 41 件ある。
 
@@ -42,13 +42,13 @@
 | FR-002 | アカウントと権限 | UC-002 | STAFF、STAFF_PERMISSION | カルテ | － | 提供済み |
 | FR-003 | ログイン | UC-003 | STAFF | カルテ | － | 提供済み |
 | FR-004 | 国のマスターの取り込み | UC-004 | SCORE_TABLE_REVISION、MEDICAL_PROCEDURE_MASTER、MEDICINE_MASTER、EQUIPMENT_MASTER、COMMENT_MASTER、DISEASE_MASTER | カルテ、オーダー、レセコン | － | 提供済み |
-| FR-005 | 種類ごとのルール登録※ | UC-005 | CALCULATION_RULE、MEDICAL_PROCEDURE_MASTER | オーダー、レセコン | － | 未提供 |
+| FR-005 | 種類ごとのルール登録※ | UC-005 | CALCULATION_RULE、ORDER_COST_RULE、MEDICAL_PROCEDURE_MASTER | オーダー、レセコン | － | 未提供 |
 | FR-006 | どの日のルールを使うかの判断※ | UC-005 | CALCULATION_RULE | レセコン | － | 未提供 |
 | FR-007 | 自己負担と特別の料金の基準の更新※ | UC-006 | COPAYMENT_LIMIT、MEAL_FEE、OTC_SIMILAR_MEDICINE、OTC_EXEMPT_INDICATION、LONG_LISTED_MEDICINE | オーダー、レセコン | － | 未提供 |
 | FR-008 | 公費制度の登録※ | UC-007 | PUBLIC_SUBSIDY、PUBLIC_SUBSIDY_BURDEN_RULE | カルテ | － | 未提供 |
 | FR-009 | DPC マスターの更新※ | UC-008 | DPC_CLASSIFICATION、DPC_DEFINITION、DPC_HOSPITAL_COEFFICIENT、CODING_CHECK_RULE | レセコン | － | 未提供 |
 | FR-010 | 計算例との照合後の確定※ | UC-009 | SCORE_TABLE_REVISION | レセコン | － | 未提供 |
-| FR-011 | 院内マスター | UC-010 | MEDICINE_MASTER、EQUIPMENT_MASTER、NON_INSURED_SERVICE、DEPARTMENT | カルテ、オーダー | － | 提供済み |
+| FR-011 | 院内マスター | UC-010 | MEDICINE_MASTER、EQUIPMENT_MASTER、NON_INSURED_SERVICE、DEPARTMENT、MEAL_ITEM、IMAGING_DEVICE、IMAGING_OPTION | カルテ、オーダー | － | 提供済み |
 | FR-012 | 採用薬マスター | UC-010 | FACILITY_MEDICINE | オーダー | － | 提供済み |
 | FR-013 | 検査マスター | UC-011 | LAB_TEST_MASTER | オーダー | － | 限定提供 |
 | FR-014 | 改定時のセット点検 | UC-012 | SCORE_TABLE_REVISION | レセコン | － | 提供済み |
@@ -93,17 +93,17 @@
 | FR-052 | 音声による記録の作成 | UC-032 | AI_DRAFT、MEASUREMENT_RECORD | カルテ | － | 提供済み |
 | FR-053 | サマリーの自動作成 | UC-033 | AI_DRAFT | カルテ | － | 提供済み |
 | FR-054 | 処方オーダー | UC-034 | ORDER、ORDER_RP、ORDER_RP_ITEM、ORDER_RP_TIMING、DOSAGE_USAGE、STAFF | カルテ、オーダー | － | 提供済み |
-| FR-055 | OTC 類似薬の費用の判断※ | UC-035 | OTC_SIMILAR_JUDGEMENT、OTC_SIMILAR_MEDICINE、OTC_EXEMPT_INDICATION | オーダー | － | 未提供 |
+| FR-055 | OTC 類似薬の費用の判断※ | UC-035 | OTC_SIMILAR_JUDGEMENT、OTC_SIMILAR_MEDICINE、OTC_EXEMPT_INDICATION、PATIENT_PREGNANCY_ANSWER | オーダー | － | 未提供 |
 | FR-056 | 電子処方箋 | UC-036 | ELECTRONIC_PRESCRIPTION | オーダー | 電子処方箋管理サービス、HPKI 認証 | 提供済み |
 | FR-057 | 注射オーダー | UC-037 | ORDER_RP | オーダー | － | 提供済み |
 | FR-058 | 検体検査オーダー | UC-038 | LAB_TEST_ORDER_ITEM、LAB_TEST_GROUP、LAB_TEST_GROUP_MEMBER | オーダー | － | 提供済み |
 | FR-059 | 生体検査オーダー | UC-039 | PHYSIOLOGICAL_ORDER_ITEM | オーダー | － | 提供済み |
 | FR-060 | 日付未定オーダー | UC-039、UC-046、UC-047 | ORDER | オーダー | － | 提供済み |
-| FR-061 | 照射オーダー | UC-040 | IMAGING_ORDER_DETAIL | オーダー | － | 提供済み |
-| FR-062 | リハビリオーダー | UC-041 | REHABILITATION_ORDER_DETAIL、ORDER_STATUS_HISTORY | オーダー | － | 提供済み |
-| FR-063 | 食事オーダー | UC-042 | MEAL_ORDER_DETAIL | オーダー | － | 提供済み |
+| FR-061 | 照射オーダー | UC-040 | IMAGING_ORDER_DETAIL、IMAGING_DEVICE、IMAGING_OPTION | オーダー | － | 提供済み |
+| FR-062 | リハビリオーダー | UC-041 | REHABILITATION_ORDER_DETAIL、REHABILITATION_ACUTE_PERIOD、ORDER_STATUS_HISTORY | オーダー | － | 提供済み |
+| FR-063 | 食事オーダー | UC-042 | MEAL_ORDER_DETAIL、MEAL_ITEM | オーダー | － | 提供済み |
 | FR-064 | 会計依頼（実施実績） | UC-043 | ACCOUNTING_REQUEST_ITEM | オーダー | － | 提供済み |
-| FR-065 | 輸血オーダー | UC-044 | TRANSFUSION_ORDER_DETAIL | オーダー | － | 未提供 |
+| FR-065 | 輸血オーダー | UC-044 | TRANSFUSION_ORDER_DETAIL、FACILITY_MEDICINE | オーダー | － | 未提供 |
 | FR-066 | オーダーセット | UC-012、UC-045 | ORDER_SET、ORDER_SET_ITEM、ORDER_SET_FOLDER | オーダー | － | 提供済み |
 | FR-067 | 代行入力の承認 | UC-046 | ORDER_STATUS_HISTORY、CONFIRMATION_REQUEST | カルテ、オーダー | － | 提供済み |
 | FR-068 | オーダーの受諾 | UC-046 | ORDER_STATUS_HISTORY | オーダー | － | 提供済み |
@@ -126,7 +126,7 @@
 | FR-083 | 期限と再届出の通知※ | UC-055 | FACILITY_TASK | レセコン | － | 未提供 |
 | FR-084 | 届出台帳※ | UC-056 | FACILITY_STANDARD | レセコン | － | 未提供 |
 | FR-085 | 保険外費用の同意※ | UC-057 | UNINSURED_CONSENT | レセコン | － | 未提供 |
-| FR-086 | 診察終了後の自動計算 | UC-058 | SESSION_ACCOUNTING、COST_SYNC_REQUEST、COST_INVOCATION | レセコン | － | 提供済み |
+| FR-086 | 診察終了後の自動計算 | UC-058 | SESSION_ACCOUNTING、COST_SYNC_REQUEST、COST_INVOCATION、ORDER_COST_RULE | レセコン | － | 提供済み |
 | FR-087 | 未取込と変更済みの表示 | UC-058 | ACCOUNTING_PROBLEM_REPORT、COST_SYNC_CONFLICT | レセコン | － | 提供済み |
 | FR-088 | 会計の手動修正 | UC-058 | CALCULATION_UNIT、CALCULATION_ITEM | レセコン | － | 提供済み |
 | FR-089 | 自動加算と算定漏れ・誤算定の確認 | UC-058 | CALCULATION_RULE、ORDER_RP、DISEASE_MASTER、CALCULATION_ITEM、COMMENT_MASTER | カルテ、オーダー、レセコン | － | 提供済み |
@@ -144,7 +144,7 @@
 | FR-101 | 退院月の差額調整※ | UC-063 | DPC_MONTHLY_AMOUNT | レセコン | － | 未提供 |
 | FR-102 | 病名の点検※ | UC-063 | CODING_CHECK_RULE | レセコン | － | 未提供 |
 | FR-103 | 病名の役割の区別※ | UC-063 | PATIENT_DISEASE | カルテ | － | 未提供 |
-| FR-104 | 毎日の自動取り込み | UC-064 | COST_SYNC_REQUEST、COST_SYNC_JOB_ENTRY | レセコン | － | 提供済み |
+| FR-104 | 毎日の自動取り込み | UC-064 | COST_SYNC_REQUEST、COST_SYNC_JOB_ENTRY、ORDER_COST_RULE、REHABILITATION_ACUTE_PERIOD | レセコン | － | 提供済み |
 | FR-105 | 入院料の自動算定 | UC-064 | FACILITY_STANDARD、CALCULATION_RULE | レセコン | － | 提供済み |
 | FR-106 | 室料差額 | UC-064 | ROOM、NON_INSURED_SERVICE | カルテ、オーダー | － | 提供済み |
 | FR-107 | 食事と生活療養の費用※ | UC-064 | MEAL_FEE、MEAL_ORDER_DETAIL | オーダー、レセコン | － | 未提供 |
@@ -180,12 +180,12 @@
 | UC-002 | アカウントと権限を管理する | 6 | 2 | BR-002～006 | 2 | UC-001 |
 | UC-003 | ログインする | 4 | 3 | BR-007～008 | 0 | UC-002 |
 | UC-004 | 国のマスターを取り込む | 4 | 2 | BR-009 | 6 | － |
-| UC-005 | 算定ルールを登録する※ | 6 | 3 | BR-010～011 | 3 | UC-004 |
+| UC-005 | 算定ルールを登録する※ | 6 | 4 | BR-010～011、BR-265 | 4 | UC-004 |
 | UC-006 | 自己負担と特別の料金の基準を更新する※ | 6 | 2 | BR-012 | 5 | UC-004 |
 | UC-007 | 公費制度を登録する※ | 6 | 3 | BR-013 | 2 | － |
 | UC-008 | DPC マスターを更新する※ | 4 | 2 | BR-014 | 4 | UC-001 |
 | UC-009 | 公式の計算例で版を確定する※ | 4 | 2 | BR-015～017 | 1 | UC-005～006、UC-008 |
-| UC-010 | 院内マスターを管理する | 6 | 1 | BR-018 | 8 | UC-001、UC-004 |
+| UC-010 | 院内マスターを管理する | 6 | 1 | BR-018、BR-252～254 | 11 | UC-001、UC-004 |
 | UC-011 | 検査項目を管理する | 6 | 2 | BR-019～020、BR-240 | 3 | UC-004 |
 | UC-012 | テンプレートとセットを管理する | 6 | 1 | BR-021 | 4 | UC-004 |
 | UC-013 | 定期処方の締切を設定する | 6 | 1 | BR-022～023 | 3 | UC-001～002 |
@@ -193,7 +193,7 @@
 | UC-015 | 患者ファイルを保存する | 6 | 3 | BR-028～029、BR-234 | 1 | UC-010、UC-014 |
 | UC-016 | 外来患者を受け付ける | 6 | 2 | BR-030～031 | 1 | UC-010、UC-014 |
 | UC-017 | 保険資格を確認する | 5 | 4 | BR-032～034 | 3 | UC-014 |
-| UC-018 | 資格情報がないまま受け付ける※ | 6 | 1 | BR-035～036 | 3 | UC-014 |
+| UC-018 | 資格情報がないまま受け付ける※ | 6 | 1 | BR-035～036、BR-255 | 3 | UC-014 |
 | UC-019 | 医療保険を登録する | 6 | 4 | BR-037～039 | 3 | UC-014 |
 | UC-020 | 公費を登録する | 6 | 5 | BR-040～044 | 4 | UC-007、UC-019 |
 | UC-021 | 限度額、減免、介護保険を登録する | 6 | 2 | BR-045～047 | 3 | UC-014 |
@@ -210,16 +210,16 @@
 | UC-032 | 音声から記録を作成する | 8 | 2 | BR-073～075 | 4 | UC-014、UC-030 |
 | UC-033 | サマリーを作成する | 6 | 1 | BR-076 | 2 | UC-027～028 |
 | UC-034 | 処方を出す | 8 | 7 | BR-077～086 | 5 | UC-002、UC-010、UC-013、UC-016、UC-023 |
-| UC-035 | OTC 類似薬の費用を判断する※ | 6 | 4 | BR-087～092 | 1 | UC-006、UC-034 |
+| UC-035 | OTC 類似薬の費用を判断する※ | 6 | 5 | BR-087～092、BR-256 | 2 | UC-006、UC-034 |
 | UC-036 | 電子処方箋を発行する | 5 | 3 | BR-093～096 | 2 | UC-034 |
 | UC-037 | 注射をオーダーする | 6 | 2 | BR-097～098 | 7 | UC-010、UC-016、UC-023 |
 | UC-038 | 検体検査をオーダーする | 6 | 1 | BR-099 | 3 | UC-011、UC-016、UC-023 |
 | UC-039 | 生体検査をオーダーする | 6 | 1 | BR-100 | 3 | UC-004、UC-016、UC-023 |
-| UC-040 | 照射をオーダーする | 6 | 0 | BR-101 | 3 | UC-016、UC-023 |
-| UC-041 | リハビリをオーダーする | 6 | 3 | BR-102～105、BR-237 | 3 | UC-029 |
-| UC-042 | 食事をオーダーする | 6 | 2 | BR-106～108 | 3 | UC-023、UC-029 |
+| UC-040 | 照射をオーダーする | 6 | 1 | BR-101、BR-257～258 | 3 | UC-016、UC-023 |
+| UC-041 | リハビリをオーダーする | 6 | 3 | BR-102～105、BR-237、BR-259～262 | 4 | UC-029 |
+| UC-042 | 食事をオーダーする | 6 | 3 | BR-106～108、BR-263 | 3 | UC-023、UC-029 |
 | UC-043 | 会計依頼を登録する | 6 | 2 | BR-109 | 3 | UC-004、UC-010、UC-016、UC-023 |
-| UC-044 | 輸血をオーダーする | 4 | 2 | BR-110～111 | 3 | UC-015、UC-038 |
+| UC-044 | 輸血をオーダーする | 4 | 2 | BR-110～111、BR-264 | 3 | UC-015、UC-038 |
 | UC-045 | セットを使ってオーダーする | 6 | 2 | BR-112 | 4 | UC-012 |
 | UC-046 | オーダーを承認・受諾する | 6 | 4 | BR-113～116 | 5 | UC-034、UC-037～044 |
 | UC-047 | オーダーを変更・中止・取消する | 6 | 6 | BR-117～121 | 4 | UC-034、UC-037～044 |
@@ -233,13 +233,13 @@
 | UC-055 | 施設基準の実績を確認する※ | 5 | 3 | BR-140～141 | 3 | UC-005、UC-023、UC-053～054 |
 | UC-056 | 施設基準の届出を登録する※ | 6 | 3 | BR-142～145 | 1 | UC-005、UC-055 |
 | UC-057 | 保険外費用の同意を得る※ | 6 | 3 | BR-146～147 | 2 | UC-010、UC-023 |
-| UC-058 | 外来会計を算定する | 6 | 1 | BR-148～157 | 7 | UC-009、UC-019～021、UC-027、UC-056 |
+| UC-058 | 外来会計を算定する | 6 | 2 | BR-148～157、BR-266～268 | 7 | UC-009、UC-019～021、UC-027、UC-056 |
 | UC-059 | 外来会計を確定する | 4 | 5 | BR-158～159 | 6 | UC-058 |
 | UC-060 | 薬の特別の料金を徴収する※ | 6 | 3 | BR-160～166 | 2 | UC-035、UC-058 |
 | UC-061 | 外来費用を領収する | 6 | 6 | BR-167～170 | 2 | UC-010、UC-059 |
 | UC-062 | 複数回の外来を一括で精算する | 6 | 1 | BR-171～172 | 2 | UC-059 |
 | UC-063 | DPC 分類を決定する※ | 6 | 4 | BR-173～177 | 3 | UC-008、UC-023、UC-029 |
-| UC-064 | 入院費用を毎日取り込む | 5 | 3 | BR-178～183 | 9 | UC-001、UC-006、UC-009、UC-023、UC-030、UC-037、UC-042、UC-056 |
+| UC-064 | 入院費用を毎日取り込む | 5 | 3 | BR-178～183、BR-269 | 9 | UC-001、UC-006、UC-009、UC-023、UC-030、UC-037、UC-042、UC-056 |
 | UC-065 | コストカレンダーを編集する | 8 | 4 | BR-184～189 | 8 | UC-064 |
 | UC-066 | 入院請求を作成する | 6 | 5 | BR-190～193 | 4 | UC-006、UC-020～021、UC-065 |
 | UC-067 | 入院費用を領収する | 6 | 3 | BR-194～196 | 4 | UC-010、UC-066 |

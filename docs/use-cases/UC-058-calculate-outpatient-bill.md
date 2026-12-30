@@ -11,7 +11,7 @@
 | 状態 | In Progress |
 | 対応する要求 | FR-086 診察終了後の自動計算、FR-087 未取込と変更済みの表示、FR-088 会計の手動修正、FR-089 自動加算と算定漏れ・誤算定の確認 |
 | 書き込むエンティティ | COST_SYNC_REQUEST、COST_INVOCATION、COST_SYNC_CONFLICT、SESSION_ACCOUNTING、CALCULATION_UNIT、CALCULATION_ITEM、ACCOUNTING_PROBLEM_REPORT |
-| 読み取るエンティティ | SCORE_TABLE_REVISION、MEDICAL_PROCEDURE_MASTER、MEDICINE_MASTER、EQUIPMENT_MASTER、COMMENT_MASTER、DISEASE_MASTER、CALCULATION_RULE、COPAYMENT_LIMIT、PATIENT、SESSION、INSURANCE_COMBINATION、PATIENT_CEILING_AMOUNT_APPLICATION、CLINICAL_DOCUMENT、PATIENT_DISEASE、ORDER、ORDER_RP、FACILITY_STANDARD、CALCULATION_HISTORY |
+| 読み取るエンティティ | SCORE_TABLE_REVISION、MEDICAL_PROCEDURE_MASTER、MEDICINE_MASTER、EQUIPMENT_MASTER、COMMENT_MASTER、DISEASE_MASTER、CALCULATION_RULE、COPAYMENT_LIMIT、PATIENT、SESSION、INSURANCE_COMBINATION、PATIENT_CEILING_AMOUNT_APPLICATION、CLINICAL_DOCUMENT、PATIENT_DISEASE、ORDER、ORDER_RP、FACILITY_STANDARD、CALCULATION_HISTORY、ORDER_COST_RULE、IMAGING_ORDER_DETAIL、IMAGING_DEVICE、IMAGING_OPTION、TRANSFUSION_ORDER_DETAIL、FACILITY_MEDICINE、DEPARTMENT_RECEPTION |
 
 ## 事前条件
 
@@ -33,6 +33,12 @@
 1. 職員は項目ごとに保険組合せを指定する
 2. 手順 6 に戻る
 
+**A2：照射または輸血のオーダーに当てはまる診療行為がない**（手順 2）
+
+1. システムは黄の問題として、どのオーダーの何が当てはまらないかを示す
+2. 職員は項目を手で足す
+3. 手順 6 に戻る
+
 ## 事後条件
 
 - 成功：点数と自己負担額が算出され、確定できる
@@ -50,3 +56,6 @@
 - **BR-155 多剤投与**：内服薬が 7 種類以上のとき減算する。14 日以内の臨時の投薬は数えない
 - **BR-156 コメントだけの算定単位**：摘要欄にだけ送り、実日数には数えない
 - **BR-157 特定疾患療養管理料**：初診日から 1 か月以内は 0 点で表示する。同じ月の 3 回目以降は自動で算定しない
+- **BR-266 エックス線の費用**：写真診断、撮影、造影剤の注入、電子画像管理加算を、一つの算定単位にする。写真診断と撮影は、1 枚目を所定点数、2～5 枚目を 100 分の 50 とし、6 枚目からは算定しない。特殊撮影と乳房撮影は、枚数によらず一連で 1 回とする。同じ日に同じ部位を同じ方法で撮った分は、方向が違っても枚数をまとめて数える。「両側」のオーダーは左右をまとめて数え、右と左の別々のオーダーは別の部位とする。同じ部位で撮影の方法が 2 種類以上のときは、2 種類目からの写真診断を 100 分の 50 とし、電子画像管理加算は主たる撮影だけに付ける。部門で実施済みの照射だけを算定する
+- **BR-267 CT と MRI の費用**：装置の性能に合う点数を、届出があるときだけ算定する。造影剤を使えば造影剤使用加算を付け、注入の費用は別に算定しない。コンピューター断層診断は、CT と MRI、入院と外来を合わせて月 1 回とし、その月の最初の撮影日に付ける。同じ月の 2 回目からは、CT と MRI を合わせて数え、撮影を 100 分の 80 とする。造影剤使用加算などには割合を掛けない
+- **BR-268 輸血の費用**：赤血球、全血、血小板は保存血液輸血とし、1 日に注入した量と、原材料になった血液の量の、少ないほうを 200 mL ごとに数える。一連の輸血の最初の 200 mL が 1 回目、残りが 2 回目以降になる。血漿の製剤は薬価だけを付け、注射の手技は職員が足すように黄で知らせる。製剤の薬価は別に加える。輸血の説明の文書がないときは黄で知らせる。血液型、不規則抗体、交叉試験などの検査の加算は、行った検査を職員が確かめて足すように、青で知らせる

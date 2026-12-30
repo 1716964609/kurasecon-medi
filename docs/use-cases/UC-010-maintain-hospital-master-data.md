@@ -10,7 +10,7 @@
 | ゴール | 画面に自院で使う項目だけが表示される |
 | 状態 | In Progress |
 | 対応する要求 | FR-011 院内マスター、FR-012 採用薬マスター |
-| 書き込むエンティティ | DEPARTMENT、VISIT_PURPOSE、PAYMENT_METHOD、NON_INSURED_SERVICE、NURSING_PROBLEM、PATIENT_FILE_FOLDER、FACILITY_MEDICINE、DOSAGE_USAGE |
+| 書き込むエンティティ | DEPARTMENT、VISIT_PURPOSE、PAYMENT_METHOD、NON_INSURED_SERVICE、NURSING_PROBLEM、PATIENT_FILE_FOLDER、FACILITY_MEDICINE、DOSAGE_USAGE、MEAL_ITEM、IMAGING_DEVICE、IMAGING_OPTION |
 | 読み取るエンティティ | MEDICAL_INSTITUTION、MEDICINE_MASTER、EQUIPMENT_MASTER |
 
 ## 事前条件
@@ -19,7 +19,7 @@
 
 ## 主成功シナリオ
 
-1. 担当者は医薬品、用法、検査、保険外診療などを選ぶ。
+1. 担当者は医薬品、用法、検査、食事の項目、撮影の装置と選択肢、保険外診療などを選ぶ。
 2. システムは自院の登録内容を表示する。
 3. 担当者は追加、変更、または有効期間の設定を行う。
 4. システムは期間とコードを検査する。
@@ -42,3 +42,6 @@
 ## 業務ルール
 
 - **BR-018 過去を変えない**：マスターが変わっても、過去の診療録は当時の内容を表示し続ける。例外は食事の項目の改名で、過去の表示も変わる
+- **BR-252 食事の項目**：治療食、主食、副食、経管食、飲料の五つに分けて登録する。名称を変えると、過去の食事オーダーの表示も変わる。過去の表示を残したいときは、新しい項目を足し、古い項目の有効期間を終わらせる。治療食の項目には、特別食加算の対象かどうかを付ける
+- **BR-253 撮影の装置と選択肢※**：装置には、撮影の方法、性能、デジタルかどうか、必要な届出を付ける。部位、方向、条件の選択肢は、撮影の方法ごとに登録する。部位には、写真診断の区分、左右があるか、同一の部位とみなすまとまりを付ける。最初の一覧は [点数と計算の根拠](../score-references.md) の第 3 節とし、病院が変えられる
+- **BR-254 血液製剤※**：採用薬が血液製剤のときは、製剤の種類、1 袋の単位数、1 袋の容量、1 袋の原材料になった血液の量を付ける。輸血の費用はこの値から計算する（BR-268）
