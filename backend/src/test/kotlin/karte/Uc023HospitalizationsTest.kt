@@ -61,11 +61,28 @@ class Uc023HospitalizationsTest : HenryTest() {
         val clinic = clinic()
         val id = clinic.admit(clinic.patient(), clinic.doctor())
         drainQueue()
-        clinic.admin.refused("cancelHospitalization", "id" to id)
+        val refusal = clinic.admin.refused("cancelHospitalization", "id" to id)
+        assertRule("BR-279", refusal)
+        assertEquals("コストカレンダー（2026-06）が残っています。先に、医事課がコストカレンダーを削除してください", refusal.reasons.single())
         val calendar = clinic.admin.query("costCalendars", "hospitalizationId" to id, select = "id")[0].recordId
         clinic.admin.mutate("deleteCostCalendar", "id" to calendar)
         clinic.admin.mutate("cancelHospitalization", "id" to id)
         assertEquals("NOT_FOUND", clinic.admin.refusedQuery("hospitalization", "id" to id, select = select).code)
+    }
+
+    @Test
+    fun `BR-279 入院を取り消せないときは、残っている記録を、すべてまとめて知らせる`() {
+        val clinic = clinic()
+        val doctor = clinic.doctor()
+        val id = clinic.admit(clinic.patient(), doctor, "2026-06-10")
+        val visit = mapOf("visitedOn" to "2026-06-15", "institutionName" to "架空眼科", "institutionCode" to "9999999", "departmentName" to "眼科", "reason" to "架空の専門的な検査")
+        clinic.admin.mutate("registerOutsideVisit", "hospitalizationId" to id, "input" to visit, select = "outsideVisit { id }")
+        doctor.mutate("orderImaging", "header" to mapOf("hospitalizationId" to id), "input" to clinic.imagingInput(), select = "order { id }")
+        drainQueue()
+        val reasons = clinic.admin.refused("cancelHospitalization", "id" to id).reasons
+        assertEquals(listOf("コストカレンダー", "オーダー", "他院の受診").toSet(), listOf("コストカレンダー", "オーダー", "他院の受診").filter { name -> reasons.any { name in it } }.toSet())
+        assertEquals(3, reasons.size)
+        assertEquals("入院中", clinic.admin.query("hospitalization", "id" to id, select = select)["hospitalization"].text("status"), "何も消えない")
     }
 
     @Test

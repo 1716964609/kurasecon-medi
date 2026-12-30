@@ -3,6 +3,7 @@ package com.sunlightjetrans.henrypoc.karte
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.Authenticator
+import org.koin.core.qualifier.named
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
@@ -40,7 +41,8 @@ val karteModule = module {
     single { PatientLimitQuery() } bind Query::class
     single { PatientLimitMutation() } bind Mutation::class
     single { HospitalizationQuery() } bind Query::class
-    single { HospitalizationMutation() } bind Mutation::class
+    single(named("recordsOfHospitalization")) { recordsOfHospitalization }
+    single { HospitalizationMutation(getAll()) } bind Mutation::class
     single { PriorHospitalizationQuery() } bind Query::class
     single { PriorHospitalizationMutation() } bind Mutation::class
     single { TransferQuery() } bind Query::class

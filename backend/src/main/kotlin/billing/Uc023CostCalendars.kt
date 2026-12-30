@@ -9,6 +9,7 @@ import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.karte.Hospitalization
 import com.sunlightjetrans.henrypoc.karte.HospitalizationStatus
 import com.sunlightjetrans.henrypoc.karte.HospitalizationTable
+import com.sunlightjetrans.henrypoc.karte.HospitalizationUsage
 import java.time.YearMonth
 import org.jetbrains.exposed.v1.core.eq
 
@@ -49,4 +50,15 @@ class CostCalendarMutation : Mutation {
         CostCalendarTable.remove(id)
         return true
     }
+}
+
+/** 会計と施設基準の、入院ごとの記録 */
+val costsOfHospitalization = HospitalizationUsage { id ->
+    val months = CostCalendars.of(id).map { it.yearMonth }.sorted()
+    listOfNotNull(
+        "コストカレンダー（${months.joinToString("、")}）が残っています。先に、医事課がコストカレンダーを削除してください".takeIf { months.isNotEmpty() },
+        "DPC の分類を決めています。DPC の分類のある入院は取り消せません".takeIf { DpcCodingTable.exists { DpcCodingTable.hospitalizationId eq id } },
+        "看護必要度の記録があります。看護必要度の記録のある入院は取り消せません".takeIf { NursingNeedAssessmentTable.exists { NursingNeedAssessmentTable.hospitalizationId eq id } },
+        "保険外の費用の説明と同意の記録があります。その記録のある入院は取り消せません".takeIf { UninsuredConsentTable.exists { UninsuredConsentTable.hospitalizationId eq id } },
+    )
 }

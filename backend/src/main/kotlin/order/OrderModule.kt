@@ -2,6 +2,7 @@ package com.sunlightjetrans.henrypoc.order
 
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
+import org.koin.core.qualifier.named
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
@@ -26,6 +27,7 @@ val orderModule = module {
     single { ElectronicPrescriptionQuery() } bind Query::class
     single { ElectronicPrescriptionMutation(get()) } bind Mutation::class
     single { PrescriptionServiceSimulatorMutation(get()) } bind Mutation::class
+    single(named("ordersOfHospitalization")) { ordersOfHospitalization }
     single { InjectionMutation() } bind Mutation::class
     single { TaskQuery() } bind Query::class
     single { LabTestOrderMutation() } bind Mutation::class

@@ -206,7 +206,20 @@ class HospitalizationQuery : Query {
     }
 }
 
-class HospitalizationMutation : Mutation {
+/** 入院の登録を使っている記録を調べる。オーダーと会計は後ろのモジュールにあるので、それぞれのモジュールが用意する */
+fun interface HospitalizationUsage {
+    /** 残っている記録と、先にすること。なければ空 */
+    fun remaining(hospitalizationId: Long): List<String>
+}
+
+val recordsOfHospitalization = HospitalizationUsage { id ->
+    listOfNotNull(
+        "入院の診療記録があります。診療記録のある入院は取り消せません".takeIf { ClinicalDocumentTable.exists { ClinicalDocumentTable.hospitalizationId eq id } },
+        "他院の受診の記録が残っています。先に、他院の受診を削除してください".takeIf { OutsideVisitTable.exists { OutsideVisitTable.hospitalizationId eq id } },
+    )
+}
+
+class HospitalizationMutation(private val usages: List<HospitalizationUsage>) : Mutation {
     @GraphQLDescription("UC-023：入院の予定を登録する")
     fun planHospitalization(patientId: Long, input: HospitalizationInput): HospitalizationView {
         PatientTable.lock(patientId)
@@ -274,10 +287,10 @@ class HospitalizationMutation : Mutation {
     fun cancelHospitalization(id: Long): Boolean {
         val record = HospitalizationTable.lock(id)
         if (record.status == HospitalizationStatus.退院済) reject("退院を取り消してから、入院を取り消してください")
+        validate { usages.flatMap { it.remaining(id) }.forEach { add(it, "BR-279") } }
         Hospitalizations.locations(id).forEach { HospitalizationLocationTable.remove(it.id) }
         Hospitalizations.departments(id).forEach { HospitalizationDepartmentTable.remove(it.id) }
         HospitalizationInsuranceTable.list { HospitalizationInsuranceTable.hospitalizationId eq id }.forEach { HospitalizationInsuranceTable.remove(it.id) }
-        // コストカレンダーやオーダーが残っていれば、外部キーの制約で断られる
         HospitalizationTable.remove(id)
         return true
     }

@@ -2,6 +2,7 @@ package com.sunlightjetrans.henrypoc.billing
 
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
+import org.koin.core.qualifier.named
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
@@ -22,6 +23,7 @@ val billingModule = module {
     single { PaymentMethodQuery() } bind Query::class
     single { PaymentMethodMutation() } bind Mutation::class
     single { CostCalendarQuery() } bind Query::class
+    single(named("costsOfHospitalization")) { costsOfHospitalization }
     single { CostCalendarMutation() } bind Mutation::class
     single { ReceiptRemarkQuery() } bind Query::class
     single { CostSyncQuery() } bind Query::class

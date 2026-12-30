@@ -15,6 +15,7 @@ import com.sunlightjetrans.henrypoc.common.validate
 import com.sunlightjetrans.henrypoc.karte.Hospitalization
 import com.sunlightjetrans.henrypoc.karte.HospitalizationStatus
 import com.sunlightjetrans.henrypoc.karte.HospitalizationTable
+import com.sunlightjetrans.henrypoc.karte.HospitalizationUsage
 import com.sunlightjetrans.henrypoc.karte.Hospitalizations
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombinations
 import com.sunlightjetrans.henrypoc.karte.Patient
@@ -192,4 +193,9 @@ object Orders {
         order.sessionId?.let(SessionTable::get)?.takeIf { it.status == SessionStatus.会計待 || it.status == SessionStatus.会計済 }
             ?.let { enqueue(Topic.外来会計の内容変更, it.id) }
     }
+}
+
+/** 取り消したオーダーも記録として残るので、入院を消せない */
+val ordersOfHospitalization = HospitalizationUsage { id ->
+    listOfNotNull("オーダーがあります。取り消したものも含めて、オーダーのある入院は取り消せません".takeIf { OrderTable.exists { OrderTable.hospitalizationId eq id } })
 }
