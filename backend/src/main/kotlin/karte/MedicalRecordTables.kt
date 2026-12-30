@@ -341,6 +341,7 @@ data class ConfirmationRequest(
     @GraphQLDescription("状態") val status: ConfirmationRequestStatus,
     @GraphQLDescription("処理日時") val decidedAt: OffsetDateTime? = null,
     @GraphQLDescription("変更前の内容。破棄したときに戻す。新しく作ったものなら空") val previousContent: String? = null,
+    @GraphQLDescription("職員が最後に変更した日時") val editedAt: OffsetDateTime? = null,
 )
 
 object ConfirmationRequestTable : RecordTable<ConfirmationRequest>("confirmation_request", "職員が診療録または傷病名を変更した後、担当医に送る確認の依頼") {
@@ -352,6 +353,7 @@ object ConfirmationRequestTable : RecordTable<ConfirmationRequest>("confirmation
     val status = enumerationByName("status", 20, ConfirmationRequestStatus::class)
     val decidedAt = timestampWithTimeZone("decided_at").nullable()
     val previousContent = text("previous_content").nullable()
+    val editedAt = timestampWithTimeZone("edited_at").nullable()
 
     override fun idOf(record: ConfirmationRequest) = record.id
     override fun read(row: ResultRow) = ConfirmationRequest(
@@ -364,6 +366,7 @@ object ConfirmationRequestTable : RecordTable<ConfirmationRequest>("confirmation
         row[status],
         row[decidedAt],
         row[previousContent],
+        row[editedAt],
     )
     override fun write(to: UpdateBuilder<*>, record: ConfirmationRequest) {
         to[patientId] = record.patientId
@@ -374,6 +377,7 @@ object ConfirmationRequestTable : RecordTable<ConfirmationRequest>("confirmation
         to[status] = record.status
         to[decidedAt] = record.decidedAt
         to[previousContent] = record.previousContent
+        to[editedAt] = record.editedAt
     }
 }
 

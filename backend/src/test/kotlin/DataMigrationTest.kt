@@ -97,4 +97,17 @@ class DataMigrationTest {
         assertEquals(2, rows(1, added).size, "同じ名称の項目は一つだけ作る")
         assertEquals(setOf("副食|架空の軟菜|f|f", "治療食|架空の治療食|f|f"), rows(2, added).toSet())
     }
+
+    @Test
+    fun `BR-275 V70 前からある診療録の確認の依頼に、依頼した職員が最後に変更した日時が入る`() {
+        migrate("69")
+        val document = "INSERT INTO clinical_document (id, patient_id, clinical_document_type_id, author_id, content, performed_at, status) VALUES (1, 1, 1, 1, '架空', '2026-06-01T09:00+09:00', '未承認')"
+        fun revision(at: String) = "INSERT INTO clinical_document_revision (clinical_document_id, edited_by, edited_at, content) VALUES (1, 1, '2026-06-01T$at+09:00', '架空')"
+        insert(
+            1, "INSERT INTO clinical_document_type (id, medical_institution_id, name, is_fixed, sort_order) VALUES (1, 1, '架空の分類', false, 1)", document, revision("09:00"), revision("09:30"), revision("11:00"),
+            "INSERT INTO confirmation_request (patient_id, clinical_document_id, requested_by, doctor_id, status, decided_at) VALUES (1, 1, 1, 1, '承認済', '2026-06-01T10:00+09:00')",
+        )
+        migrate("70")
+        assertEquals(listOf("09:30"), rows(1, "SELECT to_char(edited_at AT TIME ZONE 'Asia/Tokyo', 'HH24:MI') FROM confirmation_request"))
+    }
 }

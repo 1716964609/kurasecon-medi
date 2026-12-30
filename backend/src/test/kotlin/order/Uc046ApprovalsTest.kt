@@ -124,6 +124,30 @@ class Uc046ApprovalsTest : HenryTest() {
     }
 
     @Test
+    fun `BR-275 UC-046 A1 確認の依頼に、職員が最後に変更した日時と、入外の範囲を示す`(): Unit = with(scene()) {
+        val shown = "id editedAt scope"
+        val session = clinic.session(clinic.patient(), doctor)
+        clerk.mutate("openOutpatientRecord", "sessionId" to session, select = "isEditable")
+        fun write(content: String) = clerk.mutate("saveOutpatientRecord", "sessionId" to session, "input" to mapOf("content" to content), select = "id")
+        val input = mapOf("diseaseCode" to "8000001", "startDate" to "2026-06-15", "scope" to "入院・外来")
+        at("2026-06-15T10:00")
+        write("架空の下書き")
+        val disease = clerk.mutate("registerPatientDisease", "patientId" to patient, "input" to input, "doctorId" to doctor.staffId, select = "disease { id }")["disease"].recordId
+        fun seen() = doctor.query("confirmationRequests", select = shown).rows.map { it.text("scope") to it.text("editedAt") }
+        assertEquals(listOf<Pair<String?, String?>>("外来" to "2026-06-15T10:00+09:00", "入院・外来" to "2026-06-15T10:00+09:00"), seen())
+
+        at("2026-06-15T10:05")
+        write("架空の本文")
+        clerk.mutate("updatePatientDisease", "id" to disease, "input" to input + ("scope" to "入院"), "doctorId" to doctor.staffId, select = "disease { id }")
+        assertEquals(listOf<Pair<String?, String?>>("外来" to "2026-06-15T10:05+09:00", "入院" to "2026-06-15T10:05+09:00"), seen(), "依頼は 1 件のまま、日時と範囲だけが新しくなる")
+
+        val ids = doctor.query("confirmationRequests", select = "id").rows.map { it.recordId }
+        at("2026-06-15T10:10")
+        val decided = ids.map { doctor.mutate("decideConfirmation", "id" to it, "isApproved" to true, select = shown) }
+        assertEquals(listOf<String?>("2026-06-15T10:05+09:00", "2026-06-15T10:05+09:00"), decided.map { it.text("editedAt") }, "承認しても、変更した日時は変わらない")
+    }
+
+    @Test
     fun `UC-046 A1 A2 オーダーと、職員が変更した傷病名を、まとめて承認する`(): Unit = with(scene()) {
         val orders = List(2) { order() }
         val input = mapOf("diseaseCode" to "8000001", "startDate" to "2026-06-15", "scope" to "入院")

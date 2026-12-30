@@ -1895,6 +1895,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | status | 状態 | String | 20 | Not Null, Values: 未確認, 承認済, 破棄済 |
 | decided_at | 処理日時 | DateTime | - | Optional |
 | previous_content | 変更前の内容。破棄したときに戻す。新しく作ったものなら空 ※ | String | - | Optional |
+| edited_at | 職員が最後に変更した日時 ※ | DateTime | - | Optional |
 
 #### Constraints
 

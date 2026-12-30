@@ -30,6 +30,8 @@ data class ConfirmationRequestView(
     @GraphQLDescription("診療録の今の本文。傷病名の依頼と、破棄してなくなった診療録では空（BR-275）") val currentContent: String?,
     @GraphQLDescription("傷病名の今の名称。診療録の依頼と、破棄してなくなった傷病名では空（BR-275）") val diseaseName: String?,
     @GraphQLDescription("傷病名の今の開始日") val diseaseStartDate: LocalDate?,
+    @GraphQLDescription("職員が最後に変更した日時。日時を残す前に作った傷病名の依頼では空（BR-275）") val editedAt: OffsetDateTime?,
+    @GraphQLDescription("外来と入院のどちらか。傷病名では、今の入外区分。破棄してなくなった傷病名では空（BR-275）") val scope: PatientDiseaseScope?,
 )
 
 /** 職員が変更した診療録と傷病名を、医師が確認する（BR-059、BR-113）。診療録と傷病名の操作から使う */
@@ -42,13 +44,15 @@ object Confirmations {
 
     /** 確認の前に重ねて変更しても、依頼は 1 件のままとし、最初の変更の前の内容を残す */
     fun requestForDocument(document: ClinicalDocument, doctorId: Long, previous: String?) {
-        if (openOfDocument(document.id) != null) return
-        ConfirmationRequestTable.add(ConfirmationRequest(0, document.patientId, document.id, null, actor().staffId, doctorId, ConfirmationRequestStatus.未確認, null, previous))
+        request(openOfDocument(document.id), ConfirmationRequest(0, document.patientId, document.id, null, actor().staffId, doctorId, ConfirmationRequestStatus.未確認, null, previous))
     }
 
     fun requestForDisease(disease: PatientDisease, doctorId: Long, previous: String?) {
-        if (openOfDisease(disease.id) != null) return
-        ConfirmationRequestTable.add(ConfirmationRequest(0, disease.patientId, null, disease.id, actor().staffId, doctorId, ConfirmationRequestStatus.未確認, null, previous))
+        request(openOfDisease(disease.id), ConfirmationRequest(0, disease.patientId, null, disease.id, actor().staffId, doctorId, ConfirmationRequestStatus.未確認, null, previous))
+    }
+
+    private fun request(open: ConfirmationRequest?, new: ConfirmationRequest) {
+        if (open == null) ConfirmationRequestTable.add(new.copy(editedAt = AppClock.now())) else ConfirmationRequestTable.save(open.copy(editedAt = AppClock.now()))
     }
 
     fun view(request: ConfirmationRequest): ConfirmationRequestView = view(listOf(request)).single()
@@ -58,13 +62,16 @@ object Confirmations {
         val patients = PatientTable.listByIds(requests.map { it.patientId })
         val alerts = Precautions.alerts(patients.keys)
         val staff = StaffTable.listByIds(requests.map { it.requestedBy })
-        val documents = ClinicalDocumentTable.listByIds(requests.mapNotNull { it.clinicalDocumentId }).filterValues { it.status != ClinicalDocumentStatus.削除済 }
+        val documents = ClinicalDocumentTable.listByIds(requests.mapNotNull { it.clinicalDocumentId })
         val diseases = PatientDiseaseTable.listByIds(requests.mapNotNull { it.patientDiseaseId })
         return requests.map {
             val disease = it.patientDiseaseId?.let(diseases::get)
+            val document = it.clinicalDocumentId?.let(documents::get)
+            val scope = document?.let { found -> if (found.sessionId != null) PatientDiseaseScope.外来 else PatientDiseaseScope.入院 } ?: disease?.scope
             ConfirmationRequestView(
                 it.id, it.patientId, it.clinicalDocumentId, it.patientDiseaseId, it.requestedBy, it.doctorId, it.status, it.decidedAt, it.previousContent,
-                patients.getValue(it.patientId), alerts.getValue(it.patientId), staff.getValue(it.requestedBy).name, it.clinicalDocumentId?.let(documents::get)?.content, disease?.displayName, disease?.startDate,
+                patients.getValue(it.patientId), alerts.getValue(it.patientId), staff.getValue(it.requestedBy).name, document?.takeIf { found -> found.status != ClinicalDocumentStatus.削除済 }?.content,
+                disease?.displayName, disease?.startDate, it.editedAt, scope,
             )
         }
     }

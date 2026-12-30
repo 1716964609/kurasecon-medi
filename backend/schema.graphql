@@ -630,6 +630,8 @@ type ConfirmationRequest {
   diseaseStartDate: Date
   "担当医"
   doctorId: Long!
+  "職員が最後に変更した日時。日時を残す前に作った傷病名の依頼では空（BR-275）"
+  editedAt: DateTime
   id: Long!
   patient: Patient!
   "対象の傷病名"
@@ -642,6 +644,8 @@ type ConfirmationRequest {
   requestedBy: Long!
   "変更した職員の氏名"
   requestedByName: String!
+  "外来と入院のどちらか。傷病名では、今の入外区分。破棄してなくなった傷病名では空（BR-275）"
+  scope: PatientDiseaseScope
   "状態"
   status: ConfirmationRequestStatus!
 }
