@@ -45,9 +45,9 @@ class TransferMutation : Mutation {
         checkTransfer(record, input.movedAt)
         if (input.roomCharge != null && input.roomCharge < BigDecimal.ZERO) reject("室料差額は 0 円以上にしてください")
         val bed = Hospitalizations.requireUsableBed(input.wardId, input.roomId, input.bedPosition, input.movedAt.toJstDate())
-        return HospitalizationLocationTable.add(
-            HospitalizationLocation(0, record.id, bed.wardId, bed.roomId, input.bedPosition, input.movedAt, false, input.roomCharge ?: chargeOf(bed.roomId)),
-        )
+        return BedOccupancy.guarding(record.id) {
+            HospitalizationLocationTable.add(HospitalizationLocation(0, record.id, bed.wardId, bed.roomId, input.bedPosition, input.movedAt, false, input.roomCharge ?: chargeOf(bed.roomId)))
+        }
     }
 
     @GraphQLDescription("UC-024：移動の後に完了し、居場所を確定する。予定と違ったときは、実際の内容を渡す")
@@ -65,16 +65,18 @@ class TransferMutation : Mutation {
             check(new.roomId != null) { "病室を決めてから、移動を完了してください" }
         }
         val bed = Hospitalizations.requireUsableBed(new.wardId, new.roomId, new.bedPosition, at.toJstDate())
-        HospitalizationLocationTable.save(new.copy(wardId = bed.wardId, roomId = bed.roomId, isCompleted = true))
+        BedOccupancy.guarding(record.id) { HospitalizationLocationTable.save(new.copy(wardId = bed.wardId, roomId = bed.roomId, isCompleted = true)) }
         enqueue(Topic.入院の内容変更, record.id)
         return Hospitalizations.view(record)
     }
 
     @GraphQLDescription("UC-024 A1：転棟または転室の予定を削除する")
     fun cancelTransfer(id: Long): Boolean {
-        if (HospitalizationLocationTable.lock(id).isCompleted) reject("完了した移動は削除できません")
-        requireNotAdmissionPlan(HospitalizationLocationTable.get(id).hospitalizationId)
-        HospitalizationLocationTable.remove(id)
+        val plan = HospitalizationLocationTable.lock(id)
+        if (plan.isCompleted) reject("完了した移動は削除できません")
+        requireNotAdmissionPlan(plan.hospitalizationId)
+        // 移動しなければ、いまの病床を使い続ける
+        BedOccupancy.guarding(plan.hospitalizationId) { HospitalizationLocationTable.remove(id) }
         return true
     }
 

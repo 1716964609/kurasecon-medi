@@ -1669,11 +1669,14 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | admission_source_name | 入院元の名称 | String | 200 | Optional |
 | is_emergency | 緊急入院かどうか | Boolean | 1 | Not Null |
 | discharge_destination | 退院先 | String | 50 | Optional |
+| discharged_at | 退院した日時、または退院予定の日時。時刻が分からなければ空 ※ | DateTime | - | Optional |
 
 #### Constraints
 
 - 入院起算日は入院日より後にできない
 - 同じ患者の入院の期間は重ならない
+- 退院の日時の日付は、退院日と同じである
+- 二人の患者の、同じ病床を使う期間は重ならない（BR-280）
 
 ### HOSPITALIZATION_LOCATION
 

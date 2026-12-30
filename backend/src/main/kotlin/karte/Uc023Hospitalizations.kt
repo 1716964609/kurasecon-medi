@@ -224,8 +224,10 @@ class HospitalizationMutation(private val usages: List<HospitalizationUsage>) : 
     fun planHospitalization(patientId: Long, input: HospitalizationInput): HospitalizationView {
         PatientTable.lock(patientId)
         val bed = check(input)
-        val record = HospitalizationTable.add(applied(input, Hospitalization(0, patientId, HospitalizationStatus.入院予定, isCommunityCareTarget = false, isOver90DaysExempt = false, isEmergency = false)))
-        HospitalizationLocationTable.add(location(input, bed, HospitalizationLocation(0, record.id, bed.wardId, isCompleted = false)))
+        val record = BedOccupancy.guarding(null, {
+            HospitalizationTable.add(applied(input, Hospitalization(0, patientId, HospitalizationStatus.入院予定, isCommunityCareTarget = false, isOver90DaysExempt = false, isEmergency = false)))
+                .also { HospitalizationLocationTable.add(location(input, bed, HospitalizationLocation(0, it.id, bed.wardId, isCompleted = false))) }
+        }) { it.id }
         HospitalizationDepartmentTable.add(HospitalizationDepartment(0, record.id, input.departmentId, input.doctorId, input.admittedOn, false))
         return Hospitalizations.view(record)
     }
@@ -238,8 +240,10 @@ class HospitalizationMutation(private val usages: List<HospitalizationUsage>) : 
         val first = Hospitalizations.locations(id).first()
         val department = Hospitalizations.departments(id).first()
         if (!isPlanned) checkActual(old, input, first, department)
-        val record = HospitalizationTable.save(applied(input, old))
-        HospitalizationLocationTable.save(location(input, bed, first))
+        val record = BedOccupancy.guarding(id) {
+            HospitalizationLocationTable.save(location(input, bed, first))
+            HospitalizationTable.save(applied(input, old))
+        }
         HospitalizationDepartmentTable.save(department.copy(departmentId = input.departmentId, doctorId = input.doctorId, startDate = input.admittedOn))
         if (!isPlanned) enqueue(Topic.入院の内容変更, id)
         return Hospitalizations.view(record)
@@ -262,8 +266,10 @@ class HospitalizationMutation(private val usages: List<HospitalizationUsage>) : 
         Hospitalizations.requireDoctorOn(department.doctorId, date)
         val feeStart = plan.feeStartDate?.takeIf { it != plan.admittedOn } ?: date
         if (feeStart > date) reject("入院起算日は、入院日より後にできません", "BR-050")
-        val record = HospitalizationTable.save(plan.copy(status = HospitalizationStatus.入院中, admittedOn = date, feeStartDate = feeStart))
-        HospitalizationLocationTable.save(location.copy(wardId = bed.wardId, roomId = bed.roomId, movedAt = at, isCompleted = true, roomCharge = location.roomCharge ?: RoomTable.get(bed.roomId!!).roomCharge))
+        val record = BedOccupancy.guarding(id) {
+            HospitalizationLocationTable.save(location.copy(wardId = bed.wardId, roomId = bed.roomId, movedAt = at, isCompleted = true, roomCharge = location.roomCharge ?: RoomTable.get(bed.roomId!!).roomCharge))
+            HospitalizationTable.save(plan.copy(status = HospitalizationStatus.入院中, admittedOn = date, feeStartDate = feeStart))
+        }
         HospitalizationDepartmentTable.save(department.copy(startDate = date, isCompleted = true))
         useMainInsurance(record)
         enqueue(Topic.入院の内容変更, id)

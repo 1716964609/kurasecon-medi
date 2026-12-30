@@ -92,6 +92,7 @@ data class Hospitalization(
     @GraphQLDescription("入院元の名称") val admissionSourceName: String? = null,
     @GraphQLDescription("緊急入院かどうか") val isEmergency: Boolean,
     @GraphQLDescription("退院先") val dischargeDestination: String? = null,
+    @GraphQLDescription("退院した日時、または退院予定の日時。時刻が分からなければ空で、日付は dischargedOn にある") val dischargedAt: OffsetDateTime? = null,
 )
 
 object HospitalizationTable : RecordTable<Hospitalization>("hospitalization", "1 回の入院") {
@@ -109,6 +110,7 @@ object HospitalizationTable : RecordTable<Hospitalization>("hospitalization", "1
     val admissionSourceName = varchar("admission_source_name", 200).nullable()
     val isEmergency = bool("is_emergency")
     val dischargeDestination = varchar("discharge_destination", 50).nullable()
+    val dischargedAt = timestampWithTimeZone("discharged_at").nullable()
 
     override fun idOf(record: Hospitalization) = record.id
     override fun read(row: ResultRow) = Hospitalization(
@@ -127,6 +129,7 @@ object HospitalizationTable : RecordTable<Hospitalization>("hospitalization", "1
         row[admissionSourceName],
         row[isEmergency],
         row[dischargeDestination],
+        row[dischargedAt],
     )
     override fun write(to: UpdateBuilder<*>, record: Hospitalization) {
         to[patientId] = record.patientId
@@ -143,6 +146,7 @@ object HospitalizationTable : RecordTable<Hospitalization>("hospitalization", "1
         to[admissionSourceName] = record.admissionSourceName
         to[isEmergency] = record.isEmergency
         to[dischargeDestination] = record.dischargeDestination
+        to[dischargedAt] = record.dischargedAt
     }
 }
 

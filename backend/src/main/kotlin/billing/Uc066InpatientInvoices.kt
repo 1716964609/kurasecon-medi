@@ -196,7 +196,7 @@ object InpatientInvoices {
         val connection = TransactionManager.current().connection
         val savepoint = connection.setSavepoint("estimate")
         try {
-            val assumed = if (stay.status == HospitalizationStatus.退院済) stay else stay.copy(status = HospitalizationStatus.退院済, dischargedOn = through).also(HospitalizationTable::overwrite)
+            val assumed = if (stay.status == HospitalizationStatus.退院済) stay else stay.copy(status = HospitalizationStatus.退院済, dischargedOn = through, dischargedAt = null).also(HospitalizationTable::overwrite)
             val missing = InpatientAccountings.stayingDates(assumed, start, through) - InpatientAccountings.importedDates(stay.patientId, start, through)
             val months = generateSequence(YearMonth.from(start)) { it.plusMonths(1) }.takeWhile { it <= YearMonth.from(through) }.toList()
             months.map { InpatientAccountings.calendarOf(assumed, it) }.filter { it.isLocked }.forEach { CostCalendarTable.overwrite(it.copy(isLocked = false)) }

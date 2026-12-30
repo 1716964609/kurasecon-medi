@@ -1381,6 +1381,8 @@ type Hospitalization {
   admittedOn: Date
   "退院先"
   dischargeDestination: String
+  "退院した日時、または退院予定の日時。時刻が分からなければ空で、日付は dischargedOn にある"
+  dischargedAt: DateTime
   "退院日"
   dischargedOn: Date
   "入院起算日。初期値は入院日と同じ"
@@ -2587,8 +2589,8 @@ type Mutation {
   completeAdmission(admittedAt: DateTime, id: Long!): HospitalizationView!
   "UC-024：転科または担当医の変更を完了する。その日から、新しい診療科になる"
   completeDepartmentChange(actual: DepartmentChangeInput, id: Long!): HospitalizationView!
-  "UC-025：退院先を入れて、退院を完了する。食事は当日の夕食で止まる（BR-054）"
-  completeDischarge(dischargeDestination: String!, dischargedOn: Date, hospitalizationId: Long!): HospitalizationView!
+  "UC-025：退院先を入れて、退院を完了する。食事は当日の夕食で止まる（BR-054）。日時を dischargedAt に入れる。日付も日時も省けば今。日付だけを入れると、時刻は残らない"
+  completeDischarge(dischargeDestination: String!, dischargedAt: DateTime, dischargedOn: Date, hospitalizationId: Long!): HospitalizationView!
   "UC-055：届出の用件を終える"
   completeFacilityTask(completedOn: Date, id: Long!): FacilityTask!
   "UC-024：移動の後に完了し、居場所を確定する。予定と違ったときは、実際の内容を渡す"
@@ -2829,8 +2831,8 @@ type Mutation {
   placeSimulatedCard(qualification: QualificationInput!): Boolean!
   "UC-024：転科または担当医の変更の予定を登録する"
   planDepartmentChange(hospitalizationId: Long!, input: DepartmentChangeInput!): HospitalizationDepartment!
-  "UC-025：退院予定日を登録する。予定が変わったときも使う（A1）"
-  planDischarge(hospitalizationId: Long!, plannedOn: Date!): HospitalizationView!
+  "UC-025：退院予定日を登録する。予定が変わったときも使う（A1）。同じ日に次の患者が入るときは、時刻も plannedAt に入れる（BR-280）"
+  planDischarge(hospitalizationId: Long!, plannedAt: DateTime, plannedOn: Date!): HospitalizationView!
   "UC-023：入院の予定を登録する"
   planHospitalization(input: HospitalizationInput!, patientId: Long!): HospitalizationView!
   "UC-024：転棟または転室の予定を登録する。完了するまで、居場所も費用も変わらない（BR-053）"

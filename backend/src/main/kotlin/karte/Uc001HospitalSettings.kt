@@ -112,6 +112,11 @@ class PlaceVersions private constructor(private val wards: Map<Long, Ward>, priv
 
     fun roomOn(roomId: Long, on: LocalDate): Room = rooms.getValue(roomId).let { room -> if (on in room.period) room else roomsByPlace.getValue(placeOf(room)).firstOrNull { on in it.period } ?: room }
 
+    /** 調べた病室の、すべての版の番号 */
+    val roomIds: Set<Long> get() = rooms.keys
+    fun isSameRoom(a: Long, b: Long) = placeOf(rooms.getValue(a)) == placeOf(rooms.getValue(b))
+    fun nameOf(roomId: Long): String = rooms.getValue(roomId).name
+
     /** 期間の中で有効だった版。始まりの早い順 */
     fun wardsBetween(wardId: Long, period: Period): List<Ward> = wards.getValue(wardId).let { ward ->
         wardsByName.getValue(ward.name).filter { it.period.overlaps(period) }.sortedBy { it.validFrom ?: LocalDate.MIN }.ifEmpty { listOf(ward) }
