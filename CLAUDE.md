@@ -23,6 +23,7 @@
   - 業務上の理由で断るときは `reject` または `validate` を使い、BR の番号を渡す。
   - 前のモジュールから後ろのモジュールへは `enqueue` で知らせ、`JobHandlers` に受け取る処理を登録する。
   - テストは `HenryTest` を継承する。`clinic()` で架空の医療機関を作り、`at()` で時計を合わせる。データベースは `henrypoc_test` を使い、テストごとに空にする。
+- `backend/src/demo/` は、画面を試すための架空のデータ（`./gradlew loadDemoData`）。サーバーには入らない。
 - 依存は billing → order → karte の一方向だけ。逆方向は PostgreSQL のキューで通知する（C-002）。
 
 ## 守ること

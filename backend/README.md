@@ -24,6 +24,20 @@ To build or run the project, use one of the following tasks:
 | `./gradlew build`   | Build the project |
 | `./gradlew run`     | Run the server    |
 | `./gradlew exportGraphqlSchema` | GraphQL のスキーマを `schema.graphql` に書き出す。スキーマを変えたら実行し、一緒にコミットする（古いと `build` が失敗する） |
+| `./gradlew loadDemoData` | 画面を試すための架空のデータを入れる（下を見る） |
+
+### 画面を試すための架空のデータ
+
+サーバーを止めてから、職員のパスワード（8 文字以上で、英大文字、英小文字、数字、記号を含む）を環境変数で渡して実行する。値が履歴に残らないように、`read` で入力する。
+
+```
+read -rs HENRY_DEMO_PASSWORD && export HENRY_DEMO_PASSWORD
+./gradlew loadDemoData
+```
+
+- 架空の医療機関を二つ、職員、病棟と病室、マスター、患者、受付、入院、オーダーを、データベース `henrypoc` に登録する。すでに医療機関があれば、何もしない。
+- 職員のメールアドレスと、ワンタイムパスワードの鍵を表示する。鍵は認証アプリに登録する。パスワードと鍵はコミットしない。
+- `doctor1@minato.example` は二つの医療機関に所属するので、ログインの後に医療機関を選べる。
 
 If the server starts successfully, you'll see the following output:
 ```

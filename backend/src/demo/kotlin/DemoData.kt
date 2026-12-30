@@ -1,0 +1,236 @@
+package com.sunlightjetrans.henrypoc.demo
+
+import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.JST
+import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import tools.jackson.databind.JsonNode
+
+/** すぐにログインできる職員。[otpKey] は、認証アプリに登録する Base32 の鍵 */
+data class DemoAccount(val institution: String, val occupation: String, val name: String, val email: String, val otpKey: String)
+
+/**
+ * 画面を試すための架空のデータを、ユースケースの操作を通して登録する。人も病院も、すべて架空である。
+ * 日付は、入れた日を基準にする。
+ */
+class DemoData(
+    private val transport: Transport, private val identityProvider: SimulatedIdentityProvider,
+    private val setupKey: String, private val password: String, private val drainQueue: () -> Unit,
+) {
+    /** 使えるようにした順の職員。途中で失敗しても、そこまでの分が残る */
+    val accounts = mutableListOf<DemoAccount>()
+
+    private val today: LocalDate = AppClock.today()
+
+    /** すでに医療機関があれば何もせず、false を返す */
+    fun load(): Boolean {
+        if (hasData()) return false
+        val main = Hospital("架空みなと病院", "9910001", "minato.example")
+        DemoMasters.register(main.admin)
+        main.fill(PATIENTS.take(10))
+        val second = Hospital("架空やまのて病院", "9910002", "yamanote.example")
+        second.fill(PATIENTS.drop(10))
+        // 二つの医療機関に所属する医師。ログインの後に、医療機関を選ぶ画面が出る
+        second.invite("架空 一郎", "カクウ イチロウ", "医師", "doctor1@minato.example")
+        drainQueue()
+        return true
+    }
+
+    /** 医療機関は行単位の制限で見えないので、キューの処理と同じ見方で数える */
+    fun hasData(): Boolean = transaction {
+        exec("SELECT set_config('app.queue_worker', 'on', true)") { it.next() }
+        exec("SELECT EXISTS (SELECT 1 FROM medical_institution)") { it.next() && it.getBoolean(1) } ?: false
+    }
+
+    private fun activate(institution: String, occupation: String, name: String, email: String) {
+        val guest = DemoApi(transport)
+        val key = guest.mutate("acceptInvitation", "email" to email, "invitationCode" to identityProvider.mailedCode(email), "password" to password).asString()
+        guest.mutate("activateAccount", "email" to email, "otp" to SimulatedIdentityProvider.currentOtp(key))
+        accounts += DemoAccount(institution, occupation, name, email, key)
+    }
+
+    private inner class Hospital(val name: String, code: String, val domain: String) {
+        private val id: Long
+        val admin: DemoApi
+
+        init {
+            val email = "admin@$domain"
+            val institution = mapOf("institutionCode" to code, "name" to name, "address" to "東京都架空区1-1", "phoneNumber" to "03-0000-0000", "isTaxExempt" to false)
+            val administrator = mapOf("name" to "架空 管理", "kana" to "カクウ カンリ", "email" to email, "role" to "職員", "occupation" to "システム管理者")
+            id = DemoApi(transport).mutate("setUpMedicalInstitution", "setupKey" to setupKey, "medicalInstitution" to institution, "administrator" to administrator, select = "id").recordId
+            activate(name, "システム管理者", "架空 管理", email)
+            admin = signIn(email)
+            // 食事の項目と撮影の装置の、最初の一覧を入れる
+            drainQueue()
+        }
+
+        private fun signIn(email: String): DemoApi {
+            val key = accounts.last { it.email == email }.otpKey
+            val token = DemoApi(transport).mutate("login", "email" to email, "password" to password, "otp" to SimulatedIdentityProvider.currentOtp(key), select = "accessToken")["accessToken"].asString()
+            return DemoApi(transport, token, id)
+        }
+
+        fun invite(name: String, kana: String, occupation: String, email: String): Long =
+            admin.mutate("inviteStaff", "input" to mapOf("name" to name, "kana" to kana, "email" to email, "role" to if (occupation == "医師") "医師" else "職員", "occupation" to occupation), select = "id").recordId
+
+        private fun staff(name: String, kana: String, occupation: String, account: String): Long =
+            invite(name, kana, occupation, "$account@$domain").also { activate(this.name, occupation, name, "$account@$domain") }
+
+        private fun register(operation: String, vararg input: Pair<String, Any?>): Long = admin.mutate(operation, "input" to mapOf(*input), select = "id").recordId
+
+        fun fill(patients: List<DemoPatient>) {
+            val doctorIds = listOf(staff("架空 一郎", "カクウ イチロウ", "医師", "doctor1"), staff("架空 桜", "カクウ サクラ", "医師", "doctor2"))
+            for ((occupation, name, account) in STAFF) staff(name.first, name.second, occupation, account)
+            val doctors = listOf("doctor1", "doctor2").map { signIn("$it@$domain") }
+            val clerk = signIn("clerk@$domain")
+            val nurse = signIn("nurse1@$domain")
+
+            val departments = listOf("内科", "整形外科").map { register("registerDepartment", "name" to it) }
+            val purposes = listOf("初診", "再診").mapIndexed { i, purpose -> register("registerVisitPurpose", "name" to purpose, "sortOrder" to i + 1) }
+            val general = register("registerWard", "name" to "3 階一般病棟", "wardType" to "一般", "isCommunityCare" to false)
+            val care = register("registerWard", "name" to "4 階地域包括ケア病棟", "wardType" to "地域包括ケア", "isCommunityCare" to true)
+            fun room(ward: Long, name: String, beds: Int, vararg more: Pair<String, Any?>) = admin.mutate("registerRoom", "wardId" to ward, "input" to mapOf("name" to name, "bedCount" to beds, *more), select = "id").recordId
+            val shared = room(general, "301", 4)
+            val single = room(general, "302", 1, "areaPerBed" to "12.5", "roomCharge" to "5000")
+            val careRoom = room(care, "401", 4)
+            room(care, "402", 4)
+            val masters = Masters()
+
+            val ids = patients.mapIndexed { i, patient ->
+                val input = mapOf(
+                    "patientNumber" to "%05d".format(i + 1), "name" to patient.name, "kana" to patient.kana, "birthDate" to patient.birthDate, "sex" to patient.sex,
+                    "postalCode" to "000-0000", "address" to "東京都架空区2-${i + 1}", "phoneNumber" to "03-0000-${"%04d".format(i + 1)}",
+                )
+                val id = clerk.mutate("registerPatient", "input" to input, select = "patient { id }")["patient"].recordId
+                val insurance = mapOf("insuranceSystem" to "協会", "insurerNumber" to "99999997", "symbol" to "架空", "number" to "${i + 1}", "relationship" to "本人", "burdenRate" to 3, "validFrom" to "2026-04-01")
+                clerk.mutate("registerHealthInsurance", "patientId" to id, "input" to insurance, select = "insurance { id }")
+                id
+            }
+            val (inpatients, outpatients) = ids.take(INPATIENTS) to ids.drop(INPATIENTS)
+
+            fun visit(patient: Long, doctor: Int, purpose: Int, date: LocalDate, time: String) = clerk.mutate(
+                "registerSession", "patientId" to patient, "input" to mapOf("visitPurposeId" to purposes[purpose], "doctorId" to doctorIds[doctor], "scheduledAt" to at(date, time)),
+                select = "session { id }",
+            )["session"].recordId
+            val visits = outpatients.mapIndexed { i, patient -> visit(patient, i % 2, i % 2, today, "%02d:%02d".format(9 + i / 2, i % 2 * 30)) }
+            visit(outpatients.first(), 0, 1, today.plusDays(7), "10:00")
+
+            fun admission(patient: Long, doctor: Int, department: Int, on: LocalDate, ward: Long, room: Long) = clerk.mutate(
+                "planHospitalization", "patientId" to patient,
+                "input" to mapOf("admittedOn" to "$on", "wardId" to ward, "roomId" to room, "departmentId" to departments[department], "doctorId" to doctorIds[doctor]),
+                select = "hospitalization { id }",
+            )["hospitalization"].recordId
+            fun admit(patient: Long, doctor: Int, department: Int, daysAgo: Long, ward: Long, room: Long): Long {
+                val on = today.minusDays(daysAgo)
+                val time = if (daysAgo == 0L) AppClock.now() else at(on, "10:00")
+                return admission(patient, doctor, department, on, ward, room).also { clerk.mutate("completeAdmission", "id" to it, "admittedAt" to time, select = "hospitalization { id }") }
+            }
+            val pneumonia = admit(inpatients[0], 0, 0, 3, general, shared)
+            val fracture = admit(inpatients[1], 1, 1, 5, general, single)
+            val recovering = admit(inpatients[2], 0, 0, 12, care, careRoom)
+            admission(inpatients[3], 1, 1, today.plusDays(3), general, shared)
+            drainQueue()
+
+            // 外来のオーダー。受諾していないものも残し、受諾の画面を試せるようにする
+            val outpatient = Orders(doctors[0], "sessionId" to visits[0])
+            outpatient.disease(outpatients[0], "204", "外来", today)
+            outpatient.prescribe("院外", null, masters.medicine("102"))
+            nurse.accept(outpatient.order("orderLabTests", "items" to masters.labTests.map { mapOf("labTestId" to it) }))
+            val orthopedic = Orders(doctors[1], "sessionId" to visits[1])
+            orthopedic.disease(outpatients[1], "203", "外来", today)
+            orthopedic.order("orderImaging", "imagingDeviceId" to masters.xray, "bodyPartOptionId" to masters.chest, "directions" to listOf("正面"), "imageCount" to 1)
+            orthopedic.order("requestAccounting", "items" to listOf(mapOf("procedureCode" to DemoMasters.TREATMENT)))
+            Orders(doctors[0], "sessionId" to visits[2]).order("orderPhysiologicalTests", "items" to listOf(mapOf("procedureCode" to DemoMasters.CARDIOGRAM)))
+
+            // 入院のオーダー
+            for (stay in listOf(pneumonia, fracture, recovering)) nurse.accept(Orders(doctors[0], "hospitalizationId" to stay).order("orderMeal", "startTiming" to "朝", "stapleItemId" to masters.rice))
+            val internal = Orders(doctors[0], "hospitalizationId" to pneumonia)
+            internal.disease(inpatients[0], "202", "入院", today.minusDays(3))
+            nurse.accept(internal.inject(masters.medicine("105"), days = 3))
+            internal.order("orderImaging", "imagingDeviceId" to masters.ct, "bodyPartOptionId" to masters.chest)
+            internal.order("orderLabTests", "items" to masters.labTests.map { mapOf("labTestId" to it, "isUrgent" to true) })
+            val surgical = Orders(doctors[1], "hospitalizationId" to fracture)
+            val broken = surgical.disease(inpatients[1], "203", "入院", today.minusDays(5))
+            nurse.accept(
+                surgical.order(
+                    "orderRehabilitation", "diseaseCategory" to "運動器", "patientDiseaseId" to broken, "startReason" to "手術日", "startDateForLimit" to "${today.minusDays(5)}",
+                    "hasPt" to true, "ptContent" to "架空の歩行の訓練", "goal" to "架空の目標：杖で歩く",
+                ),
+            )
+            surgical.order("orderTransfusion", "facilityMedicineId" to masters.medicine("106"), "units" to 2, "scheduledTime" to "14:00", "isBloodTypeConfirmed" to true)
+            val chronic = Orders(doctors[0], "hospitalizationId" to recovering)
+            chronic.disease(inpatients[2], "201", "入院", today.minusDays(12))
+            nurse.accept(chronic.prescribe("院内", "定期", masters.medicine("101"), masters.medicine("103")))
+            drainQueue()
+        }
+
+        private fun DemoApi.accept(order: Long) = mutate("acceptOrders", "ids" to listOf(order), select = "order { id }")
+
+        /** 院内マスター */
+        private inner class Masters {
+            private val medicines = DemoMasters.MEDICINES.associate { medicine ->
+                val blood = if (medicine.unit == "袋") arrayOf<Pair<String, Any?>>("bloodKind" to "赤血球・全血", "bloodUnitsPerBag" to 2, "bloodVolumeMl" to 280, "bloodSourceVolumeMl" to 400) else emptyArray()
+                medicine.code to register("registerFacilityMedicine", "medicineCode" to medicine.code, "name" to medicine.name, "dosageForms" to medicine.form, "unit" to medicine.unit, *blood)
+            }
+            val labTests = listOf(
+                listOf("name" to "架空の白血球数", "unit" to "/μL", "maleLowerLimit" to "3000", "maleUpperLimit" to "9000", "femaleLowerLimit" to "3000", "femaleUpperLimit" to "9000"),
+                listOf("name" to "架空の炎症反応", "unit" to "mg/dL", "decimalPlaces" to 2, "maleUpperLimit" to "0.30", "femaleUpperLimit" to "0.30"),
+            ).mapIndexed { i, test -> register("registerLabTest", *test.toTypedArray(), "sortOrder" to i + 1, "procedureCode" to "60") }
+            val xray = named("架空の一般撮影装置", admin.query("imagingDevices", select = "id name"))
+            val ct = named("架空の CT 装置", admin.query("imagingDevices", select = "id name"))
+            val chest = named("胸部", admin.query("imagingOptions", "kind" to "部位", select = "id name"))
+            val rice = named("米飯", admin.query("mealItems", "category" to "主食", select = "id name"))
+
+            init {
+                register("registerDosageUsage", "name" to "1 日 3 回毎食後", "isAsNeeded" to false)
+                register("registerDosageUsage", "name" to "痛いとき", "isAsNeeded" to true)
+            }
+
+            fun medicine(code: String) = medicines.getValue(code)
+            private fun named(name: String, rows: JsonNode) = rows.first { it["name"].asString() == name }.recordId
+        }
+    }
+
+    /** 医師が、一つの受付か入院に出すオーダー */
+    private class Orders(private val doctor: DemoApi, private val target: Pair<String, Long>) {
+        fun order(operation: String, vararg input: Pair<String, Any?>): Long =
+            doctor.mutate(operation, "header" to mapOf(target, "acceptsWarnings" to true), "input" to mapOf(*input), select = "order { id }")["order"].recordId
+
+        fun prescribe(dispensing: String, type: String?, vararg medicines: Long): Long {
+            val rp = mapOf("dosageForm" to "内用", "days" to 7, "usageNote" to "1 日 3 回毎食後", "items" to medicines.map { mapOf("facilityMedicineId" to it, "dose" to "3") })
+            return order("orderPrescription", "dispensing" to dispensing, "prescriptionType" to type, "rps" to listOf(rp))
+        }
+
+        fun inject(medicine: Long, days: Int): Long {
+            val rp = mapOf("injectionTechnique" to "点滴", "timings" to listOf("09:00", "18:00").map { mapOf("scheduledTime" to it) }, "items" to listOf(mapOf("facilityMedicineId" to medicine, "dose" to "500")))
+            return order("orderInjection", "days" to days, "rps" to listOf(rp))
+        }
+
+        fun disease(patient: Long, code: String, scope: String, from: LocalDate): Long = doctor.mutate(
+            "registerPatientDisease", "patientId" to patient, "input" to mapOf("diseaseCode" to code, "isMain" to true, "scope" to scope, "startDate" to "$from"), select = "disease { id }",
+        )["disease"].recordId
+    }
+
+    private data class DemoPatient(val name: String, val kana: String, val birthDate: String, val sex: String)
+
+    private companion object {
+        /** 先頭の 4 人は入院（3 人が入院中、1 人が予定）、ほかは外来 */
+        const val INPATIENTS = 4
+
+        fun at(date: LocalDate, time: String): OffsetDateTime = date.atTime(LocalTime.parse(time)).atZone(JST).toOffsetDateTime()
+
+        val STAFF = listOf(
+            Triple("看護師", "架空 花子" to "カクウ ハナコ", "nurse1"), Triple("看護師", "架空 次郎" to "カクウ ジロウ", "nurse2"), Triple("薬剤師", "架空 薫" to "カクウ カオル", "pharmacist"),
+            Triple("臨床検査技師", "架空 検" to "カクウ ケン", "laboratory"), Triple("診療放射線技師", "架空 光" to "カクウ ヒカル", "radiology"), Triple("理学療法士", "架空 歩" to "カクウ アユム", "therapist"),
+            Triple("管理栄養士", "架空 実" to "カクウ ミノリ", "dietitian"), Triple("医療事務", "架空 文" to "カクウ フミ", "clerk"),
+        )
+
+        val PATIENTS = listOf(
+            "イチ" to "1948-02-11", "ニ" to "1955-07-23", "サン" to "1939-11-02", "ヨン" to "1962-05-30", "ゴ" to "1980-04-01", "ロク" to "1991-09-15", "ナナ" to "1973-12-24", "ハチ" to "2001-01-08", "キュウ" to "1966-08-19", "ジュウ" to "1987-03-03",
+            "ジュウイチ" to "1944-06-06", "ジュウニ" to "1958-10-10", "ジュウサン" to "1951-01-25", "ジュウヨン" to "1970-02-14", "ジュウゴ" to "1995-05-05", "ジュウロク" to "1983-07-07", "ジュウナナ" to "1977-11-11", "ジュウハチ" to "2010-04-20",
+        ).mapIndexed { i, (kana, birthDate) -> DemoPatient("架空 患者${i + 1}", "カクウ カンジャ$kana", birthDate, if (i % 2 == 0) "女" else "男") }
+    }
+}

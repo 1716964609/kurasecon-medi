@@ -1,0 +1,60 @@
+package com.sunlightjetrans.henrypoc.demo
+
+/** 国のマスターの代わりに入れる、架空の点数表、薬、病名、ルール。コード、点数、薬価は、本物ではない */
+internal object DemoMasters {
+    /** 適用日。この日より後なら、いつ入れても使える */
+    private const val FROM = "2026-06-01"
+    private const val SOURCE = "架空の点数表"
+
+    const val CARDIOGRAM = "61"
+    const val TREATMENT = "41"
+
+    private fun procedure(code: String, name: String, points: Int, category: String, section: String? = null) =
+        mapOf("code" to code, "name" to "架空の$name", "points" to "$points", "categoryCode" to category, "sectionCode" to section)
+
+    private val PROCEDURES = listOf(
+        procedure("11", "初診料", 300, "110"), procedure("12", "再診料", 80, "120"), procedure("41", "創傷処置", 50, "400"), procedure("50", "輸血料", 400, "500"), procedure("51", "輸血料（追加）", 300, "500"),
+        procedure("60", "血液検査", 20, "600"), procedure("61", "心電図検査", 130, "600"), procedure("70", "写真診断", 90, "700"), procedure("71", "単純撮影", 70, "700"), procedure("72", "CT 撮影", 900, "700"), procedure("73", "CT の診断", 400, "700"),
+        procedure("80", "運動器リハビリテーション料", 180, "800", "H002"), procedure("81", "早期リハビリテーション加算", 30, "800"),
+        procedure("90", "一般病棟入院基本料", 1500, "900"), procedure("91", "地域包括ケア入院料", 2500, "920"),
+    )
+
+    val MEDICINES = listOf(
+        Medicine("101", "架空の降圧錠", "錠", "10.40", "内用"), Medicine("102", "架空の解熱鎮痛錠", "錠", "6.10", "内用"), Medicine("103", "架空の胃薬カプセル", "カプセル", "12.30", "内用"),
+        Medicine("104", "架空の保湿軟膏", "g", "8.20", "外用"), Medicine("105", "架空の補液", "mL", "0.50", "注射"), Medicine("106", "架空の赤血球製剤", "袋", "9000.00", "注射"),
+    )
+
+    data class Medicine(val code: String, val name: String, val unit: String, val price: String, val form: String)
+
+    private val DISEASES = listOf("201" to "架空の高血圧症", "202" to "架空の肺炎", "203" to "架空の大腿骨骨折", "204" to "架空のかぜ")
+
+    fun register(admin: DemoApi) {
+        val files = mapOf(
+            "name" to "架空の点数表", "effectiveFrom" to FROM, "procedures" to PROCEDURES,
+            "medicines" to MEDICINES.map { mapOf("code" to it.code, "name" to it.name, "unit" to it.unit, "price" to it.price, "dosageForm" to it.form) },
+            "diseases" to DISEASES.map { (code, name) -> mapOf("code" to code, "name" to name, "isSpecificDisease" to false) },
+        )
+        val revision = admin.mutate("importNationalMasters", "files" to files, select = "id").recordId
+        for ((code, requirement) in listOf("11" to "診察=初診", "12" to "診察=再診", "90" to "入外=入院\n病棟の種別=一般", "91" to "病棟の種別=地域包括ケア")) {
+            val rule = mapOf("scoreTableRevisionId" to revision, "procedureCode" to code, "ruleType" to "加算", "requirement" to requirement, "source" to SOURCE)
+            admin.mutate("registerCalculationRule", "input" to rule, select = "id")
+        }
+        fun orderCost(kind: String, code: String, role: String, basis: String, requirement: String) = admin.mutate(
+            "registerOrderCostRule",
+            "input" to mapOf("scoreTableRevisionId" to revision, "orderKind" to kind, "procedureCode" to code, "role" to role, "quantityBasis" to basis, "requirement" to requirement, "source" to SOURCE), select = "id",
+        )
+        orderCost("照射", "70", "写真診断", "1回", "撮影の方法=単純撮影")
+        orderCost("照射", "71", "撮影", "1回", "撮影の方法=単純撮影")
+        orderCost("照射", "72", "撮影", "1回", "撮影の方法=CT")
+        orderCost("照射", "73", "コンピューター断層診断", "1回", "撮影の方法=CT")
+        orderCost("輸血", "50", "輸血料", "輸血量の最初の200mL", "製剤の種類=赤血球・全血")
+        orderCost("輸血", "51", "輸血料", "輸血量の残り", "製剤の種類=赤血球・全血")
+        orderCost("リハビリ", "81", "リハビリの加算", "単位数", "疾患別の区分=運動器\n加算=早期（1～3 日）|早期（4～14 日）")
+        val example = mapOf("source" to SOURCE, "kind" to "診療行為の点数", "procedureCodes" to listOf("11"), "expected" to listOf(mapOf("item" to "点数", "amount" to "300")))
+        admin.mutate("confirmRevision", "revisionId" to revision, "examples" to listOf(example), select = "revision { status }")
+        // 1 食の金額は docs/requirements.md の C-035、加算は BR-183 のテストと同じ値。患者が払う標準負担額は、架空の値
+        val fees = listOf("食事（Ⅰ）" to 730, "食事（Ⅱ）" to 596, "特別食" to 76, "食堂" to 50).map { (kind, amount) -> mapOf("kind" to kind, "amount" to "$amount") } +
+            listOf("食事（Ⅰ）", "食事（Ⅱ）").map { mapOf("kind" to it, "incomeCategory" to "一般", "amount" to "400") }
+        admin.mutate("updateMealFees", "effectiveFrom" to FROM, "rows" to fees, select = "id")
+    }
+}

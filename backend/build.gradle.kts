@@ -14,6 +14,16 @@ application {
 kotlin {
     jvmToolchain(21)
 }
+
+/** 画面を試すための架空のデータ。サーバーには入れない */
+val demo: SourceSet = sourceSets.create("demo") {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+}
+configurations[demo.implementationConfigurationName].extendsFrom(configurations.implementation.get())
+configurations[demo.runtimeOnlyConfigurationName].extendsFrom(configurations.runtimeOnly.get())
+kotlin.target.compilations.named("demo") { associateWith(kotlin.target.compilations.getByName("main")) }
+
 dependencies {
     implementation(ktorLibs.server.config.yaml)
     implementation(ktorLibs.server.core)
@@ -31,6 +41,9 @@ dependencies {
     implementation(libs.flyway.core)
     implementation(libs.flyway.postgresql)
 
+    "demoImplementation"(ktorLibs.server.testHost)
+
+    testImplementation(demo.output)
     testImplementation(kotlin("test"))
     testImplementation(ktorLibs.server.testHost)
 }
@@ -73,6 +86,13 @@ val checkGraphqlSchema = tasks.register("checkGraphqlSchema") {
 }
 
 tasks.check { dependsOn(checkGraphqlSchema) }
+
+tasks.register<JavaExec>("loadDemoData") {
+    group = "application"
+    description = "画面を試すための架空のデータを、データベース henrypoc に入れる。職員のパスワードは環境変数 HENRY_DEMO_PASSWORD で渡す"
+    classpath = demo.runtimeClasspath
+    mainClass = "com.sunlightjetrans.henrypoc.demo.MainKt"
+}
 
 tasks.test {
     // データベース henrypoc_test を共有するので、一つの JVM で順番に実行する
