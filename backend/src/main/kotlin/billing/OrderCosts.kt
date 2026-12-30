@@ -1,5 +1,6 @@
 package com.sunlightjetrans.henrypoc.billing
 
+import com.sunlightjetrans.henrypoc.karte.Patient
 import com.sunlightjetrans.henrypoc.order.AccountingRequestContent
 import com.sunlightjetrans.henrypoc.order.EquipmentMasterTable
 import com.sunlightjetrans.henrypoc.order.FacilityMedicine
@@ -32,6 +33,7 @@ object Categories {
     const val EXTERNAL = "23"
     const val INJECTION = "33"
     const val TREATMENT = "40"
+    const val TRANSFUSION = "50"
     const val OTHER = "80"
     const val MEAL = "97"
     const val NON_INSURED = "自費"
@@ -42,11 +44,14 @@ object Categories {
 /** これから作る算定単位。項目の番号と所属は、保存するときに決まる */
 data class UnitDraft(val categoryCode: String, val times: Int, val items: List<CalculationItem>)
 
-/** 一つのオーダーから求めた費用。[notes] は、職員が確かめること */
-data class OrderCost(val units: List<UnitDraft>, val notes: List<String>)
+/**
+ * 一つのオーダーから求めた費用。[notes] は、請求に影響するおそれがあること、[infos] は、職員が確かめること。
+ * [missing] は、算定する行為を決められない理由で、職員が項目を足すまで知らせる
+ */
+data class OrderCost(val units: List<UnitDraft>, val notes: List<String>, val infos: List<String> = emptyList(), val missing: List<String> = emptyList())
 
 /** オーダーの内容を、計上すべき費用に変える。コードは、診療日の確定した版で選び直す（BR-017） */
-class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate) {
+class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate, private val patient: Patient, private val notations: () -> Set<String>) {
     /** 施設薬剤と、薬価の行 */
     private class Medicine(val facility: FacilityMedicine, val master: MedicineMaster)
 
@@ -54,7 +59,9 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
 
     fun of(views: List<OrderView>): Map<Long, OrderCost> {
         val sources = sourcesOf(views)
-        return views.associate { it.order.id to costOf(it, sources) }
+        val (ruled, others) = views.partition { it.content is ImagingContent || it.content is TransfusionContent }
+        val costs = others.associate { it.order.id to costOf(it, sources) }
+        return if (ruled.isEmpty()) costs else costs + RuledCosts(catalog, date, patient, notations()).of(ruled)
     }
 
     /** 注射の Rp ごとの、1 回の実施の費用（BR-125） */
@@ -110,8 +117,9 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
             costOfRequest(content, sources),
             content.items.mapNotNull { view -> view.item.facilityMedicineId?.let(sources.medicines::getValue)?.let { unitNote(view.name, it, it.facility.unit) } },
         )
-        // これらのオーダーは、診療行為のコードを持たない
-        is ImagingContent, is RehabilitationContent, is TransfusionContent, is MealContent -> OrderCost(emptyList(), emptyList())
+        // 外来では会計依頼で入力し（BR-105）、入院では実施の記録から求める
+        is RehabilitationContent -> OrderCost(emptyList(), emptyList(), missing = listOf("リハビリのオーダーには、診療行為のコードがありません。算定する項目を手で追加してください"))
+        is ImagingContent, is TransfusionContent, is MealContent -> OrderCost(emptyList(), emptyList())
     }
 
     private fun procedure(sources: Sources, id: Long, quantity: BigDecimal): UnitDraft {

@@ -132,9 +132,10 @@ class PendingOrders private constructor(
         fun of(session: Session): PendingOrders {
             val syncs = OutpatientAccountings.syncsOf(session.id)
             val administrations = OutpatientAccountings.administrationsOf(session)
+            val performedOn = syncs.associate { it.order.id to it.performedOn }
             val date = session.scheduledAt.toJstDate()
             return PendingOrders(
-                OutpatientAccountings.waitingOf(syncs, administrations).map { UnimportedOrder(it.id, it.kind, it.status, OutpatientAccountings.obstacleOf(it, date)) } +
+                OutpatientAccountings.waitingOf(syncs, administrations).map { UnimportedOrder(it.id, it.kind, it.status, OutpatientAccountings.obstacleOf(it, date, performedOn[it.id])) } +
                     OutpatientAccountings.otherDepartmentOrders(session),
                 syncs.mapNotNull { sync -> sync.openConflict?.let { OrderConflict(sync.order.id, sync.order.kind, it, sync.order.status in Orders.CLOSED) } } +
                     administrations.mapNotNull { sync -> sync.openConflict?.let { OrderConflict(sync.order.id, sync.order.kind, it, isCanceled = true) } },
@@ -218,10 +219,10 @@ class OutpatientAccountingMutation : Mutation {
         )
     }
 
-    @GraphQLDescription("UC-058 手順 5：項目の数量と、コメントに記入した値を変える")
-    fun updateCalculationItem(calculationItemId: Long, quantity: BigDecimal? = null, commentValue: String? = null): SessionAccountingView = editItems(listOf(calculationItemId)) { (item) ->
+    @GraphQLDescription("UC-058 手順 5：項目の数量と、コメントに記入した値を変える。removesRate は、点数に掛ける割合を外す（BR-266、BR-267）")
+    fun updateCalculationItem(calculationItemId: Long, quantity: BigDecimal? = null, commentValue: String? = null, removesRate: Boolean = false): SessionAccountingView = editItems(listOf(calculationItemId)) { (item) ->
         quantity?.let(CalculationInputs::checkQuantity)
-        CalculationItemTable.overwrite(item.copy(quantity = quantity ?: item.quantity, commentValue = commentValue ?: item.commentValue))
+        CalculationItemTable.overwrite(item.copy(quantity = quantity ?: item.quantity, commentValue = commentValue ?: item.commentValue, ratePercent = item.ratePercent.takeIf { !removesRate }))
     }
 
     @GraphQLDescription("UC-058 手順 5、BR-150：項目を削除する。項目がなくなった算定単位も消える")

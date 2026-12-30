@@ -17,8 +17,8 @@ const val CALENDAR = "calendar { id yearMonth isLocked } rows { unit { id points
 
 const val INPATIENT_INVOICE = "invoice { amount balance invoice { id status issuedOn totalPoints insuranceAmount mealAmount privateAmount overriddenAmount } } burdens { totalPoints insuranceBurden mealBurden privateBurden }"
 
-/** 架空の点数表とルールを持つ病院の入院。点数と薬価は、すべて架空の値。食事の金額だけは C-035 の値 */
-class InpatientScene(private val test: HenryTest, extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) {
+/** [hasOrderCosts] なら、照射と輸血の対応も登録する。架空の点数表とルールを持つ病院の入院。点数と薬価は、すべて架空の値。食事の金額だけは C-035 の値 */
+class InpatientScene(private val test: HenryTest, hasOrderCosts: Boolean = false, extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) {
     val clinic: Clinic = test.clinic()
     val clerk: User = clinic.admin
     val doctor: User = clinic.doctor()
@@ -32,7 +32,7 @@ class InpatientScene(private val test: HenryTest, extraRules: (Long) -> List<Map
                 procedure("13", "架空の療養入院基本料１", 1500, "900"), procedure("14", "架空の療養入院基本料２", 800, "900"), procedure("15", "架空の入院料加算", 30, "900"),
                 procedure("6", "架空の処置", 70, "400"), procedure("7", "架空の検査", 55, "600"), procedure("16", "架空のリハビリテーション料", 200, "800"),
                 procedure("17", "架空の計画書管理料", 130, "130"), procedure("18", "架空の輸血料", 500, "500"),
-            ),
+            ) + if (hasOrderCosts) OrderCostMasters.procedures else emptyList(),
             "medicines" to listOf(medicine("1", price = "16.50"), medicine("9", price = "16.50", form = "注射")),
             "diseases" to listOf(disease("1", "架空の骨折")),
         )
@@ -44,6 +44,7 @@ class InpatientScene(private val test: HenryTest, extraRules: (Long) -> List<Map
             rule("18", "加算", "requirement" to "入外=入院\n実施=輸血"), rule("7", "包括", "relatedProcedureCode" to "12"),
         ) + extraRules(revision)
         rules.forEach { clerk.mutate("registerCalculationRule", "input" to it, select = "id") }
+        if (hasOrderCosts) OrderCostMasters.register(clerk, revision)
         Masters.confirm(clerk, revision, "6", 70)
     }
 

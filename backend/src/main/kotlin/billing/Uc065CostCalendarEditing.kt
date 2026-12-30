@@ -17,6 +17,7 @@ data class DailyCountInput(val date: LocalDate, val count: Int)
 data class CalendarItemChange(
     val calculationItemId: Long, val quantity: BigDecimal? = null,
     @GraphQLDescription("コメントに記入した値") val commentValue: String? = null, val isRemoved: Boolean = false,
+    @GraphQLDescription("点数に掛ける割合を外すか（BR-266、BR-267）") val removesRate: Boolean = false,
 )
 
 @GraphQLDescription("算定単位の変更。省いたものは変えない")

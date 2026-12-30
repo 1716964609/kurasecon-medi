@@ -405,12 +405,13 @@ class Uc058OutpatientAccountingTest : HenryTest() {
     }
 
     @Test
-    fun `UC-058 診療行為のコードがないオーダーは、手で項目を足すまで知らせる`(): Unit = with(OutpatientScene(this)) {
+    fun `UC-058 A2 照射に当てはまる診療行為がなければ、何が当てはまらないかを、手で項目を足すまで知らせる`(): Unit = with(OutpatientScene(this)) {
         val session = visit(clinic.patient())
         val order = doctor.mutate("orderImaging", "header" to mapOf("sessionId" to session), "input" to clinic.imagingInput(), select = "order { id }")["order"].recordId
+        clinic.perform(order)
         finish(session)
         val view = accounting(session)
-        assertTrue(view.messages("黄").any { "照射のオーダー" in it })
+        assertTrue(view.messages("黄").any { "照射のオーダー（架空の CT 装置　胸部）" in it && "撮影の方法=CT" in it })
         val added = act("addCalculationUnit", "sessionAccountingId" to view.id(), "input" to mapOf("orderId" to order, "items" to listOf(mapOf("procedureCode" to "7"))))
         assertFalse(added.messages("黄").any { "照射のオーダー" in it })
     }

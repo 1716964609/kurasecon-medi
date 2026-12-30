@@ -4,6 +4,7 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.reject
+import com.sunlightjetrans.henrypoc.karte.PatientTable
 import com.sunlightjetrans.henrypoc.order.MedicineMaster
 import com.sunlightjetrans.henrypoc.order.OrderKind
 import com.sunlightjetrans.henrypoc.order.OrderRpItemGenericSubstitution
@@ -89,7 +90,7 @@ object OutpatientSpecialCharges {
         if (order.kind != OrderKind.処方) reject("処方のオーダーを選んでください")
         if (order.scope == OrderScope.入院) return emptyList()
         val date = order.startDate ?: AppClock.today()
-        val drafts = OrderCosts(MasterCatalog(), date).of(OrderViews.of(listOf(order))).getValue(orderId).units
+        val drafts = OrderCosts(MasterCatalog(), date, PatientTable.get(order.patientId)) { emptySet() }.of(OrderViews.of(listOf(order))).getValue(orderId).units
         val units = drafts.map { draft -> UnitWithItems(CalculationUnit(0, null, null, 0, null, draft.categoryCode, CalculationUnitClaimType.自動, false, null, draft.times, 0), draft.items) }
         return of(units, ItemMasters.of(units.flatMap { it.items }), date)
     }

@@ -54,7 +54,11 @@ import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.lessEq
 
 /** 受付のオーダーと、最後に取り込んだときの記録 */
-class OrderSync(val order: Order, val invocation: CostInvocation?, val request: CostSyncRequest?, val conflicts: List<CostSyncConflict>) {
+class OrderSync(
+    val order: Order, val invocation: CostInvocation?, val request: CostSyncRequest?, val conflicts: List<CostSyncConflict>,
+    /** 照射を部門で実施した日。まだなら空 */
+    val performedOn: LocalDate? = null,
+) {
     val openConflict get() = conflicts.firstOrNull { !it.isResolved }
 }
 
@@ -130,9 +134,10 @@ object OutpatientAccountings {
             .groupBy { it.sourceId }.mapValues { (_, all) -> all.maxBy { it.id } }
         val requests = CostSyncRequestTable.listByIds(invocations.values.map { it.costSyncRequestId })
         val conflicts = CostSyncConflictTable.list { CostSyncConflictTable.costInvocationId inList invocations.values.map { it.id } }.groupBy { it.costInvocationId }
+        val performed = PerformedImagings.datesOf(orders.filter { it.kind == OrderKind.照射 }.map { it.id })
         return orders.map { order ->
             val invocation = invocations[order.id]
-            OrderSync(order, invocation, invocation?.let { requests.getValue(it.costSyncRequestId) }, invocation?.let { conflicts[it.id] }.orEmpty())
+            OrderSync(order, invocation, invocation?.let { requests.getValue(it.costSyncRequestId) }, invocation?.let { conflicts[it.id] }.orEmpty(), performed[order.id])
         }
     }
 
@@ -203,11 +208,13 @@ object OutpatientAccountings {
     }
 
     /** 自動で取り込めない理由。取り込めるなら null */
-    fun obstacleOf(order: Order, date: LocalDate): String? = when {
+    fun obstacleOf(order: Order, date: LocalDate, performedOn: LocalDate? = null): String? = when {
         order.status == OrderStatus.未承認 -> "医師の承認を待っています"
         order.status !in APPROVED || order.startDate == null -> "日付が決まっていません"
         order.kind == OrderKind.注射 -> "投与の実施の記録がありません（BR-125）"
-        order.startDate != date -> "実施日（${order.startDate}）が、診療日と違います"
+        order.kind == OrderKind.照射 && performedOn == null -> "部門の実施の記録がありません（BR-266）"
+        order.kind == OrderKind.照射 && performedOn != date -> "実施日（$performedOn）が、診療日と違います"
+        order.kind != OrderKind.照射 && order.startDate != date -> "実施日（${order.startDate}）が、診療日と違います"
         else -> null
     }
 
@@ -216,6 +223,8 @@ object OutpatientAccountings {
         constructor(accounting: SessionAccounting) : this(accounting, SessionTable.get(accounting.sessionId))
 
         val accountingId get() = accounting.id
+        private val notations by lazy { FacilityStandards.notationsOn(date, null) }
+        private val orderCosts = OrderCosts(catalog, date, patient) { notations }
 
         override fun units() = unitsOf(accounting.id)
 
@@ -243,7 +252,7 @@ object OutpatientAccountings {
 
         /** 承認が済み、診療日のオーダーを取り込む */
         fun importNew(request: CostSyncRequest) {
-            val orders = syncsOf(session.id).filter { it.invocation == null && it.order.status !in Orders.CLOSED && obstacleOf(it.order, date) == null }.map { it.order }
+            val orders = syncsOf(session.id).filter { it.invocation == null && it.order.status !in Orders.CLOSED && obstacleOf(it.order, date, it.performedOn) == null }.map { it.order }
             import(orders, request, checksManual = true)
             importNewAdministrations(request)
         }
@@ -319,7 +328,9 @@ object OutpatientAccountings {
             when (resolution) {
                 CostSyncConflictResolution.会計に取り込む, CostSyncConflictResolution.初期化して取り込み直す -> {
                     if (isClosed) reject("取り消されたオーダーです。会計の項目を手で削除してください", "BR-150")
-                    if (order.status == OrderStatus.未承認 || order.startDate == null) reject("取り込めません。${obstacleOf(order, date)}")
+                    if (order.status == OrderStatus.未承認 || order.startDate == null || (order.kind == OrderKind.照射 && sync.performedOn == null)) {
+                        reject("取り込めません。${obstacleOf(order, date, sync.performedOn)}")
+                    }
                     if (resolution == CostSyncConflictResolution.会計に取り込む && existing.isNotEmpty()) reject("すでに取り込んでいます。変わったときは、初期化して取り込み直してください")
                     reimport(order, existing)
                 }
@@ -402,7 +413,7 @@ object OutpatientAccountings {
             return diseaseFacts(diseasesOf(PatientDiseaseScope.入院)) + orderFacts(views, types) + mapOf(
                 "診察" to setOf(accounting.visitKind.name).minus(SessionAccountingVisitKind.なし.name),
                 "入外" to setOf("外来"),
-                "施設基準" to FacilityStandards.notationsOn(date, null),
+                "施設基準" to notations,
                 "診療科" to setOfNotNull(departmentId()?.let { DepartmentTable.get(it).name }, VisitPurposeTable.get(session.visitPurposeId).name),
                 "初診からの日数" to setOfNotNull(firstVisit?.let { ChronoUnit.DAYS.between(it, date).toString() }),
             )
@@ -443,8 +454,12 @@ object OutpatientAccountings {
             val withUnits = units.mapNotNull { it.unit.costInvocationId }.toSet()
             val invocations = syncsOf(session.id).associate { it.order.id to it.invocation?.id }
             for (view in views) {
-                costs.getValue(view.order.id).notes.forEach { add(YELLOW to it) }
-                if (view.order.kind in WITHOUT_CODE && invocations[view.order.id] !in withUnits) add(YELLOW to "${view.order.kind}のオーダーには、診療行為のコードがありません。算定する項目を手で追加してください")
+                val cost = costs.getValue(view.order.id)
+                val invocation = invocations[view.order.id]
+                cost.notes.forEach { add(YELLOW to it) }
+                cost.infos.forEach { add(BLUE to it) }
+                if (invocation !in withUnits) cost.missing.forEach { add(YELLOW to it) }
+                changedCost(view.order, cost.units, units.filter { invocation != null && it.unit.costInvocationId == invocation })?.let { add(YELLOW to it) }
             }
             val prescribed = views.flatMap { (it.content as? Prescription)?.rps.orEmpty() }.filter { it.rp.dispensing == OrderRpDispensing.院内 }.flatMap { it.items }.filter { it.item.facilityMedicineId != null && !it.item.isBroughtIn }
             val targets = OtcSimilars.targetsOn(prescribed.map { it.code }, date)

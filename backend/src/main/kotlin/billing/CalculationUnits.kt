@@ -33,6 +33,9 @@ class ItemMasters(
 ) {
     fun procedureOf(item: CalculationItem) = item.medicalProcedureMasterId?.let(procedures::getValue)
 
+    /** 枚数や量で点数が変わる行為か */
+    fun isStepped(item: CalculationItem) = procedureOf(item)?.stepSize != null
+
     fun codeOf(item: CalculationItem): String? =
         procedureOf(item)?.code ?: item.medicineMasterId?.let { medicines.getValue(it).code } ?: item.equipmentMasterId?.let { equipment.getValue(it).code } ?: item.commentMasterId?.let { comments.getValue(it).code }
 
@@ -102,8 +105,16 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
     private fun pointsOf(item: CalculationItem, procedure: MedicalProcedureMaster): BigDecimal {
         if (procedure.pointType == MedicalProcedureMasterPointType.金額) return toPoints(procedure.points * item.quantity)
         val adjustment = adjustments[procedure.code] ?: PointAdjustment()
-        val full = (adjustment.borrowedPoints ?: procedure.points) * item.quantity
-        return adjustment.ratePercents.fold(full) { points, percent -> points * BigDecimal(percent).movePointLeft(2) }.setScale(0, RoundingMode.HALF_UP)
+        val full = if (procedure.stepSize != null && adjustment.borrowedPoints == null) steppedPoints(procedure, item.quantity) else (adjustment.borrowedPoints ?: procedure.points) * item.quantity
+        return (adjustment.ratePercents + listOfNotNull(item.ratePercent)).fold(full) { points, percent -> points * BigDecimal(percent).movePointLeft(2) }.setScale(0, RoundingMode.HALF_UP)
+    }
+
+    /** 数量で点数が変わる行為（docs/score-references.md の第 2 節）。端数は残し、項目の最後に四捨五入する */
+    private fun steppedPoints(procedure: MedicalProcedureMaster, quantity: BigDecimal): BigDecimal {
+        val from = BigDecimal(procedure.stepFrom!!)
+        val counted = quantity.min(BigDecimal(procedure.stepTo!!))
+        if (counted <= from) return procedure.points
+        return procedure.points + (counted - from).divide(BigDecimal(procedure.stepSize!!), 0, RoundingMode.CEILING) * procedure.stepPoints!!
     }
 
     /** 材料の価格を 10 円で割り、1 点未満を四捨五入する */

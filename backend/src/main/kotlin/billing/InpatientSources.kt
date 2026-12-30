@@ -3,6 +3,7 @@ package com.sunlightjetrans.henrypoc.billing
 import com.sunlightjetrans.henrypoc.common.atJst
 import com.sunlightjetrans.henrypoc.common.toJstDate
 import com.sunlightjetrans.henrypoc.karte.Hospitalization
+import com.sunlightjetrans.henrypoc.karte.Patient
 import com.sunlightjetrans.henrypoc.order.AdministrationRecord
 import com.sunlightjetrans.henrypoc.order.AdministrationRecordResult
 import com.sunlightjetrans.henrypoc.order.AdministrationRecordTable
@@ -47,14 +48,14 @@ class SyncedSource(val key: SourceKey, val invocation: CostInvocation, val reque
 }
 
 /** これから取り込む費用 */
-class InpatientSource(val key: SourceKey, val order: Order, val drafts: List<UnitDraft>)
+class InpatientSource(val key: SourceKey, val order: Order, val drafts: List<UnitDraft>, val missing: List<String> = emptyList())
 
 /**
  * 一つの入院の、ある日の費用の根拠（BR-179）。
  * 処方と会計依頼は開始日、検査と照射は部門で実施した日、注射とリハビリは実施の記録の日に計上する。
  */
-class InpatientSources(private val stay: Hospitalization, private val date: LocalDate, private val catalog: MasterCatalog) {
-    private val costs = OrderCosts(catalog, date)
+class InpatientSources(private val stay: Hospitalization, private val date: LocalDate, private val catalog: MasterCatalog, patient: Patient, notations: Set<String>) {
+    private val costs = OrderCosts(catalog, date, patient) { notations }
     private val from = date.atJst()
     private val until = date.plusDays(1).atJst()
 
@@ -100,13 +101,14 @@ class InpatientSources(private val stay: Hospitalization, private val date: Loca
 
     /** 薬の単位の違いなど、職員が確かめること */
     val notes: List<String> = costOf.values.flatMap { it.notes }.distinct()
+    val infos: List<String> = costOf.values.flatMap { it.infos }.distinct()
 
     val sources: List<InpatientSource> = run {
         val injections = costs.ofAdministrations(views.filter { it.order.kind == OrderKind.注射 })
-        oneDay.map { InpatientSource(SourceKey(CostInvocationSourceKind.オーダー, it.id), it, costOf.getValue(it.id).units) } +
+        oneDay.map { InpatientSource(SourceKey(CostInvocationSourceKind.オーダー, it.id), it, costOf.getValue(it.id).units, costOf.getValue(it.id).missing) } +
             administrations.mapNotNull { given -> given.task.orderRpId?.let { InpatientSource(SourceKey(CostInvocationSourceKind.実施記録, given.record.id), given.order, listOf(injections.getValue(it))) } } +
-            rehabilitations.map { (order, records) -> InpatientSource(SourceKey(CostInvocationSourceKind.オーダー, order.id), order, rehabilitationDrafts(records)) }
-    }.map { source -> InpatientSource(source.key, source.order, source.drafts.map { draft -> draft.copy(items = draft.items.map { it.copy(specialCharge = null) }) }) }
+            rehabilitations.map { (order, records) -> InpatientSource(SourceKey(CostInvocationSourceKind.オーダー, order.id), order, rehabilitationDrafts(records), costOf.getValue(order.id).missing) }
+    }.map { source -> InpatientSource(source.key, source.order, source.drafts.map { draft -> draft.copy(items = draft.items.map { it.copy(specialCharge = null) }) }, source.missing) }
 
     /** 費用ごとに、その日の単位数を合計する */
     private fun rehabilitationDrafts(records: List<RehabilitationRecord>): List<UnitDraft> {

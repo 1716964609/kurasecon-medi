@@ -91,12 +91,13 @@ object Invoices {
         val sessions = SessionTable.list { (SessionTable.patientId eq session.patientId) and (SessionTable.scheduledAt greaterEq date.atJst()) and (SessionTable.scheduledAt less date.plusDays(1).atJst()) }
         val accountings = SessionAccountingTable.list { (SessionAccountingTable.sessionId inList sessions.map { it.id }) and (SessionAccountingTable.status neq SessionAccountingStatus.未確定) }
         val units = CalculationUnits.withItems(CalculationUnitTable.list { CalculationUnitTable.sessionAccountingId inList accountings.map { it.id } })
-        val calculator = PointCalculator(ItemMasters.of(emptyList()), emptyMap())
+        val masters = ItemMasters.of(units.flatMap { it.items })
+        val calculator = PointCalculator(masters, emptyMap())
         CalculationHistoryTable.addAll(
             units.flatMap { target ->
                 // 包括されて 0 点になった項目は、算定していない
                 target.items.filter { calculator.isCounted(target.unit, it) }.flatMap { item ->
-                    item.medicalProcedureMasterId?.let { id -> List(PastCalculations.countOf(item.quantity, target.unit.times)) { CalculationHistory(0, session.patientId, id, date, CalculationHistoryScope.外来) } }.orEmpty()
+                    item.medicalProcedureMasterId?.let { id -> List(PastCalculations.countOf(item.quantity, target.unit.times, masters.isStepped(item))) { CalculationHistory(0, session.patientId, id, date, CalculationHistoryScope.外来) } }.orEmpty()
                 }
             },
         )

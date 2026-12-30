@@ -311,6 +311,7 @@ data class CalculationItem(
     @GraphQLDescription("持参薬かどうか") val isBroughtIn: Boolean,
     @GraphQLDescription("どのように入ったか。取り込み直しても「手動」は残る") val origin: CalculationItemOrigin,
     @GraphQLDescription("特別の料金の種類。あれば、保険の点数は残りの価格で計算する") val specialCharge: CalculationItemSpecialCharge? = null,
+    @GraphQLDescription("点数に掛ける割合（80 は 100 分の 80）。同じ部位の 2 種類目の写真診断などに入り、職員が外せる（BR-266、BR-267）") val ratePercent: Int? = null,
 )
 
 object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "算定単位の中の 1 項目") {
@@ -328,6 +329,7 @@ object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "
     val isBroughtIn = bool("is_brought_in")
     val origin = enumerationByName("origin", 10, CalculationItemOrigin::class)
     val specialCharge = enumerationByName("special_charge", 20, CalculationItemSpecialCharge::class).nullable()
+    val ratePercent = integer("rate_percent").nullable()
 
     override fun idOf(record: CalculationItem) = record.id
     override fun read(row: ResultRow) = CalculationItem(
@@ -346,6 +348,7 @@ object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "
         row[isBroughtIn],
         row[origin],
         row[specialCharge],
+        row[ratePercent],
     )
     override fun write(to: UpdateBuilder<*>, record: CalculationItem) {
         to[calculationUnitId] = record.calculationUnitId
@@ -362,6 +365,7 @@ object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "
         to[isBroughtIn] = record.isBroughtIn
         to[origin] = record.origin
         to[specialCharge] = record.specialCharge
+        to[ratePercent] = record.ratePercent
     }
 }
 

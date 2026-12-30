@@ -53,7 +53,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     private val evaluations by lazy { CareEvaluations.on(stay, date) }
     private val meals by lazy { InpatientMeals(patient, date, ward, notations) }
     private val servings by lazy { InpatientMeals.servingsOn(stay, date, InpatientSources.APPROVED) }
-    private val sources by lazy { InpatientSources(stay, date, catalog) }
+    private val sources by lazy { InpatientSources(stay, date, catalog, patient, notations) }
     private var synced = InpatientSources.syncedOn(stay, date)
     private val dpcState by lazy { DpcCodings.stateOn(stay, date) }
 
@@ -243,7 +243,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         for (part in change.items) {
             val item = items.firstOrNull { it.id == itemIdOf(part.calculationItemId) } ?: reject("$date に、選んだ項目はありません。画面を開き直してください")
             part.quantity?.let(CalculationInputs::checkQuantity)
-            if (part.isRemoved) CalculationItemTable.remove(item.id) else CalculationItemTable.overwrite(item.copy(quantity = part.quantity ?: item.quantity, commentValue = part.commentValue ?: item.commentValue))
+            if (part.isRemoved) CalculationItemTable.remove(item.id) else CalculationItemTable.overwrite(item.copy(quantity = part.quantity ?: item.quantity, commentValue = part.commentValue ?: item.commentValue, ratePercent = item.ratePercent.takeIf { !part.removesRate }))
         }
         val added = if (change.addedItems.isEmpty()) emptyList() else CalculationInputs.resolve(this, change.addedItems)
         CalculationInputs.requireSeparate(change.categoryCode ?: unit.categoryCode, added)
@@ -400,11 +400,13 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
             .innerJoin(HospitalizationTable, { CostCalendarTable.hospitalizationId }, { id }).selectAll()
             .where { (HospitalizationTable.patientId eq patient.id) and (CalculationDailyCountTable.serviceDate eq date) and (CalculationDailyCountTable.count greater 0) }
             .map { CalculationUnitTable.read(it).copy(times = it[CalculationDailyCountTable.count]) }.filter { it.costCalendarId != except }
-        val calculator = PointCalculator(ItemMasters.of(emptyList()), emptyMap())
+        val units = CalculationUnits.withItems(rows)
+        val masters = ItemMasters.of(units.flatMap { it.items })
+        val calculator = PointCalculator(masters, emptyMap())
         CalculationHistoryTable.addAll(
-            CalculationUnits.withItems(rows).flatMap { target ->
+            units.flatMap { target ->
                 target.items.filter { calculator.isCounted(target.unit, it) }.flatMap { item ->
-                    item.medicalProcedureMasterId?.let { id -> List(PastCalculations.countOf(item.quantity, target.unit.times)) { CalculationHistory(0, patient.id, id, date, CalculationHistoryScope.入院) } }.orEmpty()
+                    item.medicalProcedureMasterId?.let { id -> List(PastCalculations.countOf(item.quantity, target.unit.times, masters.isStepped(item))) { CalculationHistory(0, patient.id, id, date, CalculationHistoryScope.入院) } }.orEmpty()
                 }
             },
         )
@@ -439,6 +441,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         addAll(insuranceProblems(units, combinations, InsuranceCombinations.usable(combinations, date)))
         if (insurance == null) add(BLUE to "入院の保険組合せがないので、自費として計算しています（BR-189）")
         sources.notes.forEach { add(YELLOW to it) }
+        sources.infos.forEach { add(BLUE to it) }
         addAll(wardProblems(units))
         addAll(mealProblems(units, calculated.masters))
         addAll(orderProblems(units))
@@ -476,8 +479,11 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         sources.sources.filter { it.key !in synced }.forEach { add(YELLOW to "取り込んだ後に増えた費用があります（${it.order.kind}）。取り込み直してください（BR-178）") }
         synced.filterValues { it.openConflict?.reason == CostSyncConflictReason.手動入力との重複 }.forEach { _ -> add(RED to "手で入れた項目と、同じ内容のオーダーがあります。取り込むかどうかを選んでください") }
         for (source in sources.sources.filter { it.order.kind in WITHOUT_CODE }) {
-            val invocation = synced[source.key]?.invocation ?: continue
-            if (source.drafts.isEmpty() && invocation.id !in withUnits) add(YELLOW to "${source.order.kind}のオーダーには、診療行為のコードがありません。算定する項目を手で追加してください")
+            val sync = synced[source.key] ?: continue
+            if (source.drafts.isEmpty() && sync.invocation.id !in withUnits) source.missing.forEach { add(YELLOW to it) }
+            if (sync.openConflict == null && sync.resolution != CostSyncConflictResolution.取り込まない) {
+                changedCost(source.order, source.drafts, units.filter { it.unit.costInvocationId == sync.invocation.id })?.let { add(YELLOW to it) }
+            }
         }
         addAll(changedOrders(withUnits, units))
     }

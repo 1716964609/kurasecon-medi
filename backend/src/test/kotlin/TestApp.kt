@@ -275,6 +275,12 @@ class Clinic(val id: Long, val admin: User) {
     fun imagingInput(part: String = "胸部", device: String = "架空の CT 装置", vararg more: Pair<String, Any?>) =
         mapOf<String, Any?>("imagingDeviceId" to imagingDevice(device), "bodyPartOptionId" to bodyPart(part)) + more
 
+    /** 部門で受け付け、実施済みにする */
+    fun perform(order: Long): Long = order.also {
+        admin.mutate("acceptOrders", "ids" to listOf(it), select = "order { id }")
+        for (operation in listOf("receiveAtDepartment", "performAtDepartment")) admin.mutate(operation, "orderId" to it, select = "order { order { id } }")
+    }
+
     /** 食事の項目の番号。最初の一覧にある名称を使う */
     fun mealItem(category: String, name: String): Long = admin.query("mealItems", "category" to category, select = "id name").rows.first { it.text("name") == name }.recordId
 

@@ -9,7 +9,7 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 /** 会計のある時点の内容。前後を比べ、変更履歴に残す（BR-158） */
 data class AccountingSnapshot(val totalPoints: Int, val units: List<UnitLine>) {
     data class UnitLine(val insurance: String, val category: String, val claimType: CalculationUnitClaimType, val points: Int, val times: Int, val items: List<ItemLine>, /** 入院の、日ごとの回数 */ val days: Map<String, Int>? = null)
-    data class ItemLine(val name: String, val code: String?, val quantity: String, val comment: String?, val bundledBy: CalculationItemBundledBy?, val origin: CalculationItemOrigin)
+    data class ItemLine(val name: String, val code: String?, val quantity: String, val comment: String?, val bundledBy: CalculationItemBundledBy?, val origin: CalculationItemOrigin, val ratePercent: Int? = null)
 
     companion object {
         /** 同じ内容なら、入れ直しても等しくなるように並べる */
@@ -19,7 +19,7 @@ data class AccountingSnapshot(val totalPoints: Int, val units: List<UnitLine>) {
             val lines = units.map { (unit, items) ->
                 UnitLine(
                     insurances.getValue(unit.insuranceCombinationId).name, unit.categoryCode, unit.claimType, unit.points, unit.times,
-                    items.map { ItemLine(masters.nameOf(it), masters.codeOf(it), it.quantity.stripTrailingZeros().toPlainString(), it.commentValue, it.bundledBy, it.origin) }.sortedBy { it.toString() }, days?.get(unit.id),
+                    items.map { ItemLine(masters.nameOf(it), masters.codeOf(it), it.quantity.stripTrailingZeros().toPlainString(), it.commentValue, it.bundledBy, it.origin, it.ratePercent) }.sortedBy { it.toString() }, days?.get(unit.id),
                 )
             }
             return AccountingSnapshot(units.filter { it.unit.categoryCode != Categories.NON_INSURED }.sumOf { it.unit.points * it.unit.times }, lines.sortedWith(compareBy({ it.category }, { it.toString() })))

@@ -13,6 +13,7 @@ import com.sunlightjetrans.henrypoc.karte.PatientDiseaseScope
 import com.sunlightjetrans.henrypoc.karte.PatientDiseaseStatus
 import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
 import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterPointType
+import com.sunlightjetrans.henrypoc.order.Order
 import com.sunlightjetrans.henrypoc.order.OrderKind
 import com.sunlightjetrans.henrypoc.order.OrderRpDispensing
 import com.sunlightjetrans.henrypoc.order.OrderRpDosageForm
@@ -26,8 +27,6 @@ typealias Problem = Pair<AccountingProblemReportSeverity, String>
 
 /** ある日の会計を直すときの、外来と入院に共通の部分。計算の順序は、費用の取得、包括の判定、点数の計算（BR-153） */
 abstract class AccountingWork(val patient: Patient, val date: LocalDate, val catalog: MasterCatalog) {
-    protected val orderCosts = OrderCosts(catalog, date)
-
     /** この日の算定単位。回数は、この日の分 */
     abstract fun units(): List<UnitWithItems>
     abstract fun addUnit(draft: UnitDraft, combinationId: Long, invocationId: Long?, claimType: CalculationUnitClaimType = CalculationUnitClaimType.自動): CalculationUnit
@@ -93,7 +92,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
     }
 
     protected fun presentIn(units: List<UnitWithItems>, masters: ItemMasters): List<CountedProcedure> = units.filter { it.unit.claimType != CalculationUnitClaimType.算定しない }
-        .flatMap { target -> target.items.mapNotNull { item -> masters.procedureOf(item)?.let { it to PastCalculations.countOf(item.quantity, target.unit.times) } } }
+        .flatMap { target -> target.items.mapNotNull { item -> masters.procedureOf(item)?.let { it to PastCalculations.countOf(item.quantity, target.unit.times, it.stepSize != null) } } }
         .groupBy { it.first.code }.map { (code, all) -> CountedProcedure(code, all.first().first.name, all.first().first.categoryCode, all.sumOf { it.second }) }
 
     /** 自動で付けた項目（★）をいったん外し、条件を満たすものを付け直す */
@@ -163,6 +162,14 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             target.copy(unit = unit)
         }
         return Calculated(units, masters, present, engine)
+    }
+
+    /** 照射と輸血の費用が、いまの記録から求めたものと違うか。ほかのオーダーと合わせて数えるので、後から実施した分で変わることがある */
+    protected fun changedCost(order: Order, expected: List<UnitDraft>, billed: List<UnitWithItems>): String? {
+        if (order.kind != OrderKind.照射 && order.kind != OrderKind.輸血) return null
+        fun contentOf(items: List<CalculationItem>) = items.filter { it.origin == CalculationItemOrigin.取り込み }.map { listOf(sourceOf(it), it.quantity.stripTrailingZeros(), it.ratePercent) }.groupingBy { it }.eachCount()
+        if (contentOf(expected.flatMap { it.items }) == contentOf(billed.flatMap { it.items })) return null
+        return "${order.kind}のオーダーの費用が、いまの実施の内容から求めたものと違います。取り込み直すか、確かめてください（オーダー ${order.id}）"
     }
 
     /** 外来と入院のどちらでも調べる問題 */
