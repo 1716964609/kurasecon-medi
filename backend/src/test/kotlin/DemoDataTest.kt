@@ -68,6 +68,50 @@ class DemoDataTest : HenryTest() {
     }
 
     @Test
+    fun `UC-010 UC-011 UC-012 UC-056 どちらの医療機関にも、院内マスターとセットが一通りある`() {
+        val demo = demo()
+        demo.load()
+        for (domain in listOf("minato.example", "yamanote.example")) {
+            val admin = demo.user("admin@$domain")
+            fun count(query: String, select: String = "id") = admin.query(query, select = select).size()
+            assertEquals(
+                listOf(2, 2, 2, 2, 3, 1),
+                listOf(count("paymentMethods"), count("nonInsuredServices"), count("recordTemplates"), count("nursingProblems"), count("patientFileFolders"), count("labTestGroups", "group { id }")),
+            )
+            assertEquals(3, count("orderSetFolders"))
+            val sets = admin.query("orderSets", select = "orderSet { id kind } items { displayName }").rows
+            assertEquals(setOf<String?>("外来診療録", "入院オーダー", "会計", "会計依頼"), sets.map { it["orderSet"].text("kind") }.toSet())
+            for (set in sets) assertEquals(0, admin.query("expandOrderSet", "orderSetId" to set["orderSet"].recordId, select = "items { unusableCodes }")["items"].rows.sumOf { it["unusableCodes"].size() })
+            val statuses = admin.query("facilityCriteriaStatus", "yearMonth" to "2026-11", select = "standard { name } criteria { criterion { name } }").rows
+            assertEquals(listOf(1, 1), statuses.map { it["criteria"].size() }, "施設基準には、条件がある")
+        }
+    }
+
+    @Test
+    fun `UC-045 見本のセットを、今日の外来で使える`() {
+        val demo = demo()
+        demo.load()
+        val doctor = demo.user("doctor1@minato.example")
+        val set = doctor.query("orderSets", "kind" to "外来診療録", select = "orderSet { id } items { itemKind content }")[0]
+        val session = doctor.query("sessions", "on" to TODAY, select = "session { id } doctor { id }").rows.last { it["doctor"].recordId == doctor.query("home", select = "staff { id }")["staff"].recordId }["session"].recordId
+        doctor.mutate("openOutpatientRecord", "sessionId" to session, select = "isEditable")
+        val items = set["items"].rows.map { mapOf("itemKind" to it.text("itemKind"), "content" to it.text("content")) }
+        val applied = doctor.mutate("applyOrderSet", "orderSetId" to set["orderSet"].recordId, "header" to mapOf("sessionId" to session), "items" to items, select = "records { id } diseases { disease { id } } orders { order { kind } }")
+        assertEquals(listOf(1, 1, 1), listOf("records", "diseases", "orders").map { applied[it].size() })
+    }
+
+    @Test
+    fun `UC-069 見本の医療機関番号は 10 桁で、請求ファイルの作成を始められる`() {
+        val demo = demo()
+        demo.load()
+        for (domain in listOf("minato.example", "yamanote.example")) {
+            val clerk = demo.user("clerk@$domain")
+            val file = clerk.mutate("startClaimFile", "claimMonth" to "2026-12", "payer" to "社会保険", "purpose" to "点検用", select = "file { status }")["file"]
+            assertEquals("作成中", file.text("status"))
+        }
+    }
+
+    @Test
     fun `UC-076 A1 検査会社の CSV を、検査コードで取り込める`() {
         val demo = demo()
         demo.load()

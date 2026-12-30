@@ -3,11 +3,15 @@ package com.sunlightjetrans.henrypoc.demo
 /** 国のマスターの代わりに入れる、架空の点数表、薬、病名、ルール。コード、点数、薬価は、本物ではない */
 internal object DemoMasters {
     /** 適用日。2 か月前の外来も作るので、この日の 2 か月後からなら、いつ入れても使える */
-    private const val FROM = "2026-06-01"
+    const val FROM = "2026-06-01"
     private const val SOURCE = "架空の点数表"
 
     const val CARDIOGRAM = "61"
     const val TREATMENT = "41"
+
+    /** 施設基準の略称。病棟ごとに届け出るものと、病院全体のもの */
+    const val WARD_STANDARD = "架空入院"
+    const val HOSPITAL_STANDARD = "架空連携"
 
     private fun procedure(code: String, name: String, points: Int, category: String, section: String? = null) =
         mapOf("code" to code, "name" to "架空の$name", "points" to "$points", "categoryCode" to category, "sectionCode" to section)
@@ -52,6 +56,17 @@ internal object DemoMasters {
         orderCost("リハビリ", "81", "リハビリの加算", "単位数", "疾患別の区分=運動器\n加算=早期（1～3 日）|早期（4～14 日）")
         val example = mapOf("source" to SOURCE, "kind" to "診療行為の点数", "procedureCodes" to listOf("11"), "expected" to listOf(mapOf("item" to "点数", "amount" to "300")))
         admin.mutate("confirmRevision", "revisionId" to revision, "examples" to listOf(example), select = "revision { status }")
+        fun criterion(notation: String, name: String, formula: String, periodType: String, comparison: String, threshold: String) = admin.mutate(
+            "registerFacilityCriterion",
+            "input" to mapOf(
+                "notation" to notation, "name" to name, "formula" to formula, "periodType" to periodType, "comparison" to comparison, "threshold" to threshold, "rounding" to "なし",
+                "toleranceMonths" to 3, "formNumber" to "架空の様式", "effectiveFrom" to FROM,
+            ),
+            select = "id",
+        )
+        // 自動で計算する条件と、職員が分子と分母を入れる条件。基準値は架空の値
+        criterion(WARD_STANDARD, "架空の在院日数", "平均在院日数\n在院した患者の延べ日数÷（新しく入った患者と出た患者の数÷2）", "直近３月", "以下", "99")
+        criterion(HOSPITAL_STANDARD, "架空の紹介率", "架空の紹介率\n紹介された患者の数÷初診の患者の数", "直近１月", "以上", "11")
         // 1 食の金額は docs/requirements.md の C-035、加算は BR-183 のテストと同じ値。患者が払う標準負担額は、架空の値
         val fees = listOf("食事（Ⅰ）" to 730, "食事（Ⅱ）" to 596, "特別食" to 76, "食堂" to 50).map { (kind, amount) -> mapOf("kind" to kind, "amount" to "$amount") } +
             listOf("食事（Ⅰ）", "食事（Ⅱ）").map { mapOf("kind" to it, "incomeCategory" to "一般", "amount" to "400") }

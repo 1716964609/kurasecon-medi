@@ -28,10 +28,10 @@ class DemoData(
     /** すでに医療機関があれば何もせず、false を返す */
     fun load(): Boolean {
         if (hasData()) return false
-        val main = Hospital("架空みなと病院", "9910001", "minato.example")
+        val main = Hospital("架空みなと病院", "1319910001", "minato.example")
         DemoMasters.register(main.admin)
         main.fill(PATIENTS.take(10), RETURNING)
-        val second = Hospital("架空やまのて病院", "9910002", "yamanote.example")
+        val second = Hospital("架空やまのて病院", "1319910002", "yamanote.example")
         second.fill(PATIENTS.drop(10))
         // 二つの医療機関に所属する医師。ログインの後に、医療機関を選ぶ画面が出る
         second.invite("架空 一郎", "カクウ イチロウ", "医師", "doctor1@minato.example")
@@ -99,6 +99,7 @@ class DemoData(
             val careRoom = room(care, "401", 4)
             room(care, "402", 4)
             val masters = Masters()
+            hospitalMasters(doctors[0], masters, general)
 
             fun enroll(i: Int, patient: DemoPatient): Long {
                 val input = mapOf(
@@ -179,6 +180,41 @@ class DemoData(
                 }
             }
             drainQueue()
+        }
+
+        /** 支払方法、保険外診療、施設基準、セット、テンプレートなど。名称も金額も架空のもの */
+        private fun hospitalMasters(doctor: DemoApi, masters: Masters, ward: Long) {
+            for ((i, method) in listOf("現金", "クレジットカード").withIndex()) register("registerPaymentMethod", "name" to method, "sortOrder" to i + 1, "isDefaultOutpatient" to (i == 0), "isDefaultInpatient" to (i == 0))
+            register("registerNonInsuredService", "name" to "架空の診断書", "category" to "文書料", "isPosted" to true, "priceWithTax" to "3300", "taxRate" to 10)
+            register("registerNonInsuredService", "name" to "架空の個室の利用", "category" to "室料", "selectiveKind" to "選定療養", "needsConsent" to true, "isPosted" to true, "priceWithTax" to "5000", "taxRate" to 10)
+
+            // 条件は国のマスターと同じく、すべての医療機関に共通で、DemoMasters が入れる
+            register(
+                "registerAcceptedStandard", "name" to "架空の一般病棟入院基本料", "notation" to DemoMasters.WARD_STANDARD, "wardId" to ward, "nursingRatio" to 10, "nursingNeedType" to "Ⅰ",
+                "acceptanceNumber" to "架空 第 1 号", "acceptedOn" to DemoMasters.FROM, "validFrom" to DemoMasters.FROM,
+            )
+            register("registerAcceptedStandard", "name" to "架空の連携加算", "notation" to DemoMasters.HOSPITAL_STANDARD, "acceptanceNumber" to "架空 第 2 号", "acceptedOn" to DemoMasters.FROM, "validFrom" to DemoMasters.FROM)
+
+            admin.mutate("registerLabTestGroup", "name" to "架空の炎症のセット", "labTestIds" to masters.labTests, select = "group { id }")
+            for (folder in listOf("紹介状", "同意書", "検査結果")) admin.mutate("registerPatientFileFolder", "name" to folder, select = "id")
+            register("registerNursingProblem", "largeItem" to "安全", "middleItem" to "転倒", "smallItem" to "歩くときのふらつき", "template" to "目標：架空の期間、転倒しない\n計画：移動のときに付き添う")
+            register("registerNursingProblem", "largeItem" to "栄養", "middleItem" to "食事", "smallItem" to "食事の量が少ない", "template" to "目標：食事を半分以上とる\n計画：食事の量を毎食記録する")
+            val types = admin.query("clinicalDocumentTypes", select = "id name").associate { it["name"].asString() to it.recordId }
+            register("registerRecordTemplate", "clinicalDocumentTypeId" to types.getValue("入院"), "name" to "架空の入院時記録", "content" to "主訴：\n現病歴：\n身体所見：\n方針：")
+            register("registerRecordTemplate", "clinicalDocumentTypeId" to types.getValue("看護"), "name" to "架空の看護記録", "content" to "観察：\n実施したこと：\n患者の反応：")
+
+            fun folder(name: String, parent: Long? = null) = doctor.mutate("registerOrderSetFolder", "name" to name, "parentFolderId" to parent, select = "id").recordId
+            fun set(name: String, kind: String, folder: Long, vararg items: Pair<String, String>) = doctor.mutate(
+                "registerOrderSet", "input" to mapOf("name" to name, "kind" to kind, "orderSetFolderId" to folder, "items" to items.map { (itemKind, content) -> mapOf("itemKind" to itemKind, "content" to content) }),
+                select = "orderSet { id }",
+            )
+            val common = folder("架空の共通セット")
+            val prescription = """{"type":"処方","input":{"dispensing":"院外","rps":[{"dosageForm":"内用","usageNote":"1 日 3 回毎食後","days":5,"items":[{"facilityMedicineId":${masters.medicine("102")},"dose":"3"}]}]}}"""
+            set("架空のかぜ", "外来診療録", folder("かぜ", common), "記録" to "S: 架空ののどの痛みがある\nP: 架空の解熱鎮痛錠を出す", "傷病名" to """{"diseaseCode":"204"}""", "オーダー" to prescription)
+            val tests = """{"type":"検体検査","input":{"items":[${masters.labTests.joinToString(",") { """{"labTestId":$it}""" }}]}}"""
+            set("架空の入院時の検査", "入院オーダー", folder("入院", common), "オーダー" to tests, "オーダー" to """{"type":"生体検査","input":{"items":[{"procedureCode":"${DemoMasters.CARDIOGRAM}"}]}}""")
+            set("架空の処置", "会計", common, "算定項目" to """{"procedureCode":"${DemoMasters.TREATMENT}"}""")
+            set("架空の処置の依頼", "会計依頼", common, "算定項目" to """{"procedureCode":"${DemoMasters.TREATMENT}"}""")
         }
 
         private fun DemoApi.accept(order: Long) = mutate("acceptOrders", "ids" to listOf(order), select = "order { id }")
