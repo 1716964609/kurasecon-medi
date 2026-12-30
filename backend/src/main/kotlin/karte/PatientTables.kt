@@ -97,7 +97,7 @@ object PatientFileTable : RecordTable<PatientFile>("patient_file", "患者のフ
     val patientFileFolderId = long("patient_file_folder_id").nullable()
     val title = varchar("title", 200)
     val memo = varchar("memo", 500).nullable()
-    val mimeType = varchar("mime_type", 50)
+    val mimeType = varchar("mime_type", 100)
     val storageKey = varchar("storage_key", 500)
     val uploadedAt = timestampWithTimeZone("uploaded_at")
 

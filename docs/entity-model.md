@@ -1320,7 +1320,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | patient_file_folder_id | フォルダ | Long | 19 | Optional, Foreign Key (PATIENT_FILE_FOLDER.id) |
 | title | タイトル | String | 200 | Not Null |
 | memo | 備考 | String | 500 | Optional |
-| mime_type | 種類 | String | 50 | Not Null |
+| mime_type | 種類（MIME タイプ）。Word と Excel は 50 字を超える ※ | String | 100 | Not Null |
 | storage_key | S3 でのファイルの場所 ※ | String | 500 | Not Null |
 | uploaded_at | アップロード日時 | DateTime | - | Not Null |
 

@@ -67,6 +67,25 @@ class Uc015PatientFilesTest : HenryTest() {
     }
 
     @Test
+    fun `BR-029 UC-015 使えるすべての種類のファイルを、患者のファイルとして保存し、開ける`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        val staff = clinic.staff()
+        val word = listOf("application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        val excel = listOf("application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        val images = listOf("jpeg", "png", "gif", "bmp", "tiff", "webp", "heic").map { "image/$it" }
+        val videos = listOf("mp4", "quicktime", "webm", "mpeg", "x-msvideo").map { "video/$it" }
+        val types = listOf("application/pdf") + word + excel + images + videos
+        for (type in types) {
+            val key = staff.upload(scan, type).second.text("key")!!
+            val saved = staff.mutate("savePatientFile", "patientId" to patient, "storageKey" to key, "input" to mapOf("title" to "架空の文書"), select = select)
+            assertEquals(type to key, saved.text("mimeType") to saved.text("storageKey"))
+            assertContentEquals(scan, staff.download(key).second, type)
+        }
+        assertEquals(types.toSet<String?>(), staff.query("patientFiles", "patientId" to patient, select = select).texts("mimeType").toSet())
+    }
+
+    @Test
     fun `UC-015 ほかの医療機関のファイルは、鍵を知っていても開けない`() {
         val clinic = clinic()
         val key = clinic.staff().upload(scan, "application/pdf").second.text("key")!!
