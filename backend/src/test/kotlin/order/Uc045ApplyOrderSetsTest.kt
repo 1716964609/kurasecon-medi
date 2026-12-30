@@ -10,6 +10,7 @@ import com.sunlightjetrans.henrypoc.User
 import com.sunlightjetrans.henrypoc.recordId
 import com.sunlightjetrans.henrypoc.rows
 import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.henrypoc.texts
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -103,6 +104,56 @@ class Uc045ApplyOrderSetsTest : HenryTest() {
         assertEquals(listOf(emptyList(), emptyList(), emptyList(), listOf("113000001"), listOf("検査項目の番号 $test")), expand(set).map { item -> item["unusableCodes"].rows.map { it.asString() } })
         assertContains(refuse(set, header = july).reasons.single(), "113000001")
         assertEquals(2, apply(set, cold.dropLast(1) + ("算定項目" to """{"procedureCode":"113000002"}"""), july)["orders"].size())
+    }
+
+    @Test
+    fun `BR-273 UC-045 展開した項目とセットの一覧に、画面に出す名称が付く`(): Unit = with(scene()) {
+        val admin = clinic.admin
+        val test = admin.mutate("registerLabTest", "input" to mapOf("name" to "架空の血液検査"), select = "id").recordId
+        val service = admin.mutate("registerNonInsuredService", "input" to mapOf("name" to "架空の診断書", "priceWithTax" to "3300", "taxRate" to 10), select = "id").recordId
+        val injected = clinic.medicine("2", "架空の補液", form = "注射", unit = "mL")
+        val prefix = """{"code":"9001","name":"急性","position":"接頭語"}"""
+        fun order(kind: String, input: String) = "オーダー" to """{"type":"$kind","input":$input}"""
+        val contents = listOf(
+            ("記録" to "\n S: 架空の痛み\nO: 架空の所見") to "S: 架空の痛み",
+            ("傷病名" to """{"diseaseCode":"8000001","modifiers":[$prefix],"isSuspected":true}""") to "急性架空のかぜの疑い",
+            ("算定項目" to """{"procedureCode":"113000001"}""") to "架空の指導　数量 1",
+            ("算定項目" to """{"nonInsuredServiceId":$service,"quantity":2.50}""") to "架空の診断書　数量 2.5",
+            ("オーダー" to prescription) to "処方：架空のかぜ薬",
+            order("注射", """{"days":1,"rps":[{"timings":[{"scheduledTime":"09:00"}],"items":[{"facilityMedicineId":$injected,"dose":"100"},{"medicineCode":"1","dose":"1"}]}]}""") to "注射：架空の補液、架空のかぜ薬",
+            order("検体検査", """{"items":[{"labTestId":$test}]}""") to "検体検査：架空の血液検査",
+            order("生体検査", """{"items":[{"procedureCode":"113000001"},{"procedureCode":"113000002"}]}""") to "生体検査：架空の指導、架空の別の指導",
+            order("照射", """{"imagingDeviceId":${clinic.imagingDevice("架空の CT 装置")},"bodyPartOptionId":${clinic.bodyPart("胸部")}}""") to "照射：架空の CT 装置、胸部",
+            order("リハビリ", """{"diseaseCategory":"運動器","patientDiseaseId":1,"startReason":"手術日","startDateForLimit":"2026-06-01","hasPt":true,"hasSt":true}""") to "リハビリ：運動器、PT、ST",
+            order("食事", """{"startTiming":"朝","stapleItemId":${clinic.mealItem("主食", "米飯")}}""") to "食事：米飯",
+            order("会計依頼", """{"items":[{"procedureCode":"113000002","quantity":3}]}""") to "会計依頼：架空の別の指導　数量 3",
+            order("輸血", """{"facilityMedicineId":$injected,"units":2,"scheduledTime":"10:00","isBloodTypeConfirmed":true}""") to "輸血：架空の補液、2 単位",
+            order("架空の種類", "{}") to "オーダー",
+        )
+        val set = set(contents.map { it.first })
+        val names = contents.map { it.second as String? }
+        assertEquals(names, doctor.query("expandOrderSet", "orderSetId" to set, select = "items { displayName }")["items"].texts("displayName"))
+        val listed = doctor.query("orderSets", select = "items { __typename content displayName }")[0]["items"]
+        assertEquals(contents.map { it.first.second } to names, listed.texts("content").map { it!! } to listed.texts("displayName"), "content は、登録したままである")
+        assertEquals("OrderSetItem", listed[0].text("__typename"))
+    }
+
+    @Test
+    fun `BR-273 UC-045 A2 使えなくなったコードも、最後の版の名称で示す`(): Unit = with(scene()) {
+        val set = set()
+        Masters.register(
+            clinic.admin, "2026-07-01", "medicines" to listOf(medicine("1"), medicine("2")), "procedures" to listOf(procedure("113000002", "架空の別の指導")), "abolishedCodes" to listOf("113000001"),
+        )
+        val item = doctor.query("expandOrderSet", "orderSetId" to set, "startDate" to "2026-07-01", select = "items { unusableCodes displayName }")["items"].rows.last()
+        assertEquals("113000001" to "架空の指導　数量 1", item["unusableCodes"][0].asString() to item.text("displayName"))
+    }
+
+    @Test
+    fun `UC-045 ほかの医療機関のセットは見えず、展開もできない`(): Unit = with(scene()) {
+        val set = set()
+        val stranger = clinic("別の架空病院").doctor()
+        assertEquals(0, stranger.query("orderSets", select = "items { displayName }").size())
+        assertEquals("NOT_FOUND", stranger.refusedQuery("expandOrderSet", "orderSetId" to set, select = "items { displayName }").code)
     }
 
     @Test

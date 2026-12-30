@@ -24,6 +24,7 @@ data class ExpandedSetItem(
     val itemKind: OrderSetItemItemKind,
     val content: String,
     @GraphQLDescription("開始日に使えないコード。新しい項目に替えてから登録する（A2）") val unusableCodes: List<String>,
+    @GraphQLDescription("画面に出す名称（BR-273）") val displayName: String,
 )
 
 data class ExpandedOrderSet(val orderSet: OrderSet, val items: List<ExpandedSetItem>)
@@ -40,7 +41,8 @@ object OrderSetApplication {
         val set = usable(orderSetId, startDate, patientId)
         val items = OrderSets.itemsOf(orderSetId)
         val unusable = OrderSetContent.invalidCodes(items.map { it.itemKind to it.content }, startDate)
-        return ExpandedOrderSet(set, items.zip(unusable).map { (item, codes) -> ExpandedSetItem(item.itemKind, item.content, codes) })
+        val names = OrderSetNames.of(items.map { it.itemKind to it.content }, startDate)
+        return ExpandedOrderSet(set, items.indices.map { i -> ExpandedSetItem(items[i].itemKind, items[i].content, unusable[i], names[i]) })
     }
 
     private fun usable(orderSetId: Long, date: LocalDate, patientId: Long?): OrderSet {

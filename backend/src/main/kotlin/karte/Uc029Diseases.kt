@@ -63,9 +63,11 @@ object Diseases {
         return diseases.map { DiseaseView(it, modifiers[it.id].orEmpty(), masters.getValue(it.diseaseMasterId)) }
     }
 
-    fun displayName(master: DiseaseMaster, modifiers: List<DiseaseModifierInput>, isSuspected: Boolean): String {
+    fun displayName(master: DiseaseMaster, modifiers: List<DiseaseModifierInput>, isSuspected: Boolean): String = displayName(master.name, modifiers, isSuspected)
+
+    fun displayName(name: String, modifiers: List<DiseaseModifierInput>, isSuspected: Boolean): String {
         val (before, after) = modifiers.partition { it.position == PatientDiseaseModifierPosition.接頭語 }
-        return before.joinToString("") { it.name } + master.name + after.joinToString("") { it.name } + if (isSuspected) "の疑い" else ""
+        return before.joinToString("") { it.name } + name + after.joinToString("") { it.name } + if (isSuspected) "の疑い" else ""
     }
 
     private fun checked(patientId: Long, input: DiseaseInput, id: Long): PatientDisease {

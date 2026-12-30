@@ -1113,6 +1113,8 @@ type ExpandedOrderSet {
 "展開したセットの 1 項目"
 type ExpandedSetItem {
   content: String!
+  "画面に出す名称（BR-273）"
+  displayName: String!
   itemKind: OrderSetItemItemKind!
   "開始日に使えないコード。新しい項目に替えてから登録する（A2）"
   unusableCodes: [String!]!
@@ -3516,6 +3518,8 @@ type OrderSetFolder {
 type OrderSetItem {
   "内容"
   content: String!
+  "画面に出す名称（BR-273）"
+  displayName: String!
   id: Long!
   "種類"
   itemKind: OrderSetItemItemKind!

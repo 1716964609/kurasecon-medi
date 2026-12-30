@@ -253,7 +253,7 @@ class QueryCountTest : HenryTest() {
             admin.reading("facilityMedicines", "search" to "架空", select = "facilityMedicine { name } medicine { name }"),
             admin.reading("labTests", select = "name"),
             admin.reading("labTestGroups", select = "group { name } labTests { name }"),
-            admin.reading("orderSets", select = "orderSet { name } items { content }"),
+            admin.reading("orderSets", select = "orderSet { name } items { content displayName }"),
             admin.reading("mealItems", select = "name"),
             admin.reading("imagingDevices", select = "name"),
             admin.reading("imagingOptions", select = "name"),
@@ -267,6 +267,31 @@ class QueryCountTest : HenryTest() {
             admin.mutate("registerLabTestGroup", "name" to "架空の組$it", "labTestIds" to listOf(test), select = "labTests { id }")
             old.mutate("registerOrderSet", "input" to orderSet("架空のセット$it", "$it"), select = "orderSet { id }")
         }
+    }
+
+    @Test
+    fun `NFR-005 UC-045 展開したセットと、項目の名称`() {
+        val clinic = clinic()
+        val doctor = clinic.doctor()
+        Masters.register(
+            clinic.admin, "2026-06-01", "procedures" to (1..4).map { procedure("$it") }, "medicines" to (1..4).map { medicine("$it") }, "diseases" to (1..4).map { disease("999900$it") },
+        )
+        val tests = (1..4).map { clinic.admin.mutate("registerLabTest", "input" to mapOf("name" to "架空の検査$it"), select = "id").recordId }
+        val medicines = (1..4).map { clinic.medicine("$it") }
+        fun input(count: Int) = mapOf(
+            "name" to "架空のセット", "kind" to "外来診療録", "validFrom" to "2026-07-01",
+            "items" to (1..count).flatMap {
+                listOf(
+                    "算定項目" to """{"procedureCode":"$it"}""", "傷病名" to """{"diseaseCode":"999900$it"}""", "オーダー" to """{"type":"検体検査","input":{"items":[{"labTestId":${tests[it - 1]}}]}}""",
+                    "オーダー" to """{"type":"処方","input":{"rps":[{"items":[{"medicineCode":"$it"},{"facilityMedicineId":${medicines[it - 1]}}]}]}}""",
+                ).map { (kind, content) -> mapOf("itemKind" to kind, "content" to content) }
+            },
+        )
+        val set = doctor.mutate("registerOrderSet", "input" to input(1), select = "orderSet { id }")["orderSet"].recordId
+        assertConstant(
+            doctor.reading("expandOrderSet", "orderSetId" to set, "startDate" to "2026-07-01", select = "items { displayName unusableCodes }"),
+            doctor.reading("orderSets", "on" to "2026-07-01", select = "items { displayName }"),
+        ) { doctor.mutate("updateOrderSet", "id" to set, "input" to input(it), select = "orderSet { id }") }
     }
 
     private fun orderSet(name: String, code: String) =

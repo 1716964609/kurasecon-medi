@@ -1,6 +1,7 @@
 package com.sunlightjetrans.henrypoc.order
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.generator.annotations.GraphQLName
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.AppClock
@@ -39,7 +40,18 @@ data class OrderSetInput(
     internal fun toRecord() = OrderSet(0, institutionId(), patientId, orderSetFolderId, name, kind, accountingScope, validFrom, validTo)
 }
 
-data class OrderSetWithItems(val orderSet: OrderSet, val items: List<OrderSetItem>)
+@GraphQLName("OrderSetItem")
+@GraphQLDescription("セットの中の 1 項目。")
+data class OrderSetItemView(
+    val id: Long,
+    @GraphQLDescription("セット") val orderSetId: Long,
+    @GraphQLDescription("種類") val itemKind: OrderSetItemItemKind,
+    @GraphQLDescription("内容") val content: String,
+    @GraphQLDescription("順序") val sortOrder: Int,
+    @GraphQLDescription("画面に出す名称（BR-273）") val displayName: String,
+)
+
+data class OrderSetWithItems(val orderSet: OrderSet, val items: List<OrderSetItemView>)
 data class AbolishedCodeInSet(val orderSet: OrderSet, @GraphQLDescription("その日に使えないコード") val codes: List<String>)
 
 /** セットの内容に書かれたコード */
@@ -107,6 +119,12 @@ object OrderSets {
 
     fun itemsOf(id: Long): List<OrderSetItem> = OrderSetItemTable.list { OrderSetItemTable.orderSetId eq id }.sortedBy { it.sortOrder }
 
+    /** 項目に、画面に出す名称を付ける。いくつのセットでも、まとめて調べる */
+    fun view(sets: List<Pair<OrderSet, List<OrderSetItem>>>, date: LocalDate): List<OrderSetWithItems> {
+        val names = OrderSetNames.of(sets.flatMap { it.second }.map { it.itemKind to it.content }, date).iterator()
+        return sets.map { (set, items) -> OrderSetWithItems(set, items.map { OrderSetItemView(it.id, it.orderSetId, it.itemKind, it.content, it.sortOrder, names.next()) }) }
+    }
+
     /** その日に、この患者に使えるセット */
     fun usable(date: LocalDate, patientId: Long?): List<OrderSet> =
         orderSetMaster.usableOn(date).filter { it.patientId == null || it.patientId == patientId }
@@ -118,9 +136,10 @@ class OrderSetQuery : Query {
 
     @GraphQLDescription("UC-012：その日（省けば今日）に使えるセット。患者を渡すと、その患者だけのセットも返す")
     fun orderSets(kind: OrderSetKind? = null, patientId: Long? = null, on: LocalDate? = null): List<OrderSetWithItems> {
-        val sets = OrderSets.usable(on ?: AppClock.today(), patientId).filter { kind == null || it.kind == kind }
+        val date = on ?: AppClock.today()
+        val sets = OrderSets.usable(date, patientId).filter { kind == null || it.kind == kind }
         val items = OrderSets.itemsOf(sets.map { it.id })
-        return sets.map { OrderSetWithItems(it, items[it.id].orEmpty()) }
+        return OrderSets.view(sets.map { it to items[it.id].orEmpty() }, date)
     }
 
     @GraphQLDescription("UC-012 A1：その日（省けば今日）に使えないコードを含むセットを探す")
@@ -180,7 +199,8 @@ class OrderSetMutation : Mutation {
         }
     }
 
-    private fun withItems(set: OrderSet, input: OrderSetInput) = OrderSetWithItems(
-        set, input.items.mapIndexed { i, item -> OrderSetItemTable.add(OrderSetItem(0, set.id, item.itemKind, item.content, i + 1)) },
-    )
+    private fun withItems(set: OrderSet, input: OrderSetInput): OrderSetWithItems {
+        val items = input.items.mapIndexed { i, item -> OrderSetItemTable.add(OrderSetItem(0, set.id, item.itemKind, item.content, i + 1)) }
+        return OrderSets.view(listOf(set to items), set.validFrom ?: AppClock.today()).single()
+    }
 }
