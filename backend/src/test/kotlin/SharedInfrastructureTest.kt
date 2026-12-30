@@ -36,6 +36,32 @@ class SharedInfrastructureTest : HenryTest() {
     }
 
     @Test
+    fun `共通 省ける項目に null を渡すと、省いたときと同じ初期値になる`() {
+        val clinic = clinic()
+        val category = clinic.admin.mutate("registerMeasurementCategory", "name" to "架空の評価表", "sortOrder" to 10, select = "id").recordId
+        val input = mapOf("name" to "架空の項目", "inputType" to "数字", "options" to null, "normalRanges" to null, "isRequired" to null, "isVisibleByDefault" to null, "unit" to null)
+        val item = clinic.admin.mutate("registerMeasurementItem", "measurementCategoryId" to category, "input" to input, select = "isRequired isVisibleByDefault unit")
+        assertEquals(listOf<String?>("false", "true", null), listOf("isRequired", "isVisibleByDefault", "unit").map(item::text))
+        assertEquals(0, clinic.admin.query("departments", "includesAll" to null, select = "id").size(), "操作の引数も同じ")
+    }
+
+    @Test
+    fun `共通 入れ子の入力と配列の中の入力でも、省ける項目の null は初期値になる`() {
+        val clinic = clinic()
+        val diseases = listOf(mapOf("code" to "8000001", "name" to "架空の病気", "isSpecificDisease" to null))
+        clinic.admin.mutate("importNationalMasters", "files" to mapOf("name" to "架空", "effectiveFrom" to "2026-06-01", "diseases" to diseases, "abolishedCodes" to null), select = "id")
+        assertEquals("false", clinic.admin.query("searchDiseases", "keyword" to "架空", select = "isSpecificDisease")[0].text("isSpecificDisease"))
+        assertEquals("SCHEMA", clinic.admin.refused("registerWard", "input" to ward + ("name" to null), select = "id").code, "省けない項目の null は、これまでどおり断る")
+    }
+
+    @Test
+    fun `共通 ログインしていなくても使える操作でも、省ける項目の null は初期値になる`() {
+        val input = institutionInput("9900001", "架空病院") + mapOf("isRefillEnabled" to null, "outpatientDocuments" to null)
+        val administrator = mapOf("name" to "架空 管理者", "email" to "admin@null.example", "role" to "職員", "occupation" to "医療事務")
+        guest.mutate("setUpMedicalInstitution", "setupKey" to TestApp.SETUP_KEY, "medicalInstitution" to input, "administrator" to administrator, select = "id")
+    }
+
+    @Test
     fun `共通 医療機関の設定は接続プールに残らず、設定がなければ 1 件も見えない`() {
         val admin = clinic().admin
         admin.mutate("registerWard", "input" to ward, select = "id")

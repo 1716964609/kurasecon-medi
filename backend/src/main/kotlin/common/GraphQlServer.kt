@@ -21,6 +21,7 @@ import graphql.language.OperationDefinition
 import graphql.parser.Parser
 import graphql.schema.DataFetcherFactory
 import graphql.schema.DataFetchingEnvironment
+import graphql.schema.DataFetchingEnvironmentImpl
 import io.ktor.http.HttpHeaders
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
@@ -34,8 +35,12 @@ import io.ktor.server.routing.post
 import java.util.concurrent.CompletableFuture
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
+import kotlin.reflect.KParameter
+import kotlin.reflect.KType
 import kotlin.reflect.full.declaredMemberFunctions
 import kotlin.reflect.full.hasAnnotation
+import kotlin.reflect.full.primaryConstructor
+import kotlin.reflect.full.valueParameters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -53,7 +58,33 @@ private val log = LoggerFactory.getLogger("com.sunlightjetrans.henrypoc.graphql"
 @Target(AnnotationTarget.FUNCTION)
 annotation class PublicOperation
 
-private class LoginRequired(target: Any?, function: KFunction<*>) : FunctionDataFetcher(target, function) {
+/** 業務の操作を呼び出す。省ける引数と項目に null が来たときは、省いたときと同じく初期値を使う */
+private open class Operation(target: Any?, private val function: KFunction<*>) : FunctionDataFetcher(target, function) {
+    override fun get(environment: DataFetchingEnvironment): Any? {
+        val arguments = withoutNullDefaults(environment.arguments, function.valueParameters)
+        return super.get(DataFetchingEnvironmentImpl.newDataFetchingEnvironment(environment).arguments(arguments).build())
+    }
+
+    /** Kotlin で null を入れられず、初期値を持つものだけを除く。null を入れられるものは、null のまま渡す */
+    private fun withoutNullDefaults(values: Map<*, *>, parameters: List<KParameter>): Map<String, Any?> {
+        val byName = parameters.associateBy { it.name }
+        return buildMap {
+            for ((name, value) in values) {
+                val parameter = byName[name]
+                if (value == null && parameter != null && parameter.isOptional && !parameter.type.isMarkedNullable) continue
+                put(name as String, if (parameter == null) value else cleaned(value, parameter.type))
+            }
+        }
+    }
+
+    private fun cleaned(value: Any?, type: KType?): Any? = when (value) {
+        is List<*> -> value.map { cleaned(it, type?.arguments?.firstOrNull()?.type) }
+        is Map<*, *> -> (type?.classifier as? KClass<*>)?.primaryConstructor?.let { withoutNullDefaults(value, it.parameters) } ?: value
+        else -> value
+    }
+}
+
+private class LoginRequired(target: Any?, function: KFunction<*>) : Operation(target, function) {
     override fun get(environment: DataFetchingEnvironment): Any? {
         actor()
         return super.get(environment)
@@ -63,10 +94,8 @@ private class LoginRequired(target: Any?, function: KFunction<*>) : FunctionData
 private class HenryDataFetchers : SimpleKotlinDataFetcherFactoryProvider() {
     override fun functionDataFetcherFactory(target: Any?, kClass: KClass<*>, kFunction: KFunction<*>): DataFetcherFactory<Any?> {
         val isOperation = target is Query || target is Mutation
-        if (!isOperation || kFunction.hasAnnotation<PublicOperation>()) {
-            return super.functionDataFetcherFactory(target, kClass, kFunction)
-        }
-        return DataFetcherFactory { LoginRequired(target, kFunction) }
+        if (!isOperation) return super.functionDataFetcherFactory(target, kClass, kFunction)
+        return DataFetcherFactory { if (kFunction.hasAnnotation<PublicOperation>()) Operation(target, kFunction) else LoginRequired(target, kFunction) }
     }
 }
 
