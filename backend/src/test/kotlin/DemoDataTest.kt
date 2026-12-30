@@ -3,6 +3,7 @@ package com.sunlightjetrans.henrypoc
 import com.sunlightjetrans.henrypoc.demo.DemoData
 import com.sunlightjetrans.henrypoc.demo.Transport
 import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -10,6 +11,10 @@ import kotlin.test.assertTrue
 
 /** 画面を試すための架空のデータ（loadDemoData）を、テストのデータベースに入れて確かめる */
 class DemoDataTest : HenryTest() {
+    /** 見本の点数表は 2026-06-01 から使えるので、2 か月前の外来も作れる日にする */
+    @BeforeTest
+    fun setClock() = at("${TODAY}T09:00")
+
     private fun demo() = DemoData(Transport(TestApp::send), TestApp.koin.get<SimulatedIdentityProvider>(), TestApp.SETUP_KEY, PASSWORD, ::drainQueue)
 
     private fun DemoData.user(email: String): User {
@@ -37,7 +42,7 @@ class DemoDataTest : HenryTest() {
             val clerk = demo.user("clerk@$domain")
             val wards = clerk.query("hospitalSettings", select = "wards { rooms { name } }")["wards"].rows
             assertEquals(listOf(2, 2), wards.map { it["rooms"].size() })
-            val sessions = clerk.query("sessions", "on" to "2026-06-15", select = "session { id }").rows.map { it["session"].recordId }
+            val sessions = clerk.query("sessions", "on" to TODAY, select = "session { id }").rows.map { it["session"].recordId }
             val stays = clerk.query("inpatients", select = "hospitalization { id }").rows.map { it["hospitalization"].recordId }
             assertEquals(listOf(visits, 3), listOf(sessions.size, stays.size))
             assertEquals(1, clerk.query("plannedHospitalizations", "status" to "入院予定", select = "hospitalization { id }").size())
@@ -48,11 +53,30 @@ class DemoDataTest : HenryTest() {
     }
 
     @Test
+    fun `UC-027 UC-047 1 か月前と 2 か月前の外来に、診療録と処方がある患者が一人いる`() {
+        val demo = demo()
+        demo.load()
+        val clerk = demo.user("clerk@minato.example")
+        val patient = clerk.query("patients", "search" to "架空 再来", select = "patient { id }").rows.single()["patient"].recordId
+        val visits = clerk.query("patientSessions", "patientId" to patient, select = "sessions { session { scheduledAt status } hasRecord }")["sessions"].rows
+        assertEquals(listOf("2026-11-15", "2026-10-15"), visits.map { it["session"].text("scheduledAt")!!.take(10) })
+        assertEquals(setOf("true" to "会計待"), visits.map { it.text("hasRecord")!! to it["session"].text("status")!! }.toSet())
+        val orders = clerk.query("patientOrders", "patientId" to patient, select = "activeOrders { order { id } } endedOrders { order { kind startDate status } }")
+        assertEquals(0, orders["activeOrders"].size())
+        assertEquals(listOf<String?>("2026-11-15", "2026-10-15"), orders["endedOrders"].rows.map { it["order"].text("startDate") })
+        assertEquals(setOf<String?>("処方"), orders["endedOrders"].rows.map { it["order"].text("kind") }.toSet())
+    }
+
+    @Test
     fun `すでに医療機関があるときは、何もしない`() {
         val clinic = clinic()
         val demo = demo()
         assertFalse(demo.load())
         assertEquals(emptyList(), demo.accounts)
         assertEquals(1, clinic.admin.query("staffMembers", select = "staff { id }").size())
+    }
+
+    private companion object {
+        const val TODAY = "2026-12-15"
     }
 }

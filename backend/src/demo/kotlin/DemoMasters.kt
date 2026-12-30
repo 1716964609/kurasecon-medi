@@ -2,7 +2,7 @@ package com.sunlightjetrans.henrypoc.demo
 
 /** 国のマスターの代わりに入れる、架空の点数表、薬、病名、ルール。コード、点数、薬価は、本物ではない */
 internal object DemoMasters {
-    /** 適用日。この日より後なら、いつ入れても使える */
+    /** 適用日。2 か月前の外来も作るので、この日の 2 か月後からなら、いつ入れても使える */
     private const val FROM = "2026-06-01"
     private const val SOURCE = "架空の点数表"
 

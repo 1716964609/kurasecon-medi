@@ -30,7 +30,7 @@ class DemoData(
         if (hasData()) return false
         val main = Hospital("架空みなと病院", "9910001", "minato.example")
         DemoMasters.register(main.admin)
-        main.fill(PATIENTS.take(10))
+        main.fill(PATIENTS.take(10), RETURNING)
         val second = Hospital("架空やまのて病院", "9910002", "yamanote.example")
         second.fill(PATIENTS.drop(10))
         // 二つの医療機関に所属する医師。ログインの後に、医療機関を選ぶ画面が出る
@@ -81,7 +81,8 @@ class DemoData(
 
         private fun register(operation: String, vararg input: Pair<String, Any?>): Long = admin.mutate(operation, "input" to mapOf(*input), select = "id").recordId
 
-        fun fill(patients: List<DemoPatient>) {
+        /** [returning] は、前から通っている患者。今日の受付は作らない */
+        fun fill(patients: List<DemoPatient>, returning: DemoPatient? = null) {
             val doctorIds = listOf(staff("架空 一郎", "カクウ イチロウ", "医師", "doctor1"), staff("架空 桜", "カクウ サクラ", "医師", "doctor2"))
             for ((occupation, name, account) in STAFF) staff(name.first, name.second, occupation, account)
             val doctors = listOf("doctor1", "doctor2").map { signIn("$it@$domain") }
@@ -99,7 +100,7 @@ class DemoData(
             room(care, "402", 4)
             val masters = Masters()
 
-            val ids = patients.mapIndexed { i, patient ->
+            fun enroll(i: Int, patient: DemoPatient): Long {
                 val input = mapOf(
                     "patientNumber" to "%05d".format(i + 1), "name" to patient.name, "kana" to patient.kana, "birthDate" to patient.birthDate, "sex" to patient.sex,
                     "postalCode" to "000-0000", "address" to "東京都架空区2-${i + 1}", "phoneNumber" to "03-0000-${"%04d".format(i + 1)}",
@@ -107,8 +108,9 @@ class DemoData(
                 val id = clerk.mutate("registerPatient", "input" to input, select = "patient { id }")["patient"].recordId
                 val insurance = mapOf("insuranceSystem" to "協会", "insurerNumber" to "99999997", "symbol" to "架空", "number" to "${i + 1}", "relationship" to "本人", "burdenRate" to 3, "validFrom" to "2026-04-01")
                 clerk.mutate("registerHealthInsurance", "patientId" to id, "input" to insurance, select = "insurance { id }")
-                id
+                return id
             }
+            val ids = patients.mapIndexed(::enroll)
             val (inpatients, outpatients) = ids.take(INPATIENTS) to ids.drop(INPATIENTS)
 
             fun visit(patient: Long, doctor: Int, purpose: Int, date: LocalDate, time: String) = clerk.mutate(
@@ -164,6 +166,18 @@ class DemoData(
             val chronic = Orders(doctors[0], "hospitalizationId" to recovering)
             chronic.disease(inpatients[2], "201", "入院", today.minusDays(12))
             nurse.accept(chronic.prescribe("院内", "定期", masters.medicine("101"), masters.medicine("103")))
+
+            // 前から通っている患者。1 か月前と 2 か月前の、診察を終えた外来がある
+            if (returning != null) {
+                val patient = enroll(patients.size, returning)
+                for ((purpose, monthsAgo) in listOf(2L, 1L).withIndex()) {
+                    val date = today.minusMonths(monthsAgo)
+                    val session = visit(patient, 0, purpose, date, "10:00")
+                    val past = Orders(doctors[0], "sessionId" to session)
+                    if (purpose == 0) past.disease(patient, "201", "外来", date)
+                    past.examine("S: 架空の頭痛がある（$monthsAgo か月前）\nO: 血圧 150/90\nA: 架空の高血圧症\nP: 架空の降圧錠を続ける") { nurse.accept(past.prescribe("院外", null, masters.medicine("101"))) }
+                }
+            }
             drainQueue()
         }
 
@@ -204,6 +218,14 @@ class DemoData(
             return order("orderPrescription", "dispensing" to dispensing, "prescriptionType" to type, "rps" to listOf(rp))
         }
 
+        /** 診療録を書き、[order] でオーダーを出してから、診察を終える */
+        fun examine(record: String, order: () -> Unit) {
+            doctor.mutate("openOutpatientRecord", target, select = "isEditable")
+            doctor.mutate("saveOutpatientRecord", target, "input" to mapOf("content" to record), select = "id")
+            order()
+            doctor.mutate("finishConsultation", target, select = "session { id }")
+        }
+
         fun inject(medicine: Long, days: Int): Long {
             val rp = mapOf("injectionTechnique" to "点滴", "timings" to listOf("09:00", "18:00").map { mapOf("scheduledTime" to it) }, "items" to listOf(mapOf("facilityMedicineId" to medicine, "dose" to "500")))
             return order("orderInjection", "days" to days, "rps" to listOf(rp))
@@ -227,6 +249,8 @@ class DemoData(
             Triple("臨床検査技師", "架空 検" to "カクウ ケン", "laboratory"), Triple("診療放射線技師", "架空 光" to "カクウ ヒカル", "radiology"), Triple("理学療法士", "架空 歩" to "カクウ アユム", "therapist"),
             Triple("管理栄養士", "架空 実" to "カクウ ミノリ", "dietitian"), Triple("医療事務", "架空 文" to "カクウ フミ", "clerk"),
         )
+
+        val RETURNING = DemoPatient("架空 再来", "カクウ サイライ", "1960-09-09", "女")
 
         val PATIENTS = listOf(
             "イチ" to "1948-02-11", "ニ" to "1955-07-23", "サン" to "1939-11-02", "ヨン" to "1962-05-30", "ゴ" to "1980-04-01", "ロク" to "1991-09-15", "ナナ" to "1973-12-24", "ハチ" to "2001-01-08", "キュウ" to "1966-08-19", "ジュウ" to "1987-03-03",
