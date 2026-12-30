@@ -4084,6 +4084,21 @@ type PatientPublicSubsidy {
   validTo: Date
 }
 
+type PatientSession {
+  doctor: Staff!
+  "外来診療録があるか。破棄したものは数えない"
+  hasRecord: Boolean!
+  session: Session!
+  visitPurpose: VisitPurpose!
+}
+
+type PatientSessions {
+  "続きがあるか。あれば、最後の受付の日時と番号を after に渡す"
+  hasMore: Boolean!
+  "新しい順"
+  sessions: [PatientSession!]!
+}
+
 type PatientSubsidyView {
   otherInstitutionPayments: [OtherInstitutionPayment!]!
   patientSubsidy: PatientPublicSubsidy!
@@ -4684,6 +4699,8 @@ type Query {
   patientList(category: PatientListCategory, doctorId: Long, limit: Int, search: String, wardId: Long): [PatientListRow!]!
   "UC-074：患者のアレルギーと感染症、種類ごとの確認の状況"
   patientPrecautions(patientId: Long!): PatientPrecautions!
+  "UC-027、UC-028：患者の外来の受付。過去のものも、これからのものも、新しい順に返す。limit は 100 件まで"
+  patientSessions(after: SessionPositionInput, limit: Int, patientId: Long!): PatientSessions!
   "UC-020：患者の公費"
   patientSubsidies(patientId: Long!): [PatientSubsidyView!]!
   "UC-014：患者一覧。患者番号、氏名、読みの一部で探せる"
@@ -8080,6 +8097,12 @@ input SessionInput {
   patientMemo: String
   scheduledAt: DateTime!
   visitPurposeId: Long!
+}
+
+"続きを読む位置。すでに読んだ中で、最後の受付の日時と番号"
+input SessionPositionInput {
+  id: Long!
+  scheduledAt: DateTime!
 }
 
 input SimulatedReturnInput {

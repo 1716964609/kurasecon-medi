@@ -11,7 +11,7 @@
 | 状態 | Implemented |
 | 対応する要求 | FR-040 記録テンプレート、FR-044 入院診療録、FR-045 各職種の記録 |
 | 書き込むエンティティ | CLINICAL_DOCUMENT_TYPE、CLINICAL_DOCUMENT、CLINICAL_DOCUMENT_REVISION |
-| 読み取るエンティティ | PATIENT、HOSPITALIZATION、RECORD_TEMPLATE |
+| 読み取るエンティティ | SESSION、PATIENT、HOSPITALIZATION、RECORD_TEMPLATE |
 
 ## 事前条件
 
@@ -20,7 +20,7 @@
 ## 主成功シナリオ
 
 1. 職員は患者の入院記録を開く。
-2. システムは各職種の記録を時系列で表示する。
+2. システムは各職種の記録を時系列で表示する。患者の外来の受付も、過去のものを含めて見られる（BR-270）。
 3. 職員は分類を選んで入力する。テンプレートも使える。
 4. システムは入力内容と実施日時を表示する。
 5. 職員は保存する。

@@ -51,6 +51,7 @@ val karteModule = module {
     single { OutsideVisitMutation() } bind Mutation::class
     single { OutpatientRecordQuery() } bind Query::class
     single { OutpatientRecordMutation() } bind Mutation::class
+    single { PatientSessionQuery() } bind Query::class
     single { InpatientRecordQuery() } bind Query::class
     single { InpatientRecordMutation() } bind Mutation::class
     single { DiseaseQuery() } bind Query::class

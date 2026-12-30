@@ -217,6 +217,7 @@ class QueryCountTest : HenryTest() {
         val today = clinic.session(patient, doctor, "2026-06-15T18:00:00+09:00", "今日の目的")
         assertConstant(
             doctor.reading("outpatientRecord", "sessionId" to today, select = "record { id } pastRecords { content }"),
+            doctor.reading("patientSessions", "patientId" to patient, select = "sessions { visitPurpose { name } doctor { name } hasRecord } hasMore"),
             doctor.reading("patientDiseases", "patientId" to patient, select = "disease { displayName } modifiers { name } master { icd10Code }"),
             doctor.reading("searchDiseases", "keyword" to "架空", select = "name"),
             doctor.reading("confirmationRequests", "doctorId" to doctor.staffId, select = "id"),
