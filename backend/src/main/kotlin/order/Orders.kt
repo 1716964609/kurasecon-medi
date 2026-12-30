@@ -82,6 +82,9 @@ sealed interface OrderInput {
 object Orders {
     val CLOSED = setOf(OrderStatus.取消済, OrderStatus.取消確認済)
 
+    /** 終了日がなければ、ずっと続くもの */
+    val CONTINUING = listOf(OrderKind.リハビリ, OrderKind.食事)
+
     fun place(header: OrderHeaderInput, input: OrderInput, previous: Order? = null): Order {
         val (context, plan) = check(header, input, previous)
         val order = OrderTable.add(

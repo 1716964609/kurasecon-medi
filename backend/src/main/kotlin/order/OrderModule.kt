@@ -17,6 +17,7 @@ val orderModule = module {
     single { RegularPrescriptionQuery() } bind Query::class
     single { RegularPrescriptionMutation() } bind Mutation::class
     single { OrderQuery() } bind Query::class
+    single { PatientOrderQuery() } bind Query::class
     single { PrescriptionQuery() } bind Query::class
     single { PrescriptionMutation() } bind Mutation::class
     single { OtcSimilarQuery() } bind Query::class

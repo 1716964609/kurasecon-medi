@@ -381,10 +381,12 @@ class QueryCountTest : HenryTest() {
     fun `NFR-005 UC-034 UC-046 処方と依頼一覧`() {
         val clinic = clinic()
         Masters.register(clinic.admin, "2026-06-01", "medicines" to (1..4).map { medicine("$it") })
-        val stay = clinic.admit(clinic.patient(), clinic.doctor(), "2026-06-01")
+        val patient = clinic.patient()
+        val stay = clinic.admit(patient, clinic.doctor(), "2026-06-01")
         val content = "order { id } doctorName createdByName content { ... on Prescription { rps { usageName timings { timing } items { name code } } } }"
         assertConstant(
             clinic.admin.reading("orders", "hospitalizationId" to stay, select = content),
+            clinic.admin.reading("patientOrders", "patientId" to patient, select = "activeOrders { $content } endedOrders { $content }"),
             clinic.admin.reading("orderRequests", "statuses" to listOf("未受諾"), select = "patient { name } wardName roomName alerts { hasInfection } request { $content }"),
             clinic.admin.reading("searchMedicines", "keyword" to "架空の", select = "medicine { name }"),
         ) {
@@ -393,6 +395,8 @@ class QueryCountTest : HenryTest() {
             for (id in listOf(stay, clinic.admit(clinic.patient(), clinic.doctor(), "2026-06-01"))) {
                 clinic.doctor().mutate("orderPrescription", "header" to mapOf("hospitalizationId" to id), "input" to mapOf("dispensing" to "院内", "rps" to listOf(rp, rp)), select = "order { id }")
             }
+            // もう終わった処方
+            clinic.doctor().mutate("orderPrescription", "header" to mapOf("hospitalizationId" to stay, "startDate" to "2026-06-01"), "input" to mapOf("dispensing" to "院内", "rps" to listOf(rp)), select = "order { id }")
         }
     }
 

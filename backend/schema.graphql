@@ -4031,6 +4031,15 @@ type PatientMeasurementItemVisibility {
   patientId: Long!
 }
 
+type PatientOrders {
+  "続いているもの、これから始まるもの、日付未定のもの。すべて返す。開始日の古い順で、日付未定は最後"
+  activeOrders: [OrderView!]!
+  "終わったものと、取り消したもの。最後の日の新しい順"
+  endedOrders: [OrderView!]!
+  "終わったものに続きがあるか。あれば、endedOrders の最後のオーダーの番号を after に渡す"
+  hasMoreEnded: Boolean!
+}
+
 type PatientPrecautions {
   "登録したすべてのアレルギー。終わったものも含める"
   allergies: [PatientAllergy!]!
@@ -4697,6 +4706,8 @@ type Query {
   patientLimits(on: Date, patientId: Long!): PatientLimits!
   "UC-014 A4：登録済みの患者を探す。氏名、読み、患者番号の一部、担当医、病棟で絞り込む（BR-233）"
   patientList(category: PatientListCategory, doctorId: Long, limit: Int, search: String, wardId: Long): [PatientListRow!]!
+  "UC-034～UC-047：患者の外来と入院のオーダー（BR-271）。after を渡すと、終わったものの続きだけを返す。limit は終わったものの件数で、100 件まで。取り消したものは、includesCancelled のときだけ、終わったものとして返す"
+  patientOrders(after: Long, includesCancelled: Boolean, kind: OrderKind, limit: Int, patientId: Long!): PatientOrders!
   "UC-074：患者のアレルギーと感染症、種類ごとの確認の状況"
   patientPrecautions(patientId: Long!): PatientPrecautions!
   "UC-027、UC-028：患者の外来の受付。過去のものも、これからのものも、新しい順に返す。limit は 100 件まで"

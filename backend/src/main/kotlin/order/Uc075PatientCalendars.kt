@@ -77,9 +77,6 @@ data class PatientCalendar(
 object PatientCalendars {
     private const val MAX_DAYS = 14
 
-    /** 終了日がなければ、続いているもの */
-    private val CONTINUING = listOf(OrderKind.リハビリ, OrderKind.食事)
-
     fun of(patientId: Long, from: LocalDate, to: LocalDate): PatientCalendar {
         if (to < from) reject("終わりの日が、始まりの日より前です")
         if (ChronoUnit.DAYS.between(from, to) >= MAX_DAYS) reject("一度に見られる期間は $MAX_DAYS 日までです", "BR-225")
@@ -95,7 +92,7 @@ object PatientCalendars {
     private fun rows(patientId: Long, from: LocalDate, to: LocalDate): List<CalendarRow> {
         val orders = OrderTable.list {
             (OrderTable.patientId eq patientId) and (OrderTable.status notInList Orders.CLOSED) and (OrderTable.startDate lessEq to) and
-                ((OrderTable.startDate greaterEq from) or (OrderTable.endDate greaterEq from) or (OrderTable.endDate.isNull() and (OrderTable.kind inList CONTINUING)))
+                ((OrderTable.startDate greaterEq from) or (OrderTable.endDate greaterEq from) or (OrderTable.endDate.isNull() and (OrderTable.kind inList Orders.CONTINUING)))
         }
         val doses = doses(orders.filter { it.kind == OrderKind.注射 }.map { it.id }, from, to)
         return OrderViews.of(orders).flatMap { rowsOf(it, to, doses) }.filter { it.endDate >= it.startDate && it.endDate >= from }
@@ -172,7 +169,7 @@ object PatientCalendars {
         val end = OrderTable.endDate.max()
         return OrderTable.select(OrderTable.kind, start, end).where {
             (OrderTable.patientId eq patientId) and (OrderTable.status notInList Orders.CLOSED) and (OrderTable.startDate less from) and
-                ((OrderTable.endDate less from) or (OrderTable.endDate.isNull() and (OrderTable.kind notInList CONTINUING)))
+                ((OrderTable.endDate less from) or (OrderTable.endDate.isNull() and (OrderTable.kind notInList Orders.CONTINUING)))
         }.groupBy(OrderTable.kind).sortedBy { it[OrderTable.kind] }.associate { it[OrderTable.kind].name to listOfNotNull(it[start], it[end]).max() }
     }
 }
