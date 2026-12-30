@@ -259,6 +259,13 @@ class Clinic(val id: Long, val admin: User) {
         "registerFacilityMedicine", "input" to mapOf("medicineCode" to code, "name" to name, "dosageForms" to form, "unit" to unit), select = "id",
     ).recordId
 
+    fun imagingDevice(name: String): Long = admin.query("imagingDevices", select = "id name").rows.first { it.text("name") == name }.recordId
+    fun bodyPart(name: String): Long = admin.query("imagingOptions", "kind" to "部位", select = "id name").rows.first { it.text("name") == name }.recordId
+
+    /** 最初の一覧にある装置と部位を使う、照射の入力。CT と胸部なら、ほかに必要な項目はない */
+    fun imagingInput(part: String = "胸部", device: String = "架空の CT 装置", vararg more: Pair<String, Any?>) =
+        mapOf<String, Any?>("imagingDeviceId" to imagingDevice(device), "bodyPartOptionId" to bodyPart(part)) + more
+
     fun injectionInput(medicineId: Long, vararg times: String, days: Int = 1, dose: Int = 100) = mapOf(
         "days" to days,
         "rps" to listOf(

@@ -462,7 +462,7 @@ class QueryCountTest : HenryTest() {
         val clinic = clinic()
         val stay = clinic.admit(clinic.patient(), clinic.doctor())
         assertConstant(clinic.admin.reading("orders", "hospitalizationId" to stay, select = "order { id } content { ... on ImagingContent { detail { bodyPart } } }")) {
-            clinic.doctor().mutate("orderImaging", "header" to mapOf("hospitalizationId" to stay), "input" to mapOf("modality" to "架空CT", "bodyPart" to "部位$it"), select = "order { id }")
+            clinic.doctor().mutate("orderImaging", "header" to mapOf("hospitalizationId" to stay), "input" to clinic.imagingInput(), select = "order { id }")
         }
     }
 
@@ -617,7 +617,7 @@ class QueryCountTest : HenryTest() {
         assertConstant(clinic.admin.reading("departmentOrders", "department" to "放射", select = "patient { name } wardName order { doctorName } reception { status } receivedByName performedByName")) {
             val doctor = clinic.doctor()
             val header = mapOf("hospitalizationId" to clinic.admit(clinic.patient(), doctor))
-            val order = doctor.mutate("orderImaging", "header" to header, "input" to mapOf("modality" to "架空CT", "bodyPart" to "胸部"), select = "order { id }")["order"].recordId
+            val order = doctor.mutate("orderImaging", "header" to header, "input" to clinic.imagingInput(), select = "order { id }")["order"].recordId
             val technician = clinic.staff()
             technician.mutate("acceptOrders", "ids" to listOf(order), select = "order { id }")
             technician.mutate("receiveAtDepartment", "orderId" to order, select = "wardName")
@@ -674,7 +674,7 @@ class QueryCountTest : HenryTest() {
             val task = nurse.query("scheduledTasks", "from" to "2026-06-15", select = "task { id } order { id }").rows.first { row -> row["order"].recordId == injection }["task"].recordId
             nurse.mutate("skipTask", "taskId" to task, "reason" to "架空の理由", select = "status")
             order("orderMeal", mapOf("startTiming" to "朝", "stapleFood" to "架空の米飯"))
-            val image = order("orderImaging", mapOf("modality" to "架空CT", "bodyPart" to "胸部"))
+            val image = order("orderImaging", clinic.imagingInput())
             technician.mutate("receiveAtDepartment", "orderId" to image, select = "wardName")
             technician.mutate("performAtDepartment", "orderId" to image, select = "wardName")
             val rehabilitation = order("orderRehabilitation", mapOf("diseaseCategory" to "運動器", "patientDiseaseId" to diseaseId, "startReason" to "手術日", "startDateForLimit" to "2026-06-15", "hasPt" to true))

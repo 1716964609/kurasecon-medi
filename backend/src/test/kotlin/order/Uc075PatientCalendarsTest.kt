@@ -40,7 +40,7 @@ class Uc075PatientCalendarsTest : HenryTest() {
         fun prescribe(vararg rps: Map<String, Any?>, start: String = "2026-06-15"): Long = order("orderPrescription", mapOf("dispensing" to "院内", "rps" to rps.toList()), "startDate" to start)
         fun order(name: String, input: Map<String, Any?>, vararg header: Pair<String, Any?>): Long =
             doctor.mutate(name, "header" to mapOf("hospitalizationId" to stay, "acceptsWarnings" to true) + header, "input" to input, select = "order { id }")["order"].recordId
-        fun imaging(vararg header: Pair<String, Any?>) = order("orderImaging", mapOf("modality" to "架空CT", "bodyPart" to "胸部"), *header)
+        fun imaging(vararg header: Pair<String, Any?>) = order("orderImaging", clinic.imagingInput(), *header)
         fun accept(order: Long) = order.also { nurse.mutate("acceptOrders", "ids" to listOf(it), select = "order { id }") }
         fun discontinue(order: Long, from: String, vararg more: Pair<String, Any?>) = doctor.mutate("discontinueOrder", "id" to order, "from" to from, *more, select = "order { id }")
         fun calendar(select: String = rows, from: String = "2026-06-15", to: String = "2026-06-23"): JsonNode =

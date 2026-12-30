@@ -20,7 +20,7 @@ class Uc046ApprovalsTest : HenryTest() {
         val stay = clinic.admit(patient, doctor)
 
         fun order(user: User = clerk, stay: Long = this.stay, vararg more: Pair<String, Any?>): Long = user.mutate(
-            "orderImaging", "header" to mapOf("hospitalizationId" to stay, "doctorId" to doctor.staffId) + more, "input" to mapOf("modality" to "架空CT", "bodyPart" to "胸部"), select = "order { id }",
+            "orderImaging", "header" to mapOf("hospitalizationId" to stay, "doctorId" to doctor.staffId) + more, "input" to clinic.imagingInput(), select = "order { id }",
         )["order"].recordId
         fun approve(vararg ids: Long, user: User = doctor) = user.mutate("approveOrders", "ids" to ids.toList(), select = "order { status }").rows.map { it["order"].text("status") }
         fun accept(vararg ids: Long, user: User = clerk) = user.mutate("acceptOrders", "ids" to ids.toList(), select = "order { status }").rows.map { it["order"].text("status") }

@@ -21,7 +21,7 @@ class Uc051DepartmentReceptionsTest : HenryTest() {
         val stay = clinic.admit(clinic.patient(), doctor)
         fun accept(order: Long) = order.also { technician.mutate("acceptOrders", "ids" to listOf(it), select = "order { id }") }
         fun imaging(vararg header: Pair<String, Any?>) = doctor.mutate(
-            "orderImaging", "header" to mapOf("hospitalizationId" to stay) + header, "input" to mapOf("modality" to "架空CT", "bodyPart" to "胸部"), select = "order { id }",
+            "orderImaging", "header" to mapOf("hospitalizationId" to stay) + header, "input" to clinic.imagingInput(), select = "order { id }",
         )["order"].recordId
         fun act(name: String, order: Long, vararg more: Pair<String, Any?>) = technician.mutate(name, "orderId" to order, *more, select = select)
         fun refuse(name: String, order: Long, vararg more: Pair<String, Any?>, user: User = technician) = user.refused(name, "orderId" to order, *more, select = select)
@@ -123,7 +123,7 @@ class Uc051DepartmentReceptionsTest : HenryTest() {
         act("requestOrderRevision", order, "reason" to "腹部の撮影に見える")
         assertEquals(listOf(order), doctor.query("orderRequests", select = "request { order { id } }").rows.map { it["request"]["order"].recordId })
         assertContains(refuse("performAtDepartment", order).reasons.single(), "未承認")
-        doctor.mutate("changeImaging", "id" to order, "change" to emptyMap<String, Any?>(), "input" to mapOf("modality" to "架空CT", "bodyPart" to "腹部"), select = "order { id }")
+        doctor.mutate("changeImaging", "id" to order, "change" to emptyMap<String, Any?>(), "input" to clinic.imagingInput("腹部"), select = "order { id }")
         accept(order)
         val done = act("performAtDepartment", order)
         assertEquals("腹部" to "実施済", done["order"]["content"]["detail"].text("bodyPart") to done["reception"].text("status"))

@@ -31,7 +31,7 @@ class Uc047OrderChangesTest : HenryTest() {
         fun inject(vararg rps: Map<String, Any?> = arrayOf(rp()), user: User = doctor, days: Int = 5, header: Map<String, Any?> = header("acceptsWarnings" to true)): Long =
             user.mutate("orderInjection", "header" to header, "input" to injection(*rps, days = days), select = select)["order"].recordId
         fun imaging(user: User = doctor, vararg more: Pair<String, Any?>): Long =
-            user.mutate("orderImaging", "header" to header(*more), "input" to mapOf("modality" to "架空CT", "bodyPart" to "胸部"), select = select)["order"].recordId
+            user.mutate("orderImaging", "header" to header(*more), "input" to clinic.imagingInput(), select = select)["order"].recordId
         /** 看護師が、配置薬を使って実施済みとして作ったオーダー */
         fun performed(): Long {
             val done = mapOf("administration" to mapOf("comment" to "架空の急変対応"))
@@ -67,10 +67,10 @@ class Uc047OrderChangesTest : HenryTest() {
     fun `UC-047 照射、検査、食事などは、同じ番号のまま内容が変わり、処理待ちに戻る`(): Unit = with(scene()) {
         val order = imaging()
         nurse.mutate("acceptOrders", "ids" to listOf(order), select = select)
-        val changed = doctor.mutate("changeImaging", "id" to order, "change" to mapOf("startDate" to "2026-06-18"), "input" to mapOf("modality" to "架空CT", "bodyPart" to "腹部"), select = select)["order"]
+        val changed = doctor.mutate("changeImaging", "id" to order, "change" to mapOf("startDate" to "2026-06-18"), "input" to clinic.imagingInput("腹部"), select = select)["order"]
         assertEquals(listOf<String?>("$order", "未受諾", "2026-06-18"), listOf("id", "status", "startDate").map(changed::text))
         val differences = history(order).last().text("changes")!!
-        for (line in listOf("削除：開始日：2026-06-15", "追加：開始日：2026-06-18", "追加：照射：架空CT　腹部")) assertContains(differences, line)
+        for (line in listOf("削除：開始日：2026-06-15", "追加：開始日：2026-06-18", "追加：照射：架空の CT 装置　腹部")) assertContains(differences, line)
         val test = clinic.admin.mutate("registerLabTest", "input" to mapOf("name" to "架空の検査"), select = "id").recordId
         val items = mapOf("items" to listOf(mapOf("labTestId" to test, "isUrgent" to true)))
         val lab = doctor.mutate("orderLabTests", "header" to header(), "input" to mapOf("items" to listOf(mapOf("labTestId" to test))), select = select)["order"].recordId

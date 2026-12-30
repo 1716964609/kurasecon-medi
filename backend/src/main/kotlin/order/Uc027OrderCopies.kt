@@ -33,7 +33,12 @@ object OrderCopies {
         )
         is LabTestContent -> LabTestOrderInput(content.items.map { LabTestOrderItemInput(it.labTest.id, it.item.isUrgent) })
         is PhysiologicalContent -> PhysiologicalOrderInput(content.items.map { PhysiologicalOrderItemInput(it.procedure.code, it.item.comment) })
-        is ImagingContent -> with(content.detail) { ImagingOrderInput(modality, bodyPart, laterality, condition, supplement) }
+        is ImagingContent -> with(content.detail) {
+            if (imagingDeviceId == null || bodyPartOptionId == null) reject("装置と部位を一覧から選ぶ前の照射オーダーなので、複製できません。新しく出してください")
+            ImagingOrderInput(
+                imagingDeviceId, bodyPartOptionId, laterality, directions?.split("、").orEmpty(), imageCount, condition, contrastMethod, contrastMedicineId, contrastQuantity?.stripTrailingZeros(), supplement,
+            )
+        }
         is RehabilitationContent -> with(content.detail) {
             RehabilitationInput(diseaseCategory, patientDiseaseId, startReason, startDateForLimit, hasPt, hasOt, hasSt, ptContent, otContent, stContent, complication, contraindication, goal, location)
         }

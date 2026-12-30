@@ -17,7 +17,7 @@ class Uc027OrderCopiesTest : HenryTest() {
         "... on Prescription { rps { rp { days dispensing usageNote } items { name item { dose unit comment } } } } " +
         "... on Injection { rps { rp { injectionTechnique } timings { scheduledTime } items { name } } } " +
         "... on LabTestContent { items { labTest { name } item { isUrgent } } } ... on PhysiologicalContent { items { procedure { code } item { comment } } } " +
-        "... on ImagingContent { detail { modality bodyPart condition } } ... on RehabilitationContent { detail { goal hasPt startDateForLimit } disease { id } } " +
+        "... on ImagingContent { detail { modality bodyPart directions imageCount condition } } ... on RehabilitationContent { detail { goal hasPt startDateForLimit } disease { id } } " +
         "... on AccountingRequestContent { items { name item { quantity note } } } ... on TransfusionContent { detail { product units bloodTypeConfirmed consentFileId } } }"
 
     /** 5 月 11 日に受診し、6 月 15 日にもう一度受診した患者 */
@@ -62,8 +62,8 @@ class Uc027OrderCopiesTest : HenryTest() {
         assertEquals("架空の検査項目" to true, lab["items"][0].let { it["labTest"].text("name") to it["item"]["isUrgent"].asBoolean() })
         val physiological = copied(place("orderPhysiologicalTests", past, mapOf("items" to listOf(mapOf("procedureCode" to "7", "comment" to "架空の注記")))))
         assertEquals("7" to "架空の注記", physiological["items"][0].let { it["procedure"].text("code") to it["item"].text("comment") })
-        val imaging = copied(place("orderImaging", past, mapOf("modality" to "架空の装置", "bodyPart" to "胸部", "condition" to "正面")))
-        assertEquals(listOf<String?>("架空の装置", "胸部", "正面"), listOf("modality", "bodyPart", "condition").map(imaging["detail"]::text))
+        val imaging = copied(place("orderImaging", past, clinic.imagingInput(device = "架空の一般撮影装置", more = arrayOf("directions" to listOf("正面", "側面"), "condition" to "立位"))))
+        assertEquals(listOf<String?>("架空の一般撮影装置", "胸部", "正面、側面", "2", "立位"), listOf("modality", "bodyPart", "directions", "imageCount", "condition").map(imaging["detail"]::text))
         val rehabilitation = copied(
             place("orderRehabilitation", past, mapOf("diseaseCategory" to "運動器", "patientDiseaseId" to disease, "startReason" to "発症日", "startDateForLimit" to "2026-05-01", "hasPt" to true, "goal" to "架空のゴール")),
         )

@@ -19,7 +19,10 @@ object OrderDescriptions {
         is Injection -> content.rps.flatMap(::linesOf)
         is LabTestContent -> content.items.map { "検査：${it.labTest.name}${if (it.item.isUrgent) "（至急）" else ""}" }
         is PhysiologicalContent -> content.items.map { line("検査：${it.procedure.name}", it.item.comment) }
-        is ImagingContent -> with(content.detail) { listOf(line("照射：$modality", bodyPart, laterality?.name, condition, supplement)) }
+        is ImagingContent -> with(content.detail) {
+            val contrast = content.contrastMedicine?.let { "造影：${listOfNotNull(contrastMethod?.name, it.name, contrastQuantity?.let(::plain)?.plus(it.unit)).joinToString(" ")}" }
+            listOf(line("照射：$modality", bodyPart, laterality?.name, directions, imageCount?.let { "$it 枚" }, condition, contrast, supplement))
+         }
         is RehabilitationContent -> with(content.detail) { listOf(line("リハビリ：$diseaseCategory", content.disease.displayName, "PT".takeIf { hasPt }, "OT".takeIf { hasOt }, "ST".takeIf { hasSt })) }
         is MealContent -> with(content.detail) {
             listOf(line("食事：${startTiming}から", endTiming?.let { "${it}まで" }, dietType, specialDietKind?.let { "特別食加算（$it）$specialDietDisease" }, stapleFood, sideDish, tubeFeeding, drink, caution))

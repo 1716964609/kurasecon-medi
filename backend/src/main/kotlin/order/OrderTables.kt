@@ -548,11 +548,18 @@ enum class ImagingOrderDetailLaterality { 右, 左, 両側 }
 data class ImagingOrderDetail(
     val id: Long = 0,
     @GraphQLDescription("オーダー") val orderId: Long,
-    @GraphQLDescription("装置") val modality: String,
-    @GraphQLDescription("部位") val bodyPart: String,
+    @GraphQLDescription("装置。選んだときの名称を残す") val modality: String,
+    @GraphQLDescription("部位。選んだときの名称を残す") val bodyPart: String,
     @GraphQLDescription("左右") val laterality: ImagingOrderDetailLaterality? = null,
     @GraphQLDescription("撮影条件") val condition: String? = null,
     @GraphQLDescription("補足") val supplement: String? = null,
+    @GraphQLDescription("選んだ装置。古いオーダーは空") val imagingDeviceId: Long? = null,
+    @GraphQLDescription("選んだ部位。古いオーダーは空") val bodyPartOptionId: Long? = null,
+    @GraphQLDescription("方向。複数のときは「、」でつなぐ") val directions: String? = null,
+    @GraphQLDescription("枚数。エックス線だけに入る（BR-257）") val imageCount: Int? = null,
+    @GraphQLDescription("造影の方法（BR-258）") val contrastMethod: ImagingOrderDetailContrastMethod? = null,
+    @GraphQLDescription("造影剤。CT と MRI では、入っていれば造影ありとみなす") val contrastMedicineId: Long? = null,
+    @GraphQLDescription("造影剤の量（院内の単位）") val contrastQuantity: BigDecimal? = null,
 )
 
 object ImagingOrderDetailTable : RecordTable<ImagingOrderDetail>("imaging_order_detail", "照射オーダーの内容") {
@@ -562,6 +569,13 @@ object ImagingOrderDetailTable : RecordTable<ImagingOrderDetail>("imaging_order_
     val laterality = enumerationByName("laterality", 10, ImagingOrderDetailLaterality::class).nullable()
     val condition = varchar("condition", 200).nullable()
     val supplement = varchar("supplement", 500).nullable()
+    val imagingDeviceId = long("imaging_device_id").nullable()
+    val bodyPartOptionId = long("body_part_option_id").nullable()
+    val directions = varchar("directions", 200).nullable()
+    val imageCount = integer("image_count").nullable()
+    val contrastMethod = enumerationByName("contrast_method", 20, ImagingOrderDetailContrastMethod::class).nullable()
+    val contrastMedicineId = long("contrast_medicine_id").nullable()
+    val contrastQuantity = decimal("contrast_quantity", 10, 3).nullable()
 
     override fun idOf(record: ImagingOrderDetail) = record.id
     override fun read(row: ResultRow) = ImagingOrderDetail(
@@ -572,6 +586,13 @@ object ImagingOrderDetailTable : RecordTable<ImagingOrderDetail>("imaging_order_
         row[laterality],
         row[condition],
         row[supplement],
+        row[imagingDeviceId],
+        row[bodyPartOptionId],
+        row[directions],
+        row[imageCount],
+        row[contrastMethod],
+        row[contrastMedicineId],
+        row[contrastQuantity],
     )
     override fun write(to: UpdateBuilder<*>, record: ImagingOrderDetail) {
         to[orderId] = record.orderId
@@ -580,6 +601,13 @@ object ImagingOrderDetailTable : RecordTable<ImagingOrderDetail>("imaging_order_
         to[laterality] = record.laterality
         to[condition] = record.condition
         to[supplement] = record.supplement
+        to[imagingDeviceId] = record.imagingDeviceId
+        to[bodyPartOptionId] = record.bodyPartOptionId
+        to[directions] = record.directions
+        to[imageCount] = record.imageCount
+        to[contrastMethod] = record.contrastMethod
+        to[contrastMedicineId] = record.contrastMedicineId
+        to[contrastQuantity] = record.contrastQuantity
     }
 }
 

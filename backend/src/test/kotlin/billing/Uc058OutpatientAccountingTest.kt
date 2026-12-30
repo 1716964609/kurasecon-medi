@@ -407,7 +407,7 @@ class Uc058OutpatientAccountingTest : HenryTest() {
     @Test
     fun `UC-058 診療行為のコードがないオーダーは、手で項目を足すまで知らせる`(): Unit = with(OutpatientScene(this)) {
         val session = visit(clinic.patient())
-        val order = doctor.mutate("orderImaging", "header" to mapOf("sessionId" to session), "input" to mapOf("modality" to "X線", "bodyPart" to "胸部"), select = "order { id }")["order"].recordId
+        val order = doctor.mutate("orderImaging", "header" to mapOf("sessionId" to session), "input" to clinic.imagingInput(), select = "order { id }")["order"].recordId
         finish(session)
         val view = accounting(session)
         assertTrue(view.messages("黄").any { "照射のオーダー" in it })
