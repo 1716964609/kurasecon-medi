@@ -62,13 +62,14 @@ class ReceiptFinding(val patientId: Long, val scope: ReceiptScope, val problem: 
 /** 点検（UC-068 手順 6、UC-069 手順 2）。診療月ごとに、まとめて調べる */
 object ReceiptChecks {
     fun of(receipts: List<Receipt>): Map<Long, List<ReceiptProblem>> = receipts.groupBy { it.treatmentMonth }.flatMap { (month, own) ->
-        val groups = ClaimGroups(own.map { it.insuranceCombinationId })
+        val shown = diseasesOf(own.map { it.patientId }.toSet(), YearMonth.parse(month))
+        val groups = ClaimGroups(own.map { it.insuranceCombinationId } + shown.mapNotNull { it.insuranceCombinationId })
         val findings = MonthlyChecks(YearMonth.parse(month), own.map { it.patientId }.toSet().singleOrNull()).all().groupBy { it.patientId to it.scope }
-        val diseases = diseasesOf(own.map { it.patientId }.toSet(), YearMonth.parse(month)).groupBy { it.patientId }
+        val diseases = shown.groupBy { it.patientId }
         own.map { receipt ->
             val key = groups.keyOf(receipt.insuranceCombinationId)
             val found = findings[receipt.patientId to receipt.scope].orEmpty().filter { (it.key == null || it.key == key) && (it.date == null || it.date in receipt.periodStart..receipt.periodEnd) }.map { it.problem }
-            receipt.id to (found + ownProblems(receipt, diseases[receipt.patientId].orEmpty())).distinct().sortedBy { it.kind }
+            receipt.id to (found + ownProblems(receipt, key, diseases[receipt.patientId].orEmpty().filter { groups.isFor(it.insuranceCombinationId, key) })).distinct().sortedBy { it.kind }
         }
     }.toMap()
 
@@ -78,9 +79,12 @@ object ReceiptChecks {
         return MonthlyChecks(month, null).let { it.unimported() + it.withoutInsurance() }.filter { it.patientId to it.scope !in known }.distinctBy { it.patientId to it.problem }
     }
 
-    private fun ownProblems(receipt: Receipt, diseases: List<PatientDisease>) = listOfNotNull(
+    private fun ownProblems(receipt: Receipt, key: ClaimKey, diseases: List<PatientDisease>) = listOfNotNull(
         ReceiptProblem(ReceiptProblemKind.算定日なし, "実日数に数える日がありません").takeIf { receipt.actualDays == 0 },
-        ReceiptProblem(ReceiptProblemKind.病名なし, "診療した期間に、レセプトに載せる病名がありません").takeIf {
+        ReceiptProblem(
+            ReceiptProblemKind.病名なし,
+            if (key.accidentInsuranceId == null) "診療した期間に、レセプトに載せる病名がありません" else "診療した期間に、労災を選んだ病名がありません。労災を選んでいない病名は、労災のレセプトに載りません",
+        ).takeIf {
             receipt.actualDays != 0 && diseases.none { ReceiptContents.isShown(it, receipt) }
         },
     )

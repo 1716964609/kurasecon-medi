@@ -207,6 +207,28 @@ class Uc072AccidentClaimsTest : HenryTest() {
     }
 
     @Test
+    fun `BR-211 労災を選んだ病名がない労災のレセプトに、「病名なし」の問題を出す`(): Unit = with(AccidentScene(this)) {
+        fun missing(patient: Long) = clerk.mutate("openReceipts", "claimMonth" to "2026-07", select = "receipts { receipt { patientId } problems { kind message } }")["receipts"].rows
+            .filter { it["receipt"]["patientId"].asLong() == patient }.flatMap { it["problems"].rows }.filter { it.text("kind") == "病名なし" }.map { it.text("message")!! }
+        val patient = scene.clinic.patient()
+        scene.disease(patient, "1")
+        insurance(patient)
+        val session = claims.visit(patient)
+        toAccident(session, patient)
+        claims.confirm(session)
+        assertContains(missing(patient).single(), "労災を選んだ病名がありません")
+        notes(patient)
+        assertEquals(emptyList(), missing(patient))
+
+        // 反対に、労災だけの病名は、健康保険のレセプトの病名に数えない
+        val insured = claims.patient()
+        insurance(insured)
+        notes(insured)
+        claims.confirm(claims.visit(insured))
+        assertContains(missing(insured).single(), "レセプトに載せる病名がありません")
+    }
+
+    @Test
     fun `BR-212 1 点を 12 円とし、非課税の医療機関では 11 円 50 銭とする`(): Unit = with(AccidentScene(this)) {
         val patient = scene.clinic.patient()
         insurance(patient)

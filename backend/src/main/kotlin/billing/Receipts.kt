@@ -93,6 +93,9 @@ class ClaimGroups(combinationIds: Collection<Long>) {
 
     fun keyOf(combinationId: Long): ClaimKey = combinations.getValue(combinationId).let { ClaimKey(it.patientId, it.patientHealthInsuranceId, it.patientAccidentInsuranceId) }
 
+    /** BR-201、BR-211：病名や摘要に選んだ保険が、[key] のレセプトのものか。選んでいなければ、労災のほかのすべてに載せる */
+    fun isFor(chosen: Long?, key: ClaimKey): Boolean = if (chosen == null) key.accidentInsuranceId == null else keyOf(chosen) == key
+
     /** 自費と特別療養費は、レセプトにしない（UC-019 A2） */
     fun isClaimed(combinationId: Long): Boolean {
         val combination = combinations.getValue(combinationId)

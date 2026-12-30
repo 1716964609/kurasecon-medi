@@ -77,7 +77,7 @@ object ReceiptContents {
     /** 一つの算定単位。[days] は日ごとの回数 */
     private class Charged(val patientId: Long, val scope: ReceiptScope, val target: UnitWithItems, val days: Map<LocalDate, Int>)
 
-    /** 傷病名を、このレセプトに載せるか。保険の指定（BR-201）は [isFor] で見る */
+    /** 傷病名を、このレセプトに載せるか。保険の指定（BR-201）は [ClaimGroups.isFor] で見る */
     fun isShown(disease: PatientDisease, receipt: Receipt) =
         (disease.scope == PatientDiseaseScope.`入院・外来` || disease.scope.name == receipt.scope.name) && disease.startDate <= receipt.periodEnd && (disease.endDate == null || disease.endDate >= receipt.periodStart)
 
@@ -106,8 +106,7 @@ object ReceiptContents {
             val patient = patients.getValue(receipt.patientId)
             val period = receipt.periodStart..receipt.periodEnd
 
-            /** BR-201：保険を選んだものは、その保険のレセプトだけ。労災には、労災を選んだものだけを載せる */
-            fun isFor(combinationId: Long?) = if (combinationId == null) key.accidentInsuranceId == null else groups.keyOf(combinationId) == key
+            fun isFor(combinationId: Long?) = groups.isFor(combinationId, key)
             val own = charged.filter { it.patientId == receipt.patientId && it.scope == receipt.scope && groups.keyOf(it.target.unit.insuranceCombinationId) == key }
                 .mapNotNull { one -> one.days.filterKeys { it in period }.takeIf { it.isNotEmpty() }?.let { Charged(one.patientId, one.scope, one.target, it) } }
             val (meals, medical) = own.partition { it.target.unit.categoryCode == Categories.MEAL }
