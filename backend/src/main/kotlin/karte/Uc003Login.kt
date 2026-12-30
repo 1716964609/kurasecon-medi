@@ -14,10 +14,17 @@ import com.sunlightjetrans.henrypoc.common.withInstitution
 import org.jetbrains.exposed.v1.core.eq
 
 data class LoginResult(
-    @GraphQLDescription("以後のリクエストの Authorization ヘッダーに付ける") val accessToken: String,
+    @GraphQLDescription("以後のリクエストの Authorization ヘッダーに付ける。1 時間で切れる（BR-274）") val accessToken: String,
+    @GraphQLDescription("更新用のトークン。refreshLogin と logout に渡す。ログインから 12 時間で切れ、更新しても延びない（BR-274）") val refreshToken: String,
     @GraphQLDescription("働ける医療機関。選んだ番号を X-Medical-Institution-Id ヘッダーに付ける")
     val medicalInstitutions: List<MedicalInstitution>,
-)
+) {
+    override fun toString() = "LoginResult" // トークンをログに出さない
+}
+
+data class LoginRefresh(@GraphQLDescription("新しいアクセストークン。1 時間で切れる。更新用のトークンは、前と同じものを使い続ける") val accessToken: String) {
+    override fun toString() = "LoginRefresh" // トークンをログに出さない
+}
 
 data class Home(val staff: Staff, val medicalInstitution: MedicalInstitution, val permissions: List<StaffPermissionPermission>)
 
@@ -52,11 +59,31 @@ class LoginMutation(private val identityProvider: IdentityProvider) : Mutation {
             is SignIn.Locked -> reject("続けて間違えたため、${result.until.toLocalTime().withNano(0)} までロックしています", code = ErrorCode.UNAUTHENTICATED)
             SignIn.Failed -> reject("メールアドレス、パスワード、ワンタイムパスワードのどれかが正しくありません", "BR-008", ErrorCode.UNAUTHENTICATED)
         }
-        val institutions = signIn.identity.medicalInstitutionIds.sorted().mapNotNull { id ->
-            withInstitution(id) { employedStaff(signIn.identity.email)?.let { MedicalInstitutionTable.get(id) } }
+        return LoginResult(signIn.accessToken, signIn.refreshToken, workplacesOf(signIn.identity))
+    }
+
+    /** いま働ける医療機関。一つもなければ断る（A3） */
+    private fun workplacesOf(identity: Identity): List<MedicalInstitution> {
+        val institutions = identity.medicalInstitutionIds.sorted().mapNotNull { id ->
+            withInstitution(id) { employedStaff(identity.email)?.let { MedicalInstitutionTable.get(id) } }
         }
         if (institutions.isEmpty()) reject("在籍期間の外なので、ログインできません", code = ErrorCode.UNAUTHENTICATED)
-        return LoginResult(signIn.accessToken, institutions)
+        return institutions
+    }
+
+    @PublicOperation
+    @GraphQLDescription("UC-003 A4：更新用のトークンで、アクセストークンを新しくする。前のアクセストークンが切れていても使える（BR-274）")
+    fun refreshLogin(refreshToken: String): LoginRefresh {
+        val refreshed = identityProvider.refresh(refreshToken) ?: reject("ログインの期限が切れています。もう一度ログインしてください", "BR-274", ErrorCode.UNAUTHENTICATED)
+        workplacesOf(refreshed.identity)
+        return LoginRefresh(refreshed.accessToken)
+    }
+
+    @PublicOperation
+    @GraphQLDescription("UC-003 A5：ログアウトする。更新用のトークンと、そこから作ったアクセストークンを使えなくする。すでに使えないトークンでも true を返す")
+    fun logout(refreshToken: String): Boolean {
+        identityProvider.signOut(refreshToken)
+        return true
     }
 
     @PublicOperation
@@ -67,7 +94,7 @@ class LoginMutation(private val identityProvider: IdentityProvider) : Mutation {
     }
 
     @PublicOperation
-    @GraphQLDescription("UC-003 A2：パスワードを再設定する")
+    @GraphQLDescription("UC-003 A2：パスワードを再設定する。それまでのトークンは、すべて使えなくなる（BR-274）")
     fun resetPassword(email: String, code: String, password: String): Boolean {
         requireStrong(password)
         if (!identityProvider.resetPassword(email, code, password)) reject("確認コードが正しくありません")

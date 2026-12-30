@@ -34,6 +34,7 @@ import io.ktor.server.routing.post
 import java.util.concurrent.CompletableFuture
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
+import kotlin.reflect.full.declaredMemberFunctions
 import kotlin.reflect.full.hasAnnotation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -48,7 +49,7 @@ import tools.jackson.module.kotlin.jacksonMapperBuilder
 
 private val log = LoggerFactory.getLogger("com.sunlightjetrans.henrypoc.graphql")
 
-/** ログインしていなくても使える操作に付ける。付いていない操作は、必ずログインを求める */
+/** ログインしていなくても使える操作に付ける。付いていない操作は、必ずログインを求める。この操作だけのリクエストでは、認証情報を見ない */
 @Target(AnnotationTarget.FUNCTION)
 annotation class PublicOperation
 
@@ -131,12 +132,14 @@ fun ApplicationCall.credentials() = Credentials(
 fun Route.graphQlRoute(application: Application) {
     val handler = GraphQLRequestHandler(application.plugin(GraphQL).engine, KotlinDataLoaderRegistryFactory())
     val authenticator = application.get<Authenticator>()
+    val publicOperations = publicOperationsOf(application.getKoin())
     post("/graphql") {
         val request = runCatching { json.readValue(call.receiveText(), GraphQLRequest::class.java) }.getOrNull()
         val response: GraphQLResponse<*> = if (request == null) {
             GraphQLResponse<Any?>(errors = listOf(GraphQLServerError("リクエストの形が正しくありません")))
         } else {
-            val credentials = call.credentials()
+            // 期限の切れたトークンが付いていても、ログインの更新とログアウトはできる（BR-274）
+            val credentials = if (usesOnly(publicOperations, request)) Credentials(null, null) else call.credentials()
             withContext(Dispatchers.IO) { execute(handler, authenticator, credentials, request) }
         }
         call.respondText(json.writeValueAsString(response), ContentType.Application.Json)
@@ -173,6 +176,15 @@ private fun execute(
     }
     return response
 }
+
+private fun publicOperationsOf(koin: Koin): Set<String> =
+    (koin.getAll<Query>() + koin.getAll<Mutation>()).flatMap { it::class.declaredMemberFunctions }.filter { it.hasAnnotation<PublicOperation>() }.map { it.name }.toSet()
+
+/** 分からないときは false とし、認証情報を確かめる */
+private fun usesOnly(operations: Set<String>, request: GraphQLRequest): Boolean = runCatching {
+    val selections = Parser.parse(request.query).getDefinitionsOfType(OperationDefinition::class.java).flatMap { it.selectionSet.selections }
+    selections.isNotEmpty() && selections.all { it is Field && it.name in operations }
+}.getOrDefault(false)
 
 private fun operationNames(request: GraphQLRequest): String = runCatching {
     Parser.parse(request.query).getDefinitionsOfType(OperationDefinition::class.java)

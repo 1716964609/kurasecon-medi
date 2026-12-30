@@ -2014,11 +2014,18 @@ type LastQualificationCheck {
   result: QualificationCheckResult!
 }
 
+type LoginRefresh {
+  "新しいアクセストークン。1 時間で切れる。更新用のトークンは、前と同じものを使い続ける"
+  accessToken: String!
+}
+
 type LoginResult {
-  "以後のリクエストの Authorization ヘッダーに付ける"
+  "以後のリクエストの Authorization ヘッダーに付ける。1 時間で切れる（BR-274）"
   accessToken: String!
   "働ける医療機関。選んだ番号を X-Medical-Institution-Id ヘッダーに付ける"
   medicalInstitutions: [MedicalInstitution!]!
+  "更新用のトークン。refreshLogin と logout に渡す。ログインから 12 時間で切れ、更新しても延びない（BR-274）"
+  refreshToken: String!
 }
 
 "長期収載品の特別の料金（国の一覧）。"
@@ -2741,6 +2748,8 @@ type Mutation {
   lockCostCalendar(id: Long!): CostCalendar!
   "UC-003：メールアドレス、パスワード、ワンタイムパスワードでログインする"
   login(email: String!, otp: String!, password: String!): LoginResult!
+  "UC-003 A5：ログアウトする。更新用のトークンと、そこから作ったアクセストークンを使えなくする。すでに使えないトークンでも true を返す"
+  logout(refreshToken: String!): Boolean!
   "UC-071 手順 5：理由に、修正済の印を付ける。isFixed を false にすると外す"
   markReturnReason(id: Long!, isFixed: Boolean): ReturnFileView!
   "UC-073 A3：元のレセプトを手で選ぶ。同じ通知の、同じ患者の変更箇所をまとめて対応させる"
@@ -2813,6 +2822,8 @@ type Mutation {
   recordRehabilitation(input: RehabilitationRecordInput!, orderId: Long!): RehabilitationRecordView!
   "UC-057 手順 4：署名した同意書（患者のファイル）と同意日を保存する。日付を省けば今日"
   recordUninsuredConsent(consentedOn: Date, ids: [Long!]!, patientFileId: Long!): [UninsuredConsentView!]!
+  "UC-003 A4：更新用のトークンで、アクセストークンを新しくする。前のアクセストークンが切れていても使える（BR-274）"
+  refreshLogin(refreshToken: String!): LoginRefresh!
   "UC-056：導入する前から受理されている届出を、台帳に入れる"
   registerAcceptedStandard(input: AcceptedStandardInput!): FacilityStandard!
   "UC-019：労災保険を登録する。番号は後で補える（A1）"
@@ -2949,7 +2960,7 @@ type Mutation {
   requestOrderRevision(orderId: Long!, reason: String!): DepartmentOrderView!
   "UC-003 A2：パスワードを再設定するための確認コードを送る。アカウントがなくても同じ答えを返す"
   requestPasswordReset(email: String!): Boolean!
-  "UC-003 A2：パスワードを再設定する"
+  "UC-003 A2：パスワードを再設定する。それまでのトークンは、すべて使えなくなる（BR-274）"
   resetPassword(code: String!, email: String!, password: String!): Boolean!
   "UC-064 A2：競合を、「会計に取り込む」か「取り込まない」で処理する"
   resolveInpatientCostConflict(conflictId: Long!, resolution: CostSyncConflictResolution!): CostCalendarView!

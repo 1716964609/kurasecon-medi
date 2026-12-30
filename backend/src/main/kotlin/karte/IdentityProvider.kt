@@ -33,10 +33,19 @@ interface IdentityProvider {
 
     fun signIn(email: String, password: String, otp: String): SignIn
 
+    /** 更新用のトークンで、新しいアクセストークンを作る。更新用のトークンの期限は延びない（BR-274）。使えないトークンなら null */
+    fun refresh(refreshToken: String): Refreshed?
+
+    /** 更新用のトークンと、そこから作ったアクセストークンを使えなくする。知らないトークンなら何もしない */
+    fun signOut(refreshToken: String)
+
     /** パスワードを再設定するための確認コードを送る */
     fun requestPasswordReset(email: String)
+
+    /** 再設定できたら、その人のそれまでのトークンを、すべて使えなくする（BR-274） */
     fun resetPassword(email: String, code: String, password: String): Boolean
 
+    /** 期限が切れたか、使えなくしたトークンなら null */
     fun identify(accessToken: String): Identity?
 
     /** 実施者の認証で使う（NFR-016） */
@@ -47,8 +56,14 @@ interface IdentityProvider {
 
 data class Identity(val email: String, val medicalInstitutionIds: Set<Long>)
 
+data class Refreshed(val accessToken: String, val identity: Identity) {
+    override fun toString() = "Refreshed" // トークンをログに出さない
+}
+
 sealed interface SignIn {
-    data class Succeeded(val accessToken: String, val identity: Identity) : SignIn
+    data class Succeeded(val accessToken: String, val refreshToken: String, val identity: Identity) : SignIn {
+        override fun toString() = "Succeeded" // トークンをログに出さない
+    }
     data object Failed : SignIn
     data class Locked(val until: OffsetDateTime) : SignIn
 }
@@ -70,12 +85,14 @@ class SimulatedIdentityProvider(private val file: Path? = null, private val iter
         val lockedUntil: String? = null,
     )
 
-    private data class Token(val email: String, val expiresAt: OffsetDateTime)
+    private class RefreshToken(val email: String, val expiresAt: OffsetDateTime)
+    private class AccessToken(val email: String, val expiresAt: OffsetDateTime, val refreshToken: String)
 
     private val random = SecureRandom()
     private val json = jacksonObjectMapper()
     private val accounts = ConcurrentHashMap<String, SimulatedAccount>()
-    private val tokens = ConcurrentHashMap<String, Token>()
+    private val accessTokens = ConcurrentHashMap<String, AccessToken>()
+    private val refreshTokens = ConcurrentHashMap<String, RefreshToken>()
 
     init {
         if (file != null && Files.exists(file)) {
@@ -85,7 +102,8 @@ class SimulatedIdentityProvider(private val file: Path? = null, private val iter
 
     fun reset() {
         accounts.clear()
-        tokens.clear()
+        accessTokens.clear()
+        refreshTokens.clear()
     }
 
     /** 届いたはずのメールの確認コード */
@@ -124,9 +142,32 @@ class SimulatedIdentityProvider(private val file: Path? = null, private val iter
         val isValid = account.isActive && matches(account, password) && isValidOtp(account.otpSecret!!, otp)
         if (!isValid) return registerFailure(account, now)
         store(account.copy(failures = 0, lockedUntil = null))
-        val token = newSecret()
-        tokens[token] = Token(account.email, now.plusHours(1))
-        return SignIn.Succeeded(token, Identity(account.email, account.medicalInstitutionIds))
+        forgetExpired(now)
+        val refreshToken = newSecret()
+        refreshTokens[refreshToken] = RefreshToken(account.email, now.plusHours(REFRESH_TOKEN_HOURS))
+        return SignIn.Succeeded(issueAccessToken(account.email, refreshToken, now), refreshToken, Identity(account.email, account.medicalInstitutionIds))
+    }
+
+    @Synchronized
+    override fun refresh(refreshToken: String): Refreshed? {
+        val now = AppClock.now()
+        forgetExpired(now)
+        val account = refreshTokens[refreshToken]?.let { accounts[it.email] } ?: return null
+        return Refreshed(issueAccessToken(account.email, refreshToken, now), Identity(account.email, account.medicalInstitutionIds))
+    }
+
+    @Synchronized
+    override fun signOut(refreshToken: String) {
+        refreshTokens.remove(refreshToken)
+        accessTokens.values.removeIf { it.refreshToken == refreshToken }
+    }
+
+    private fun issueAccessToken(email: String, refreshToken: String, now: OffsetDateTime): String =
+        newSecret().also { accessTokens[it] = AccessToken(email, now.plusHours(ACCESS_TOKEN_HOURS), refreshToken) }
+
+    private fun forgetExpired(now: OffsetDateTime) {
+        refreshTokens.values.removeIf { now >= it.expiresAt }
+        accessTokens.values.removeIf { now >= it.expiresAt }
     }
 
     /** 続けて 5 回間違えるとロックする。時間は 1 秒から倍になり、最長 15 分とする */
@@ -153,11 +194,13 @@ class SimulatedIdentityProvider(private val file: Path? = null, private val iter
         val account = accounts[key(email)] ?: return false
         if (!account.isActive || account.mailedCode == null || account.mailedCode != code) return false
         store(account.copy(passwordHash = hash(password, account.salt), mailedCode = null, failures = 0, lockedUntil = null))
+        refreshTokens.values.removeIf { it.email == account.email }
+        accessTokens.values.removeIf { it.email == account.email }
         return true
     }
 
     override fun identify(accessToken: String): Identity? {
-        val token = tokens[accessToken]?.takeIf { AppClock.now() < it.expiresAt } ?: return null
+        val token = accessTokens[accessToken]?.takeIf { AppClock.now() < it.expiresAt } ?: return null
         return accounts[token.email]?.let { Identity(it.email, it.medicalInstitutionIds) }
     }
 
@@ -196,6 +239,9 @@ class SimulatedIdentityProvider(private val file: Path? = null, private val iter
     }
 
     companion object {
+        /** BR-274 */
+        private const val ACCESS_TOKEN_HOURS = 1L
+        private const val REFRESH_TOKEN_HOURS = 12L
         private const val FAILURES_BEFORE_LOCK = 5
         private const val MAX_LOCK_SECONDS = 900L
         private const val OTP_STEP_SECONDS = 30L
