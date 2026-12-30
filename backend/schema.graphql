@@ -597,6 +597,17 @@ type CoefficientView {
   total: Decimal!
 }
 
+"レセプトのコメントマスター。"
+type CommentMaster {
+  "コード"
+  code: String!
+  id: Long!
+  "日付や数字などの記入が必要か"
+  needsValue: Boolean!
+  "文面"
+  text: String!
+}
+
 type ComposedDisease {
   "修飾語を付けた名称"
   displayName: String!
@@ -4568,6 +4579,8 @@ type Query {
   clinicalDocumentTypes: [ClinicalDocumentType!]!
   "UC-057 手順 6：その日に会計に計上できる同意"
   collectibleConsents(date: Date!, patientId: Long!): [UninsuredConsent!]!
+  "UC-004：レセプトのコメントを、番号でまとめて読む。渡した順に並べ、ない番号は結果に入れない"
+  comments(ids: [Long!]!): [CommentMaster!]!
   "UC-029：修飾語を組み合わせた病名と、ICD-10 を示す。まだ保存しない"
   composeDisease(diseaseCode: String!, isSuspected: Boolean, modifiers: [DiseaseModifierInput!]): ComposedDisease!
   "UC-027 A4、UC-046 A1：職員が変更した診療録と傷病名の、確認の依頼。一覧に出す内容も返す（BR-275）"
@@ -4588,6 +4601,8 @@ type Query {
   departmentOrders(date: Date, department: DepartmentReceptionDepartment!, patientId: Long): [DepartmentOrderView!]!
   "UC-010：診療科。その日（省けば今日）に使えるものだけを返す"
   departments(includesAll: Boolean, on: Date): [Department!]!
+  "UC-004：病名を、番号でまとめて読む。渡した順に並べ、ない番号は結果に入れない"
+  diseases(ids: [Long!]!): [DiseaseMaster!]!
   "UC-027 BR-058、UC-028 A2：記録の変更履歴。誰が、いつ、どの内容にしたか"
   documentRevisions(clinicalDocumentId: Long!): [DocumentRevisionView!]!
   "UC-010：用法。その日（省けば今日）に使えるものだけを返す"
@@ -4685,8 +4700,12 @@ type Query {
   measurements(from: Date!, measurementCategoryId: Long, patientId: Long!, to: Date!): [MeasurementView!]!
   "UC-030 A4：入院の医療区分"
   medicalCategories(hospitalizationId: Long!): [HospitalizationMedicalCategory!]!
+  "UC-004：点数を、番号でまとめて読む。「準備中」の版と、終わった版の内容も返す。渡した順に並べ、ない番号は結果に入れない"
+  medicalProcedures(ids: [Long!]!): [MedicalProcedureMaster!]!
   "その日に計算で使う薬価。「準備中」の版の内容は出ない"
   medicineOn(code: String!, date: Date!): MedicineMaster
+  "UC-004：医薬品を、番号でまとめて読む。「準備中」の版と、終わった版の内容も返す。渡した順に並べ、ない番号は結果に入れない"
+  medicines(ids: [Long!]!): [MedicineMaster!]!
   "UC-018：資格情報がないときに、過去の保険と、確認する項目を見る"
   missingQualification(patientId: Long!): MissingQualification!
   "UC-024：転棟、転室、転科の履歴と予定"

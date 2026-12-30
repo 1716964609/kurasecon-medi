@@ -2,6 +2,7 @@ package com.sunlightjetrans.henrypoc.billing
 
 import com.sunlightjetrans.henrypoc.HenryTest
 import com.sunlightjetrans.henrypoc.Masters
+import com.sunlightjetrans.henrypoc.Masters.disease
 import com.sunlightjetrans.henrypoc.Masters.medicine
 import com.sunlightjetrans.henrypoc.Masters.procedure
 import com.sunlightjetrans.henrypoc.Masters.steps
@@ -128,6 +129,27 @@ class Uc004NationalMastersTest : HenryTest() {
         OperationLogTable.selectAll()
             .where { (OperationLogTable.operation eq "importNationalMasters") and (OperationLogTable.isSucceeded eq true) }
             .map { it[OperationLogTable.staffId] }
+    }
+
+    @Test
+    fun `UC-004 点数、医薬品、コメント、病名を、番号でまとめて読める。準備中の版と終わった版の内容も読める`() {
+        val admin = clinic().admin
+        Masters.confirm(
+            admin,
+            Masters.register(
+                admin, "2026-06-01", "procedures" to listOf(procedure("1", points = 100)), "medicines" to listOf(medicine("6", price = "10.00")),
+                "comments" to listOf("8" to "架空のコメント", "9" to "架空の別のコメント").map { (code, text) -> mapOf("code" to code, "text" to text) }, "diseases" to listOf(disease("5")),
+            ),
+            "1", 100,
+        )
+        Masters.register(admin, "2027-06-01", "procedures" to listOf(procedure("1", points = 120)), "medicines" to listOf(medicine("6", price = "12.00")))
+        fun read(name: String, select: String, vararg ids: Int) = admin.query(name, "ids" to ids.toList(), select = select).rows.map { row -> select.split(" ").joinToString(" ") { row.text(it)!! } }
+
+        assertEquals(listOf("2 1 120.00 2027-06-01", "1 1 100.00 2026-06-01"), read("medicalProcedures", "id code points validFrom", 2, 1, 2), "渡した順に、1 件ずつ返す")
+        assertEquals(listOf("6 10.00", "6 12.00"), read("medicines", "code price", 1, 2))
+        assertEquals(listOf("9 架空の別のコメント"), read("comments", "code text", 2, 999), "ない番号は、結果に入らない")
+        assertEquals(listOf("5 架空の病気5"), read("diseases", "code name", 1))
+        assertEquals(emptyList(), read("medicines", "code"))
     }
 
     @Test
