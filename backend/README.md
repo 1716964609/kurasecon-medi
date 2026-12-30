@@ -23,6 +23,7 @@ To build or run the project, use one of the following tasks:
 | `./gradlew test`    | Run the tests     |
 | `./gradlew build`   | Build the project |
 | `./gradlew run`     | Run the server    |
+| `./gradlew exportGraphqlSchema` | GraphQL のスキーマを `schema.graphql` に書き出す。スキーマを変えたら実行し、一緒にコミットする（古いと `build` が失敗する） |
 
 If the server starts successfully, you'll see the following output:
 ```

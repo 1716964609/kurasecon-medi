@@ -19,6 +19,7 @@
   - 表は `XxxTables.kt` にあり、`RecordTable` の `add`、`save`、`get`、`lock`、`list` で読み書きする。
   - 操作は `UcNNN...kt` に `Query` または `Mutation` として書き、各モジュールの Koin のモジュールに登録する。ログインは既定で必須で、不要な操作にだけ `@PublicOperation` を付ける。
   - 1 リクエストが一つのトランザクションになり、医療機関は自動で設定される。`actor()` が操作した職員、`AppClock` が現在の日時を返す。
+  - 操作や型を変えたら、`./gradlew exportGraphqlSchema` で `backend/schema.graphql` を書き出し、同じコミットに入れる。古いままだと `build` が失敗する。
   - 業務上の理由で断るときは `reject` または `validate` を使い、BR の番号を渡す。
   - 前のモジュールから後ろのモジュールへは `enqueue` で知らせ、`JobHandlers` に受け取る処理を登録する。
   - テストは `HenryTest` を継承する。`clinic()` で架空の医療機関を作り、`at()` で時計を合わせる。データベースは `henrypoc_test` を使い、テストごとに空にする。

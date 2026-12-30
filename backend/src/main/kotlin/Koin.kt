@@ -49,6 +49,7 @@ import com.sunlightjetrans.henrypoc.order.orderModule
 import io.ktor.server.application.*
 import io.ktor.server.config.ApplicationConfig
 import java.nio.file.Path
+import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.koin.ktor.plugin.Koin
 import org.koin.logger.slf4jLogger
@@ -100,9 +101,11 @@ private fun outsideModule(config: ApplicationConfig) = module {
     single { Scheduler(listOf(Schedule(Topic.施設基準の毎月の確認) { it.toLocalDate().withDayOfMonth(1) }, Schedule(Topic.入院費用の毎日の取り込み, InpatientCostSyncs::dueDate))) }
 }
 
+internal fun appModules(config: ApplicationConfig): List<Module> = listOf(outsideModule(config), karteModule, orderModule, billingModule)
+
 fun Application.configureKoin() {
     install(Koin) {
         slf4jLogger()
-        modules(outsideModule(environment.config), karteModule, orderModule, billingModule)
+        modules(appModules(environment.config))
     }
 }

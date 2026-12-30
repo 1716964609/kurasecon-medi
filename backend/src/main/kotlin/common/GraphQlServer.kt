@@ -6,6 +6,7 @@ import com.expediagroup.graphql.generator.execution.SimpleKotlinDataFetcherFacto
 import com.expediagroup.graphql.generator.extensions.toGraphQLContext
 import com.expediagroup.graphql.server.execution.GraphQLRequestHandler
 import com.expediagroup.graphql.server.ktor.GraphQL
+import com.expediagroup.graphql.server.ktor.GraphQLConfiguration
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.expediagroup.graphql.server.types.GraphQLRequest
@@ -38,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import io.ktor.http.ContentType
+import org.koin.core.Koin
 import org.koin.ktor.ext.get
 import org.koin.ktor.ext.getKoin
 import org.slf4j.LoggerFactory
@@ -95,17 +97,20 @@ private class HenryExceptionHandler : DataFetcherExceptionHandler {
 }
 
 fun Application.configureGraphQl() {
-    install(GraphQL) {
-        schema {
-            packages = listOf("com.sunlightjetrans.henrypoc")
-            queries = getKoin().getAll<Query>()
-            mutations = getKoin().getAll<Mutation>()
-            hooks = HenrySchemaHooks()
-        }
-        engine {
-            dataFetcherFactoryProvider = HenryDataFetchers()
-            exceptionHandler = HenryExceptionHandler()
-        }
+    install(GraphQL) { useOperationsOf(getKoin()) }
+}
+
+/** Koin に登録したすべての操作から、スキーマを作る。サーバーと、スキーマの書き出しの両方で使う */
+internal fun GraphQLConfiguration.useOperationsOf(koin: Koin) {
+    schema {
+        packages = listOf("com.sunlightjetrans.henrypoc")
+        queries = koin.getAll<Query>()
+        mutations = koin.getAll<Mutation>()
+        hooks = HenrySchemaHooks()
+    }
+    engine {
+        dataFetcherFactoryProvider = HenryDataFetchers()
+        exceptionHandler = HenryExceptionHandler()
     }
 }
 
