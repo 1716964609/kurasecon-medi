@@ -50,7 +50,9 @@ object OrderCopies {
                 )
             },
         )
-        is TransfusionContent -> with(content.detail) { TransfusionInput(product, units, scheduledTime.orEmpty(), isBloodTypeConfirmed = false) }
+        is TransfusionContent -> with(content.detail) {
+            TransfusionInput(facilityMedicineId ?: reject("製剤を一覧から選ぶ前の輸血オーダーなので、複製できません。新しく出してください"), units, scheduledTime.orEmpty(), isBloodTypeConfirmed = false)
+        }
         is MealContent -> reject("食事は、外来の分に複製できません")
     }
 

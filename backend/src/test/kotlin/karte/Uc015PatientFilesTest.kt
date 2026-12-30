@@ -2,6 +2,7 @@ package com.sunlightjetrans.henrypoc.karte
 
 import com.sunlightjetrans.henrypoc.Clinic
 import com.sunlightjetrans.henrypoc.HenryTest
+import com.sunlightjetrans.henrypoc.Masters
 import com.sunlightjetrans.henrypoc.recordId
 import com.sunlightjetrans.henrypoc.text
 import com.sunlightjetrans.henrypoc.texts
@@ -112,7 +113,8 @@ class Uc015PatientFilesTest : HenryTest() {
         val patient = clinic.patient()
         val doctor = clinic.doctor()
         val (id, key) = clinic.file(patient)
-        val input = mapOf("product" to "架空の血液製剤", "units" to 1, "scheduledTime" to "14:00", "isBloodTypeConfirmed" to true, "consentFileId" to id)
+        Masters.register(clinic.admin, "2026-06-01", "medicines" to listOf(Masters.medicine("1")))
+        val input = mapOf("facilityMedicineId" to clinic.bloodProduct("1"), "units" to 1, "scheduledTime" to "14:00", "isBloodTypeConfirmed" to true, "consentFileId" to id)
         doctor.mutate("orderTransfusion", "header" to mapOf("hospitalizationId" to clinic.admit(patient, doctor)), "input" to input, select = "order { id }")
         val refusal = clinic.admin.refused("deletePatientFile", "id" to id, "acceptsWarnings" to true, select = "")
         assertRule("BR-234", refusal)

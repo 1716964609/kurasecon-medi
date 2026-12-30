@@ -330,7 +330,7 @@ class Uc064InpatientCostsTest : HenryTest() {
     @Test
     fun `BR-110 輸血のオーダーがあると、ルールで決めた費用を自動で算定する`(): Unit = with(InpatientScene(this)) {
         val stay = admit(clinic.patient())
-        doctor.mutate("orderTransfusion", "header" to header(stay), "input" to mapOf("product" to "架空の製剤", "units" to 1, "scheduledTime" to "09:00", "isBloodTypeConfirmed" to true), select = "order { id }")
+        doctor.mutate("orderTransfusion", "header" to header(stay), "input" to mapOf("facilityMedicineId" to clinic.bloodProduct("9"), "units" to 1, "scheduledTime" to "09:00", "isBloodTypeConfirmed" to true), select = "order { id }")
         night("2026-06-16")
         assertEquals(mapOf("15" to 1), calendar(stay).days("架空の輸血料"))
     }

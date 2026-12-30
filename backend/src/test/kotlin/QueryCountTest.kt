@@ -514,16 +514,17 @@ class QueryCountTest : HenryTest() {
     @Test
     fun `NFR-005 UC-044 輸血のオーダーと、同意書の確認`() {
         val clinic = clinic()
+        Masters.register(clinic.admin, "2026-06-01", "medicines" to listOf(medicine("1")))
         val doctor = clinic.doctor()
         val patient = clinic.patient()
         val stay = clinic.admit(patient, doctor)
         assertConstant(
-            clinic.admin.reading("orders", "hospitalizationId" to stay, select = "order { id } content { ... on TransfusionContent { detail { product } } }"),
+            clinic.admin.reading("orders", "hospitalizationId" to stay, select = "order { id } content { ... on TransfusionContent { detail { product } medicine { name } bags } }"),
             clinic.admin.reading("transfusionReadiness", "patientId" to patient, select = "wasBloodTypeConfirmed consentFiles { title }"),
         ) {
             val key = doctor.upload("架空$it".toByteArray(), "application/pdf").second.text("key")
             val file = doctor.mutate("savePatientFile", "patientId" to patient, "storageKey" to key, "input" to mapOf("title" to "架空の同意書$it"), select = "id").recordId
-            val input = mapOf("product" to "架空の製剤", "units" to 1, "scheduledTime" to "09:00", "isBloodTypeConfirmed" to true, "consentFileId" to file)
+            val input = mapOf("facilityMedicineId" to clinic.bloodProduct("1", "架空の製剤$it"), "units" to 1, "scheduledTime" to "09:00", "isBloodTypeConfirmed" to true, "consentFileId" to file)
             doctor.mutate("orderTransfusion", "header" to mapOf("hospitalizationId" to stay), "input" to input, select = "order { id }")
         }
     }

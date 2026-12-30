@@ -2,6 +2,7 @@ package com.sunlightjetrans.henrypoc.order
 
 import com.sunlightjetrans.henrypoc.Clinic
 import com.sunlightjetrans.henrypoc.HenryTest
+import com.sunlightjetrans.henrypoc.Masters
 import com.sunlightjetrans.henrypoc.User
 import com.sunlightjetrans.henrypoc.recordId
 import com.sunlightjetrans.henrypoc.rows
@@ -13,12 +14,13 @@ import kotlin.test.assertEquals
 
 /** 血液製剤は、すべて架空のもの */
 class Uc044TransfusionsTest : HenryTest() {
-    private val select = "order { id status startDate } content { ... on TransfusionContent { detail { product units scheduledTime bloodTypeConfirmed isEmergency emergencyReason consentFileId } arrangements } }"
+    private val select = "order { id status startDate } content { ... on TransfusionContent { detail { product units scheduledTime bloodTypeConfirmed isEmergency emergencyReason consentFileId } medicine { name } bags arrangements } }"
 
     private inner class Scene(val clinic: Clinic, val doctor: User) {
         val patient = clinic.patient()
         val header = mapOf<String, Any?>("hospitalizationId" to clinic.admit(patient, doctor))
-        val product = mapOf<String, Any?>("product" to "架空の赤血球製剤", "units" to 2, "scheduledTime" to "14:00", "isBloodTypeConfirmed" to true)
+        val red = clinic.bloodProduct("1", unitsPerBag = 2, volume = 280, source = 400)
+        val product = mapOf<String, Any?>("facilityMedicineId" to red, "units" to 2, "scheduledTime" to "14:00", "isBloodTypeConfirmed" to true)
         fun file(patient: Long = this.patient, title: String = "架空の輸血同意書"): Long {
             val key = doctor.upload("架空の同意書".toByteArray(), "application/pdf").second.text("key")
             return doctor.mutate("savePatientFile", "patientId" to patient, "storageKey" to key, "input" to mapOf("title" to title), select = "id").recordId
@@ -29,7 +31,10 @@ class Uc044TransfusionsTest : HenryTest() {
         fun readiness(user: User = doctor) = user.query("transfusionReadiness", "patientId" to patient, select = "wasBloodTypeConfirmed consentFiles { id title }")
     }
 
-    private fun scene() = clinic().let { Scene(it, it.doctor()) }
+    private fun scene() = clinic().let {
+        Masters.register(it.admin, "2026-06-01", "medicines" to listOf(Masters.medicine("1"), Masters.medicine("2")))
+        Scene(it, it.doctor())
+    }
 
     @Test
     fun `UC-044 血液型と同意書を確かめて出すと、二人での照合と開始後の観察の手配が示される`(): Unit = with(scene()) {
@@ -57,6 +62,23 @@ class Uc044TransfusionsTest : HenryTest() {
     }
 
     @Test
+    fun `BR-264 単位数は 1 袋の単位数で割り切れる数とし、袋の数を示す`(): Unit = with(scene()) {
+        val consent = "consentFileId" to file()
+        assertRule("BR-264", refuse(consent, "units" to 3))
+        fun bags(vararg more: Pair<String, Any?>) = order(consent, *more)["content"].text("bags")
+        assertEquals("1", bags())
+        assertEquals("3", bags("units" to 6))
+        assertEquals("3", bags("units" to 3, "facilityMedicineId" to clinic.bloodProduct("1", "架空の小さい製剤")))
+    }
+
+    @Test
+    fun `UC-044 採用薬の、その日に使える血液製剤だけを選べる`(): Unit = with(scene()) {
+        assertContains(refuse("facilityMedicineId" to clinic.medicine("2")).reasons.single(), "血液製剤ではありません")
+        clinic.admin.mutate("endFacilityMedicine", "id" to red, "lastDay" to "2026-06-14", select = "id")
+        assertContains(refuse().reasons.single(), "使えません")
+    }
+
+    @Test
     fun `BR-110 同意書が保存されていなければ知らせ、ほかの患者の同意書は使えない`(): Unit = with(scene()) {
         val notice = refuse()
         assertEquals("NEEDS_CONFIRMATION", notice.code)
@@ -78,7 +100,7 @@ class Uc044TransfusionsTest : HenryTest() {
         assertContains(refuse(header = outpatient).reasons.single(), "診察中")
         doctor.mutate("openOutpatientRecord", "sessionId" to session, select = "session { status }")
         order(header = outpatient)
-        for (wrong in listOf("product" to " ", "units" to 0, "scheduledTime" to "25:00")) refuse(wrong)
+        for (wrong in listOf("units" to 0, "scheduledTime" to "25:00")) refuse(wrong)
         refuse(header = header + ("isDateUndecided" to true))
     }
 
@@ -91,6 +113,8 @@ class Uc044TransfusionsTest : HenryTest() {
         assertEquals("NOT_FOUND", stranger.refusedQuery("order", "id" to order, select = "order { id }").code)
         assertEquals("NOT_FOUND", stranger.refusedQuery("transfusionReadiness", "patientId" to patient, select = "wasBloodTypeConfirmed").code)
         val own = mapOf<String, Any?>("hospitalizationId" to other.admit(other.patient(), stranger))
-        assertEquals("NOT_FOUND", refuse("consentFileId" to consent, header = own, user = stranger).code)
+        assertEquals("NOT_FOUND", refuse(header = own, user = stranger).code)
+        val ownProduct = "facilityMedicineId" to other.bloodProduct("1")
+        assertEquals("NOT_FOUND", refuse(ownProduct, "consentFileId" to consent, header = own, user = stranger).code)
     }
 }

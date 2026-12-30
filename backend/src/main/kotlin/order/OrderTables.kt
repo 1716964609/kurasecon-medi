@@ -891,7 +891,8 @@ object AccountingRequestItemTable : RecordTable<AccountingRequestItem>("accounti
 data class TransfusionOrderDetail(
     val id: Long = 0,
     @GraphQLDescription("オーダー") val orderId: Long,
-    @GraphQLDescription("血液製剤") val product: String,
+    @GraphQLDescription("選んだ血液製剤。一覧から選ぶ前のオーダーは空") val facilityMedicineId: Long? = null,
+    @GraphQLDescription("血液製剤。選んだときの名称") val product: String,
     @GraphQLDescription("単位数") val units: Int,
     @GraphQLDescription("血液型が確定しているか") val bloodTypeConfirmed: Boolean,
     @GraphQLDescription("緊急かどうか") val isEmergency: Boolean,
@@ -902,6 +903,7 @@ data class TransfusionOrderDetail(
 
 object TransfusionOrderDetailTable : RecordTable<TransfusionOrderDetail>("transfusion_order_detail", "輸血オーダーの内容") {
     val orderId = long("order_id")
+    val facilityMedicineId = long("facility_medicine_id").nullable()
     val product = varchar("product", 100)
     val units = integer("units")
     val bloodTypeConfirmed = bool("blood_type_confirmed")
@@ -914,6 +916,7 @@ object TransfusionOrderDetailTable : RecordTable<TransfusionOrderDetail>("transf
     override fun read(row: ResultRow) = TransfusionOrderDetail(
         row[id],
         row[orderId],
+        row[facilityMedicineId],
         row[product],
         row[units],
         row[bloodTypeConfirmed],
@@ -924,6 +927,7 @@ object TransfusionOrderDetailTable : RecordTable<TransfusionOrderDetail>("transf
     )
     override fun write(to: UpdateBuilder<*>, record: TransfusionOrderDetail) {
         to[orderId] = record.orderId
+        to[facilityMedicineId] = record.facilityMedicineId
         to[product] = record.product
         to[units] = record.units
         to[bloodTypeConfirmed] = record.bloodTypeConfirmed

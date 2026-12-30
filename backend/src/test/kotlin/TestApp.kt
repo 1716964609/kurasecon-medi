@@ -259,6 +259,15 @@ class Clinic(val id: Long, val admin: User) {
         "registerFacilityMedicine", "input" to mapOf("medicineCode" to code, "name" to name, "dosageForms" to form, "unit" to unit), select = "id",
     ).recordId
 
+    /** 国のマスターにある薬を、血液製剤として登録する。初めの値は、1 袋が 1 単位で、200mL の血液から作った 140mL の赤血球 */
+    fun bloodProduct(code: String, name: String = "架空の赤血球製剤", kind: String = "赤血球・全血", unitsPerBag: Int = 1, volume: Int = 140, source: Int = 200): Long = admin.mutate(
+        "registerFacilityMedicine",
+        "input" to mapOf(
+            "medicineCode" to code, "name" to name, "dosageForms" to "注射", "unit" to "袋", "bloodKind" to kind, "bloodUnitsPerBag" to unitsPerBag, "bloodVolumeMl" to volume, "bloodSourceVolumeMl" to source,
+        ),
+        select = "id",
+    ).recordId
+
     fun imagingDevice(name: String): Long = admin.query("imagingDevices", select = "id name").rows.first { it.text("name") == name }.recordId
     fun bodyPart(name: String): Long = admin.query("imagingOptions", "kind" to "部位", select = "id name").rows.first { it.text("name") == name }.recordId
 

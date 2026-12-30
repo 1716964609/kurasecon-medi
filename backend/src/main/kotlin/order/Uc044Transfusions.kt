@@ -6,6 +6,7 @@ import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.Problems
 import com.sunlightjetrans.henrypoc.common.contains
 import com.sunlightjetrans.henrypoc.common.isTimeOfDay
+import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.karte.PatientFile
 import com.sunlightjetrans.henrypoc.karte.PatientFileTable
 import com.sunlightjetrans.henrypoc.karte.PatientTable
@@ -19,7 +20,7 @@ import org.jetbrains.exposed.v1.jdbc.select
 
 @GraphQLDescription("輸血。開始日が予定日になる")
 data class TransfusionInput(
-    @GraphQLDescription("血液製剤") val product: String,
+    @GraphQLDescription("採用薬の血液製剤。facilityMedicines の bloodKind があるもの") val facilityMedicineId: Long,
     @GraphQLDescription("単位数") val units: Int,
     @GraphQLDescription("予定時刻。「09:00」の形") val scheduledTime: String,
     @GraphQLDescription("血液型が確定しているか。医師が確認して入れる") val isBloodTypeConfirmed: Boolean,
@@ -28,9 +29,11 @@ data class TransfusionInput(
 ) : OrderInput {
     override fun plan(context: OrderContext, problems: Problems): OrderPlan {
         val isEmergency = emergencyReason != null
+        val product = facilityMedicineMaster.requireUsable(facilityMedicineId, context.masterDate)
+        val unitsPerBag = product.bloodUnitsPerBag ?: reject("「${product.name}」は血液製剤ではありません。採用薬の血液製剤から選んでください")
         problems.check(context.session == null || context.session.status == SessionStatus.診察中) { "外来の輸血は、診察中の患者だけに出せます" }
-        problems.check(product.isNotBlank()) { "血液製剤を入力してください" }
         problems.check(units in 1..99) { "単位数は 1 から 99 までです" }
+        problems.check(units % unitsPerBag == 0, "BR-264") { "「${product.name}」は 1 袋が $unitsPerBag 単位です。単位数は $unitsPerBag の倍数にしてください" }
         problems.check(context.date != null && isTimeOfDay(scheduledTime)) { "予定日と、「09:00」の形の予定時刻を入力してください" }
         problems.check(!isEmergency || emergencyReason.isNotBlank()) { "緊急の理由を入力してください" }
         problems.check(consentFileId == null || PatientFileTable.get(consentFileId).patientId == context.patient.id) { "ほかの患者の同意書です" }
@@ -39,13 +42,15 @@ data class TransfusionInput(
             if (consentFileId == null) context.warn("同意書が保存されていません（BR-110）")
         }
         return OrderPlan(OrderKind.輸血, context.date) { orderId ->
-            TransfusionOrderDetailTable.add(TransfusionOrderDetail(0, orderId, product.trim(), units, isBloodTypeConfirmed, isEmergency, consentFileId, scheduledTime, emergencyReason?.trim()))
+            TransfusionOrderDetailTable.add(TransfusionOrderDetail(0, orderId, product.id, product.name.take(100), units, isBloodTypeConfirmed, isEmergency, consentFileId, scheduledTime, emergencyReason?.trim()))
         }
     }
 }
 
 data class TransfusionContent(
     val detail: TransfusionOrderDetail,
+    @GraphQLDescription("選んだ血液製剤。一覧から選ぶ前のオーダーは空") val medicine: FacilityMedicine?,
+    @GraphQLDescription("袋の数（BR-264）。一覧から選ぶ前のオーダーは空") val bags: Int?,
     @GraphQLDescription("実施までに手配すること（BR-111）") val arrangements: List<String> = listOf("実施するときに、二人で照合する", "開始した後に、患者を観察する"),
 ) : OrderContent
 
@@ -58,8 +63,14 @@ data class TransfusionReadiness(
 object Transfusions {
     private const val CONSENT = "同意書"
 
-    fun of(orderIds: List<Long>): Map<Long, TransfusionContent> =
-        TransfusionOrderDetailTable.list { TransfusionOrderDetailTable.orderId inList orderIds }.associate { it.orderId to TransfusionContent(it) }
+    fun of(orderIds: List<Long>): Map<Long, TransfusionContent> {
+        val details = TransfusionOrderDetailTable.list { TransfusionOrderDetailTable.orderId inList orderIds }
+        val medicines = FacilityMedicineTable.listByIds(details.mapNotNull { it.facilityMedicineId }.distinct())
+        return details.associate { detail ->
+            val medicine = medicines[detail.facilityMedicineId]
+            detail.orderId to TransfusionContent(detail, medicine, medicine?.bloodUnitsPerBag?.let { detail.units / it })
+        }
+    }
 
     fun readiness(patientId: Long): TransfusionReadiness {
         PatientTable.get(patientId)

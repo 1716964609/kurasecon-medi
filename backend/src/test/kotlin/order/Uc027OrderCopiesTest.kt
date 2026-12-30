@@ -77,7 +77,7 @@ class Uc027OrderCopiesTest : HenryTest() {
     @Test
     fun `UC-027 A2 BR-110 BR-111 輸血を複製しても、血液型と同意書は確かめ直す`(): Unit = with(OutpatientScene(this)) {
         val (_, past, today) = twoVisits()
-        val old = place("orderTransfusion", past, mapOf("product" to "架空の血液製剤", "units" to 2, "scheduledTime" to "11:00", "isBloodTypeConfirmed" to true))
+        val old = place("orderTransfusion", past, mapOf("facilityMedicineId" to clinic.bloodProduct("9", "架空の血液製剤"), "units" to 2, "scheduledTime" to "11:00", "isBloodTypeConfirmed" to true))
         val refused = doctor.refused("copyOrder", "orderId" to old, "header" to mapOf("sessionId" to today), select = select)
         assertEquals("NEEDS_CONFIRMATION" to 2, refused.code to refused.reasons.size)
         val new = copy(doctor, old, today)["content"]["detail"]
