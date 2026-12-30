@@ -24,6 +24,7 @@ class Uc035OtcSimilarsTest : HenryTest() {
         val tablet = clinic.medicine("1", "架空の対象錠")
         val ointment = clinic.medicine("2", "架空の対象軟膏", form = "外用", unit = "g")
         val ordinary = clinic.medicine("3", "架空の対象外の錠")
+        val lactation = clinic.medicine("5", "架空の授乳婦が使えない錠")
         val listedOintment = clinic.medicine("4", "架空の保湿剤", form = "外用", unit = "g")
 
         /** 同じ日の受付は、使い回す */
@@ -58,7 +59,7 @@ class Uc035OtcSimilarsTest : HenryTest() {
         val clinic = clinic()
         Masters.register(
             clinic.admin, "2026-06-01",
-            "medicines" to listOf(medicine("1", price = "16.50"), medicine("2", price = "16.50", form = "外用"), medicine("3"), medicine("4", price = "16.50", form = "外用")),
+            "medicines" to listOf(medicine("1", price = "16.50"), medicine("2", price = "16.50", form = "外用"), medicine("3"), medicine("4", price = "16.50", form = "外用"), medicine("5", price = "16.50")),
             "diseases" to listOf(disease("8000001", "架空のがん", "icd10Code" to "C99"), disease("8000002", "架空の対象の病気"), disease("8000003", "架空の別の病気")),
         )
         fun row(code: String, vararg more: Pair<String, Any?>) = mapOf<String, Any?>("medicineCode" to code, "quarterPrice" to "4.13", "insuredPrice" to "12.37") + more
@@ -66,7 +67,7 @@ class Uc035OtcSimilarsTest : HenryTest() {
             "updateOtcSimilarMedicines", "effectiveFrom" to "2027-03-01",
             "rows" to listOf(
                 row("1", "isExemptForPregnancy" to true, "exemptIndications" to listOf(mapOf("indication" to "架空の効能", "diseaseCode" to "8000002"))),
-                row("2"), row("4", "longTermCondition" to "架空の皮膚の病気"),
+                row("2"), row("5", "isExemptForLactation" to true), row("4", "longTermCondition" to "架空の皮膚の病気"),
             ),
             select = "id",
         )
@@ -157,12 +158,55 @@ class Uc035OtcSimilarsTest : HenryTest() {
         assertRule("BR-087", refuse(patient, judgement = exempt("OTCにない効能", "evidence" to "架空の効能"), medicine = ointment, form = "外用"))
     }
 
+    private fun Scene.answer(patient: Long, pregnancy: String, isLactating: Boolean = false, vararg more: Pair<String, Any?>, user: User = doctor) =
+        user.mutate("recordPregnancyAnswer", "patientId" to patient, "input" to mapOf("pregnancy" to pregnancy, "isLactating" to isLactating, "method" to "問診票") + more, select = "id")
+
     @Test
-    fun `BR-087 妊婦と授乳婦の理由は、使えないと定められた薬だけで選べる`() = with(scene()) {
+    fun `BR-256 妊婦と授乳婦の理由は、当てはまる回答があり、薬が対象の一覧にあるときだけ選べる`() = with(scene()) {
+        val reason = exempt("妊婦・授乳婦")
         val patient = clinic.patient()
-        assertEquals("―" to "妊婦・授乳婦", order(patient, judgement = exempt("妊婦・授乳婦")).judged())
-        assertRule("BR-087", refuse(patient, judgement = exempt("妊婦・授乳婦"), medicine = ointment, form = "外用"))
-        assertRule("BR-087", refuse(clinic.patient(more = arrayOf("sex" to "男")), judgement = exempt("妊婦・授乳婦")))
+        assertRule("BR-256", refuse(patient, judgement = reason))
+        answer(patient, "していない", isLactating = true)
+        assertRule("BR-256", refuse(patient, judgement = reason)) // 授乳婦の除外の対象ではない薬
+        assertEquals("―" to "妊婦・授乳婦", order(patient, judgement = reason, medicine = lactation).judged())
+        answer(patient, "妊娠中", user = clinic.staff())
+        assertEquals("―" to "妊婦・授乳婦", order(patient, judgement = reason).judged())
+        assertRule("BR-256", refuse(patient, judgement = reason, medicine = lactation))
+        assertRule("BR-256", refuse(patient, judgement = reason, medicine = ointment, form = "外用"))
+        val man = clinic.patient(more = arrayOf("sex" to "男"))
+        assertRule("BR-256", refuse(man, judgement = reason))
+        assertRule("BR-256", doctor.refused("recordPregnancyAnswer", "patientId" to man, "input" to mapOf("pregnancy" to "していない", "isLactating" to false, "method" to "口頭"), select = "id"))
+    }
+
+    @Test
+    fun `BR-256 回答は確かめるたびに 1 件ずつ残し、間違いは新しい回答を足して直す`() = with(scene()) {
+        val patient = clinic.patient()
+        answer(patient, "妊娠中", false, "answeredOn" to "2027-02-01")
+        answer(patient, "可能性がある")
+        answer(patient, "していない")
+        val all = doctor.query("pregnancyAnswers", "patientId" to patient, select = "answeredOn pregnancy method recordedBy").rows
+        assertEquals(listOf("2027-03-01" to "していない", "2027-03-01" to "可能性がある", "2027-02-01" to "妊娠中"), all.map { it.text("answeredOn") to it.text("pregnancy") })
+        assertRule("BR-256", refuse(patient, judgement = exempt("妊婦・授乳婦")))
+        val tomorrow = mapOf("pregnancy" to "していない", "isLactating" to false, "method" to "口頭", "answeredOn" to "2027-03-02")
+        assertRule("BR-256", doctor.refused("recordPregnancyAnswer", "patientId" to patient, "input" to tomorrow, select = "id"))
+        val stranger = clinic("別の架空病院").doctor()
+        assertEquals("NOT_FOUND", stranger.refusedQuery("pregnancyAnswers", "patientId" to patient, select = "id").code)
+        assertEquals("NOT_FOUND", stranger.refused("recordPregnancyAnswer", "patientId" to patient, "input" to tomorrow, select = "id").code)
+    }
+
+    @Test
+    fun `UC-035 A5 妊娠と授乳を今回の受診で確かめていなければ、前回の回答と日付を示して知らせる`() = with(scene()) {
+        val patient = clinic.patient()
+        fun shown(target: Long = patient, medicine: Long = tablet) =
+            doctor.query("otcSimilarCheck", "patientId" to target, "facilityMedicineIds" to listOf(medicine), "on" to "2027-03-01", select = "pregnancyAnswer { answeredOn } pregnancyNotice")
+        assertContains(shown().text("pregnancyNotice")!!, "まだ確かめていません")
+        answer(patient, "妊娠中", true, "answeredOn" to "2027-02-01")
+        val notice = shown().text("pregnancyNotice")!!
+        for (part in listOf("2027-02-01", "妊娠：妊娠中", "授乳：している")) assertContains(notice, part)
+        answer(patient, "妊娠中")
+        assertEquals("2027-03-01" to null, shown().let { it["pregnancyAnswer"].text("answeredOn") to it.text("pregnancyNotice") })
+        assertEquals(null, shown(clinic.patient(more = arrayOf("sex" to "男"))).text("pregnancyNotice"))
+        assertEquals(null, shown(clinic.patient(), ointment).text("pregnancyNotice"), "除外の対象でない薬だけなら、確かめなくてよい")
     }
 
     @Test

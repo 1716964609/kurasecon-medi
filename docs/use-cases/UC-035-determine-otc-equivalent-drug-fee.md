@@ -9,7 +9,7 @@
 | 主アクター | 医師 |
 | 協力者 | 医事課職員 |
 | ゴール | 支払うべき患者は支払い、支払わなくてよい患者は支払わず、その理由も残る |
-| 状態 | In Progress |
+| 状態 | Implemented |
 | 対応する要求 | FR-055 OTC 類似薬の費用の判断※ |
 | 書き込むエンティティ | OTC_SIMILAR_JUDGEMENT、PATIENT_PREGNANCY_ANSWER |
 | 読み取るエンティティ | OTC_SIMILAR_MEDICINE、OTC_EXEMPT_INDICATION、PATIENT、PATIENT_PUBLIC_SUBSIDY、PATIENT_DISEASE、ORDER_RP_ITEM |

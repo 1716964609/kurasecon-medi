@@ -24,6 +24,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.notInList
 
 @GraphQLDescription("一部保険外療養の判断。処方する医師だけが入力する（BR-091）")
@@ -57,7 +58,37 @@ data class OtcSimilarCheck(
     @GraphQLDescription("地方の公費。例外にはならない（BR-090）") val localSubsidyNames: List<String>,
     @GraphQLDescription("登録されている病名") val diseaseNames: List<String>,
     val medicines: List<OtcMedicineCheck>,
+    @GraphQLDescription("妊娠と授乳についての、最後の回答。女性でないか、確かめたことがなければ空") val pregnancyAnswer: PatientPregnancyAnswer?,
+    @GraphQLDescription("妊娠と授乳を確かめるように知らせる文（A5）。確かめなくてよければ空") val pregnancyNotice: String?,
 )
+
+data class PregnancyAnswerInput(
+    val pregnancy: PatientPregnancyAnswerPregnancy,
+    val isLactating: Boolean,
+    @GraphQLDescription("確かめた方法。本人の申告（問診票）を基本とする") val method: PatientPregnancyAnswerMethod,
+    @GraphQLDescription("回答した日。省けば今日") val answeredOn: LocalDate? = null,
+)
+
+/** 妊娠と授乳についての回答（BR-256） */
+object PregnancyAnswers {
+    /** その日までの、最後の回答 */
+    fun latestOn(patientId: Long, date: LocalDate): PatientPregnancyAnswer? = PatientPregnancyAnswerTable.newest(PatientPregnancyAnswerTable.answeredOn, 1) {
+        (PatientPregnancyAnswerTable.patientId eq patientId) and (PatientPregnancyAnswerTable.answeredOn lessEq date)
+    }.firstOrNull()
+
+    /** 妊娠の可能性があるときも、妊婦が使えない薬は使えないとみなす */
+    fun isExempt(answer: PatientPregnancyAnswer, target: OtcSimilarMedicine) =
+        (target.isExemptForPregnancy && answer.pregnancy != PatientPregnancyAnswerPregnancy.していない) || (target.isExemptForLactation && answer.isLactating)
+
+    fun record(patient: Patient, input: PregnancyAnswerInput): PatientPregnancyAnswer {
+        val answeredOn = input.answeredOn ?: AppClock.today()
+        validate {
+            check(patient.sex == PatientSex.女, "BR-256") { "妊娠と授乳を確かめるのは、女性の患者だけです" }
+            check(answeredOn <= AppClock.today(), "BR-256") { "回答した日が、今日より後です" }
+        }
+        return PatientPregnancyAnswerTable.add(PatientPregnancyAnswer(0, patient.id, answeredOn, input.pregnancy, input.isLactating, input.method, actor().staffId, AppClock.now()))
+    }
+}
 
 /** 判断する薬の使い方 */
 class OtcUse(val name: String, val code: String, val form: OrderRpDosageForm, val isAsNeeded: Boolean, val days: Int?)
@@ -83,6 +114,8 @@ class OtcSimilarCase(val patient: Patient, isInpatient: Boolean, private val dat
 
     val diseases by lazy { Diseases.of(patient.id).filter { !it.isSuspected && it.startDate <= date && (it.endDate == null || it.endDate >= date) } }
     private val hasCancer by lazy { DiseaseMasterTable.listByIds(diseases.map { it.diseaseMasterId }).values.any { it.icd10Code.orEmpty().startsWith("C") } }
+
+    val pregnancyAnswer by lazy { if (patient.sex == PatientSex.女) PregnancyAnswers.latestOn(patient.id, date) else null }
 
     private val history: List<CodedPeriod> by lazy {
         val orders = OrderTable.list {
@@ -154,8 +187,14 @@ class OtcSimilarCase(val patient: Patient, isInpatient: Boolean, private val dat
                 check(indications.isEmpty() || isMatched || hasEvidence) { "該当する病名が登録されていません。病名を登録するか、対象の効能を入力してください" }
             }
             OtcSimilarJudgementExemptReason.`妊婦・授乳婦` -> {
-                check(target.isExemptForPregnancy || target.isExemptForLactation) { "妊婦と授乳婦の除外の対象ではない薬です" }
-                check(patient.sex != PatientSex.男) { "患者の性別と理由が合いません" }
+                val isListed = target.isExemptForPregnancy || target.isExemptForLactation
+                check(isListed, "BR-256") { "妊婦と授乳婦の除外の対象ではない薬です" }
+                check(patient.sex == PatientSex.女, "BR-256") { "患者の性別と理由が合いません" }
+                if (isListed && patient.sex == PatientSex.女) {
+                    val answer = pregnancyAnswer
+                    check(answer != null, "BR-256") { "妊娠と授乳について、まだ確かめていません。回答を入力してください" }
+                    check(answer == null || PregnancyAnswers.isExempt(answer, target), "BR-256") { "${answer?.answeredOn} の回答は、この薬の除外に当てはまりません。変わっていれば、新しい回答を入力してください" }
+                }
             }
         }
     }
@@ -240,7 +279,14 @@ object OtcSimilars {
             OtcMedicineCheck(medicine.id, medicine.name, target, indications[target.id].orEmpty(), since, longTermFrom, case.previous(code), suggested)
         }
         val age = patient.birthDate?.let { java.time.Period.between(it, date).years }
-        return OtcSimilarCheck(age, case.automaticReason, case.nationalSubsidyNames, case.localSubsidyNames, case.diseases.map { it.displayName }, checks)
+        val answer = case.pregnancyAnswer
+        val needsAnswer = patient.sex == PatientSex.女 && case.automaticReason == null && targets.values.any { it.isExemptForPregnancy || it.isExemptForLactation }
+        val notice = when {
+            !needsAnswer || answer?.answeredOn == date -> null
+            answer == null -> "妊娠と授乳について、まだ確かめていません。確かめて入力してください"
+            else -> "妊娠と授乳について、今回の受診で確かめていません。前回（${answer.answeredOn}）の回答は「妊娠：${answer.pregnancy}、授乳：${if (answer.isLactating) "している" else "していない"}」です"
+        }
+        return OtcSimilarCheck(age, case.automaticReason, case.nationalSubsidyNames, case.localSubsidyNames, case.diseases.map { it.displayName }, checks, answer, notice)
     }
 
     /** 保存した処方の判断を、入力または変更する。前の判断も残す */
@@ -266,9 +312,18 @@ class OtcSimilarQuery : Query {
     @GraphQLDescription("UC-035：処方する薬のうち対象薬について、年齢、公費、過去の使用、前回の判断などを示す")
     fun otcSimilarCheck(patientId: Long, facilityMedicineIds: List<Long>, isInpatient: Boolean = false, on: LocalDate? = null): OtcSimilarCheck =
         OtcSimilars.check(patientId, isInpatient, facilityMedicineIds, on ?: AppClock.today())
+
+    @GraphQLDescription("UC-035 BR-256：妊娠と授乳についての回答。新しい順に、最大で 100 件")
+    fun pregnancyAnswers(patientId: Long): List<PatientPregnancyAnswer> {
+        PatientTable.get(patientId)
+        return PatientPregnancyAnswerTable.newest(PatientPregnancyAnswerTable.answeredOn, 100) { PatientPregnancyAnswerTable.patientId eq patientId }
+    }
 }
 
 class OtcSimilarMutation(private val prescriptions: ElectronicPrescriptions) : Mutation {
+    @GraphQLDescription("UC-035 A5 BR-256：妊娠と授乳について確かめた回答を足す。前の回答は残る。間違いは、新しい回答を足して直す")
+    fun recordPregnancyAnswer(patientId: Long, input: PregnancyAnswerInput): PatientPregnancyAnswer = PregnancyAnswers.record(PatientTable.get(patientId), input)
+
     @GraphQLDescription("UC-035：保存した処方の対象薬について、「○」か「―」を選ぶ")
     fun judgeOtcSimilar(orderRpItemId: Long, input: OtcJudgementInput): OrderView {
         val order = OtcSimilars.judge(orderRpItemId, input)

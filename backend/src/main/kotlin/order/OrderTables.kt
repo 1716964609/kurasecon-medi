@@ -393,6 +393,55 @@ object OtcSimilarJudgementTable : RecordTable<OtcSimilarJudgement>("otc_similar_
     }
 }
 
+/** 妊娠と授乳についての回答：妊娠 */
+enum class PatientPregnancyAnswerPregnancy { していない, 妊娠中, 可能性がある }
+
+/** 妊娠と授乳についての回答：確かめた方法 */
+enum class PatientPregnancyAnswerMethod { 問診票, 口頭, 母子健康手帳, 診療録 }
+
+@GraphQLDescription("妊娠と授乳についての回答。確かめるたびに 1 件ずつ足し、変えない（BR-256）。")
+data class PatientPregnancyAnswer(
+    val id: Long = 0,
+    @GraphQLDescription("患者") val patientId: Long,
+    @GraphQLDescription("回答した日") val answeredOn: LocalDate,
+    @GraphQLDescription("妊娠") val pregnancy: PatientPregnancyAnswerPregnancy,
+    @GraphQLDescription("授乳中か") val isLactating: Boolean,
+    @GraphQLDescription("確かめた方法") val method: PatientPregnancyAnswerMethod,
+    @GraphQLDescription("入力した職員") val recordedBy: Long,
+    @GraphQLDescription("日時") val recordedAt: OffsetDateTime,
+)
+
+object PatientPregnancyAnswerTable : RecordTable<PatientPregnancyAnswer>("patient_pregnancy_answer", "妊娠と授乳についての回答") {
+    val patientId = long("patient_id")
+    val answeredOn = date("answered_on")
+    val pregnancy = enumerationByName("pregnancy", 20, PatientPregnancyAnswerPregnancy::class)
+    val isLactating = bool("is_lactating")
+    val method = enumerationByName("method", 20, PatientPregnancyAnswerMethod::class)
+    val recordedBy = long("recorded_by")
+    val recordedAt = timestampWithTimeZone("recorded_at")
+
+    override fun idOf(record: PatientPregnancyAnswer) = record.id
+    override fun read(row: ResultRow) = PatientPregnancyAnswer(
+        row[id],
+        row[patientId],
+        row[answeredOn],
+        row[pregnancy],
+        row[isLactating],
+        row[method],
+        row[recordedBy],
+        row[recordedAt],
+    )
+    override fun write(to: UpdateBuilder<*>, record: PatientPregnancyAnswer) {
+        to[patientId] = record.patientId
+        to[answeredOn] = record.answeredOn
+        to[pregnancy] = record.pregnancy
+        to[isLactating] = record.isLactating
+        to[method] = record.method
+        to[recordedBy] = record.recordedBy
+        to[recordedAt] = record.recordedAt
+    }
+}
+
 /** 電子処方箋管理サービスに登録する処方情報：発行形態 */
 enum class ElectronicPrescriptionIssueType { 電子, `紙（引換番号あり）`, `紙（引換番号なし）` }
 
