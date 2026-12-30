@@ -104,6 +104,12 @@ class PriorHospitalizationQuery : Query {
         )
     }
 
+    @GraphQLDescription("UC-022：患者の、入力した他院の入院。入院日の新しい順。まだ入院したことのない患者でも読める")
+    fun priorHospitalizations(patientId: Long): List<PriorHospitalization> {
+        PatientTable.get(patientId)
+        return PriorHospitalizations.of(patientId)
+    }
+
     @GraphQLDescription("UC-022：続けて数えるか、新しく数え始めるかを判断し、起算日と通算日数を根拠とともに示す")
     fun proposeStartDate(hospitalizationId: Long, facts: StartDateFactsInput = StartDateFactsInput()): StartDateProposal =
         StartDateRules.propose(HospitalizationTable.get(hospitalizationId), facts)

@@ -190,6 +190,7 @@ class QueryCountTest : HenryTest() {
             admin.reading("documentRevisions", "clinicalDocumentId" to record, select = "revision { content } editedBy { name }"),
             admin.reading("movementHistory", "hospitalizationId" to id, select = "locations { id } departments { id }"),
             admin.reading("outsideVisits", "hospitalizationId" to id, select = "outsideVisit { id } explanation"),
+            admin.reading("priorHospitalizations", "patientId" to patient, select = "id institutionName"),
             admin.reading("priorHospitalizationSheet", "hospitalizationId" to id, select = "priorHospitalizations { id }"),
             admin.reading("patientFiles", "patientId" to patient, select = "id title"),
             admin.reading("receiptRemarks", "patientId" to patient, select = "text"),

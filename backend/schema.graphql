@@ -4756,6 +4756,8 @@ type Query {
   previewNationalMasters(files: NationalMasterFilesInput!): ImportPreview!
   "UC-022：自院の入院履歴と、入力した他院の入院"
   priorHospitalizationSheet(hospitalizationId: Long!): PriorHospitalizationSheet!
+  "UC-022：患者の、入力した他院の入院。入院日の新しい順。まだ入院したことのない患者でも読める"
+  priorHospitalizations(patientId: Long!): [PriorHospitalization!]!
   "その日に計算で使う点数。「準備中」の版の内容は出ない"
   procedureOn(code: String!, date: Date!): MedicalProcedureMaster
   "UC-022：続けて数えるか、新しく数え始めるかを判断し、起算日と通算日数を根拠とともに示す"

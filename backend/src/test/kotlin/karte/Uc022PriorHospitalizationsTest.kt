@@ -38,6 +38,21 @@ class Uc022PriorHospitalizationsTest : HenryTest() {
     }
 
     @Test
+    fun `UC-022 入院したことのない患者でも、患者の番号から、他院の入院を新しい順に見られる`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        val select = "institutionName admittedOn dischargedOn source"
+        fun shown() = clinic.admin.query("priorHospitalizations", "patientId" to patient, select = select)
+        assertEquals(0, shown().size())
+        clinic.prior(patient, "2026-03-01", "2026-03-10")
+        clinic.prior(patient, "2026-05-01", null)
+        clinic.prior(clinic.patient(), "2026-04-01", "2026-04-10")
+        assertEquals(listOf<String?>("2026-05-01", "2026-03-01"), shown().texts("admittedOn"))
+        assertEquals("架空第二病院", shown()[0].text("institutionName"))
+        assertEquals("NOT_FOUND", clinic("別の架空病院").admin.refusedQuery("priorHospitalizations", "patientId" to patient, select = select).code)
+    }
+
+    @Test
     fun `UC-022 自院の入院履歴を表示する`() {
         val clinic = clinic()
         val patient = clinic.patient()
