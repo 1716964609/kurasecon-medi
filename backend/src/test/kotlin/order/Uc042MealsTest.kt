@@ -14,13 +14,15 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
 class Uc042MealsTest : HenryTest() {
-    private val select = "order { id status kind startDate endDate } content { ... on MealContent { detail { startTiming endTiming dietType specialDietKind specialDietDisease stapleFood sideDish caution } } }"
+    private val select = "order { id status kind startDate endDate } content { ... on MealContent { detail { startTiming endTiming specialDietKind specialDietDisease caution } diet { name } staple { name } side { name } drink { name } } }"
 
     private inner class Scene(val clinic: Clinic, val doctor: User) {
         val patient = clinic.patient()
         val stay = clinic.admit(patient, doctor)
         val header = mapOf<String, Any?>("hospitalizationId" to stay)
-        val meal = mapOf<String, Any?>("startTiming" to "昼", "stapleFood" to "架空の米飯")
+        val meal = clinic.mealInput("startTiming" to "昼")
+        val diabetic = "dietItemId" to item("治療食", "糖尿食")
+        fun item(category: String, name: String) = clinic.mealItem(category, name)
         fun order(vararg more: Pair<String, Any?>, header: Map<String, Any?> = this.header) = doctor.mutate("orderMeal", "header" to header, "input" to meal + more, select = select)
         fun refuse(vararg more: Pair<String, Any?>, header: Map<String, Any?> = this.header, user: User = doctor) =
             user.refused("orderMeal", "header" to header, "input" to meal + more, select = select)
@@ -37,11 +39,11 @@ class Uc042MealsTest : HenryTest() {
 
     @Test
     fun `UC-042 始める食事、内容、特別食加算と傷病名、注意事項を入れて出すと、栄養科に示される`(): Unit = with(scene()) {
-        val saved = order("dietType" to "架空の治療食", "specialDietKind" to "治療食", "specialDietDiseaseId" to disease(), "sideDish" to "架空の軟菜", "caution" to "架空の注意")
+        val saved = order(diabetic, "specialDietKind" to "治療食", "specialDietDiseaseId" to disease(), "sideItemId" to item("副食", "軟菜"), "caution" to "架空の注意")
         assertEquals("未受諾" to "2026-06-15", saved["order"].let { it.text("status") to it.text("startDate") })
         assertEquals(
-            listOf<String?>("昼", "架空の治療食", "治療食", "架空の糖の病気", "架空の軟菜", "架空の注意"),
-            listOf("startTiming", "dietType", "specialDietKind", "specialDietDisease", "sideDish", "caution").map(saved["content"]["detail"]::text),
+            listOf<String?>("昼", "治療食", "架空の糖の病気", "架空の注意", "糖尿食", "米飯", "軟菜"),
+            listOf("startTiming", "specialDietKind", "specialDietDisease", "caution").map(saved["content"]["detail"]::text) + listOf("diet", "staple", "side").map { saved["content"][it].text("name") },
         )
         val requests = clinic.staff(occupation = "管理栄養士").query("orderRequests", "kinds" to listOf("食事"), "statuses" to listOf("未受諾"), select = "wardName request { order { id } }").rows
         assertEquals(listOf(saved["order"].recordId to "架空病棟"), requests.map { it["request"]["order"].recordId to it.text("wardName") })
@@ -56,10 +58,45 @@ class Uc042MealsTest : HenryTest() {
     }
 
     @Test
-    fun `BR-106 UC-042 A1 主食、副食、経管食、飲料のどれもなければ保存できない`(): Unit = with(scene()) {
-        assertRule("BR-106", refuse("stapleFood" to null))
-        assertRule("BR-106", refuse("stapleFood" to " ", "caution" to "架空の注意"))
-        for (field in listOf("sideDish", "tubeFeeding", "drink")) order("stapleFood" to null, field to "架空の品")
+    fun `BR-106 UC-042 A1 主食、副食、経管食、飲料のどれもなければ保存できず、「なし」は選んだことにしない`(): Unit = with(scene()) {
+        assertRule("BR-106", refuse("stapleItemId" to null))
+        val none = listOf("stapleItemId" to "主食", "sideItemId" to "副食", "tubeItemId" to "経管食", "drinkItemId" to "飲料").map { (field, category) -> field to item(category, "なし") }.toTypedArray()
+        assertRule("BR-106", refuse(*none, "caution" to "架空の注意"))
+        for ((field, id) in listOf("sideItemId" to item("副食", "常菜"), "tubeItemId" to item("経管食", "院内の経管食"), "drinkItemId" to item("飲料", "牛乳"))) order(*none, field to id)
+    }
+
+    @Test
+    fun `BR-263 UC-042 A3 「治療食」の特別食加算は、対象の治療食を選んだときだけ選べる`(): Unit = with(scene()) {
+        val addition = arrayOf<Pair<String, Any?>>("specialDietKind" to "治療食", "specialDietDiseaseId" to disease())
+        assertRule("BR-263", refuse(*addition))
+        assertRule("BR-263", refuse(*addition, "dietItemId" to item("治療食", "なし")))
+        val refusal = refuse(*addition, "dietItemId" to item("治療食", "減塩食"))
+        assertRule("BR-263", refusal)
+        assertContains(refusal.reasons.single(), "減塩食")
+        order("dietItemId" to item("治療食", "減塩食"))
+        order(*addition, diabetic)
+        val tube = arrayOf<Pair<String, Any?>>("stapleItemId" to null, "tubeItemId" to item("経管食", "市販の流動食"), "isOnlyTubeProduct" to true)
+        assertRule("BR-263", refuse(*addition, diabetic, *tube))
+        order(*tube, "stapleItemId" to item("主食", "なし"))
+        refuse(*tube, "stapleItemId" to item("主食", "米飯"))
+        order("specialDietKind" to "要嚥下調整食", addition[1], "sideItemId" to item("副食", "嚥下調整食"))
+    }
+
+    @Test
+    fun `UC-042 項目は、同じ区分の、開始日に使えるものだけを選べる`(): Unit = with(scene()) {
+        assertContains(refuse("sideItemId" to item("主食", "全粥")).reasons.single(), "副食の項目ではありません")
+        val bread = item("主食", "パン")
+        clinic.admin.mutate("endMealItem", "id" to bread, "lastDay" to "2026-06-14", select = "id")
+        assertContains(refuse("stapleItemId" to bread).reasons.single(), "使えません")
+        val foreign = clinic("ほかの架空病院").mealItem("主食", "米飯")
+        assertEquals("NOT_FOUND", refuse("stapleItemId" to foreign).code)
+    }
+
+    @Test
+    fun `BR-252 項目の名称を変えると、前に出した食事の表示も変わる`(): Unit = with(scene()) {
+        val order = order()["order"].recordId
+        clinic.admin.mutate("updateMealItem", "id" to item("主食", "米飯"), "input" to mapOf("name" to "架空のご飯"), select = "id")
+        assertEquals("架空のご飯", doctor.query("order", "id" to order, select = select)["content"]["staple"].text("name"))
     }
 
     @Test
@@ -69,8 +106,8 @@ class Uc042MealsTest : HenryTest() {
         val earlier = mapOf<String, Any?>("hospitalizationId" to clinic.admit(clinic.patient(), doctor, "2026-05-31"))
         val old = arrayOf<Pair<String, Any?>>("specialDietKind" to "要嚥下調整食", "specialDietDiseaseId" to disease(clinic.patient()))
         assertRule("BR-107", refuse(*old, header = earlier + ("startDate" to "2026-05-31")))
-        assertContains(refuse("specialDietKind" to "治療食").reasons.single(), "傷病名")
-        assertContains(refuse("specialDietKind" to "治療食", "specialDietDiseaseId" to disease(clinic.patient())).reasons.single(), "ほかの患者")
+        assertContains(refuse(diabetic, "specialDietKind" to "治療食").reasons.single(), "傷病名")
+        assertContains(refuse(diabetic, "specialDietKind" to "治療食", "specialDietDiseaseId" to disease(clinic.patient())).reasons.single(), "ほかの患者")
     }
 
     @Test

@@ -8,7 +8,7 @@
 | 領域 | オーダー |
 | 主アクター | 医師 |
 | ゴール | 毎食が治療の必要に合っている |
-| 状態 | In Progress |
+| 状態 | Implemented |
 | 対応する要求 | FR-063 食事オーダー |
 | 書き込むエンティティ | ORDER、ORDER_STATUS_HISTORY、MEAL_ORDER_DETAIL |
 | 読み取るエンティティ | PATIENT、HOSPITALIZATION、PATIENT_DISEASE、PATIENT_ALLERGY、MEAL_ITEM |

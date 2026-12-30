@@ -87,7 +87,7 @@ class InpatientScene(private val test: HenryTest, extraRules: (Long) -> List<Map
         mapOf("startDate" to on),
     )
 
-    fun meal(stay: Long, vararg more: Pair<String, Any?>, on: String? = null) = order("orderMeal", stay, mapOf<String, Any?>("startTiming" to "朝", "stapleFood" to "架空の米飯") + more, mapOf("startDate" to on))
+    fun meal(stay: Long, vararg more: Pair<String, Any?>, on: String? = null) = order("orderMeal", stay, clinic.mealInput(*more), mapOf("startDate" to on))
 
     private val injectable by lazy { clinic.medicine("9", "架空の注射薬", form = "注射", unit = "mL") }
     fun inject(stay: Long, vararg times: String, days: Int = 1) = clinic.inject(doctor, stay, injectable, *times, days = days)

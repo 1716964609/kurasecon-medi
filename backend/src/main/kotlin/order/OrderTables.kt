@@ -783,14 +783,14 @@ data class MealOrderDetail(
     @GraphQLDescription("オーダー") val orderId: Long,
     @GraphQLDescription("どの食事から始めるか") val startTiming: MealOrderDetailStartTiming,
     @GraphQLDescription("どの食事まで続けるか") val endTiming: MealOrderDetailEndTiming? = null,
-    @GraphQLDescription("治療食") val dietType: String? = null,
+    @GraphQLDescription("治療食（食事の項目）") val dietItemId: Long? = null,
     @GraphQLDescription("特別食加算の種類") val specialDietKind: MealOrderDetailSpecialDietKind? = null,
     @GraphQLDescription("特別食の根拠となる疾病") val specialDietDisease: String? = null,
     @GraphQLDescription("市販の流動食だけを使うか（1 食の金額が異なる）") val isOnlyTubeProduct: Boolean,
-    @GraphQLDescription("主食") val stapleFood: String? = null,
-    @GraphQLDescription("副食") val sideDish: String? = null,
-    @GraphQLDescription("経管食") val tubeFeeding: String? = null,
-    @GraphQLDescription("飲料") val drink: String? = null,
+    @GraphQLDescription("主食（食事の項目）") val stapleItemId: Long? = null,
+    @GraphQLDescription("副食（食事の項目）") val sideItemId: Long? = null,
+    @GraphQLDescription("経管食（食事の項目）") val tubeItemId: Long? = null,
+    @GraphQLDescription("飲料（食事の項目）") val drinkItemId: Long? = null,
     @GraphQLDescription("注意事項") val caution: String? = null,
     @GraphQLDescription("退院によって終了日を入れたか。退院を取り消すと、終了日を空に戻す") val isEndedByDischarge: Boolean,
 )
@@ -799,14 +799,14 @@ object MealOrderDetailTable : RecordTable<MealOrderDetail>("meal_order_detail", 
     val orderId = long("order_id")
     val startTiming = enumerationByName("start_timing", 5, MealOrderDetailStartTiming::class)
     val endTiming = enumerationByName("end_timing", 5, MealOrderDetailEndTiming::class).nullable()
-    val dietType = varchar("diet_type", 100).nullable()
+    val dietItemId = long("diet_item_id").nullable()
     val specialDietKind = enumerationByName("special_diet_kind", 30, MealOrderDetailSpecialDietKind::class).nullable()
     val specialDietDisease = varchar("special_diet_disease", 100).nullable()
     val isOnlyTubeProduct = bool("is_only_tube_product")
-    val stapleFood = varchar("staple_food", 100).nullable()
-    val sideDish = varchar("side_dish", 100).nullable()
-    val tubeFeeding = varchar("tube_feeding", 100).nullable()
-    val drink = varchar("drink", 100).nullable()
+    val stapleItemId = long("staple_item_id").nullable()
+    val sideItemId = long("side_item_id").nullable()
+    val tubeItemId = long("tube_item_id").nullable()
+    val drinkItemId = long("drink_item_id").nullable()
     val caution = varchar("caution", 500).nullable()
     val isEndedByDischarge = bool("is_ended_by_discharge")
 
@@ -816,14 +816,14 @@ object MealOrderDetailTable : RecordTable<MealOrderDetail>("meal_order_detail", 
         row[orderId],
         row[startTiming],
         row[endTiming],
-        row[dietType],
+        row[dietItemId],
         row[specialDietKind],
         row[specialDietDisease],
         row[isOnlyTubeProduct],
-        row[stapleFood],
-        row[sideDish],
-        row[tubeFeeding],
-        row[drink],
+        row[stapleItemId],
+        row[sideItemId],
+        row[tubeItemId],
+        row[drinkItemId],
         row[caution],
         row[isEndedByDischarge],
     )
@@ -831,14 +831,14 @@ object MealOrderDetailTable : RecordTable<MealOrderDetail>("meal_order_detail", 
         to[orderId] = record.orderId
         to[startTiming] = record.startTiming
         to[endTiming] = record.endTiming
-        to[dietType] = record.dietType
+        to[dietItemId] = record.dietItemId
         to[specialDietKind] = record.specialDietKind
         to[specialDietDisease] = record.specialDietDisease
         to[isOnlyTubeProduct] = record.isOnlyTubeProduct
-        to[stapleFood] = record.stapleFood
-        to[sideDish] = record.sideDish
-        to[tubeFeeding] = record.tubeFeeding
-        to[drink] = record.drink
+        to[stapleItemId] = record.stapleItemId
+        to[sideItemId] = record.sideItemId
+        to[tubeItemId] = record.tubeItemId
+        to[drinkItemId] = record.drinkItemId
         to[caution] = record.caution
         to[isEndedByDischarge] = record.isEndedByDischarge
     }

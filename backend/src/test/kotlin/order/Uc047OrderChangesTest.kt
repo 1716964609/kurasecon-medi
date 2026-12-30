@@ -75,9 +75,9 @@ class Uc047OrderChangesTest : HenryTest() {
         val items = mapOf("items" to listOf(mapOf("labTestId" to test, "isUrgent" to true)))
         val lab = doctor.mutate("orderLabTests", "header" to header(), "input" to mapOf("items" to listOf(mapOf("labTestId" to test))), select = select)["order"].recordId
         doctor.mutate("changeLabTests", "id" to lab, "change" to emptyMap<String, Any?>(), "input" to items, select = select)
-        val meal = doctor.mutate("orderMeal", "header" to header(), "input" to mapOf("startTiming" to "朝", "stapleFood" to "架空の米飯"), select = select)["order"].recordId
-        doctor.mutate("changeMeal", "id" to meal, "change" to emptyMap<String, Any?>(), "input" to mapOf("startTiming" to "昼", "stapleFood" to "架空の全粥"), select = select)
-        assertContains(history(meal).last().text("changes")!!, "架空の全粥")
+        val meal = doctor.mutate("orderMeal", "header" to header(), "input" to clinic.mealInput(), select = select)["order"].recordId
+        doctor.mutate("changeMeal", "id" to meal, "change" to emptyMap<String, Any?>(), "input" to clinic.mealInput("startTiming" to "昼", "stapleItemId" to clinic.mealItem("主食", "全粥")), select = select)
+        assertContains(history(meal).last().text("changes")!!, "全粥")
     }
 
     @Test
@@ -111,7 +111,7 @@ class Uc047OrderChangesTest : HenryTest() {
 
     @Test
     fun `UC-047 食事の中止は前の日の夕食で終わり、期間のないオーダーは取消を使う`(): Unit = with(scene()) {
-        val meal = doctor.mutate("orderMeal", "header" to header(), "input" to mapOf("startTiming" to "朝", "stapleFood" to "架空の米飯"), select = select)["order"].recordId
+        val meal = doctor.mutate("orderMeal", "header" to header(), "input" to clinic.mealInput(), select = select)["order"].recordId
         stop(meal, "2026-06-20")
         val detail = nurse.query("order", "id" to meal, select = "order { endDate } content { ... on MealContent { detail { endTiming } } }")
         assertEquals("2026-06-19" to "夕", detail["order"].text("endDate") to detail["content"]["detail"].text("endTiming"))

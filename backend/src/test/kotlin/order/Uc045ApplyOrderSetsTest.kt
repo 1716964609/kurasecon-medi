@@ -107,7 +107,7 @@ class Uc045ApplyOrderSetsTest : HenryTest() {
 
     @Test
     fun `BR-112 入院のセットには、リハビリと食事を入れられない`(): Unit = with(scene()) {
-        val meal = "オーダー" to """{"type":"食事","input":{"startTiming":"朝","stapleFood":"架空の米飯"}}"""
+        val meal = "オーダー" to """{"type":"食事","input":{"startTiming":"朝","stapleItemId":${clinic.mealItem("主食", "米飯")}}}"""
         val rehabilitation = "オーダー" to """{"type":"リハビリ","input":{}}"""
         for (excluded in listOf(meal, rehabilitation)) {
             assertRule("BR-112", doctor.refused("registerOrderSet", "input" to setInput(listOf(excluded), "架空の入院セット", "入院オーダー"), select = "orderSet { id }"))

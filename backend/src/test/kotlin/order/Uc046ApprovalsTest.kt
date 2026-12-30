@@ -52,7 +52,7 @@ class Uc046ApprovalsTest : HenryTest() {
         val room = clinic.room(ward, "202")
         val stay = clinic.admit(clinic.patient(), other, more = arrayOf("roomId" to room))
         val (mine, theirs) = order() to clerk.mutate(
-            "orderMeal", "header" to mapOf("hospitalizationId" to stay, "doctorId" to other.staffId), "input" to mapOf("startTiming" to "昼", "stapleFood" to "架空の米飯"), select = "order { id }",
+            "orderMeal", "header" to mapOf("hospitalizationId" to stay, "doctorId" to other.staffId), "input" to clinic.mealInput("startTiming" to "昼"), select = "order { id }",
         )["order"].recordId
         assertEquals(listOf(mine, theirs), requests())
         assertEquals(listOf(theirs), requests(filter = arrayOf("roomId" to room)))
@@ -126,7 +126,7 @@ class Uc046ApprovalsTest : HenryTest() {
     @Test
     fun `BR-114 承認の履歴は、照射などでは見られ、リハビリ、食事、会計依頼では見られない`(): Unit = with(scene()) {
         val header = mapOf("hospitalizationId" to stay, "doctorId" to doctor.staffId)
-        val meal = clerk.mutate("orderMeal", "header" to header, "input" to mapOf("startTiming" to "昼", "stapleFood" to "架空の米飯"), select = "order { id }")["order"].recordId
+        val meal = clerk.mutate("orderMeal", "header" to header, "input" to clinic.mealInput("startTiming" to "昼"), select = "order { id }")["order"].recordId
         val request = clerk.mutate("requestAccounting", "header" to header, "input" to mapOf("items" to listOf(mapOf("procedureCode" to "140000001"))), select = "order { id }")["order"].recordId
         val imaging = order()
         approve(meal, request, imaging)

@@ -492,8 +492,8 @@ class QueryCountTest : HenryTest() {
     fun `NFR-005 UC-042 食事のオーダー`() {
         val clinic = clinic()
         val stay = clinic.admit(clinic.patient(), clinic.doctor())
-        assertConstant(clinic.admin.reading("orders", "hospitalizationId" to stay, select = "order { id } content { ... on MealContent { detail { stapleFood } } }")) {
-            clinic.doctor().mutate("orderMeal", "header" to mapOf("hospitalizationId" to stay), "input" to mapOf("startTiming" to "朝", "stapleFood" to "架空の米飯"), select = "order { id }")
+        assertConstant(clinic.admin.reading("orders", "hospitalizationId" to stay, select = "order { id } content { ... on MealContent { detail { startTiming } staple { name } drink { name } } }")) {
+            clinic.doctor().mutate("orderMeal", "header" to mapOf("hospitalizationId" to stay), "input" to clinic.mealInput(), select = "order { id }")
         }
     }
 
@@ -659,7 +659,7 @@ class QueryCountTest : HenryTest() {
         )["disease"].recordId
         val vitals = clinic.admin.query("measurementCategories", select = "category { id } items { item { id } }").rows[0]
         val type = clinic.admin.query("clinicalDocumentTypes", select = "id").rows[0].recordId
-        val select = "days { dayNumber } rows { order { id status } doctorName rp { items { name } } content { ... on ImagingContent { detail { bodyPart } } ... on MealContent { detail { stapleFood } } } " +
+        val select = "days { dayNumber } rows { order { id status } doctorName rp { items { name } } content { ... on ImagingContent { detail { bodyPart } } ... on MealContent { detail { startTiming } staple { name } drink { name } } } " +
             "doses { status performerName record { performedAt } } } undatedOrderCount receptions { receivedByName performedByName } rehabilitations { therapistName procedure { name } } " +
             "documents { typeName authorName document { content } } measurements { item { name } normalRange { id } values { value recordedByName } } latestBefore { name date }"
         fun reading(to: String) = clinic.admin.reading("patientCalendar", "patientId" to patient, "from" to "2026-06-15", "to" to to, select = select)
@@ -673,7 +673,7 @@ class QueryCountTest : HenryTest() {
             val injection = order("orderInjection", clinic.injectionInput(clinic.medicine("1$it", form = "注射", unit = "mL"), days = it + 3))
             val task = nurse.query("scheduledTasks", "from" to "2026-06-15", select = "task { id } order { id }").rows.first { row -> row["order"].recordId == injection }["task"].recordId
             nurse.mutate("skipTask", "taskId" to task, "reason" to "架空の理由", select = "status")
-            order("orderMeal", mapOf("startTiming" to "朝", "stapleFood" to "架空の米飯"))
+            order("orderMeal", clinic.mealInput())
             val image = order("orderImaging", clinic.imagingInput())
             technician.mutate("receiveAtDepartment", "orderId" to image, select = "wardName")
             technician.mutate("performAtDepartment", "orderId" to image, select = "wardName")

@@ -82,9 +82,9 @@ class InpatientMeals(private val patient: Patient, private val date: LocalDate, 
                 (OrderTable.hospitalizationId eq stay.id) and (OrderTable.kind eq OrderKind.食事) and (OrderTable.status inList approved) and
                     (OrderTable.startDate lessEq date) and (OrderTable.endDate.isNull() or (OrderTable.endDate greaterEq date))
             }
-            val details = Meals.of(orders.map { it.id })
+            val details = Meals.detailsOf(orders.map { it.id })
             return MealOrderDetailStartTiming.entries.mapNotNull { timing ->
-                orders.map { MealServing(it, details.getValue(it.id).detail) }.lastOrNull { serving ->
+                orders.map { MealServing(it, details.getValue(it.id)) }.lastOrNull { serving ->
                     val detail = serving.detail
                     (serving.order.startDate != date || detail.startTiming.ordinal <= timing.ordinal) &&
                         (serving.order.endDate != date || detail.endTiming == null || detail.endTiming.ordinal >= timing.ordinal)

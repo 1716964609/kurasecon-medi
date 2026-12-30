@@ -106,7 +106,7 @@ class Uc075PatientCalendarsTest : HenryTest() {
 
     @Test
     fun `BR-227 食事とリハビリは終了日まで、終了日がなければ期間の端まで伸ばす`(): Unit = with(Scene()) {
-        val meal = order("orderMeal", mapOf("startTiming" to "朝", "stapleFood" to "架空の米飯"))
+        val meal = order("orderMeal", clinic.mealInput())
         val diseaseId = doctor.mutate(
             "registerPatientDisease", "patientId" to patient, "input" to mapOf("diseaseCode" to "8000001", "startDate" to "2026-06-15", "scope" to "入院・外来"), select = "disease { id }",
         )["disease"].recordId

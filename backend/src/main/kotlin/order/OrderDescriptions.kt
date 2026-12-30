@@ -25,7 +25,7 @@ object OrderDescriptions {
          }
         is RehabilitationContent -> with(content.detail) { listOf(line("リハビリ：$diseaseCategory", content.disease.displayName, "PT".takeIf { hasPt }, "OT".takeIf { hasOt }, "ST".takeIf { hasSt })) }
         is MealContent -> with(content.detail) {
-            listOf(line("食事：${startTiming}から", endTiming?.let { "${it}まで" }, dietType, specialDietKind?.let { "特別食加算（$it）$specialDietDisease" }, stapleFood, sideDish, tubeFeeding, drink, caution))
+            listOf(line("食事：${startTiming}から", endTiming?.let { "${it}まで" }, content.diet?.name, specialDietKind?.let { "特別食加算（$it）$specialDietDisease" }, content.staple?.name, content.side?.name, content.tube?.name, content.drink?.name, caution))
         }
         is AccountingRequestContent -> content.items.map { line("実施：${it.name}", "数量 ${plain(it.item.quantity)}", it.item.note) }
         is TransfusionContent -> with(content.detail) { listOf(line("輸血：$product", "$units 単位", scheduledTime, emergencyReason?.let { "緊急（$it）" })) }

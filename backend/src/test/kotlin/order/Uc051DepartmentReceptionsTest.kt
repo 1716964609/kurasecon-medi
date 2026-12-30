@@ -68,7 +68,7 @@ class Uc051DepartmentReceptionsTest : HenryTest() {
             assertEquals("受付済", act("receiveAtDepartment", order)["reception"].text("status"))
             assertEquals("実施済", act("performAtDepartment", order)["reception"].text("status"))
         }
-        val meal = doctor.mutate("orderMeal", "header" to header, "input" to mapOf("startTiming" to "朝", "stapleFood" to "架空の米飯"), select = "order { id }")["order"].recordId
+        val meal = doctor.mutate("orderMeal", "header" to header, "input" to clinic.mealInput(), select = "order { id }")["order"].recordId
         assertContains(refuse("receiveAtDepartment", accept(meal)).reasons.single(), "検体検査、生体検査、照射だけ")
     }
 

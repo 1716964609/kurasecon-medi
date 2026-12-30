@@ -80,4 +80,21 @@ class DataMigrationTest {
         assertEquals(listOf("2|ア|f|2026-06-02|-", "3|エ|t|2026-06-03|-", "7|ウ|f|2026-06-07|-"), rows(1, "SELECT order_id, state, is_suspected, started_on, ended_on FROM rehabilitation_acute_period ORDER BY order_id"))
         assertEquals(emptyList(), rows(2, "SELECT id FROM rehabilitation_acute_period UNION ALL SELECT id FROM rehabilitation_order_detail"), "ほかの医療機関からは見えない")
     }
+
+    @Test
+    fun `UC-042 V64 文字で入力した食事を、同じ名称の項目に移し、なければ医療機関ごとに作る`() {
+        migrate("63")
+        fun detail(order: Int, vararg foods: String?) = "INSERT INTO meal_order_detail (order_id, start_timing, is_only_tube_product, is_ended_by_discharge, diet_type, staple_food, side_dish, tube_feeding, drink) " +
+            "VALUES ($order, '朝', false, false, ${foods.joinToString { name -> name?.let { "'$it'" } ?: "NULL" }})"
+        insert(1, "SELECT add_initial_order_masters(1)", order(1, 1, "食事", "2026-06-01"), detail(1, "糖尿食", "米飯", "架空の軟菜", null, null), order(2, 1, "食事", "2026-06-02"), detail(2, null, null, "架空の軟菜", "架空の軟菜", "牛乳"))
+        insert(2, order(3, 2, "食事", "2026-06-01"), detail(3, "架空の治療食", null, "架空の軟菜", null, null))
+        migrate("64")
+        val names = "SELECT d.order_id, " + listOf("diet", "staple", "side", "tube", "drink").joinToString { "(SELECT name FROM meal_item WHERE id = d.${it}_item_id)" } + " FROM meal_order_detail d ORDER BY d.order_id"
+        assertEquals(listOf("1|糖尿食|米飯|架空の軟菜|-|-", "2|-|-|架空の軟菜|架空の軟菜|牛乳"), rows(1, names))
+        assertEquals(listOf("3|架空の治療食|-|架空の軟菜|-|-"), rows(2, names))
+        val added = "SELECT category, name, is_none, is_special_diet FROM meal_item WHERE name LIKE '架空%' ORDER BY category COLLATE \"C\", name"
+        assertEquals(setOf("副食|架空の軟菜|f|f", "経管食|架空の軟菜|f|f"), rows(1, added).toSet())
+        assertEquals(2, rows(1, added).size, "同じ名称の項目は一つだけ作る")
+        assertEquals(setOf("副食|架空の軟菜|f|f", "治療食|架空の治療食|f|f"), rows(2, added).toSet())
+    }
 }
