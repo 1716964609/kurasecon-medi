@@ -8,7 +8,7 @@
 | 領域 | 医療機関・アカウント |
 | 主アクター | システム管理者 |
 | ゴール | 誰もが、自分がすべきことだけを行える |
-| 状態 | In Progress |
+| 状態 | Implemented |
 | 対応する要求 | FR-002 アカウントと権限 |
 | 書き込むエンティティ | STAFF、STAFF_PERMISSION |
 | 読み取るエンティティ | MEDICAL_INSTITUTION |

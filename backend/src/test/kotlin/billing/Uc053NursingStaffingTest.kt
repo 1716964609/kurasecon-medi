@@ -143,7 +143,7 @@ class Uc053NursingStaffingTest : HenryTest() {
 
     @Test
     fun `UC-053 看護職員でない人の勤務は、看護配置に数えない`(): Unit = with(Scene()) {
-        val aide = clinic.staff(occupation = "看護補助者")
+        val aide = clinic.staff(occupation = "看護助手")
         days(nurses[0], 1..30)
         days(aide, 1..30)
         import()

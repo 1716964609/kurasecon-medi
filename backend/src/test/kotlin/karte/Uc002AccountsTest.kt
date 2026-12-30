@@ -2,6 +2,7 @@ package com.sunlightjetrans.henrypoc.karte
 
 import com.sunlightjetrans.henrypoc.HenryTest
 import com.sunlightjetrans.henrypoc.TestApp
+import com.sunlightjetrans.henrypoc.rows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -113,6 +114,22 @@ class Uc002AccountsTest : HenryTest() {
         assertRule("BR-005", clinic.admin.refused("updateStaff", *change(doctor.staffId, "看護師"), select = "id"))
         clinic.admin.mutate("updateStaff", *change(doctor.staffId, "歯科医師"), select = "id")
         clinic.admin.mutate("updateStaff", *change(nurse.staffId, "薬剤師"), select = "id")
+    }
+
+    @Test
+    fun `BR-005 職種は 29 種類から選び、まだ決めていなければ空でもよい`() {
+        val clinic = clinic()
+        val occupations = listOf("医師", "職員").associateWith { role -> clinic.admin.query("occupations", "role" to role).rows.map { it.asString() } }
+        assertEquals(listOf("医師", "歯科医師"), occupations.getValue("医師"))
+        assertEquals(29, occupations.values.sumOf { it.size })
+        for ((role, names) in occupations) for (name in names) clinic.staff(role, name)
+        val undecided = clinic.staff()
+        val input = mapOf("name" to "架空", "email" to "new@example.com", "role" to "職員")
+        assertRule("BR-005", clinic.admin.refused("inviteStaff", "input" to input + ("occupation" to "架空の職種"), select = "id"))
+        assertRule("BR-005", clinic.admin.refused("inviteStaff", "input" to input + ("occupation" to "医師"), select = "id"))
+        assertRule("BR-005", clinic.admin.refused("inviteStaff", "input" to input + mapOf("role" to "医師", "occupation" to "看護師"), select = "id"))
+        assertRule("BR-005", clinic.admin.refused("updateStaff", "staffId" to undecided.staffId, "input" to mapOf("name" to "架空", "occupation" to "架空の職種"), select = "id"))
+        clinic.admin.mutate("updateStaff", "staffId" to undecided.staffId, "input" to mapOf("name" to "架空", "occupation" to "言語聴覚士"), select = "id")
     }
 
     @Test

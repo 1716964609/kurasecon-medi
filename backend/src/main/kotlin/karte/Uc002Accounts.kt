@@ -6,6 +6,7 @@ import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.ErrorCode
 import com.sunlightjetrans.henrypoc.common.Period
+import com.sunlightjetrans.henrypoc.common.Problems
 import com.sunlightjetrans.henrypoc.common.PublicOperation
 import com.sunlightjetrans.henrypoc.common.actor
 import com.sunlightjetrans.henrypoc.common.institutionId
@@ -13,6 +14,7 @@ import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.requireDoctor
 import com.sunlightjetrans.henrypoc.common.requirePermission
 import com.sunlightjetrans.henrypoc.common.validate
+import com.sunlightjetrans.henrypoc.karte.Occupations.checkOccupation
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -42,7 +44,27 @@ data class StaffChange(
 data class StaffWithPermissions(val staff: Staff, val permissions: List<StaffPermissionPermission>)
 
 private const val INVITE = "職員の招待"
-private val PHYSICIANS = setOf("医師", "歯科医師")
+
+/** 選べる職種（BR-005）。医師と歯科医師は「医師」のロール、それ以外は「職員」のロールにする */
+object Occupations {
+    private val PHYSICIANS = listOf("医師", "歯科医師")
+    private val OTHERS = listOf(
+        "看護師", "准看護師", "助産師", "保健師", "看護助手", "薬剤師", "理学療法士", "作業療法士", "言語聴覚士", "視能訓練士", "診療放射線技師", "臨床検査技師", "臨床工学技士",
+        "救急救命士", "管理栄養士", "栄養士", "公認心理師・臨床心理士", "精神保健福祉士", "社会福祉士", "介護福祉士", "歯科衛生士", "医療事務", "医師事務作業補助者", "診療情報管理士",
+        "一般事務", "システム管理者", "その他",
+    )
+
+    fun of(role: StaffRole) = if (role == StaffRole.医師) PHYSICIANS else OTHERS
+
+    /** まだ決めていなければ空でもよい */
+    internal fun Problems.checkOccupation(occupation: String?, role: StaffRole) {
+        if (occupation == null || occupation in of(role)) return
+        val message = if (occupation in PHYSICIANS + OTHERS) "職種「$occupation」は、「${role.name}」のロールでは選べません。医師・歯科医師と、その他の職種の間では変更できません"
+        else "職種「$occupation」は選べません。一覧から選んでください"
+        check(false, "BR-005") { message }
+    }
+}
+
 private val EMAIL = Regex("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")
 
 val Staff.employment get() = Period(joinedOn, retiredOn)
@@ -52,6 +74,7 @@ object StaffRegistry {
         validate {
             check(input.name.isNotBlank()) { "氏名を入力してください" }
             check(EMAIL.matches(input.email)) { "メールアドレスの形が正しくありません" }
+            checkOccupation(input.occupation, input.role)
         }
         val email = input.email.lowercase()
         if (StaffTable.list { StaffTable.email eq email }.isNotEmpty()) {
@@ -72,6 +95,9 @@ object StaffRegistry {
 }
 
 class AccountQuery : Query {
+    @GraphQLDescription("UC-002 BR-005：そのロールで選べる職種")
+    fun occupations(role: StaffRole): List<String> = Occupations.of(role)
+
     @GraphQLDescription("UC-002：職員と、付与された権限の一覧")
     fun staffMembers(): List<StaffWithPermissions> {
         val permissions = StaffPermissionTable.listAll().groupBy({ it.staffId }, { it.permission })
@@ -109,9 +135,7 @@ class AccountMutation(private val identityProvider: IdentityProvider) : Mutation
         validate {
             check(input.name.isNotBlank()) { "氏名を入力してください" }
             check(Period(input.joinedOn, input.retiredOn).isOrdered) { "退職日が入職日より前です" }
-            check((staff.occupation in PHYSICIANS) == (input.occupation in PHYSICIANS), "BR-005") {
-                "医師・歯科医師と、その他の職種の間では変更できません"
-            }
+            checkOccupation(input.occupation, staff.role)
         }
         input.departmentId?.let(DepartmentTable::get)
         return StaffTable.save(
