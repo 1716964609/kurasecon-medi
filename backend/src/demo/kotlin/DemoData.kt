@@ -190,8 +190,8 @@ class DemoData(
                 medicine.code to register("registerFacilityMedicine", "medicineCode" to medicine.code, "name" to medicine.name, "dosageForms" to medicine.form, "unit" to medicine.unit, *blood)
             }
             val labTests = listOf(
-                listOf("name" to "架空の白血球数", "unit" to "/μL", "maleLowerLimit" to "3000", "maleUpperLimit" to "9000", "femaleLowerLimit" to "3000", "femaleUpperLimit" to "9000"),
-                listOf("name" to "架空の炎症反応", "unit" to "mg/dL", "decimalPlaces" to 2, "maleUpperLimit" to "0.30", "femaleUpperLimit" to "0.30"),
+                listOf("name" to "架空の白血球数", "testCode" to "K001", "unit" to "/μL", "maleLowerLimit" to "3000", "maleUpperLimit" to "9000", "femaleLowerLimit" to "3000", "femaleUpperLimit" to "9000"),
+                listOf("name" to "架空の炎症反応", "testCode" to "K002", "unit" to "mg/dL", "decimalPlaces" to 2, "maleUpperLimit" to "0.30", "femaleUpperLimit" to "0.30"),
             ).mapIndexed { i, test -> register("registerLabTest", *test.toTypedArray(), "sortOrder" to i + 1, "procedureCode" to "60") }
             val xray = named("架空の一般撮影装置", admin.query("imagingDevices", select = "id name"))
             val ct = named("架空の CT 装置", admin.query("imagingDevices", select = "id name"))

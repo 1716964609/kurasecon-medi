@@ -68,6 +68,21 @@ class DemoDataTest : HenryTest() {
     }
 
     @Test
+    fun `UC-076 A1 検査会社の CSV を、検査コードで取り込める`() {
+        val demo = demo()
+        demo.load()
+        for (domain in listOf("minato.example", "yamanote.example")) {
+            val technician = demo.user("laboratory@$domain")
+            val order = technician.query("sessions", "on" to TODAY, select = "session { id }").rows
+                .flatMap { technician.query("orders", "sessionId" to it["session"].recordId, "kind" to "検体検査", select = "order { id status }").rows }.map { it["order"] }.single { it.text("status") == "有効" }.recordId
+            val csv = "オーダー番号,検査コード,値,コメント\n$order,K001,12000,\n$order,K002,0.10,"
+            val result = technician.mutate("importLabTestResults", "csv" to csv, select = "accepted { labTestName abnormalFlag } rejected { reasons }")
+            assertEquals(0, result["rejected"].size())
+            assertEquals(listOf("架空の白血球数" to "H", "架空の炎症反応" to null), result["accepted"].rows.map { it.text("labTestName") to it.text("abnormalFlag") })
+        }
+    }
+
+    @Test
     fun `すでに医療機関があるときは、何もしない`() {
         val clinic = clinic()
         val demo = demo()
