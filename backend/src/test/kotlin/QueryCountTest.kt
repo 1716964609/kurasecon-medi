@@ -244,7 +244,13 @@ class QueryCountTest : HenryTest() {
             admin.reading("labTests", select = "name"),
             admin.reading("labTestGroups", select = "group { name } labTests { name }"),
             admin.reading("orderSets", select = "orderSet { name } items { content }"),
+            admin.reading("mealItems", select = "name"),
+            admin.reading("imagingDevices", select = "name"),
+            admin.reading("imagingOptions", select = "name"),
         ) {
+            admin.mutate("registerMealItem", "input" to mapOf("category" to "主食", "name" to "架空の主食$it"), select = "id")
+            admin.mutate("registerImagingDevice", "input" to mapOf("name" to "架空の装置$it", "method" to "透視", "isDigital" to true), select = "id")
+            admin.mutate("registerImagingOption", "input" to mapOf("kind" to "方向", "name" to "架空の方向$it"), select = "id")
             val input = mapOf("medicineCode" to "$it", "name" to "架空の採用薬$it", "kana" to "カクウ", "dosageForms" to "内用", "unit" to "錠")
             admin.mutate("registerFacilityMedicine", "input" to input, select = "id")
             val test = admin.mutate("registerLabTest", "input" to mapOf("name" to "架空の検査$it", "procedureCode" to "$it"), select = "id").recordId

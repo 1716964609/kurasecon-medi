@@ -8,6 +8,8 @@ import org.koin.dsl.module
 val orderModule = module {
     single { HospitalOrderMasterQuery() } bind Query::class
     single { HospitalOrderMasterMutation() } bind Mutation::class
+    single { MealAndImagingMasterQuery() } bind Query::class
+    single { MealAndImagingMasterMutation() } bind Mutation::class
     single { LabTestQuery() } bind Query::class
     single { LabTestMutation() } bind Mutation::class
     single { OrderSetQuery() } bind Query::class

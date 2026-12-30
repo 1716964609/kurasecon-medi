@@ -8,7 +8,7 @@
 | 領域 | 院内マスター |
 | 主アクター | システム管理者、薬剤師 |
 | ゴール | 画面に自院で使う項目だけが表示される |
-| 状態 | In Progress |
+| 状態 | Implemented |
 | 対応する要求 | FR-011 院内マスター、FR-012 採用薬マスター |
 | 書き込むエンティティ | DEPARTMENT、VISIT_PURPOSE、PAYMENT_METHOD、NON_INSURED_SERVICE、NURSING_PROBLEM、PATIENT_FILE_FOLDER、FACILITY_MEDICINE、DOSAGE_USAGE、MEAL_ITEM、IMAGING_DEVICE、IMAGING_OPTION |
 | 読み取るエンティティ | MEDICAL_INSTITUTION、MEDICINE_MASTER、EQUIPMENT_MASTER |

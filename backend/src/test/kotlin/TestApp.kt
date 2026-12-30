@@ -331,6 +331,7 @@ abstract class HenryTest {
             "administrator" to mapOf("name" to "架空 管理者", "email" to email, "role" to "職員", "occupation" to "医療事務"),
             select = "id",
         )["id"].asLong()
+        drainQueue() // 院内マスターの最初の一覧を入れる
         return Clinic(id, activate(0, email, id))
     }
 

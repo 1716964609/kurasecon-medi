@@ -53,17 +53,23 @@ data class FacilityMedicineInput(
     val unit: String,
     val validFrom: LocalDate? = null,
     val validTo: LocalDate? = null,
+    @GraphQLDescription("血液製剤の種類。血液製剤のときは、次の三つも必ず入れる（BR-254）") val bloodKind: FacilityMedicineBloodKind? = null,
+    @GraphQLDescription("1 袋の単位数") val bloodUnitsPerBag: Int? = null,
+    @GraphQLDescription("1 袋の容量（mL）") val bloodVolumeMl: Int? = null,
+    @GraphQLDescription("1 袋の原材料になった血液の量（mL）") val bloodSourceVolumeMl: Int? = null,
 ) {
     internal fun toRecord(from: LocalDate? = validFrom): FacilityMedicine {
         val medicine = NationalMasterLookup.requireMedicine(medicineCode, from ?: AppClock.today())
-        return FacilityMedicine(0, institutionId(), medicine.id, name, kana, searchKeyword, dosageForms, unit, validFrom, validTo)
+        return FacilityMedicine(
+            0, institutionId(), medicine.id, name, kana, searchKeyword, dosageForms, unit, validFrom, validTo, bloodKind, bloodUnitsPerBag, bloodVolumeMl, bloodSourceVolumeMl,
+        )
     }
 
     internal companion object {
         val HEADERS = listOf("医薬品コード", "名称", "剤形", "単位")
         fun from(row: CsvRow) = FacilityMedicineInput(
             row.required("医薬品コード"), row.required("名称"), row.text("読み"), row.text("検索キーワード"), row.required("剤形"), row.required("単位"),
-            row.date("開始日"), row.date("終了日"),
+            row.date("開始日"), row.date("終了日"), row.choice("血液製剤の種類", FacilityMedicineBloodKind.entries), row.int("1 袋の単位数"), row.int("1 袋の容量"), row.int("1 袋の原材料の量"),
         )
     }
 }
@@ -93,6 +99,9 @@ val facilityMedicineMaster = VersionedMaster(
         check(it.unit.isNotBlank()) { "単位を入力してください" }
         val forms = MedicineMasterDosageForm.entries.map { form -> form.name }
         check(it.dosageForms.split("、").all { form -> form in forms }) { "剤形は ${forms.joinToString("、")} から選んでください" }
+        val bag = listOf(it.bloodUnitsPerBag, it.bloodVolumeMl, it.bloodSourceVolumeMl)
+        if (it.bloodKind == null) check(bag.all { value -> value == null }, "BR-254") { "1 袋の単位数、容量、原材料の量は、血液製剤だけに入れてください" }
+        else check(bag.all { value -> value != null && value > 0 }, "BR-254") { "血液製剤には、1 袋の単位数、容量、原材料になった血液の量を入れてください" }
     },
 )
 

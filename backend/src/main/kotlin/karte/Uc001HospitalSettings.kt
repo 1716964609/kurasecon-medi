@@ -6,7 +6,9 @@ import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.ErrorCode
 import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.PublicOperation
+import com.sunlightjetrans.henrypoc.common.Topic
 import com.sunlightjetrans.henrypoc.common.actor
+import com.sunlightjetrans.henrypoc.common.enqueue
 import com.sunlightjetrans.henrypoc.common.institutionId
 import com.sunlightjetrans.henrypoc.common.notFound
 import com.sunlightjetrans.henrypoc.common.reject
@@ -137,6 +139,8 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
                 .forEach { StaffPermissionTable.add(StaffPermission(0, staff.id, it, staff.id)) }
             DocumentTypes.addFixed()
             Measurements.addStandard()
+            // オーダーのモジュールが、食事の項目と撮影の装置の最初の一覧を入れる（UC-010）
+            enqueue(Topic.医療機関の登録, id)
             identityProvider.invite(staff.email, id)
             MedicalInstitutionTable.get(id)
         }

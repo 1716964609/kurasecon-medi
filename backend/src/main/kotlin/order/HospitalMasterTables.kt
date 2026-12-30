@@ -81,6 +81,10 @@ data class FacilityMedicine(
     @GraphQLDescription("院内の単位") val unit: String,
     @GraphQLDescription("開始日") val validFrom: LocalDate? = null,
     @GraphQLDescription("終了日") val validTo: LocalDate? = null,
+    @GraphQLDescription("血液製剤の種類。血液製剤のときだけ入る（BR-254）") val bloodKind: FacilityMedicineBloodKind? = null,
+    @GraphQLDescription("1 袋の単位数") val bloodUnitsPerBag: Int? = null,
+    @GraphQLDescription("1 袋の容量（mL）") val bloodVolumeMl: Int? = null,
+    @GraphQLDescription("1 袋の原材料になった血液の量（mL）") val bloodSourceVolumeMl: Int? = null,
 )
 
 object FacilityMedicineTable : RecordTable<FacilityMedicine>("facility_medicine", "自院で使う薬") {
@@ -93,6 +97,10 @@ object FacilityMedicineTable : RecordTable<FacilityMedicine>("facility_medicine"
     val unit = varchar("unit", 20)
     val validFrom = date("valid_from").nullable()
     val validTo = date("valid_to").nullable()
+    val bloodKind = enumerationByName("blood_kind", 20, FacilityMedicineBloodKind::class).nullable()
+    val bloodUnitsPerBag = integer("blood_units_per_bag").nullable()
+    val bloodVolumeMl = integer("blood_volume_ml").nullable()
+    val bloodSourceVolumeMl = integer("blood_source_volume_ml").nullable()
 
     override fun idOf(record: FacilityMedicine) = record.id
     override fun read(row: ResultRow) = FacilityMedicine(
@@ -106,6 +114,10 @@ object FacilityMedicineTable : RecordTable<FacilityMedicine>("facility_medicine"
         row[unit],
         row[validFrom],
         row[validTo],
+        row[bloodKind],
+        row[bloodUnitsPerBag],
+        row[bloodVolumeMl],
+        row[bloodSourceVolumeMl],
     )
     override fun write(to: UpdateBuilder<*>, record: FacilityMedicine) {
         to[medicalInstitutionId] = record.medicalInstitutionId
@@ -115,6 +127,169 @@ object FacilityMedicineTable : RecordTable<FacilityMedicine>("facility_medicine"
         to[searchKeyword] = record.searchKeyword
         to[dosageForms] = record.dosageForms
         to[unit] = record.unit
+        to[validFrom] = record.validFrom
+        to[validTo] = record.validTo
+        to[bloodKind] = record.bloodKind
+        to[bloodUnitsPerBag] = record.bloodUnitsPerBag
+        to[bloodVolumeMl] = record.bloodVolumeMl
+        to[bloodSourceVolumeMl] = record.bloodSourceVolumeMl
+    }
+}
+
+/** 食事の項目の区分 */
+enum class MealItemCategory { 治療食, 主食, 副食, 経管食, 飲料 }
+
+@GraphQLDescription("食事の項目。オーダーの画面で選ぶ治療食、主食、副食、経管食、飲料。")
+data class MealItem(
+    val id: Long = 0,
+    @GraphQLDescription("医療機関") val medicalInstitutionId: Long,
+    @GraphQLDescription("区分") val category: MealItemCategory,
+    @GraphQLDescription("名称。変えると、過去の食事オーダーの表示も変わる（BR-252）") val name: String,
+    @GraphQLDescription("「なし」を表す項目か。BR-106 では選んだことにしない") val isNone: Boolean,
+    @GraphQLDescription("特別食加算の対象になる治療食か（BR-263）") val isSpecialDiet: Boolean,
+    @GraphQLDescription("表示の順番") val displayOrder: Int,
+    @GraphQLDescription("開始日") val validFrom: LocalDate? = null,
+    @GraphQLDescription("終了日") val validTo: LocalDate? = null,
+)
+
+object MealItemTable : RecordTable<MealItem>("meal_item", "食事の項目") {
+    val medicalInstitutionId = long("medical_institution_id")
+    val category = enumerationByName("category", 10, MealItemCategory::class)
+    val name = varchar("name", 100)
+    val isNone = bool("is_none")
+    val isSpecialDiet = bool("is_special_diet")
+    val displayOrder = integer("display_order")
+    val validFrom = date("valid_from").nullable()
+    val validTo = date("valid_to").nullable()
+
+    override fun idOf(record: MealItem) = record.id
+    override fun read(row: ResultRow) = MealItem(
+        row[id],
+        row[medicalInstitutionId],
+        row[category],
+        row[name],
+        row[isNone],
+        row[isSpecialDiet],
+        row[displayOrder],
+        row[validFrom],
+        row[validTo],
+    )
+    override fun write(to: UpdateBuilder<*>, record: MealItem) {
+        to[medicalInstitutionId] = record.medicalInstitutionId
+        to[category] = record.category
+        to[name] = record.name
+        to[isNone] = record.isNone
+        to[isSpecialDiet] = record.isSpecialDiet
+        to[displayOrder] = record.displayOrder
+        to[validFrom] = record.validFrom
+        to[validTo] = record.validTo
+    }
+}
+
+@GraphQLDescription("撮影の装置。性能によって点数が変わるので、装置ごとに登録する。")
+data class ImagingDevice(
+    val id: Long = 0,
+    @GraphQLDescription("医療機関") val medicalInstitutionId: Long,
+    @GraphQLDescription("画面に出す名称") val name: String,
+    @GraphQLDescription("撮影の方法") val method: ImagingDeviceMethod,
+    @GraphQLDescription("性能。CT と MRI だけに入る") val performance: String? = null,
+    @GraphQLDescription("デジタル撮影で、画像を電子媒体に保存するか") val isDigital: Boolean,
+    @GraphQLDescription("その性能の点数に必要な届出の略称") val facilityNotation: String? = null,
+    @GraphQLDescription("表示の順番") val displayOrder: Int,
+    @GraphQLDescription("開始日") val validFrom: LocalDate? = null,
+    @GraphQLDescription("終了日") val validTo: LocalDate? = null,
+)
+
+object ImagingDeviceTable : RecordTable<ImagingDevice>("imaging_device", "撮影の装置") {
+    val medicalInstitutionId = long("medical_institution_id")
+    val name = varchar("name", 50)
+    val method = enumerationByName("method", 20, ImagingDeviceMethod::class)
+    val performance = varchar("performance", 50).nullable()
+    val isDigital = bool("is_digital")
+    val facilityNotation = varchar("facility_notation", 50).nullable()
+    val displayOrder = integer("display_order")
+    val validFrom = date("valid_from").nullable()
+    val validTo = date("valid_to").nullable()
+
+    override fun idOf(record: ImagingDevice) = record.id
+    override fun read(row: ResultRow) = ImagingDevice(
+        row[id],
+        row[medicalInstitutionId],
+        row[name],
+        row[method],
+        row[performance],
+        row[isDigital],
+        row[facilityNotation],
+        row[displayOrder],
+        row[validFrom],
+        row[validTo],
+    )
+    override fun write(to: UpdateBuilder<*>, record: ImagingDevice) {
+        to[medicalInstitutionId] = record.medicalInstitutionId
+        to[name] = record.name
+        to[method] = record.method
+        to[performance] = record.performance
+        to[isDigital] = record.isDigital
+        to[facilityNotation] = record.facilityNotation
+        to[displayOrder] = record.displayOrder
+        to[validFrom] = record.validFrom
+        to[validTo] = record.validTo
+    }
+}
+
+/** 照射オーダーで選ぶ選択肢の種類 */
+enum class ImagingOptionKind { 部位, 方向, 条件 }
+
+@GraphQLDescription("照射オーダーで選ぶ部位、方向、条件。")
+data class ImagingOption(
+    val id: Long = 0,
+    @GraphQLDescription("医療機関") val medicalInstitutionId: Long,
+    @GraphQLDescription("種類") val kind: ImagingOptionKind,
+    @GraphQLDescription("どの撮影の方法で使うか。空ならすべて") val method: ImagingDeviceMethod? = null,
+    @GraphQLDescription("名称") val name: String,
+    @GraphQLDescription("写真診断の区分。部位だけに入る") val diagnosisClass: ImagingOptionDiagnosisClass? = null,
+    @GraphQLDescription("同一の部位とみなすまとまりの名前。空なら、その部位だけ") val partGroup: String? = null,
+    @GraphQLDescription("左右があるか") val hasLaterality: Boolean,
+    @GraphQLDescription("表示の順番") val displayOrder: Int,
+    @GraphQLDescription("開始日") val validFrom: LocalDate? = null,
+    @GraphQLDescription("終了日") val validTo: LocalDate? = null,
+)
+
+object ImagingOptionTable : RecordTable<ImagingOption>("imaging_option", "撮影の選択肢") {
+    val medicalInstitutionId = long("medical_institution_id")
+    val kind = enumerationByName("kind", 10, ImagingOptionKind::class)
+    val method = enumerationByName("method", 20, ImagingDeviceMethod::class).nullable()
+    val name = varchar("name", 100)
+    val diagnosisClass = enumerationByName("diagnosis_class", 30, ImagingOptionDiagnosisClass::class).nullable()
+    val partGroup = varchar("part_group", 50).nullable()
+    val hasLaterality = bool("has_laterality")
+    val displayOrder = integer("display_order")
+    val validFrom = date("valid_from").nullable()
+    val validTo = date("valid_to").nullable()
+
+    override fun idOf(record: ImagingOption) = record.id
+    override fun read(row: ResultRow) = ImagingOption(
+        row[id],
+        row[medicalInstitutionId],
+        row[kind],
+        row[method],
+        row[name],
+        row[diagnosisClass],
+        row[partGroup],
+        row[hasLaterality],
+        row[displayOrder],
+        row[validFrom],
+        row[validTo],
+    )
+    override fun write(to: UpdateBuilder<*>, record: ImagingOption) {
+        to[medicalInstitutionId] = record.medicalInstitutionId
+        to[kind] = record.kind
+        to[method] = record.method
+        to[name] = record.name
+        to[diagnosisClass] = record.diagnosisClass
+        to[partGroup] = record.partGroup
+        to[hasLaterality] = record.hasLaterality
+        to[displayOrder] = record.displayOrder
         to[validFrom] = record.validFrom
         to[validTo] = record.validTo
     }

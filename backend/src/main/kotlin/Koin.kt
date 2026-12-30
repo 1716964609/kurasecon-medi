@@ -43,6 +43,7 @@ import com.sunlightjetrans.henrypoc.order.ElectronicPrescriptionService
 import com.sunlightjetrans.henrypoc.order.HpkiAuthenticator
 import com.sunlightjetrans.henrypoc.order.SimulatedElectronicPrescriptionService
 import com.sunlightjetrans.henrypoc.order.SimulatedHpkiAuthenticator
+import com.sunlightjetrans.henrypoc.order.addInitialOrderMasters
 import com.sunlightjetrans.henrypoc.order.adjustMealsToDischarge
 import com.sunlightjetrans.henrypoc.order.orderModule
 import io.ktor.server.application.*
@@ -78,6 +79,7 @@ private fun outsideModule(config: ApplicationConfig) = module {
     single {
         JobHandlers(
             mapOf(
+                Topic.医療機関の登録 to listOf(addInitialOrderMasters),
                 Topic.診察終了 to listOf(requestOutpatientCosts),
                 Topic.外来会計の内容変更 to listOf(reviewOutpatientAccounting),
                 Topic.オーダーの内容変更 to listOf(writePrescriptionRemarks, reviewInpatientOrder),
