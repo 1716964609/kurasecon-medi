@@ -48,7 +48,7 @@ object InpatientPayments {
             .filter { states == null || it.state in states }.sortedWith(compareBy({ it.patient.patientNumber }, { it.calendar.id }))
     }
 
-    private fun stateOf(view: InvoiceView) = when (view.balanceKind) {
+    fun stateOf(view: InvoiceView) = when (view.balanceKind) {
         BalanceKind.未収 -> CollectionState.未収
         BalanceKind.過入 -> CollectionState.過入
         BalanceKind.なし -> CollectionState.全額領収

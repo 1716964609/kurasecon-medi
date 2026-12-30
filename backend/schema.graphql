@@ -3696,6 +3696,20 @@ type OtherInstitutionPayment {
   patientPublicSubsidyId: Long!
 }
 
+"外来の請求の一覧の 1 行。1 回の受診に当たる"
+type OutpatientBilling {
+  "まだ会計を開いていなければ空"
+  accounting: SessionAccounting
+  "まだ確定していなければ空"
+  invoice: InvoiceView
+  patient: Patient!
+  "赤い問題の数。残っていれば確定できない"
+  redProblems: Int!
+  session: Session!
+  "確定して請求した後の未収、過入、全額領収は、請求額と領収の合計から決める。0 円の請求は、全額領収とする"
+  state: OutpatientBillingState!
+}
+
 type OutpatientDocuments {
   "印刷する帳票"
   kinds: [OutpatientDocumentKind!]!
@@ -4081,6 +4095,18 @@ type PatientInsurances {
   current: HealthInsuranceOnDate
   healthInsurances: [SavedHealthInsurance!]!
   notices: [String!]!
+}
+
+"患者 1 人の、外来または入院の請求"
+type PatientInvoice {
+  "入院の請求の、診療月のコストカレンダー。外来の請求では空"
+  calendar: CostCalendar
+  invoice: InvoiceView!
+  scope: CollectionScope!
+  "外来の請求の受診。入院の請求では空"
+  session: Session
+  "0 円の請求は、全額領収とする（BR-194）"
+  state: CollectionState!
 }
 
 type PatientLimits {
@@ -4799,6 +4825,8 @@ type Query {
   otcSimilarCheck(facilityMedicineIds: [Long!]!, isInpatient: Boolean, on: Date, patientId: Long!): OtcSimilarCheck!
   "UC-027 A5：同じ日に他の診療科で出した、未取込のオーダー。取り込まないと決めたものは返さない"
   otherDepartmentOrders(sessionId: Long!): [UnimportedOrder!]!
+  "UC-061 BR-281：患者を横断した、外来の請求の一覧。受診日の期間（31 日まで）で選び、受診の早い順に返す。まだ確定していない会計も含む。states で絞り込める。入院は inpatientBillings"
+  outpatientBillings(from: Date!, states: [OutpatientBillingState!], to: Date!): [OutpatientBilling!]!
   "UC-061 手順 5・6：患者に渡す帳票の内容。種類を省けば、病院の初期設定に従う"
   outpatientDocuments(kinds: [OutpatientDocumentKind!], sessionId: Long!): OutpatientDocuments!
   "UC-027：外来診療録を見る。編集ロックはかけない"
@@ -4821,6 +4849,8 @@ type Query {
   patientFiles(patientFileFolderId: Long, patientId: Long!): [PatientFile!]!
   "UC-019：患者の保険。日を省けば今日の内容と通知を返す"
   patientInsurances(on: Date, patientId: Long!): PatientInsurances!
+  "UC-061 UC-067 BR-281：患者 1 人の、外来と入院の請求。請求日の新しい順。取り消した請求は含まない。onlyUnsettled なら、未収と過入の、回収か返金が要る請求だけ"
+  patientInvoices(onlyUnsettled: Boolean, patientId: Long!): [PatientInvoice!]!
   "UC-021：患者の限度額、減免、介護保険。日を省けば今日の内容を返す"
   patientLimits(on: Date, patientId: Long!): PatientLimits!
   "UC-014 A4：登録済みの患者を探す。氏名、読み、患者番号の一部、担当医、病棟で絞り込む（BR-233）"
@@ -6640,6 +6670,9 @@ scalar OtcSimilarJudgementExemptReason
 
 "次のどれか：○、―"
 scalar OtcSimilarJudgementResult
+
+"次のどれか：未確定、要再確定、未収、過入、全額領収"
+scalar OutpatientBillingState
 
 "次のどれか：領収書、明細書、処方箋、薬剤情報、お薬手帳のシール"
 scalar OutpatientDocumentKind
