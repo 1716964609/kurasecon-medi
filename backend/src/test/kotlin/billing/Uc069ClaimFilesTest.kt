@@ -1,6 +1,7 @@
 package com.sunlightjetrans.henrypoc.billing
 
 import com.sunlightjetrans.henrypoc.HenryTest
+import com.sunlightjetrans.henrypoc.User
 import com.sunlightjetrans.henrypoc.recordId
 import com.sunlightjetrans.henrypoc.rows
 import com.sunlightjetrans.henrypoc.text
@@ -290,5 +291,25 @@ class Uc069ClaimFilesTest : HenryTest() {
         assertEquals(setOf("NOT_FOUND"), listOf(stranger.refusedQuery("claimFile", "id" to file.fileId(), select = CLAIM_FILE), stranger.refused("submitClaimFile", "id" to file.fileId(), select = CLAIM_FILE)).map { it.code }.toSet())
         assertEquals(404, stranger.download(file["file"].text("storageKey")!!).first)
         assertEquals(1, clerk.query("claimFiles", "claimMonth" to "2026-07", select = CLAIM_FILE).rows.count())
+    }
+
+    @Test
+    fun `UC-069 A3 C-003 シミュレーターで請求ファイルを差し戻し、今の状態を読める`(): Unit = with(ClaimScene(this)) {
+        val shown = "isQualificationSystemAvailable isPrescriptionServiceAvailable isPaymentMachineAvailable claimRejection"
+        fun status(user: User = clerk) = user.query("simulatorStatus", select = shown).let { view -> shown.split(" ").map(view::text) }
+        val normal = listOf<String?>("true", "true", "true", null)
+        val other = clinic("別の架空病院").admin
+        assertEquals(normal, status())
+        for (system in listOf("setSimulatedQualificationSystem", "setSimulatedPaymentMachine")) clerk.mutate(system, "isAvailable" to false)
+        clerk.refused("setSimulatedClaimRejection", "reason" to " ", select = shown)
+        clerk.mutate("setSimulatedClaimRejection", "reason" to "架空の差戻しの理由", select = shown)
+        assertEquals(listOf<String?>("false", "true", "false", "架空の差戻しの理由"), status())
+        assertEquals(normal, status(other), "ほかの医療機関には影響しない")
+
+        settled()
+        val returned = accepted()
+        assertEquals("差戻し" to "架空の差戻しの理由", returned.status() to returned["file"].text("resultMessage"))
+        clerk.mutate("setSimulatedClaimRejection", select = shown)
+        assertEquals("受理", accepted().status())
     }
 }

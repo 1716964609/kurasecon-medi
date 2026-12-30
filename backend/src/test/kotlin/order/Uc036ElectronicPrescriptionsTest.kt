@@ -104,6 +104,25 @@ class Uc036ElectronicPrescriptionsTest : HenryTest() {
     }
 
     @Test
+    fun `UC-036 A2 C-003 管理サービスを故障させると登録に失敗し、復旧すると登録できる`() = with(scene()) {
+        authenticate()
+        val order = order()["order"].recordId
+        val issued = order()["order"].recordId.also { issue(it) }
+        fun isAvailable(user: User = doctor) = user.query("simulatorStatus", select = "isPrescriptionServiceAvailable")["isPrescriptionServiceAvailable"].asBoolean()
+        val other = clinic("別の架空病院").admin
+        assertTrue(isAvailable())
+        doctor.mutate("setSimulatedPrescriptionService", "isAvailable" to false)
+        assertEquals(false to true, isAvailable() to isAvailable(other), "ほかの医療機関には影響しない")
+        val failed = issue(order)
+        assertEquals("失敗", failed["prescription"].text("status"))
+        assertContains(failed.text("notice")!!, "応答がありません")
+        val id = doctor.query("prescriptionIssues", "orderId" to issued, select = "id")[0].recordId
+        assertContains(doctor.refused("cancelPrescriptionIssue", "id" to id, select = "id").reasons.single(), "応答がありません")
+        doctor.mutate("setSimulatedPrescriptionService", "isAvailable" to true)
+        assertEquals("登録済", issue(order)["prescription"].text("status"))
+    }
+
+    @Test
     fun `UC-036 A3 登録履歴から 1 件を選んで取り消すと、管理サービスの登録も消える`() = with(scene()) {
         authenticate()
         val (kept, wrong) = List(2) { order()["order"].recordId }

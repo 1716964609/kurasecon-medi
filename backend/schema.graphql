@@ -3043,8 +3043,12 @@ type Mutation {
   setInvoiceExcludedFromCollection(invoiceId: Long!, isExcluded: Boolean!): PaymentScreen!
   "UC-030 A2：患者ごとに、項目を表示するかどうかを決める"
   setMeasurementItemVisibility(isVisible: Boolean!, measurementItemId: Long!, patientId: Long!): PatientMeasurementItemVisibility!
+  "シミュレーター：受理の検査で、請求ファイルを差し戻す。理由を省くまで、確認したファイルをすべて差し戻す"
+  setSimulatedClaimRejection(reason: String): SimulatorStatus!
   "シミュレーター：自動精算機の故障と復旧"
   setSimulatedPaymentMachine(isAvailable: Boolean!): Boolean!
+  "シミュレーター：電子処方箋管理サービスの故障と復旧。故障の間は、処方箋の登録と取消が失敗する"
+  setSimulatedPrescriptionService(isAvailable: Boolean!): Boolean!
   "シミュレーター：オンライン資格確認システムの故障と復旧"
   setSimulatedQualificationSystem(isAvailable: Boolean!): Boolean!
   "UC-001：最初の医療機関と、そのシステム管理者を登録する。環境変数で渡した鍵が必要"
@@ -4921,6 +4925,8 @@ type Query {
   settlementCandidates(from: Date!, patientId: Long!, to: Date!): SettlementCandidates!
   "UC-062 手順 5・6：まとめた領収書の内容"
   settlementReceipt(id: Long!): SettlementReceipt!
+  "シミュレーター：相手側システムの今の状態"
+  simulatorStatus: SimulatorStatus!
   "UC-068 A1：特記事項の選択肢"
   specialNoteCodes: [SpecialNoteCode!]!
   "UC-002：職員と、付与された権限の一覧"
@@ -5752,6 +5758,18 @@ type SettlementReceipt {
   patientName: String!
   patientNumber: String!
   settlement: BatchSettlement!
+}
+
+"相手側システムのシミュレーターの、今の状態。医療機関ごとに持つ（C-003）"
+type SimulatorStatus {
+  "請求ファイルを差し戻す理由。空なら、ファイルの内容だけで決める。setSimulatedClaimRejection で変える"
+  claimRejection: String
+  "自動精算機が応答するか。setSimulatedPaymentMachine で変える"
+  isPaymentMachineAvailable: Boolean!
+  "電子処方箋管理サービスが応答するか。setSimulatedPrescriptionService で変える"
+  isPrescriptionServiceAvailable: Boolean!
+  "オンライン資格確認システムが応答するか。setSimulatedQualificationSystem で変える"
+  isQualificationSystemAvailable: Boolean!
 }
 
 "一つの処方の、特別の料金（BR-160、BR-163、BR-164）。高額療養費の合計には含めない（BR-166）"

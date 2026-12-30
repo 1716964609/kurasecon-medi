@@ -58,6 +58,7 @@ class SimulatedQualificationVerifier : QualificationVerifier {
     }
 
     fun setAvailable(isAvailable: Boolean) { state().isAvailable = isAvailable }
+    fun isAvailable(): Boolean = state().isAvailable
 
     override fun readCard() = answer { it.card }
 

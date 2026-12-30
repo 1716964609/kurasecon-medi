@@ -49,6 +49,7 @@ class SimulatedPaymentMachine : PaymentMachine {
     fun reset() = states.clear()
 
     fun setAvailable(isAvailable: Boolean) { state().isAvailable = isAvailable }
+    fun isAvailable(): Boolean = state().isAvailable
 
     fun pay(invoiceId: Long, amount: BigDecimal?) {
         val request = state().requests[invoiceId] ?: reject("精算機に、この請求が届いていません")

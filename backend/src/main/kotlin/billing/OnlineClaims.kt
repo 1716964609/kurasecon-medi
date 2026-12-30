@@ -47,7 +47,18 @@ class SimulatedOnlineClaims : OnlineClaims {
     private class Notice(val offer: ReviewNoticeOffer, val content: ByteArray)
 
     private val notices = ConcurrentHashMap<Long, List<Notice>>()
+
+    /** 差し戻す理由。なければ、ファイルの内容だけで決める */
+    private val rejections = ConcurrentHashMap<Long, String>()
+
+    fun setRejection(reason: String?) {
+        if (reason == null) rejections.remove(institutionId()) else rejections[institutionId()] = reason
+    }
+
+    fun rejection(): String? = rejections[institutionId()]
+
     fun reset() {
+        rejections.clear()
         returned.clear()
         notices.clear()
     }
@@ -122,7 +133,9 @@ class SimulatedOnlineClaims : OnlineClaims {
         val MONTH: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMM")
     }
 
-    override fun examine(file: ByteArray): List<String> {
+    override fun examine(file: ByteArray): List<String> = listOfNotNull(rejection()) + errorsIn(file)
+
+    private fun errorsIn(file: ByteArray): List<String> {
         val text = file.toString(UkeText.CHARSET)
         if (!text.endsWith("\r\n\u001A")) return listOf("ファイルの終わりの記号がありません")
         val records = text.removeSuffix("\r\n\u001A").split("\r\n").map { it.split(",") }
@@ -182,7 +195,16 @@ data class SimulatedReviewInput(
     @GraphQLDescription("患者番号を書かずに、元のレセプトが見つからない場面を再現する") val hidesPatientNumber: Boolean = false,
 )
 
-class OnlineClaimsSimulatorMutation(private val simulator: SimulatedOnlineClaims, private val storage: FileStorage) : Mutation {
+private const val MAX_REASON = 200
+
+class OnlineClaimsSimulatorMutation(private val simulator: SimulatedOnlineClaims, private val storage: FileStorage, private val status: SimulatorStatuses) : Mutation {
+    @GraphQLDescription("シミュレーター：受理の検査で、請求ファイルを差し戻す。理由を省くまで、確認したファイルをすべて差し戻す")
+    fun setSimulatedClaimRejection(reason: String? = null): SimulatorStatus {
+        if (reason != null && (reason.isBlank() || reason.length > MAX_REASON)) reject("差し戻す理由を、$MAX_REASON 字までで入力してください")
+        simulator.setRejection(reason?.trim())
+        return status.now()
+    }
+
     @GraphQLDescription("シミュレーター：審査支払機関が、受理したファイルについて、増減点連絡書などの通知を出す。ファイルは架空の形")
     fun issueSimulatedNotice(claimFileId: Long, kind: ReviewNoticeKind, changes: List<SimulatedReviewInput> = emptyList(), paidAmount: BigDecimal? = null): ReviewNoticeOffer {
         val file = UkeFileTable.get(claimFileId)

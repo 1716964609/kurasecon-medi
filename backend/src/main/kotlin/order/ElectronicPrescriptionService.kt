@@ -1,5 +1,8 @@
 package com.sunlightjetrans.henrypoc.order
 
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.server.operations.Mutation
+import com.sunlightjetrans.henrypoc.common.institutionId
 import java.security.SecureRandom
 
 /** 医師の HPKI 認証（C-011） */
@@ -45,6 +48,15 @@ class SimulatedElectronicPrescriptionService : ElectronicPrescriptionService {
     var isInterrupted = false
     var cancelFailure: String? = null
 
+    /** 画面から故障させた医療機関 */
+    private val unavailable: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    fun setAvailable(isAvailable: Boolean) {
+        if (isAvailable) unavailable -= institutionId() else unavailable += institutionId()
+    }
+
+    fun isAvailable(): Boolean = institutionId() !in unavailable
+
     /** 薬局が受け取れる引換番号 */
     val registered: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
@@ -54,11 +66,13 @@ class SimulatedElectronicPrescriptionService : ElectronicPrescriptionService {
         isInterrupted = false
         cancelFailure = null
         registered.clear()
+        unavailable.clear()
     }
 
     override fun register(registration: PrescriptionRegistration): RegistrationResult {
         val unsupported = registration.medicines.filter { it.code in unsupportedCodes }.map { it.name }.distinct()
         return when {
+            !isAvailable() -> RegistrationResult.Failed(NO_ANSWER)
             isInterrupted -> RegistrationResult.Interrupted
             unsupported.isNotEmpty() -> RegistrationResult.Unsupported(unsupported)
             else -> failure?.let(RegistrationResult::Failed) ?: RegistrationResult.Registered(newNumber())
@@ -67,5 +81,17 @@ class SimulatedElectronicPrescriptionService : ElectronicPrescriptionService {
 
     private fun newNumber(): String = generateSequence { "%06d".format(random.nextInt(1_000_000)) }.first(registered::add)
 
-    override fun cancel(exchangeNumber: String): String? = cancelFailure ?: null.also { registered -= exchangeNumber }
+    override fun cancel(exchangeNumber: String): String? = NO_ANSWER.takeUnless { isAvailable() } ?: cancelFailure ?: null.also { registered -= exchangeNumber }
+
+    private companion object {
+        const val NO_ANSWER = "電子処方箋管理サービスから応答がありません"
+    }
+}
+
+class PrescriptionServiceSimulatorMutation(private val simulator: SimulatedElectronicPrescriptionService) : Mutation {
+    @GraphQLDescription("シミュレーター：電子処方箋管理サービスの故障と復旧。故障の間は、処方箋の登録と取消が失敗する")
+    fun setSimulatedPrescriptionService(isAvailable: Boolean): Boolean {
+        simulator.setAvailable(isAvailable)
+        return isAvailable
+    }
 }
