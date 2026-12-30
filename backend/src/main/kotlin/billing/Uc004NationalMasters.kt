@@ -35,7 +35,25 @@ data class ProcedureRow(
     val categoryCode: String,
     @GraphQLDescription("点数表の区分番号（K○○○ など）") val sectionCode: String? = null,
     @GraphQLDescription("DPC の点数に含まれるか（国のマスターの DPC 適用区分）") val isDpcBundled: Boolean? = null,
-)
+    @GraphQLDescription("きざみ値の下限値（項番 31）。数量で点数が変わる行為では、四つの値をすべて入れる") val stepFrom: Int? = null,
+    @GraphQLDescription("きざみ値の上限値（項番 32）") val stepTo: Int? = null,
+    @GraphQLDescription("きざみ値（項番 33）") val stepSize: Int? = null,
+    @GraphQLDescription("きざみ点数（項番 34）") val stepPoints: BigDecimal? = null,
+) {
+    internal fun toRecord(from: LocalDate) =
+        MedicalProcedureMaster(0, code, name, points.yen(), pointType, categoryCode, from, null, sectionCode, isDpcBundled, stepFrom, stepTo, stepSize, stepPoints?.yen())
+
+    /** きざみ値の四つは、すべて入っているか、すべて空かのどちらかとする */
+    internal fun stepProblem(): String? {
+        val steps = listOf(stepFrom, stepTo, stepSize, stepPoints)
+        return when {
+            steps.all { it == null } -> null
+            steps.any { it == null } -> "きざみ値の下限値、上限値、きざみ値、きざみ点数は、すべて入れるか、すべて空にしてください"
+            stepFrom!! < 0 || stepTo!! < stepFrom || stepSize!! < 1 || stepPoints!!.signum() < 0 -> "きざみ値の範囲が正しくありません"
+            else -> null
+        }
+    }
+}
 
 data class MedicineRow(
     val code: String,
@@ -95,8 +113,8 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
     private val from = files.effectiveFrom
     private val dated = listOf<DatedMaster<*>>(
         DatedMaster(
-            "点数", MedicalProcedureMasterTable, procedureTimeline, { it.code }, { "${it.name} ${it.points}（${it.pointType}）" },
-            files.procedures?.map { MedicalProcedureMaster(0, it.code, it.name, it.points.yen(), it.pointType, it.categoryCode, from, sectionCode = it.sectionCode, isDpcBundled = it.isDpcBundled) }, from,
+            "点数", MedicalProcedureMasterTable, procedureTimeline, { it.code }, { "${it.name} ${it.points}（${it.pointType}）${stepsOf(it)}" },
+            files.procedures?.map { it.toRecord(from) }, from,
         ),
         DatedMaster(
             "医薬品", MedicineMasterTable, medicineTimeline, { it.code }, { "${it.name} ${it.price}円/${it.unit}" },
@@ -113,8 +131,12 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
         ),
     )
 
+    private fun stepsOf(procedure: MedicalProcedureMaster) =
+        procedure.stepSize?.let { "、${procedure.stepFrom}～${procedure.stepTo} は $it ごとに ${procedure.stepPoints}" }.orEmpty()
+
     fun preview(): ImportPreview {
         val problems = mutableListOf<String>()
+        files.procedures.orEmpty().forEach { row -> row.stepProblem()?.let { problems += "点数 ${row.code}：$it" } }
         val differences = mutableListOf<MasterDifference>()
         dated.forEach { inspect(it, problems, differences) }
         inspectUndated("コメント", files.comments, { it.code }, commentsIn(files.comments).mapValues { it.value.text }, { it.text }, problems, differences)

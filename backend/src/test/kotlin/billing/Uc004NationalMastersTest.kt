@@ -4,6 +4,7 @@ import com.sunlightjetrans.henrypoc.HenryTest
 import com.sunlightjetrans.henrypoc.Masters
 import com.sunlightjetrans.henrypoc.Masters.medicine
 import com.sunlightjetrans.henrypoc.Masters.procedure
+import com.sunlightjetrans.henrypoc.Masters.steps
 import com.sunlightjetrans.henrypoc.User
 import com.sunlightjetrans.henrypoc.common.OperationLogTable
 import com.sunlightjetrans.henrypoc.common.institutionTransaction
@@ -77,6 +78,29 @@ class Uc004NationalMastersTest : HenryTest() {
         val refusal = admin.refused("importNationalMasters", "files" to broken, select = "id")
         assertEquals(setOf("点数 1：同じコードが 2 件以上あります", "点数 2：前の版にあるコードが抜けています"), refusal.reasons.toSet())
         assertEquals(1, admin.query("scoreTableRevisions", select = "id").size())
+    }
+
+    @Test
+    fun `UC-004 数量で点数が変わる行為は、きざみ値の四つの列も読み、変わると差分に出る`() {
+        val admin = clinic().admin
+        val select = "stepFrom stepTo stepSize stepPoints"
+        Masters.confirm(admin, Masters.register(admin, "2026-06-01", "procedures" to listOf(procedure("1", more = steps(1, 5, 1, "42.5")), procedure("2"))), "2", 100)
+        val found = admin.query("procedureOn", "code" to "1", "date" to "2026-06-15", select = select)
+        assertEquals(listOf<String?>("1", "5", "1", "42.50"), select.split(" ").map(found::text))
+        val plain = admin.query("procedureOn", "code" to "2", "date" to "2026-06-15", select = select)
+        assertTrue(select.split(" ").all { plain.text(it) == null })
+
+        val next = Masters.files("2027-06-01", "次", "procedures" to listOf(procedure("1", more = steps(1, 5, 1, "45")), procedure("2")))
+        assertEquals(listOf<String?>("1"), admin.query("previewNationalMasters", "files" to next, select = preview)["differences"].texts("code"))
+    }
+
+    @Test
+    fun `UC-004 A2 きざみ値の四つの列がそろわない行は、コードと理由を示して断る`() {
+        val admin = clinic().admin
+        fun refuse(vararg steps: Pair<String, Any?>) =
+            admin.refused("importNationalMasters", "files" to Masters.files("2026-06-01", "架空", "procedures" to listOf(procedure("7", more = steps))), select = "id").reasons.single()
+        assertTrue(refuse("stepFrom" to 1, "stepTo" to 5).startsWith("点数 7：きざみ値の下限値、上限値"))
+        assertEquals("点数 7：きざみ値の範囲が正しくありません", refuse(*steps(5, 1, 1, "42.5")))
     }
 
     @Test

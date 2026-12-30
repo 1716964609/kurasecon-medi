@@ -24,6 +24,10 @@ data class MedicalProcedureMaster(
     @GraphQLDescription("廃止日") val validTo: LocalDate? = null,
     @GraphQLDescription("点数表の区分番号（K○○○ など）。DPC の定義表と照らし合わせる") val sectionCode: String? = null,
     @GraphQLDescription("DPC の点数に含まれるか（国のマスターの DPC 適用区分。0 は含まれ、1 は出来高）。空なら、診療識別で見分ける") val isDpcBundled: Boolean? = null,
+    @GraphQLDescription("きざみ値の下限値。数量で点数が変わる行為だけに入る") val stepFrom: Int? = null,
+    @GraphQLDescription("きざみ値の上限値") val stepTo: Int? = null,
+    @GraphQLDescription("きざみ値") val stepSize: Int? = null,
+    @GraphQLDescription("きざみ点数") val stepPoints: BigDecimal? = null,
 )
 
 object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medical_procedure_master", "診療行為マスター") {
@@ -36,6 +40,10 @@ object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medica
     val validTo = date("valid_to").nullable()
     val sectionCode = varchar("section_code", 20).nullable()
     val isDpcBundled = bool("is_dpc_bundled").nullable()
+    val stepFrom = integer("step_from").nullable()
+    val stepTo = integer("step_to").nullable()
+    val stepSize = integer("step_size").nullable()
+    val stepPoints = decimal("step_points", 10, 2).nullable()
 
     override fun idOf(record: MedicalProcedureMaster) = record.id
     override fun read(row: ResultRow) = MedicalProcedureMaster(
@@ -49,6 +57,10 @@ object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medica
         row[validTo],
         row[sectionCode],
         row[isDpcBundled],
+        row[stepFrom],
+        row[stepTo],
+        row[stepSize],
+        row[stepPoints],
     )
     override fun write(to: UpdateBuilder<*>, record: MedicalProcedureMaster) {
         to[code] = record.code
@@ -60,6 +72,10 @@ object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medica
         to[validTo] = record.validTo
         to[sectionCode] = record.sectionCode
         to[isDpcBundled] = record.isDpcBundled
+        to[stepFrom] = record.stepFrom
+        to[stepTo] = record.stepTo
+        to[stepSize] = record.stepSize
+        to[stepPoints] = record.stepPoints
     }
 }
 

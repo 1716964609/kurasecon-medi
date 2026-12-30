@@ -4,8 +4,11 @@ import tools.jackson.databind.JsonNode
 
 /** 架空のマスター。点数と薬価は、本物の値ではない */
 object Masters {
-    fun procedure(code: String, name: String = "架空の行為$code", points: Any = 100, category: String = "110", type: String = "点数") =
-        mapOf("code" to code, "name" to name, "points" to points.toString(), "categoryCode" to category, "pointType" to type)
+    fun procedure(code: String, name: String = "架空の行為$code", points: Any = 100, category: String = "110", type: String = "点数", vararg more: Pair<String, Any?>) =
+        mapOf<String, Any?>("code" to code, "name" to name, "points" to points.toString(), "categoryCode" to category, "pointType" to type) + more
+
+    /** 数量で点数が変わる行為に足す、きざみ値の四つの値 */
+    fun steps(from: Int, to: Int, size: Int, points: Any) = arrayOf("stepFrom" to from, "stepTo" to to, "stepSize" to size, "stepPoints" to points.toString())
 
     fun medicine(code: String, name: String = "架空の薬$code", price: String = "10.00", form: String = "内用", vararg more: Pair<String, Any?>) =
         mapOf("code" to code, "name" to name, "unit" to "錠", "price" to price, "dosageForm" to form) + more
