@@ -2347,6 +2347,7 @@ Rp の中の薬品または器材。
 | plan_evaluated_on | 計画評価の実施日 | Date | - | Optional |
 | addition_target | 早期、初期、急性期、休日の加算の対象か。外来では空。四つは同時に付くので、一つだけを選ぶ形にしない ※ | String | 50 | Optional, Values: 対象, 対象外 |
 | addition_start_reason | 加算の起算日の種別 ※ | String | 20 | Optional, Values: 発症日, 手術日, 急性増悪日 |
+| acute_state | 前に文字で入力した急性期の状態のうち、記号に分けられなかったもの。新しいオーダーでは空 ※ | String | 100 | Optional |
 | addition_start_date | 加算の起算日（心大血管と呼吸器では、7 日目を数えるもとの日。BR-259） | Date | - | Optional |
 | early_addition_admission_date | 早期加算に使う入院日。加算の起算日が 2026-06-01 以降のときは必須 | Date | - | Optional |
 | previous_admission_date | 転院前の入院日 | Date | - | Optional |

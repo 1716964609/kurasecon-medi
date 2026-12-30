@@ -1,0 +1,83 @@
+package com.sunlightjetrans.henrypoc
+
+import java.sql.Connection
+import java.sql.DriverManager
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import org.flywaydb.core.Flyway
+
+/**
+ * 前からあるデータを、消さずに新しい形へ移せること。
+ * テスト用のデータベースの別のスキーマに古い版の表を作り、データを入れてから、続きの版を流す。患者と病名は、すべて架空
+ */
+class DataMigrationTest {
+    private val url = "jdbc:postgresql://localhost:5432/henrypoc_test"
+    private val schema = "data_migration_test"
+
+    private fun <T> connect(use: (Connection) -> T): T = DriverManager.getConnection("$url?currentSchema=$schema,public", "henrypoc", "").use(use)
+    private fun run(vararg statements: String) = connect { connection -> connection.createStatement().use { sql -> statements.forEach { sql.execute(it) } } }
+
+    @BeforeTest
+    @AfterTest
+    fun drop() = run("DROP SCHEMA IF EXISTS $schema CASCADE")
+
+    private fun migrate(target: String) {
+        Flyway.configure().dataSource("$url?currentSchema=$schema,public", "henrypoc", "").schemas(schema).target(target).load().migrate()
+    }
+
+    /** 一つの医療機関から見える行を、列を「|」でつないで返す */
+    private fun rows(institution: Int, query: String): List<String> = connect { connection ->
+        connection.createStatement().use { sql ->
+            sql.execute("SELECT set_config('app.medical_institution_id', '$institution', false)")
+            sql.executeQuery(query).use { rs -> buildList { while (rs.next()) add((1..rs.metaData.columnCount).joinToString("|") { rs.getString(it) ?: "-" }) } }
+        }
+    }
+
+    /** 医療機関、医師、患者を一つずつ作り、その医療機関のデータを入れる。番号はどれも [id] */
+    private fun insert(id: Int, vararg statements: String) = run(
+        "SELECT set_config('app.medical_institution_id', '$id', false)",
+        "INSERT INTO medical_institution (id, institution_code, name, address, phone_number, is_tax_exempt, is_refill_enabled, skips_zero_invoice, outpatient_documents) " +
+            "VALUES ($id, '99$id', '架空病院$id', '架空', '0', false, false, false, '領収書')",
+        "INSERT INTO staff (id, medical_institution_id, name, email, role) VALUES ($id, $id, '架空 医師', 'a@example.com', '医師')",
+        "INSERT INTO patient (id, medical_institution_id, patient_number, name, kana, sex, is_test) VALUES ($id, $id, 'P1', '架空 患者', 'カクウ', '女', false)",
+        *statements,
+    )
+
+    private fun order(id: Int, institution: Int, kind: String, start: String) =
+        "INSERT INTO orders (id, patient_id, kind, scope, doctor_id, created_by, status, start_date) VALUES ($id, $institution, '$kind', '入院', $institution, $institution, '有効', '$start')"
+
+    @Test
+    fun `UC-010 V59 前からある医療機関にも、食事の項目と撮影の装置の最初の一覧が入る`() {
+        migrate("58")
+        insert(1)
+        insert(2)
+        migrate("59")
+        for (id in 1..2) assertEquals(listOf("40|7|38"), rows(id, "SELECT (SELECT count(*) FROM meal_item), (SELECT count(*) FROM imaging_device), (SELECT count(*) FROM imaging_option)"))
+    }
+
+    @Test
+    fun `UC-041 V63 加算の対象と急性期の状態を移し、記号に分けられない文字は残す`() {
+        migrate("62")
+        run("INSERT INTO disease_master (id, code, name, is_specific_disease) VALUES (1, '8000001', '架空の骨折', false)")
+        fun detail(order: Int, reason: String, target: String?, state: String?) =
+            "INSERT INTO rehabilitation_order_detail (order_id, disease_category, patient_disease_id, start_reason, start_date_for_limit, has_pt, has_ot, has_st, addition_target, acute_state, is_transferred_in) " +
+                "VALUES ($order, '運動器', 1, '$reason', '2026-06-01', true, false, false, ${target?.let { "'$it'" } ?: "NULL"}, ${state?.let { "'$it'" } ?: "NULL"}, false)"
+        val old = listOf(
+            listOf("発症日", "早期リハ", null), listOf("手術日", "急性期リハ", "ア：架空の状態"), listOf("急性増悪日", "急性期リハ", "（エ）感染症の疑い"), listOf("治療開始日", "初期", "アルブミンが低い"),
+            listOf("発症日", "対象外", null), listOf("発症日", null, null), listOf("発症日", "急性期リハ", "ウ"),
+        )
+        insert(
+            1, "INSERT INTO patient_disease (id, patient_id, disease_master_id, display_name, is_main, is_suspected, scope, start_date, shows_on_receipt, status) VALUES (1, 1, 1, '架空の骨折', false, false, '入院', '2026-06-01', true, '承認済')",
+            *old.flatMapIndexed { i, (reason, target, state) -> listOf(order(i + 1, 1, "リハビリ", "2026-06-0${i + 1}"), detail(i + 1, reason!!, target, state)) }.toTypedArray(),
+        )
+        migrate("63")
+        assertEquals(
+            listOf("1|対象|発症日|-", "2|対象|手術日|-", "3|対象|急性増悪日|-", "4|対象|-|アルブミンが低い", "5|対象外|-|-", "6|-|-|-", "7|対象|発症日|-"),
+            rows(1, "SELECT order_id, addition_target, addition_start_reason, acute_state FROM rehabilitation_order_detail ORDER BY order_id"),
+        )
+        assertEquals(listOf("2|ア|f|2026-06-02|-", "3|エ|t|2026-06-03|-", "7|ウ|f|2026-06-07|-"), rows(1, "SELECT order_id, state, is_suspected, started_on, ended_on FROM rehabilitation_acute_period ORDER BY order_id"))
+        assertEquals(emptyList(), rows(2, "SELECT id FROM rehabilitation_acute_period UNION ALL SELECT id FROM rehabilitation_order_detail"), "ほかの医療機関からは見えない")
+    }
+}

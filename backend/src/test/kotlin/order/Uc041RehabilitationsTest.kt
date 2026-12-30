@@ -8,6 +8,7 @@ import com.sunlightjetrans.henrypoc.User
 import com.sunlightjetrans.henrypoc.recordId
 import com.sunlightjetrans.henrypoc.rows
 import com.sunlightjetrans.henrypoc.text
+import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -65,11 +66,12 @@ class Uc041RehabilitationsTest : HenryTest() {
     @Test
     fun `BR-104 2026 年 6 月からの早期加算は入院日から 14 日以内で、1～3 日と 4～14 日に分かれる`(): Unit = with(scene("2026-06-02")) {
         val inTime = order(header = header + ("startDate" to "2026-06-15"))
-        assertEquals("早期リハ", inTime.target())
+        assertEquals("対象", inTime.target())
         assertEquals(listOf("1～3 日 2026-06-02 2026-06-04", "4～14 日 2026-06-05 2026-06-15"), inTime.periods())
-        val late = order(header = header + ("startDate" to "2026-06-16"))
+        // 最後まで残る休日の加算も、起算日 6/2 から 30 日目の 7/1 で終わる
+        val late = order(header = header + ("startDate" to "2026-07-02"))
         assertEquals("対象外" to emptyList(), late.target() to late.periods())
-        assertRule("BR-104", refuse("additionTarget" to "早期リハ", header = header + ("startDate" to "2026-06-16")))
+        assertRule("BR-104", refuse("additionTarget" to "対象", header = header + ("startDate" to "2026-07-02")))
     }
 
     @Test
@@ -89,10 +91,67 @@ class Uc041RehabilitationsTest : HenryTest() {
         assertEquals("4～14 日 2026-06-08 2026-06-18", saved.periods().last())
     }
 
+    private val additions = "order { id } content { ... on RehabilitationContent { additionCountedFrom detail { additionStartReason additionStartDate } acutePeriods { state isSuspected startedOn endedOn } additionPeriods { addition label from to } } }"
+    private fun Scene.add(vararg more: Pair<String, Any?>, on: String = "2026-06-15") = doctor.mutate("orderRehabilitation", "header" to header + ("startDate" to on), "input" to input + more, select = additions)["content"]
+    private fun JsonNode.limits(name: String) = this["additionPeriods"].rows.filter { it.text("addition") == name }.map { listOfNotNull(it.text("label"), it.text("from"), it.text("to")).joinToString(" ") }
+
+    /** 数え方の出典：docs/score-references.md の第 6 節。起算日を 1 日目とし、発症日が 6 月 1 日なら、7 日目は 6 月 7 日 */
     @Test
-    fun `UC-041 急性期リハは、対象となる状態を入れて選ぶ`(): Unit = with(scene()) {
-        refuse("additionTarget" to "急性期リハ")
-        assertEquals("急性期リハ", order("additionTarget" to "急性期リハ", "acuteState" to "架空の状態").target())
+    fun `BR-259 心大血管と呼吸器の起算日は 7 日目と治療開始日の早いほうで、ほかは発症日などそのものになる`(): Unit = with(scene("2026-06-01")) {
+        fun from(category: String, on: String, vararg more: Pair<String, Any?>) =
+            add("diseaseCategory" to category, "startReason" to "発症日", "startDateForLimit" to "2026-06-01", *more, on = on).text("additionCountedFrom")
+        for (category in listOf("脳血管", "廃用症候群", "運動器")) assertEquals("2026-06-01", from(category, "2026-06-10"), category)
+        for (category in listOf("心大血管", "呼吸器")) {
+            assertEquals("2026-06-07", from(category, "2026-06-10"), "$category：7 日目のほうが早い")
+            assertEquals("2026-06-03", from(category, "2026-06-03"), "$category：治療開始日のほうが早い")
+        }
+        val treatment = arrayOf<Pair<String, Any?>>("diseaseCategory" to "心大血管", "startReason" to "治療開始日", "startDateForLimit" to "2026-06-04")
+        assertRule("BR-259", refuse(*treatment, "additionTarget" to "対象", header = header + ("startDate" to "2026-06-10")))
+        val saved = add(*treatment, "additionStartReason" to "急性増悪日", "additionStartDate" to "2026-06-01", on = "2026-06-10")
+        assertEquals(listOf("2026-06-04", "急性増悪日", "2026-06-01"), listOf(saved.text("additionCountedFrom"), saved["detail"].text("additionStartReason"), saved["detail"].text("additionStartDate")))
+    }
+
+    @Test
+    fun `UC-041 手順 4 BR-260 BR-262 早期、初期、急性期、休日の加算の期限を示す`(): Unit = with(scene("2026-06-02")) {
+        val saved = add("startDateForLimit" to "2026-06-01", "acutePeriods" to listOf(mapOf("state" to "ア", "startedOn" to "2026-06-02")), on = "2026-06-02")
+        assertEquals(listOf("1～3 日 2026-06-02 2026-06-04", "4～14 日 2026-06-05 2026-06-15"), saved.limits("早期"), "入院日から数える")
+        assertEquals(listOf("2026-06-01 2026-06-14"), saved.limits("初期"), "起算日から 14 日")
+        assertEquals(listOf("ア 2026-06-02 2026-06-14"), saved.limits("急性期"))
+        assertEquals(listOf("2026-06-01 2026-06-30"), saved.limits("休日"), "起算日から 30 日目まで")
+        assertEquals(emptyList(), add("additionTarget" to "対象外", on = "2026-06-02")["additionPeriods"].rows.toList())
+    }
+
+    @Test
+    fun `BR-262 休日の加算は 2026 年 6 月からで、土日、祝日、年末年始を休日とする`(): Unit = with(scene("2026-05-25")) {
+        assertEquals(listOf("2026-06-01 2026-06-18"), add("startDateForLimit" to "2026-05-20", on = "2026-05-25").limits("休日"))
+        val yearEnd = (28..31).map { LocalDate.of(2026, 12, it) } + (1..5).map { LocalDate.of(2027, 1, it) }
+        // 12/28 は月曜日。1/2 は土曜日、1/3 は日曜日、1/4 は月曜日
+        assertEquals(listOf(29, 30, 31, 1, 2, 3), yearEnd.filter(RehabilitationAdditions::isHoliday).map { it.dayOfMonth })
+        assertEquals(listOf(true, true, false, true), listOf("2026-06-06", "2026-06-07", "2026-06-08", "2026-07-20").map { RehabilitationAdditions.isHoliday(LocalDate.parse(it)) })
+    }
+
+    @Test
+    fun `BR-261 急性期の状態はいくつでも登録でき、感染症の疑いは初日だけが対象になる`(): Unit = with(scene()) {
+        fun state(state: String, from: String, to: String? = null, isSuspected: Boolean = false) = mapOf("state" to state, "startedOn" to from, "endedOn" to to, "isSuspected" to isSuspected)
+        val states = listOf(state("ア", "2026-06-15", "2026-06-17"), state("ア", "2026-06-20"), state("エ", "2026-06-16", isSuspected = true), state("エ", "2026-06-17", "2026-07-31"))
+        val saved = add("acutePeriods" to states)
+        assertEquals(listOf("ア 2026-06-15 2026-06-17", "エ 2026-06-16 2026-06-16", "エ 2026-06-17 2026-06-28", "ア 2026-06-20 2026-06-28"), saved.limits("急性期"))
+        val wrong = listOf(
+            listOf(state("ア", "2026-06-15"), state("ア", "2026-06-20")), listOf(state("ア", "2026-06-16", "2026-06-15")), listOf(state("ウ", "2026-06-15", isSuspected = true)),
+        )
+        for (one in wrong) assertRule("BR-261", refuse("acutePeriods" to one))
+        assertRule("BR-261", refuse("acutePeriods" to states.take(1), "additionTarget" to "対象外"))
+        assertEquals("SCHEMA", refuse("acutePeriods" to listOf(state("オ", "2026-06-15"))).code)
+    }
+
+    @Test
+    fun `BR-261 UC-041 A2 急性期の状態を変えると、入れ替わって差分が残る`(): Unit = with(scene()) {
+        val id = order("acutePeriods" to listOf(mapOf("state" to "ア", "startedOn" to "2026-06-15")))["order"].recordId
+        val changed = input + ("acutePeriods" to listOf(mapOf("state" to "ア", "startedOn" to "2026-06-15", "endedOn" to "2026-06-18"), mapOf("state" to "エ", "startedOn" to "2026-06-16", "isSuspected" to true)))
+        val saved = doctor.mutate("updateRehabilitation", "orderId" to id, "startDate" to "2026-06-15", "input" to changed, select = additions)["content"]
+        assertEquals(listOf("ア", "エ"), saved["acutePeriods"].rows.map { it.text("state") })
+        val changes = doctor.query("orderHistory", "orderId" to id, select = "changes").rows.last().text("changes")
+        assertEquals("加算の対象となる状態：ア 2026-06-15～ → ア 2026-06-15～2026-06-18、エ（疑い）2026-06-16", changes)
     }
 
     @Test
@@ -102,7 +161,8 @@ class Uc041RehabilitationsTest : HenryTest() {
         val disease = disease("8000001", outpatient)
         val saved = order("patientDiseaseId" to disease, "startDateForLimit" to "2025-01-01", header = session)
         assertEquals(null to emptyList(), saved.target() to saved.periods())
-        assertRule("BR-105", refuse("patientDiseaseId" to disease, "additionTarget" to "早期リハ", header = session))
+        assertRule("BR-105", refuse("patientDiseaseId" to disease, "additionTarget" to "対象", header = session))
+        assertRule("BR-105", refuse("patientDiseaseId" to disease, "acutePeriods" to listOf(mapOf("state" to "ア", "startedOn" to "2026-06-15")), header = session))
     }
 
     @Test

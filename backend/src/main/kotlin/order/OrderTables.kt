@@ -617,8 +617,11 @@ enum class RehabilitationOrderDetailDiseaseCategory { 心大血管, 脳血管, �
 /** リハビリオーダーの内容：起算日の種別 */
 enum class RehabilitationOrderDetailStartReason { 発症日, 手術日, 急性増悪日, 治療開始日 }
 
-/** リハビリオーダーの内容：加算の対象 */
-enum class RehabilitationOrderDetailAdditionTarget { 早期リハ, 初期, 急性期リハ, 対象外 }
+/** リハビリオーダーの内容：早期、初期、急性期、休日の加算の対象か */
+enum class RehabilitationOrderDetailAdditionTarget { 対象, 対象外 }
+
+/** リハビリオーダーの内容：加算の起算日の種別 */
+enum class RehabilitationOrderDetailAdditionStartReason { 発症日, 手術日, 急性増悪日 }
 
 @GraphQLDescription("リハビリオーダーの内容。")
 data class RehabilitationOrderDetail(
@@ -639,12 +642,13 @@ data class RehabilitationOrderDetail(
     @GraphQLDescription("治療方針・ゴール") val goal: String? = null,
     @GraphQLDescription("実施場所") val location: String? = null,
     @GraphQLDescription("計画評価の実施日") val planEvaluatedOn: LocalDate? = null,
-    @GraphQLDescription("加算の対象") val additionTarget: RehabilitationOrderDetailAdditionTarget? = null,
-    @GraphQLDescription("急性期リハビリテーション加算の対象となる状態") val acuteState: String? = null,
-    @GraphQLDescription("加算の起算日") val additionStartDate: LocalDate? = null,
+    @GraphQLDescription("早期、初期、急性期、休日の加算の対象か。外来では空") val additionTarget: RehabilitationOrderDetailAdditionTarget? = null,
+    @GraphQLDescription("前に文字で入力した急性期の状態のうち、記号に分けられなかったもの。新しいオーダーでは空") val acuteState: String? = null,
+    @GraphQLDescription("加算の起算日。心大血管と呼吸器では、7 日目を数えるもとの日（BR-259）") val additionStartDate: LocalDate? = null,
     @GraphQLDescription("早期加算に使う入院日。加算の起算日が 2026-06-01 以降のときは必須") val earlyAdditionAdmissionDate: LocalDate? = null,
     @GraphQLDescription("転院前の入院日") val previousAdmissionDate: LocalDate? = null,
     @GraphQLDescription("転院前のリハビリを引き継ぐか") val isTransferredIn: Boolean,
+    @GraphQLDescription("加算の起算日の種別") val additionStartReason: RehabilitationOrderDetailAdditionStartReason? = null,
 )
 
 object RehabilitationOrderDetailTable : RecordTable<RehabilitationOrderDetail>("rehabilitation_order_detail", "リハビリオーダーの内容") {
@@ -670,6 +674,7 @@ object RehabilitationOrderDetailTable : RecordTable<RehabilitationOrderDetail>("
     val earlyAdditionAdmissionDate = date("early_addition_admission_date").nullable()
     val previousAdmissionDate = date("previous_admission_date").nullable()
     val isTransferredIn = bool("is_transferred_in")
+    val additionStartReason = enumerationByName("addition_start_reason", 20, RehabilitationOrderDetailAdditionStartReason::class).nullable()
 
     override fun idOf(record: RehabilitationOrderDetail) = record.id
     override fun read(row: ResultRow) = RehabilitationOrderDetail(
@@ -696,6 +701,7 @@ object RehabilitationOrderDetailTable : RecordTable<RehabilitationOrderDetail>("
         row[earlyAdditionAdmissionDate],
         row[previousAdmissionDate],
         row[isTransferredIn],
+        row[additionStartReason],
     )
     override fun write(to: UpdateBuilder<*>, record: RehabilitationOrderDetail) {
         to[orderId] = record.orderId
@@ -720,6 +726,45 @@ object RehabilitationOrderDetailTable : RecordTable<RehabilitationOrderDetail>("
         to[earlyAdditionAdmissionDate] = record.earlyAdditionAdmissionDate
         to[previousAdmissionDate] = record.previousAdmissionDate
         to[isTransferredIn] = record.isTransferredIn
+        to[additionStartReason] = record.additionStartReason
+    }
+}
+
+/** 急性期リハビリテーション加算の対象の状態と、その期間：状態の記号（BR-261） */
+enum class RehabilitationAcutePeriodState { ア, イ, ウ, エ }
+
+@GraphQLDescription("急性期リハビリテーション加算の対象の状態と、その期間。")
+data class RehabilitationAcutePeriod(
+    val id: Long = 0,
+    @GraphQLDescription("リハビリオーダー") val orderId: Long,
+    @GraphQLDescription("状態の記号。ア：日常生活の能力が相当に低下。イ：重度の認知症。ウ：特別な管理が必要な処置。エ：感染症") val state: RehabilitationAcutePeriodState,
+    @GraphQLDescription("感染症の疑いか。開始日だけを対象にする") val isSuspected: Boolean,
+    @GraphQLDescription("開始日") val startedOn: LocalDate,
+    @GraphQLDescription("終了日") val endedOn: LocalDate? = null,
+)
+
+object RehabilitationAcutePeriodTable : RecordTable<RehabilitationAcutePeriod>("rehabilitation_acute_period", "急性期の対象の状態と期間") {
+    val orderId = long("order_id")
+    val state = enumerationByName("state", 5, RehabilitationAcutePeriodState::class)
+    val isSuspected = bool("is_suspected")
+    val startedOn = date("started_on")
+    val endedOn = date("ended_on").nullable()
+
+    override fun idOf(record: RehabilitationAcutePeriod) = record.id
+    override fun read(row: ResultRow) = RehabilitationAcutePeriod(
+        row[id],
+        row[orderId],
+        row[state],
+        row[isSuspected],
+        row[startedOn],
+        row[endedOn],
+    )
+    override fun write(to: UpdateBuilder<*>, record: RehabilitationAcutePeriod) {
+        to[orderId] = record.orderId
+        to[state] = record.state
+        to[isSuspected] = record.isSuspected
+        to[startedOn] = record.startedOn
+        to[endedOn] = record.endedOn
     }
 }
 
