@@ -87,8 +87,16 @@ class QueryCountTest : HenryTest() {
     @Test
     fun `NFR-005 UC-016 受付一覧`() {
         val clinic = clinic()
-        val select = "session { id } patient { name } visitPurpose { name } doctor { name }"
-        assertConstant(clinic.admin.reading("sessions", select = select)) { clinic.session(clinic.patient(), clinic.doctor(), purpose = "架空の目的$it") }
+        val select = "session { id } patient { name } visitPurpose { name } doctor { name } qualification { lastCheck { id result } insuranceConfirmedAt hasOpenDeclaration }"
+        assertConstant(clinic.admin.reading("sessions", select = select)) {
+            val patient = clinic.patient("架空 資格$it")
+            clinic.session(patient, clinic.doctor(), purpose = "架空の目的$it")
+            val card = mapOf("name" to "架空 資格$it", "birthDate" to "1980-04-01", "sex" to "女", "insuranceSystem" to "協会", "insurerNumber" to "99999997", "number" to "$it", "relationship" to "本人", "burdenRate" to 3, "validFrom" to "2026-04-01")
+            clinic.admin.mutate("placeSimulatedCard", "qualification" to card)
+            repeat(2) { clinic.admin.mutate("checkQualificationByCard", select = "check { id }") }
+            clinic.admin.mutate("confirmInsuranceManually", "patientId" to patient, "targetKind" to "保険証", select = "id")
+            clinic.admin.mutate("declareQualification", "patientId" to patient, "input" to mapOf("content" to "架空の申立て"), select = "id")
+        }
     }
 
     @Test

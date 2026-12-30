@@ -6,6 +6,7 @@ import com.sunlightjetrans.henrypoc.recordId
 import com.sunlightjetrans.henrypoc.rows
 import com.sunlightjetrans.henrypoc.text
 import com.sunlightjetrans.henrypoc.texts
+import java.time.OffsetDateTime
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -68,6 +69,51 @@ class Uc017QualificationTest : HenryTest() {
         assertContains(result.text("message")!!, "喪失")
         clerk.refused("applyQualification", "checkId" to result["check"].recordId, select = "id")
         assertEquals(listOf<String?>("1"), clerk.insurances(patient).map { it.text("number") })
+    }
+
+    private val status = "lastCheck { id checkedAt method result } insuranceConfirmedAt hasOpenDeclaration"
+    private fun User.listed(patient: Long) = query("sessions", select = "patient { id } qualification { $status }").rows.single { it["patient"].recordId == patient }["qualification"]
+
+    @Test
+    fun `BR-272 UC-016 UC-017 受付一覧と患者の番号から、最後の資格確認、保険証を確認した日時、申立てがあるかを見られる`() {
+        val clinic = clinic()
+        val doctor = clinic.doctor()
+        val patient = clinic.patient("架空 花子").also { clinic.insurance(it) }
+        val untouched = clinic.patient()
+        for (id in listOf(patient, untouched)) clinic.session(id, doctor)
+        val clerk = clinic.staff()
+        fun status() = clerk.query("patientQualificationStatus", "patientId" to patient, select = status).also { assertEquals(it, clerk.listed(patient), "受付一覧でも同じ") }
+        fun at(value: JsonNode, field: String) = value.text(field)?.let { OffsetDateTime.parse(it).toInstant() }
+        fun time(text: String) = OffsetDateTime.parse(text).toInstant()
+
+        val none = status()
+        assertEquals(listOf(null, null, "false"), listOf(none["lastCheck"].takeUnless { it.isNull }?.toString(), none.text("insuranceConfirmedAt"), none.text("hasOpenDeclaration")))
+
+        clerk.mutate("declareQualification", "patientId" to patient, "input" to mapOf("content" to "架空の申立て"), select = "id")
+        clerk.mutate("confirmInsuranceManually", "patientId" to patient, "targetKind" to "公費", select = "id")
+        assertEquals(null to "true", status().let { it.text("insuranceConfirmedAt") to it.text("hasOpenDeclaration") }, "公費の確認は、保険証の確認に数えない")
+
+        clerk.place(card())
+        val same = clerk.checkCard()["check"].recordId
+        val matched = status()
+        assertEquals(listOf<String?>("$same", "マイナンバーカード", "一致"), listOf("id", "method", "result").map(matched["lastCheck"]::text))
+        assertEquals(listOf(time("2026-06-15T09:00:00+09:00"), time("2026-06-15T09:00:00+09:00")), listOf(at(matched["lastCheck"], "checkedAt"), at(matched, "insuranceConfirmedAt")))
+        assertEquals("false", matched.text("hasOpenDeclaration"), "資格を確認できたので、印が外れる")
+
+        at("2026-06-15T11:00")
+        clerk.place(card("number" to "2"))
+        val changed = clerk.mutate("checkQualificationByNumber", "inquiry" to mapOf("insurerNumber" to "99999997", "symbol" to "架空", "number" to "2"), select = select)["check"].recordId
+        val later = status()
+        assertEquals(listOf<String?>("$changed", "保険証番号", "変更あり"), listOf("id", "method", "result").map(later["lastCheck"]::text))
+        assertEquals(time("2026-06-15T09:00:00+09:00"), at(later, "insuranceConfirmedAt"), "違いを反映するまで、保険証の確認にはならない")
+
+        assertEquals(true, clerk.listed(untouched)["lastCheck"].isNull, "ほかの患者の結果は混ざらない")
+    }
+
+    @Test
+    fun `BR-272 UC-017 ほかの医療機関の患者の、資格の状態は見えない`() {
+        val patient = clinic().patient()
+        assertEquals("NOT_FOUND", clinic("別の架空病院").admin.refusedQuery("patientQualificationStatus", "patientId" to patient, select = status).code)
     }
 
     @Test

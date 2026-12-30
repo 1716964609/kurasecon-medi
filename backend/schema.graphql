@@ -2003,6 +2003,15 @@ type LaborOffice {
   name: String!
 }
 
+"資格確認の、取得した内容を除いた部分。内容は qualificationResult で見る"
+type LastQualificationCheck {
+  checkedAt: DateTime!
+  id: Long!
+  method: QualificationCheckMethod!
+  "確認したときの結果"
+  result: QualificationCheckResult!
+}
+
 type LoginResult {
   "以後のリクエストの Authorization ヘッダーに付ける"
   accessToken: String!
@@ -4476,6 +4485,15 @@ type QualificationResult {
   qualification: Qualification!
 }
 
+type QualificationStatus {
+  "資格を確認できていない申立てがあるか（UC-018）"
+  hasOpenDeclaration: Boolean!
+  "保険証を最後に確認した日時。目で見て確認したものと、資格確認で一致または反映したものを含む"
+  insuranceConfirmedAt: DateTime
+  "最後の資格確認。一度もなければ空"
+  lastCheck: LastQualificationCheck
+}
+
 type Query {
   "UC-072 手順 1：患者の労災保険と、月ごとの登録"
   accidentInsuranceMonths(patientId: Long!): [AccidentInsuranceView!]!
@@ -4710,6 +4728,8 @@ type Query {
   patientOrders(after: Long, includesCancelled: Boolean, kind: OrderKind, limit: Int, patientId: Long!): PatientOrders!
   "UC-074：患者のアレルギーと感染症、種類ごとの確認の状況"
   patientPrecautions(patientId: Long!): PatientPrecautions!
+  "UC-016、UC-017：患者の保険資格の状態（BR-272）。受付一覧の qualification と同じもの"
+  patientQualificationStatus(patientId: Long!): QualificationStatus!
   "UC-027、UC-028：患者の外来の受付。過去のものも、これからのものも、新しい順に返す。limit は 100 件まで"
   patientSessions(after: SessionPositionInput, limit: Int, patientId: Long!): PatientSessions!
   "UC-020：患者の公費"
@@ -5598,6 +5618,8 @@ type SessionView {
   alerts: PatientAlerts!
   doctor: Staff!
   patient: Patient!
+  "保険資格の状態（BR-272）"
+  qualification: QualificationStatus!
   session: Session!
   visitPurpose: VisitPurpose!
 }

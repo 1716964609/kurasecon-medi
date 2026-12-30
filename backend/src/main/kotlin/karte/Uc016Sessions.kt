@@ -30,6 +30,7 @@ data class SessionView(
     val visitPurpose: VisitPurpose,
     val doctor: Staff,
     @GraphQLDescription("氏名の横に出す、アレルギーと感染症の注意（BR-223）") val alerts: PatientAlerts,
+    @GraphQLDescription("保険資格の状態（BR-272）") val qualification: QualificationStatus,
 )
 
 object Sessions {
@@ -45,8 +46,11 @@ object Sessions {
         val purposes = VisitPurposeTable.listByIds(sessions.map { it.visitPurposeId })
         val doctors = StaffTable.listByIds(sessions.map { it.doctorId })
         val alerts = Precautions.alerts(patients.keys)
+        val qualifications = QualificationStatuses.of(patients.keys)
         return sessions.map {
-            SessionView(it, patients.getValue(it.patientId), purposes.getValue(it.visitPurposeId), doctors.getValue(it.doctorId), alerts.getValue(it.patientId))
+            SessionView(
+                it, patients.getValue(it.patientId), purposes.getValue(it.visitPurposeId), doctors.getValue(it.doctorId), alerts.getValue(it.patientId), qualifications.getValue(it.patientId),
+            )
         }
     }
 }
