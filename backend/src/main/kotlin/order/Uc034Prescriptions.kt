@@ -36,16 +36,30 @@ data class PrescriptionInput(
     @GraphQLDescription("リフィルで使える回数（1～3）。病院が有効にしたときだけ選べる（BR-084）") val refillCount: Int? = null,
     val rps: List<PrescriptionRpInput>,
 ) : OrderInput {
-    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
-        val items = OrderRps.resolve(problems, rps.flatMap { it.items }, context.masterDate)
+    /** 薬品と、Rp ごとに頓用かどうか */
+    private class Content(val items: Map<RpItemInput, OrderedItem>, val asNeeded: List<Boolean>)
+
+    override fun checkContent(date: LocalDate, problems: Problems) {
+        content(date, problems)
+    }
+
+    private fun content(date: LocalDate, problems: Problems): Content {
+        val items = OrderRps.resolve(problems, rps.flatMap { it.items }, date)
         val usages = DosageUsageTable.listByIds(rps.mapNotNull { it.dosageUsageId })
         problems.check(rps.isNotEmpty(), "BR-078") { "Rp を一つ以上入力してください" }
         problems.check(rps.size <= 99) { "Rp は 99 までです" }
         val asNeeded = rps.map { rp -> rp.dosageUsageId?.let(usages::get)?.isAsNeeded ?: rp.isAsNeeded }
-        rps.forEachIndexed { i, rp -> checkRp(problems, "Rp ${i + 1}", rp, usages[rp.dosageUsageId], asNeeded[i], rp.items.mapNotNull(items::get), context.masterDate) }
+        rps.forEachIndexed { i, rp -> checkRp(problems, "Rp ${i + 1}", rp, usages[rp.dosageUsageId], asNeeded[i], rp.items.mapNotNull(items::get), date) }
         checkPatches(problems, rps.flatMap { rp -> rp.items.mapNotNull(items::get).map { rp to it } })
-        OrderRps.checkNarcotics(problems, items.values, context)
         checkRefill(problems, items.values)
+        return Content(items, asNeeded)
+    }
+
+    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
+        val content = content(context.masterDate, problems)
+        val items = content.items
+        val asNeeded = content.asNeeded
+        OrderRps.checkNarcotics(problems, items.values, context)
         val judgements = judgeOtcSimilars(problems, context, items, asNeeded)
         val type = typeFor(problems, context)
         val endDate = context.date?.let { start -> rps.mapNotNull { rp -> rp.days?.takeIf { it > 0 }?.let { OrderRps.lastDay(start, it, rp.intervalDays) } }.maxOrNull() }

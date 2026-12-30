@@ -197,6 +197,7 @@ class OrderSetMutation : Mutation {
             OrderSetContent.invalidCodes(input.items.map { it.itemKind to it.content }, date).flatten().distinct()
                 .forEach { add("$date に使えないコードがあります：$it") }
         }
+        validate { OrderSetApplication.check(input.items, date, this) }
     }
 
     private fun withItems(set: OrderSet, input: OrderSetInput): OrderSetWithItems {

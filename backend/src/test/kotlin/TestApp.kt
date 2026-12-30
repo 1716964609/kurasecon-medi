@@ -79,6 +79,14 @@ object TestApp {
     /** 処理の失敗を起こすため、一つの表だけを空にする */
     fun empty(table: String) = connect { it.execute("TRUNCATE $table") }
 
+    /** 検査（BR-278）ができる前に登録されたセットのように、中身を検査せずに置き換える */
+    fun replaceSetItems(institutionId: Long, orderSetId: Long, items: List<Pair<String, String>>) = connect { sql ->
+        fun quote(text: String) = "'${text.replace("'", "''")}'"
+        sql.execute("SELECT set_config('app.medical_institution_id', '$institutionId', false)")
+        sql.execute("DELETE FROM order_set_item WHERE order_set_id = $orderSetId")
+        items.forEachIndexed { i, (kind, content) -> sql.execute("INSERT INTO order_set_item (order_set_id, item_kind, content, sort_order) VALUES ($orderSetId, ${quote(kind)}, ${quote(content)}, ${i + 1})") }
+    }
+
     fun send(document: String, token: String? = null, institutionId: Long? = null): JsonNode = runBlocking {
         val response = client.post("/graphql") {
             token?.let { header("Authorization", "Bearer $it") }

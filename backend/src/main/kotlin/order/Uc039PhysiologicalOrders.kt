@@ -18,10 +18,19 @@ data class PhysiologicalOrderItemInput(@GraphQLDescription("診療行為コー�
 
 @GraphQLDescription("心電図、超音波などの生体検査")
 data class PhysiologicalOrderInput(val items: List<PhysiologicalOrderItemInput>) : OrderInput {
-    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
-        val procedures = NationalMasterLookup.proceduresOn(items.map { it.procedureCode }, context.masterDate)
+    override fun checkContent(date: LocalDate, problems: Problems) {
+        content(date, problems)
+    }
+
+    private fun content(date: LocalDate, problems: Problems): Map<String, MedicalProcedureMaster> {
+        val procedures = NationalMasterLookup.proceduresOn(items.map { it.procedureCode }, date)
         problems.check(items.isNotEmpty()) { "検査項目を一つ以上選んでください" }
-        items.filter { it.procedureCode !in procedures }.forEach { problems.add("${context.masterDate} に有効な検査項目がありません：${it.procedureCode}") }
+        items.filter { it.procedureCode !in procedures }.forEach { problems.add("$date に有効な検査項目がありません：${it.procedureCode}") }
+        return procedures
+    }
+
+    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
+        val procedures = content(context.masterDate, problems)
         return OrderPlan(OrderKind.生体検査, context.date) { orderId ->
             PhysiologicalOrderItemTable.addAll(items.map { PhysiologicalOrderItem(0, orderId, procedures.getValue(it.procedureCode).id, it.comment?.ifBlank { null }) })
         }

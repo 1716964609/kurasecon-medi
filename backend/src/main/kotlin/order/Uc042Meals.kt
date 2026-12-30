@@ -31,27 +31,41 @@ data class MealOrderInput(
 ) : OrderInput {
     override fun acceptsPlannedStay() = true
 
-    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
-        val start = context.masterDate
-        val disease = specialDietDiseaseId?.let(PatientDiseaseTable::get)
-        val diet = item(dietItemId, MealItemCategory.治療食, start)
-        val staple = item(stapleItemId, MealItemCategory.主食, start)
-        val side = item(sideItemId, MealItemCategory.副食, start)
-        val tube = item(tubeItemId, MealItemCategory.経管食, start)
-        val drink = item(drinkItemId, MealItemCategory.飲料, start)
+    /** 選んだ項目 */
+    private data class Content(val diet: MealItem?, val staple: MealItem?, val side: MealItem?, val tube: MealItem?, val drink: MealItem?)
+
+    override fun checkContent(date: LocalDate, problems: Problems) {
+        content(date, problems)
+    }
+
+    private fun content(date: LocalDate, problems: Problems): Content {
+        val diet = item(dietItemId, MealItemCategory.治療食, date)
+        val staple = item(stapleItemId, MealItemCategory.主食, date)
+        val side = item(sideItemId, MealItemCategory.副食, date)
+        val tube = item(tubeItemId, MealItemCategory.経管食, date)
+        val drink = item(drinkItemId, MealItemCategory.飲料, date)
         with(problems) {
-            check(context.hospitalization != null) { "食事は、入院中か入院予定の患者だけに出せます" }
             check(listOf(staple, side, tube, drink).any { it.isServed() }, "BR-106") { "主食、副食、経管食、飲料から一つ以上を選んでください" }
-            check((endDate == null) == (endTiming == null)) { "終了日と、最後の食事は、両方を入力してください" }
-            check(endDate == null || endTiming == null || endDate > start || (endDate == start && endTiming.ordinal >= startTiming.ordinal)) { "終わりの食事が、始まりの食事より前です" }
-            check(specialDietKind != MealOrderDetailSpecialDietKind.要嚥下調整食 || start >= SPECIAL_DIET_SPLIT_ON, "BR-107") { "「要嚥下調整食」は、$SPECIAL_DIET_SPLIT_ON 以降に始まる食事で選べます" }
-            check((specialDietKind == null) == (disease == null)) { "特別食加算の種類と、対応する傷病名は、両方を選んでください" }
-            check(disease == null || disease.patientId == context.patient.id) { "ほかの患者の傷病名です" }
             check(specialDietKind != MealOrderDetailSpecialDietKind.治療食 || diet?.isSpecialDiet == true, "BR-263") {
                 if (diet.isServed()) "治療食「${diet?.name}」は、特別食加算の対象ではありません" else "特別食加算の対象になる治療食を選んでください"
             }
             check(specialDietKind != MealOrderDetailSpecialDietKind.治療食 || !isOnlyTubeProduct, "BR-263") { "市販の流動食だけを使う食事は、特別食加算の対象ではありません" }
             check(!isOnlyTubeProduct || (tube.isServed() && !staple.isServed() && !side.isServed())) { "市販の流動食だけを使うときは、経管食を選び、主食と副食を空にしてください" }
+        }
+        return Content(diet, staple, side, tube, drink)
+    }
+
+    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
+        val start = context.masterDate
+        val disease = specialDietDiseaseId?.let(PatientDiseaseTable::get)
+        val (diet, staple, side, tube, drink) = content(start, problems)
+        with(problems) {
+            check(context.hospitalization != null) { "食事は、入院中か入院予定の患者だけに出せます" }
+            check((endDate == null) == (endTiming == null)) { "終了日と、最後の食事は、両方を入力してください" }
+            check(endDate == null || endTiming == null || endDate > start || (endDate == start && endTiming.ordinal >= startTiming.ordinal)) { "終わりの食事が、始まりの食事より前です" }
+            check(specialDietKind != MealOrderDetailSpecialDietKind.要嚥下調整食 || start >= SPECIAL_DIET_SPLIT_ON, "BR-107") { "「要嚥下調整食」は、$SPECIAL_DIET_SPLIT_ON 以降に始まる食事で選べます" }
+            check((specialDietKind == null) == (disease == null)) { "特別食加算の種類と、対応する傷病名は、両方を選んでください" }
+            check(disease == null || disease.patientId == context.patient.id) { "ほかの患者の傷病名です" }
         }
         return OrderPlan(OrderKind.食事, endDate) { orderId ->
             MealOrderDetailTable.add(

@@ -5,6 +5,7 @@ import com.expediagroup.graphql.server.operations.Mutation
 import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.Problems
 import com.sunlightjetrans.henrypoc.common.toJstDate
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.eq
 
@@ -29,12 +30,21 @@ data class InjectionInput(
     val rps: List<InjectionRpInput>,
     @GraphQLDescription("「実施済」として作るときだけ入れる（A2）") val administration: DoneAdministrationInput? = null,
 ) : OrderInput {
-    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
-        val items = OrderRps.resolve(problems, rps.flatMap { it.items }, context.masterDate)
+    override fun checkContent(date: LocalDate, problems: Problems) {
+        content(date, problems)
+    }
+
+    private fun content(date: LocalDate, problems: Problems): Map<RpItemInput, OrderedItem> {
+        val items = OrderRps.resolve(problems, rps.flatMap { it.items }, date)
         problems.check(rps.isNotEmpty()) { "Rp を一つ以上入力してください" }
         problems.check(rps.size <= 99) { "Rp は 99 までです" }
         problems.check(days in 1..999) { "期間の日数が正しくありません" }
         rps.forEachIndexed { i, rp -> checkRp(problems, "Rp ${i + 1}", rp, rp.items.mapNotNull(items::get)) }
+        return items
+    }
+
+    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
+        val items = content(context.masterDate, problems)
         OrderRps.checkNarcotics(problems, items.values, context)
         if (administration != null) checkAdministration(problems, administration, context, items.values)
         if (rps.size > 1) context.warn("目的の異なる注射は、オーダーを分けることを勧めます（BR-098）")

@@ -11,6 +11,10 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
 class Uc012OrderSetsTest : HenryTest() {
+    private companion object {
+        const val PRESCRIPTION = """{"type":"処方","input":{"dispensing":"院内","rps":[{"dosageForm":"内用","usageNote":"毎食後","days":5,"items":[{"medicineCode":"6","dose":"3"}]}]}}"""
+    }
+
     private val select = "orderSet { id name validTo } items { itemKind content }"
 
     private fun set(name: String, vararg items: Pair<String, String>) =
@@ -27,10 +31,11 @@ class Uc012OrderSetsTest : HenryTest() {
     fun `UC-012 記録、オーダー、会計項目、傷病名をセットにして、病院全体で使う`() {
         val clinic = clinic()
         clinic.admin.masters()
+        clinic.medicine("6")
         val doctor = clinic.doctor()
         val folder = doctor.mutate("registerOrderSetFolder", "name" to "かぜ", select = "id").recordId
         val input = set(
-            "架空のかぜセット", "記録" to "のどの痛みがある。", "オーダー" to """{"type":"処方","input":{"items":[{"medicineCode":"6"}]}}""",
+            "架空のかぜセット", "記録" to "のどの痛みがある。", "オーダー" to PRESCRIPTION,
             "算定項目" to """{"procedureCode":"1"}""", "傷病名" to """{"diseaseCode":"1234567"}""",
         )
         doctor.mutate("registerOrderSet", "input" to input + ("orderSetFolderId" to folder), select = select)
@@ -44,6 +49,42 @@ class Uc012OrderSetsTest : HenryTest() {
         val refusal = doctor.refused("registerOrderSet", "input" to set("誤り", "オーダー" to """{"type":"処方","input":{"items":[{"medicineCode":"9"}]}}"""), select = select)
         assertContains(refusal.reasons.single(), "使えないコードがあります：9")
         assertEquals(emptyList(), doctor.names("2026-06-15"))
+    }
+
+    @Test
+    fun `BR-278 オーダーの中身も、登録するときに検査する`() {
+        val clinic = clinic()
+        clinic.admin.masters()
+        val doctor = clinic.doctor()
+        fun refuse(content: String, kind: String = "オーダー") = doctor.refused("registerOrderSet", "input" to set("誤り", kind to content), select = select)
+        assertContains(refuse(PRESCRIPTION).reasons.single(), "使えない薬品または器材があります：6", message = "採用していない薬")
+        clinic.medicine("6")
+
+        val noUsage = refuse(PRESCRIPTION.replace(""""usageNote":"毎食後",""", ""))
+        assertRule("BR-078", noUsage)
+        assertEquals("オーダー（処方）：Rp 1：用法か、自由記載の投与方法を入力してください", noUsage.reasons.single())
+        assertRule("BR-078", refuse(PRESCRIPTION.replace(""""days":5,""", "")))
+        assertContains(refuse("""{"type":"処方","input":{"items":[{"medicineCode":"6"}]}}""").reasons.single(), "入力の形に合っていません")
+        assertContains(refuse("""{"type":"架空","input":{}}""").reasons.single(), "種類が正しくありません")
+        assertContains(refuse("""{"type":"検体検査","input":{"items":[]}}""").reasons.single(), "検査項目を一つ以上選んでください")
+        assertRule("BR-097", refuse("""{"type":"注射","input":{"rps":[{"timings":[{"timing":"朝"}],"items":[{"medicineCode":"6","dose":"1"}]}]}}"""))
+        assertContains(refuse("""{"procedureCode":"1","quantity":0}""", "算定項目").reasons.single(), "数量は 0 より大きく")
+        assertEquals(emptyList(), doctor.names("2026-06-15"))
+
+        val id = doctor.mutate("registerOrderSet", "input" to set("正しい", "オーダー" to PRESCRIPTION), select = select)["orderSet"].recordId
+        val changed = set("正しい", "オーダー" to PRESCRIPTION.replace(""""usageNote":"毎食後",""", ""))
+        assertRule("BR-078", doctor.refused("changeOrderSet", "id" to id, "effectiveFrom" to "2026-07-01", "input" to changed, select = select))
+    }
+
+    @Test
+    fun `BR-278 患者を選んでから決まることは、セットを登録するときには求めない`() {
+        val clinic = clinic()
+        clinic.admin.masters()
+        val doctor = clinic.doctor()
+        val rehabilitation = """{"type":"リハビリ","input":{"diseaseCategory":"運動器","hasPt":true,"ptContent":"架空の訓練"}}"""
+        doctor.mutate("registerOrderSet", "input" to set("架空のリハビリ", "オーダー" to rehabilitation), select = select)
+        val none = doctor.refused("registerOrderSet", "input" to set("誤り", "オーダー" to rehabilitation.replace("true", "false")), select = select)
+        assertContains(none.reasons.first(), "PT、OT、ST から一つ以上を選んでください")
     }
 
     @Test

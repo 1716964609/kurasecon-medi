@@ -72,6 +72,9 @@ class OrderPlan(val kind: OrderKind, val endDate: LocalDate? = null, val refillC
 
 /** オーダーの種類ごとの入力（NFR-041）。種類を足すと、扱いを書いていない場所がコンパイルで分かる */
 sealed interface OrderInput {
+    /** 患者がいなくても分かる検査（BR-278）。セットを登録するときにも使う */
+    fun checkContent(date: LocalDate, problems: Problems)
+
     /** 問題がなければ、書き込む内容を返す */
     fun plan(context: OrderContext, problems: Problems): OrderPlan
 

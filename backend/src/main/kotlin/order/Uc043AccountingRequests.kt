@@ -31,16 +31,24 @@ data class AccountingRequestItemInput(
 
 @GraphQLDescription("実施した処置、指導、器材など。開始日が実施日になる")
 data class AccountingRequestInput(val items: List<AccountingRequestItemInput>) : OrderInput {
-    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
-        val date = context.masterDate
-        problems.check(context.date != null, "BR-109") { "実施した日を入力してください" }
-        problems.check(date <= AppClock.today(), "BR-109") { "まだ来ていない日の実施は登録できません" }
+    override fun checkContent(date: LocalDate, problems: Problems) {
+        content(date, problems)
+    }
+
+    private fun content(date: LocalDate, problems: Problems): List<AccountingRequestItem?> {
         problems.check(items.isNotEmpty()) { "項目を一つ以上選んでください" }
         val found = AccountingRequests.resolve(items, date)
         items.zip(found).forEach { (input, item) ->
             problems.check(item != null) { "$date に使えない項目があります：${AccountingRequests.keyOf(input) ?: "項目を一つ選んでください"}" }
             problems.check(input.quantity.signum() > 0 && input.quantity.stripTrailingZeros().scale() <= 2) { "数量は 0 より大きく、小数 2 桁までにしてください" }
         }
+        return found
+    }
+
+    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
+        problems.check(context.date != null, "BR-109") { "実施した日を入力してください" }
+        problems.check(context.masterDate <= AppClock.today(), "BR-109") { "まだ来ていない日の実施は登録できません" }
+        val found = content(context.masterDate, problems)
         return OrderPlan(OrderKind.会計依頼, context.date) { orderId -> AccountingRequestItemTable.addAll(found.map { it!!.copy(orderId = orderId) }) }
     }
 }

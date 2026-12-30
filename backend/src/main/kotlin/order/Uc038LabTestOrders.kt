@@ -4,6 +4,7 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.Problems
+import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
@@ -13,14 +14,23 @@ data class LabTestOrderItemInput(val labTestId: Long, @GraphQLDescription("至�
 
 @GraphQLDescription("検体検査。開始日が採取日になる")
 data class LabTestOrderInput(val items: List<LabTestOrderItemInput>) : OrderInput {
-    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
+    override fun checkContent(date: LocalDate, problems: Problems) {
+        content(date, problems)
+    }
+
+    private fun content(date: LocalDate, problems: Problems): Map<Long, LabTestMaster> {
         val ids = items.map { it.labTestId }.distinct()
         val tests = LabTestMasterTable.listByIds(ids)
         problems.check(items.isNotEmpty()) { "検査項目を一つ以上選んでください" }
-        problems.check(ids.all { id -> tests[id]?.let { it.isOrderable && context.masterDate in Period(it.validFrom, it.validTo) } == true }) {
-            "${context.masterDate} にオーダーできない検査項目があります"
+        problems.check(ids.all { id -> tests[id]?.let { it.isOrderable && date in Period(it.validFrom, it.validTo) } == true }) {
+            "$date にオーダーできない検査項目があります"
         }
-        warnDuplicates(context, tests)
+        return tests
+    }
+
+    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
+        val ids = items.map { it.labTestId }.distinct()
+        warnDuplicates(context, content(context.masterDate, problems))
         return OrderPlan(OrderKind.検体検査, context.date) { orderId ->
             LabTestOrderItemTable.addAll(ids.map { id -> LabTestOrderItem(0, orderId, id, items.any { it.labTestId == id && it.isUrgent }) })
         }

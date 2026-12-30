@@ -4,6 +4,7 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.sunlightjetrans.henrypoc.common.Problems
 import java.math.BigDecimal
+import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.inList
 
 @GraphQLDescription("照射。装置ごとに 1 件ずつ出す（BR-101）")
@@ -19,18 +20,29 @@ data class ImagingOrderInput(
     @GraphQLDescription("造影剤の量（院内の単位）") val contrastQuantity: BigDecimal? = null,
     @GraphQLDescription("補足") val supplement: String? = null,
 ) : OrderInput {
-    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
-        val date = context.masterDate
+    /** 装置、部位、方向、枚数 */
+    private data class Content(val device: ImagingDevice, val part: ImagingOption, val directions: List<String>, val count: Int?)
+
+    override fun checkContent(date: LocalDate, problems: Problems) {
+        content(date, problems)
+    }
+
+    private fun content(date: LocalDate, problems: Problems): Content {
         val device = imagingDeviceMaster.requireUsable(imagingDeviceId, date)
         val part = imagingOptionMaster.requireUsable(bodyPartOptionId, date)
         problems.check(part.kind == ImagingOptionKind.部位) { "「${part.name}」は部位ではありません" }
         problems.check(part.method == null || part.method == device.method) { "部位「${part.name}」は、${device.method}では選べません" }
         val chosen = directions.map { it.trim() }.distinct()
-        checkDirections(problems, chosen, device, context)
+        checkDirections(problems, chosen, device, date)
         val count = checkCount(problems, chosen.size, device)
         if (part.hasLaterality) problems.check(laterality != null, "BR-257") { "「${part.name}」は、右、左、両側のどれかを選んでください" }
         else problems.check(laterality == null, "BR-257") { "「${part.name}」には左右がありません" }
-        checkContrast(problems, device, context)
+        checkContrast(problems, device, date)
+        return Content(device, part, chosen, count)
+    }
+
+    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
+        val (device, part, chosen, count) = content(context.masterDate, problems)
         return OrderPlan(OrderKind.照射, context.date) { orderId ->
             ImagingOrderDetailTable.add(
                 ImagingOrderDetail(
@@ -41,9 +53,9 @@ data class ImagingOrderInput(
         }
     }
 
-    private fun checkDirections(problems: Problems, chosen: List<String>, device: ImagingDevice, context: OrderContext) {
+    private fun checkDirections(problems: Problems, chosen: List<String>, device: ImagingDevice, date: LocalDate) {
         if (chosen.isEmpty()) return
-        val usable = imagingOptionMaster.list(context.masterDate, false).filter { it.kind == ImagingOptionKind.方向 && (it.method == null || it.method == device.method) }.map { it.name }
+        val usable = imagingOptionMaster.list(date, false).filter { it.kind == ImagingOptionKind.方向 && (it.method == null || it.method == device.method) }.map { it.name }
         val unknown = chosen - usable.toSet()
         problems.check(unknown.isEmpty()) { "選べない方向です：${unknown.joinToString("、")}" }
         problems.check(chosen.joinToString("、").length <= MAX_DIRECTIONS) { "方向が多すぎます" }
@@ -61,7 +73,7 @@ data class ImagingOrderInput(
         return count
     }
 
-    private fun checkContrast(problems: Problems, device: ImagingDevice, context: OrderContext) {
+    private fun checkContrast(problems: Problems, device: ImagingDevice, date: LocalDate) {
         val hasMedicine = contrastMedicineId != null
         when {
             device.method == ImagingDeviceMethod.造影剤使用撮影 -> {
@@ -79,7 +91,7 @@ data class ImagingOrderInput(
         problems.check(contrastQuantity == null || (contrastQuantity.signum() > 0 && contrastQuantity <= MAX_QUANTITY && contrastQuantity.stripTrailingZeros().scale() <= 3), "BR-258") {
             "造影剤の量は 0 より大きく、小数第 3 位までにしてください"
         }
-        val medicine = contrastMedicineId?.let { facilityMedicineMaster.requireUsable(it, context.masterDate) } ?: return
+        val medicine = contrastMedicineId?.let { facilityMedicineMaster.requireUsable(it, date) } ?: return
         problems.check(medicine.bloodKind == null, "BR-258") { "「${medicine.name}」は血液製剤なので、造影剤に選べません" }
     }
 

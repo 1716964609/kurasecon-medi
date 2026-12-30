@@ -55,6 +55,13 @@ data class RehabilitationInput(
     val previousAdmissionDate: LocalDate? = null,
     @GraphQLDescription("転院前のリハビリを引き継ぐか") val isTransferredIn: Boolean = false,
 ) : OrderInput {
+    override fun checkContent(date: LocalDate, problems: Problems) {
+        problems.check(hasPt || hasOt || hasSt) { "PT、OT、ST から一つ以上を選んでください" }
+        for ((name, isChosen, text) in listOf(Triple("PT", hasPt, ptContent), Triple("OT", hasOt, otContent), Triple("ST", hasSt, stContent))) {
+            problems.check(isChosen || text.isNullOrBlank()) { "$name の内容を書くときは、$name を選んでください" }
+        }
+    }
+
     override fun plan(context: OrderContext, problems: Problems): OrderPlan {
         val detail = detail(context.patient.id, context.hospitalization, context.masterDate, problems)
         return OrderPlan(OrderKind.リハビリ, endDate) {
@@ -68,10 +75,7 @@ data class RehabilitationInput(
     fun detail(patientId: Long, stay: Hospitalization?, startDate: LocalDate, problems: Problems): RehabilitationOrderDetail {
         val disease = PatientDiseaseTable.get(patientDiseaseId)
         problems.check(disease.patientId == patientId) { "ほかの患者の傷病名です" }
-        problems.check(hasPt || hasOt || hasSt) { "PT、OT、ST から一つ以上を選んでください" }
-        for ((name, isChosen, text) in listOf(Triple("PT", hasPt, ptContent), Triple("OT", hasOt, otContent), Triple("ST", hasSt, stContent))) {
-            problems.check(isChosen || text.isNullOrBlank()) { "$name の内容を書くときは、$name を選んでください" }
-        }
+        checkContent(startDate, problems)
         problems.check(startDateForLimit <= startDate) { "起算日が、オーダーの開始日より後です" }
         problems.check(endDate == null || endDate >= startDate) { "終了日が、開始日より前です" }
         val plain = RehabilitationOrderDetail(

@@ -4,6 +4,7 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.Problems
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.karte.ClinicalDocument
 import com.sunlightjetrans.henrypoc.karte.DiseaseInput
@@ -17,6 +18,7 @@ import com.sunlightjetrans.henrypoc.karte.PatientDiseaseScope
 import java.time.LocalDate
 import kotlin.reflect.KClass
 import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ObjectNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
 @GraphQLDescription("展開したセットの 1 項目")
@@ -84,10 +86,36 @@ object OrderSetApplication {
     }
 
     /** {"type":"処方","input":{そのオーダーの入力}} */
-    private fun orderInput(content: String): OrderInput {
+    private fun orderInput(content: String): OrderInput = orderInput(content) { _, input -> input }
+
+    private fun orderInput(content: String, complete: (OrderKind, JsonNode) -> JsonNode): OrderInput {
         val node = OrderSetContent.parse(content)
         val input = node["input"]?.takeIf { it.isObject } ?: reject("セットのオーダーに内容がありません")
-        return read(input, OrderSetContent.kindOf(node)?.inputType() ?: reject("セットのオーダーの種類が正しくありません"))
+        val kind = OrderSetContent.kindOf(node) ?: reject("セットのオーダーの種類が正しくありません")
+        return read(complete(kind, input), kind.inputType())
+    }
+
+    /** BR-278：セットを登録するときの検査。患者を選んでから決まることは調べない */
+    fun check(items: List<OrderSetItemInput>, date: LocalDate, problems: Problems) {
+        for (item in items.filter { it.itemKind == OrderSetItemItemKind.オーダー }) {
+            val kind = OrderSetContent.kindOf(OrderSetContent.parse(item.content))
+            check("オーダー（${kind ?: "種類の誤り"}）", orderInput(item.content) { type, input -> withPatientFields(type, input, date) }, date, problems)
+        }
+        val requested = items.filter { it.itemKind == OrderSetItemItemKind.算定項目 }.map { AccountingRequests.parse(it.content) }
+        if (requested.isNotEmpty()) check("算定項目", AccountingRequestInput(requested), date, problems)
+    }
+
+    private fun check(label: String, input: OrderInput, date: LocalDate, problems: Problems) =
+        Problems().also { input.checkContent(date, it) }.forEachReason { reason, rule -> problems.add("$label：$reason", rule) }
+
+    /** 患者ごとに違うので、セットに書いてなくてもよい必須の項目。形を確かめるためだけに、仮の値を入れる */
+    private fun withPatientFields(kind: OrderKind, input: JsonNode, date: LocalDate): JsonNode {
+        val fields = when (kind) {
+            OrderKind.リハビリ -> mapOf("patientDiseaseId" to "0", "startDateForLimit" to "$date", "startReason" to RehabilitationOrderDetailStartReason.entries.first().name)
+            OrderKind.輸血 -> mapOf("scheduledTime" to "00:00", "isBloodTypeConfirmed" to "false")
+            else -> return input
+        }
+        return (input.deepCopy() as ObjectNode).also { copy -> fields.filterKeys { copy[it] == null || copy[it].isNull }.forEach { (name, value) -> copy.put(name, value) } }
     }
 
     private fun OrderKind.inputType(): KClass<out OrderInput> = when (this) {

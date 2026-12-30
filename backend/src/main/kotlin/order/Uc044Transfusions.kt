@@ -11,6 +11,7 @@ import com.sunlightjetrans.henrypoc.karte.PatientFile
 import com.sunlightjetrans.henrypoc.karte.PatientFileTable
 import com.sunlightjetrans.henrypoc.karte.PatientTable
 import com.sunlightjetrans.henrypoc.karte.SessionStatus
+import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -27,13 +28,22 @@ data class TransfusionInput(
     @GraphQLDescription("保存した同意書") val consentFileId: Long? = null,
     @GraphQLDescription("緊急の理由。緊急のときに入れる（A2）") val emergencyReason: String? = null,
 ) : OrderInput {
-    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
-        val isEmergency = emergencyReason != null
-        val product = facilityMedicineMaster.requireUsable(facilityMedicineId, context.masterDate)
+    override fun checkContent(date: LocalDate, problems: Problems) {
+        product(date, problems)
+    }
+
+    private fun product(date: LocalDate, problems: Problems): FacilityMedicine {
+        val product = facilityMedicineMaster.requireUsable(facilityMedicineId, date)
         val unitsPerBag = product.bloodUnitsPerBag ?: reject("「${product.name}」は血液製剤ではありません。採用薬の血液製剤から選んでください")
-        problems.check(context.session == null || context.session.status == SessionStatus.診察中) { "外来の輸血は、診察中の患者だけに出せます" }
         problems.check(units in 1..99) { "単位数は 1 から 99 までです" }
         problems.check(units % unitsPerBag == 0, "BR-264") { "「${product.name}」は 1 袋が $unitsPerBag 単位です。単位数は $unitsPerBag の倍数にしてください" }
+        return product
+    }
+
+    override fun plan(context: OrderContext, problems: Problems): OrderPlan {
+        val isEmergency = emergencyReason != null
+        val product = product(context.masterDate, problems)
+        problems.check(context.session == null || context.session.status == SessionStatus.診察中) { "外来の輸血は、診察中の患者だけに出せます" }
         problems.check(context.date != null && isTimeOfDay(scheduledTime)) { "予定日と、「09:00」の形の予定時刻を入力してください" }
         problems.check(!isEmergency || emergencyReason.isNotBlank()) { "緊急の理由を入力してください" }
         problems.check(consentFileId == null || PatientFileTable.get(consentFileId).patientId == context.patient.id) { "ほかの患者の同意書です" }

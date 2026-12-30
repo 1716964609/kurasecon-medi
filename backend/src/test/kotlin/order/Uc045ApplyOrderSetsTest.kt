@@ -6,6 +6,7 @@ import com.sunlightjetrans.henrypoc.Masters
 import com.sunlightjetrans.henrypoc.Masters.disease
 import com.sunlightjetrans.henrypoc.Masters.medicine
 import com.sunlightjetrans.henrypoc.Masters.procedure
+import com.sunlightjetrans.henrypoc.TestApp
 import com.sunlightjetrans.henrypoc.User
 import com.sunlightjetrans.henrypoc.recordId
 import com.sunlightjetrans.henrypoc.rows
@@ -130,7 +131,7 @@ class Uc045ApplyOrderSetsTest : HenryTest() {
             order("輸血", """{"facilityMedicineId":$injected,"units":2,"scheduledTime":"10:00","isBloodTypeConfirmed":true}""") to "輸血：架空の補液、2 単位",
             order("架空の種類", "{}") to "オーダー",
         )
-        val set = set(contents.map { it.first })
+        val set = set().also { TestApp.replaceSetItems(clinic.id, it, contents.map { item -> item.first }) }
         val names = contents.map { it.second as String? }
         assertEquals(names, doctor.query("expandOrderSet", "orderSetId" to set, select = "items { displayName }")["items"].texts("displayName"))
         val listed = doctor.query("orderSets", select = "items { __typename content displayName }")[0]["items"]

@@ -288,7 +288,7 @@ class QueryCountTest : HenryTest() {
             "items" to (1..count).flatMap {
                 listOf(
                     "算定項目" to """{"procedureCode":"$it"}""", "傷病名" to """{"diseaseCode":"999900$it"}""", "オーダー" to """{"type":"検体検査","input":{"items":[{"labTestId":${tests[it - 1]}}]}}""",
-                    "オーダー" to """{"type":"処方","input":{"rps":[{"items":[{"medicineCode":"$it"},{"facilityMedicineId":${medicines[it - 1]}}]}]}}""",
+                    "オーダー" to """{"type":"処方","input":{"dispensing":"院内","rps":[{"dosageForm":"内用","usageNote":"毎食後","days":5,"items":[{"medicineCode":"$it","dose":"1"},{"facilityMedicineId":${medicines[it - 1]},"dose":"1"}]}]}}""",
                 ).map { (kind, content) -> mapOf("itemKind" to kind, "content" to content) }
             },
         )
