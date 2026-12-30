@@ -44,6 +44,7 @@ class Uc005OrderCostRulesTest : HenryTest() {
         fun names(kind: String) = admin.query("orderCostConditions", "orderKind" to kind, select = "name values").texts("name")
         assertEquals(listOf<String?>("撮影の方法", "部位の区分", "デジタル", "装置の性能", "造影", "造影の方法", "施設基準"), names("照射"))
         assertEquals(listOf<String?>("製剤の種類", "施設基準"), names("輸血"))
+        assertEquals(listOf<String?>("疾患別の区分", "区分番号", "加算", "加算の起算日の種別", "急性期の状態", "施設基準"), names("リハビリ"))
         for (wrong in listOf("製剤の種類=血漿", "撮影の方法=知らない方法", "撮影の方法>=1", "条件ではない文", " ")) assertRule("BR-265", admin.refuse(rule(revision, "requirement" to wrong)))
         for (right in listOf("撮影の方法=CT|MRI\n造影=あり", "撮影の方法=CT\n装置の性能=16 列以上 64 列未満\n施設基準=架空の届出")) admin.register(rule(revision, "requirement" to right))
     }
@@ -58,6 +59,23 @@ class Uc005OrderCostRulesTest : HenryTest() {
         assertRule("BR-265", admin.refuse(rule(revision, "quantityBasis" to "輸血量の残り")))
         admin.register(rule(revision, *blood, "role" to "輸血料", "quantityBasis" to "輸血量の最初の200mL"))
         admin.register(rule(revision, *blood, "role" to "輸血料", "quantityBasis" to "輸血量の残り", "procedureCode" to "2"))
+    }
+
+    @Test
+    fun `BR-269 リハビリでは、加算は行為を、コメントは選択式コメントを指し、次の版にも複製される`() {
+        val admin = clinic().admin
+        val revision = Masters.register(admin, "2026-06-01", "procedures" to listOf(procedure("1")), "comments" to listOf(mapOf("code" to "91", "text" to "架空の発症年月日", "needsValue" to true)))
+        val addition = arrayOf<Pair<String, Any?>>("orderKind" to "リハビリ", "requirement" to "疾患別の区分=脳血管\n加算=早期（1～3 日）", "role" to "リハビリの加算", "quantityBasis" to "単位数")
+        val comment = arrayOf<Pair<String, Any?>>("orderKind" to "リハビリ", "requirement" to "加算=初期\n加算の起算日の種別=発症日", "role" to "起算日のコメント", "quantityBasis" to "1回", "procedureCode" to null, "commentCode" to "91")
+        for (wrong in listOf(rule(revision, *addition, "quantityBasis" to "1回"), rule(revision, *addition, "commentCode" to "91"), rule(revision, *addition, "requirement" to "加算=早期"), rule(revision, *comment, "procedureCode" to "1"), rule(revision, "role" to "リハビリの加算"))) {
+            assertRule("BR-265", admin.refuse(wrong))
+        }
+        assertContains(admin.refuse(rule(revision, *comment, "commentCode" to "92")).reasons.single(), "コメントのコードがマスターにありません")
+        admin.register(rule(revision, *addition))
+        admin.register(rule(revision, *comment))
+        assertContains(admin.refuse(rule(revision, *comment)).reasons.single(), "重複")
+        val next = Masters.register(admin, "2027-06-01", "procedures" to listOf(procedure("1", points = 120)))
+        assertEquals(2, admin.mutate("copyCalculationRules", "fromRevisionId" to revision, "toRevisionId" to next, select = "copiedOrderCosts")["copiedOrderCosts"].asInt())
     }
 
     @Test

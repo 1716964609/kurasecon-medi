@@ -627,7 +627,7 @@ Henry を使う職員（ユーザー）。
 
 ### ORDER_COST_RULE ※
 
-オーダーの内容と診療行為の対応。診療行為のコードを持たない照射と輸血の費用を、データで決める。
+オーダーの内容と診療行為の対応。診療行為のコードを持たない照射と輸血の費用と、リハビリの加算と選択式コメントを、データで決める。
 
 所管：レセコン。書き込み：UC-005。読み取り：UC-058、UC-064。
 
@@ -635,15 +635,17 @@ Henry を使う職員（ユーザー）。
 |---|---|---|---|---|
 | id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
 | score_table_revision_id | 改定の版 | Long | 19 | Not Null, Foreign Key (SCORE_TABLE_REVISION.id) |
-| order_kind | オーダーの種類 | String | 20 | Not Null, Values: 照射, 輸血 |
+| order_kind | オーダーの種類 | String | 20 | Not Null, Values: 照射, 輸血, リハビリ |
 | requirement | 当てはまる条件。「名前=値」を 1 行に一つ書き、すべてを満たすときに当てはまる | String | 1000 | Not Null |
-| medical_procedure_master_id | 算定する行為 | Long | 19 | Not Null, Foreign Key (MEDICAL_PROCEDURE_MASTER.id) |
-| role | 費用の中での役割。割合を掛ける相手と、月 1 回の相手を見分ける | String | 30 | Not Null, Values: 透視診断, 写真診断, 撮影, 造影剤注入手技, 造影剤使用加算, 電子画像管理加算, コンピューター断層診断, 輸血料 |
-| quantity_basis | 数量の求め方 | String | 20 | Not Null, Values: 1回, 枚数, 輸血量の最初の200mL, 輸血量の残り |
+| medical_procedure_master_id | 算定する行為。コメントを付ける役割では空 | Long | 19 | Optional, Foreign Key (MEDICAL_PROCEDURE_MASTER.id) |
+| comment_master_id | 付ける選択式コメント。行為を算定する役割では空 ※ | Long | 19 | Optional, Foreign Key (COMMENT_MASTER.id) |
+| role | 費用の中での役割。割合を掛ける相手と、月 1 回の相手を見分ける | String | 30 | Not Null, Values: 透視診断, 写真診断, 撮影, 造影剤注入手技, 造影剤使用加算, 電子画像管理加算, コンピューター断層診断, 輸血料, リハビリの加算, 起算日のコメント, 状態のコメント |
+| quantity_basis | 数量の求め方 | String | 20 | Not Null, Values: 1回, 枚数, 輸血量の最初の200mL, 輸血量の残り, 単位数 |
 | source | 根拠（区分番号、通知の項目） | String | 500 | Not Null |
 
 #### Constraints
 
+- 診療行為とコメントの、どちらか一つだけを持つ
 - 条件に使える名前は `docs/score-references.md` の第 2 節にあるものだけとする
 - 確定した版の対応は変えられない（BR-017）
 

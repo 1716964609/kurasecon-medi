@@ -481,7 +481,8 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         for (source in sources.sources.filter { it.order.kind in WITHOUT_CODE }) {
             val sync = synced[source.key] ?: continue
             if (source.drafts.isEmpty() && sync.invocation.id !in withUnits) source.missing.forEach { add(YELLOW to it) }
-            if (sync.openConflict == null && sync.resolution != CostSyncConflictResolution.取り込まない) {
+            // リハビリは、単位数の違いと合わせて、後で比べる
+            if (source.order.kind != OrderKind.リハビリ && sync.openConflict == null && sync.resolution != CostSyncConflictResolution.取り込まない) {
                 changedCost(source.order, source.drafts, units.filter { it.unit.costInvocationId == sync.invocation.id })?.let { add(YELLOW to it) }
             }
         }
@@ -506,9 +507,13 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
                 order.status in Orders.CLOSED -> if (hasUnits) add(YELLOW to "取り込んだ後に、${order.kind}のオーダーが取り消されています（BR-178）")
                 key !in current -> if (hasUnits) add(YELLOW to "取り込んだ後に、${order.kind}の日付か実施の記録が変わっています（BR-178）")
                 order.kind == OrderKind.リハビリ -> {
-                    val expected = current.getValue(key).drafts.flatMap { it.items }.fold(BigDecimal.ZERO) { sum, it -> sum + it.quantity }
-                    val billed = units.filter { it.unit.costInvocationId == source.invocation.id }.flatMap { it.items }.filter { it.origin == CalculationItemOrigin.取り込み }.fold(BigDecimal.ZERO) { sum, it -> sum + it.quantity }
-                    if (expected.compareTo(billed) != 0) add(YELLOW to "リハビリの単位数が、記録では ${expected.toLong()}、カレンダーでは ${billed.toLong()} です（BR-178）")
+                    val drafts = current.getValue(key).drafts
+                    val own = units.filter { it.unit.costInvocationId == source.invocation.id }
+                    fun unitsOf(items: List<CalculationItem>) = items.filter { it.commentMasterId == null && it.medicalProcedureMasterId !in sources.rehabilitationAdditions }.fold(BigDecimal.ZERO) { sum, it -> sum + it.quantity }
+                    val expected = unitsOf(drafts.flatMap { it.items })
+                    val billed = unitsOf(own.flatMap { it.items }.filter { it.origin == CalculationItemOrigin.取り込み })
+                    if (expected.compareTo(billed) == 0) changedCost(order, drafts, own)?.takeIf { hasUnits }?.let { add(YELLOW to "$it（BR-178）") }
+                    else add(YELLOW to "リハビリの単位数が、記録では ${expected.toLong()}、カレンダーでは ${billed.toLong()} です（BR-178）")
                 }
                 changedAt != null -> add(YELLOW to "取り込んだ後に、${order.kind}のオーダーが変わっています（${changedAt.atZoneSameInstant(JST).format(CHANGED_AT)}、BR-178）")
             }

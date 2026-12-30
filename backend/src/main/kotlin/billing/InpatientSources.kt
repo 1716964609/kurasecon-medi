@@ -19,6 +19,7 @@ import com.sunlightjetrans.henrypoc.order.OrderView
 import com.sunlightjetrans.henrypoc.order.OrderViews
 import com.sunlightjetrans.henrypoc.order.Orders
 import com.sunlightjetrans.henrypoc.order.Prescription
+import com.sunlightjetrans.henrypoc.order.RehabilitationContent
 import com.sunlightjetrans.henrypoc.order.RehabilitationRecord
 import com.sunlightjetrans.henrypoc.order.RehabilitationRecordTable
 import com.sunlightjetrans.henrypoc.order.Task
@@ -55,6 +56,7 @@ class InpatientSource(val key: SourceKey, val order: Order, val drafts: List<Uni
  * 処方と会計依頼は開始日、検査と照射は部門で実施した日、注射とリハビリは実施の記録の日に計上する。
  */
 class InpatientSources(private val stay: Hospitalization, private val date: LocalDate, private val catalog: MasterCatalog, patient: Patient, notations: Set<String>) {
+    private val rehabilitationCosts = RehabilitationCosts(catalog, date, notations)
     private val costs = OrderCosts(catalog, date, patient) { notations }
     private val from = date.atJst()
     private val until = date.plusDays(1).atJst()
@@ -100,24 +102,28 @@ class InpatientSources(private val stay: Hospitalization, private val date: Loca
     private val costOf: Map<Long, OrderCost> = costs.of(views)
 
     /** 薬の単位の違いなど、職員が確かめること */
-    val notes: List<String> = costOf.values.flatMap { it.notes }.distinct()
-    val infos: List<String> = costOf.values.flatMap { it.infos }.distinct()
+    val notes: List<String> get() = (costOf.values.flatMap { it.notes } + rehabilitationCosts.notes).distinct()
+    val infos: List<String> get() = (costOf.values.flatMap { it.infos } + rehabilitationCosts.infos).distinct()
+
+    /** リハビリの加算の行為。単位数を比べるときに除く */
+    val rehabilitationAdditions: Set<Long> get() = rehabilitationCosts.additionIds
 
     val sources: List<InpatientSource> = run {
+        val contents = views.mapNotNull { view -> (view.content as? RehabilitationContent)?.let { view.order.id to it } }.toMap()
         val injections = costs.ofAdministrations(views.filter { it.order.kind == OrderKind.注射 })
         oneDay.map { InpatientSource(SourceKey(CostInvocationSourceKind.オーダー, it.id), it, costOf.getValue(it.id).units, costOf.getValue(it.id).missing) } +
             administrations.mapNotNull { given -> given.task.orderRpId?.let { InpatientSource(SourceKey(CostInvocationSourceKind.実施記録, given.record.id), given.order, listOf(injections.getValue(it))) } } +
-            rehabilitations.map { (order, records) -> InpatientSource(SourceKey(CostInvocationSourceKind.オーダー, order.id), order, rehabilitationDrafts(records), costOf.getValue(order.id).missing) }
+            rehabilitations.map { (order, records) -> InpatientSource(SourceKey(CostInvocationSourceKind.オーダー, order.id), order, rehabilitationDrafts(contents.getValue(order.id), records), costOf.getValue(order.id).missing) }
     }.map { source -> InpatientSource(source.key, source.order, source.drafts.map { draft -> draft.copy(items = draft.items.map { it.copy(specialCharge = null) }) }, source.missing) }
 
-    /** 費用ごとに、その日の単位数を合計する */
-    private fun rehabilitationDrafts(records: List<RehabilitationRecord>): List<UnitDraft> {
+    /** 費用ごとに、その日の単位数を合計し、加算とコメントを同じ算定単位に付ける（BR-269） */
+    private fun rehabilitationDrafts(content: RehabilitationContent, records: List<RehabilitationRecord>): List<UnitDraft> {
         val masters = MedicalProcedureMasterTable.listByIds(records.mapNotNull { it.medicalProcedureMasterId })
         val current = catalog.proceduresOn(masters.values.map { it.code }, date)
         return records.filter { it.medicalProcedureMasterId != null }.groupBy { masters.getValue(it.medicalProcedureMasterId!!).code }.map { (code, all) ->
             val procedure = current[code] ?: masters.values.first { it.code == code }
             val item = CalculationItem(calculationUnitId = 0, medicalProcedureMasterId = procedure.id, quantity = BigDecimal(all.sumOf { it.units }), isBroughtIn = false, origin = CalculationItemOrigin.取り込み)
-            UnitDraft(Categories.of(procedure.categoryCode), 1, listOf(item))
+            UnitDraft(Categories.of(procedure.categoryCode), 1, listOf(item) + rehabilitationCosts.additionsTo(procedure, item.quantity, content))
         }
     }
 

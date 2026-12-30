@@ -17,7 +17,7 @@ const val CALENDAR = "calendar { id yearMonth isLocked } rows { unit { id points
 
 const val INPATIENT_INVOICE = "invoice { amount balance invoice { id status issuedOn totalPoints insuranceAmount mealAmount privateAmount overriddenAmount } } burdens { totalPoints insuranceBurden mealBurden privateBurden }"
 
-/** [hasOrderCosts] なら、照射と輸血の対応も登録する。架空の点数表とルールを持つ病院の入院。点数と薬価は、すべて架空の値。食事の金額だけは C-035 の値 */
+/** [hasOrderCosts] なら、照射、輸血、リハビリの対応も登録する。架空の点数表とルールを持つ病院の入院。点数と薬価は、すべて架空の値。食事の金額だけは C-035 の値 */
 class InpatientScene(private val test: HenryTest, hasOrderCosts: Boolean = false, extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) {
     val clinic: Clinic = test.clinic()
     val clerk: User = clinic.admin
@@ -35,6 +35,7 @@ class InpatientScene(private val test: HenryTest, hasOrderCosts: Boolean = false
             ) + if (hasOrderCosts) OrderCostMasters.procedures else emptyList(),
             "medicines" to listOf(medicine("1", price = "16.50"), medicine("9", price = "16.50", form = "注射")),
             "diseases" to listOf(disease("1", "架空の骨折")),
+            "comments" to if (hasOrderCosts) OrderCostMasters.comments else null,
         )
         fun rule(code: String, type: String, vararg more: Pair<String, Any?>) = OutpatientScene.rule(revision, code, type, *more)
         val rules = listOf(

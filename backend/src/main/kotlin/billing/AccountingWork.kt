@@ -164,10 +164,10 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         return Calculated(units, masters, present, engine)
     }
 
-    /** 照射と輸血の費用が、いまの記録から求めたものと違うか。ほかのオーダーと合わせて数えるので、後から実施した分で変わることがある */
+    /** 照射、輸血、リハビリの費用が、いまの記録から求めたものと違うか。照射と輸血はほかのオーダーと合わせて数えるので、後から実施した分で変わることがある */
     protected fun changedCost(order: Order, expected: List<UnitDraft>, billed: List<UnitWithItems>): String? {
-        if (order.kind != OrderKind.照射 && order.kind != OrderKind.輸血) return null
-        fun contentOf(items: List<CalculationItem>) = items.filter { it.origin == CalculationItemOrigin.取り込み }.map { listOf(sourceOf(it), it.quantity.stripTrailingZeros(), it.ratePercent) }.groupingBy { it }.eachCount()
+        if (order.kind !in WITHOUT_CODE) return null
+        fun contentOf(items: List<CalculationItem>) = items.filter { it.origin == CalculationItemOrigin.取り込み }.map { listOf(sourceOf(it), it.quantity.stripTrailingZeros(), it.ratePercent, it.commentValue) }.groupingBy { it }.eachCount()
         if (contentOf(expected.flatMap { it.items }) == contentOf(billed.flatMap { it.items })) return null
         return "${order.kind}のオーダーの費用が、いまの実施の内容から求めたものと違います。取り込み直すか、確かめてください（オーダー ${order.id}）"
     }

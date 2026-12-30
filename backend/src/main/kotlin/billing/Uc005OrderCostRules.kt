@@ -13,16 +13,20 @@ import com.sunlightjetrans.henrypoc.order.ImagingOrderDetailContrastMethod
 import com.sunlightjetrans.henrypoc.order.ImagingPerformances
 import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
 import com.sunlightjetrans.henrypoc.order.NationalMasterLookup
+import com.sunlightjetrans.henrypoc.order.RehabilitationAcutePeriodState
+import com.sunlightjetrans.henrypoc.order.RehabilitationOrderDetailDiseaseCategory
+import com.sunlightjetrans.henrypoc.order.RehabilitationOrderDetailStartReason
 import org.jetbrains.exposed.v1.core.eq
 
 data class OrderCostRuleInput(
     val scoreTableRevisionId: Long,
     val orderKind: OrderCostRuleOrderKind,
     @GraphQLDescription("当てはまる条件。「名前=値」を 1 行に一つ書く（例：「撮影の方法=単純撮影」）。使える名前と値は orderCostConditions で分かる") val requirement: String,
-    @GraphQLDescription("算定する行為のコード") val procedureCode: String,
+    @GraphQLDescription("算定する行為のコード。コメントを付ける役割では入れない") val procedureCode: String? = null,
     val role: OrderCostRuleRole,
     val quantityBasis: OrderCostRuleQuantityBasis,
     @GraphQLDescription("根拠（区分番号、通知の項目）") val source: String,
+    @GraphQLDescription("付ける選択式コメントのコード。リハビリの、コメントを付ける役割だけで使う") val commentCode: String? = null,
 )
 
 data class OrderCostCondition(val name: String, @GraphQLDescription("使える値。空なら、自由に書ける") val values: List<String>)
@@ -36,6 +40,11 @@ object OrderCostConditions {
     const val CONTRAST = "造影"
     const val CONTRAST_METHOD = "造影の方法"
     const val BLOOD_KIND = "製剤の種類"
+    const val DISEASE_CATEGORY = "疾患別の区分"
+    const val SECTION = "区分番号"
+    const val ADDITION = "加算"
+    const val START_REASON = "加算の起算日の種別"
+    const val ACUTE_STATE = "急性期の状態"
     const val FACILITY_STANDARD = "施設基準"
 
     private val FACILITY = OrderCostCondition(FACILITY_STANDARD, emptyList())
@@ -47,6 +56,10 @@ object OrderCostConditions {
             OrderCostCondition(CONTRAST_METHOD, ImagingOrderDetailContrastMethod.entries.map { it.name }), FACILITY,
         )
         OrderCostRuleOrderKind.輸血 -> listOf(OrderCostCondition(BLOOD_KIND, FacilityMedicineBloodKind.entries.map { it.name }), FACILITY)
+        OrderCostRuleOrderKind.リハビリ -> listOf(
+            OrderCostCondition(DISEASE_CATEGORY, RehabilitationOrderDetailDiseaseCategory.entries.map { it.name }), OrderCostCondition(SECTION, emptyList()), OrderCostCondition(ADDITION, RehabilitationCosts.ADDITIONS),
+            OrderCostCondition(START_REASON, RehabilitationOrderDetailStartReason.entries.map { it.name }), OrderCostCondition(ACUTE_STATE, RehabilitationAcutePeriodState.entries.map { it.name }), FACILITY,
+        )
     }
 
     /** 値の書き間違いは、ずっと当てはまらない対応になるので、登録するときに断る */
@@ -70,20 +83,26 @@ object OrderCostRules {
 
     fun checked(input: OrderCostRuleInput, id: Long): OrderCostRule {
         val revision = RuleBook.openRevision(input.scoreTableRevisionId)
-        val procedure = procedureAt(input.procedureCode, revision.effectiveFrom)
+        val procedure = input.procedureCode?.let { procedureAt(it, revision.effectiveFrom) }
+        val comment = input.commentCode?.let { code -> CommentMasterTable.list { CommentMasterTable.code eq code }.singleOrNull() }
         val requirement = input.requirement.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
         val problems = Problems()
         with(problems) {
-            check(procedure != null) { "この版にないコードです：${input.procedureCode}" }
+            if (input.role.isComment) {
+                check(input.procedureCode == null, "BR-265") { "役割「${input.role}」では、行為ではなくコメントのコードを入力してください" }
+                check(comment != null) { "コメントのコードがマスターにありません：${input.commentCode.orEmpty()}" }
+            } else {
+                check(input.commentCode == null, "BR-265") { "役割「${input.role}」では、コメントのコードを入力できません" }
+                check(procedure != null) { "この版にないコードです：${input.procedureCode.orEmpty()}" }
+            }
             check(requirement.isNotEmpty(), "BR-265") { "当てはまる条件を入力してください" }
             OrderCostConditions.problemsIn(input.orderKind, requirement).forEach { add(it, "BR-265") }
-            val isTransfusion = input.orderKind == OrderCostRuleOrderKind.輸血
-            check((input.role == OrderCostRuleRole.輸血料) == isTransfusion, "BR-265") { "「${input.orderKind}」のオーダーでは、役割「${input.role}」を使えません" }
-            check((input.quantityBasis in TRANSFUSION_BASES) == isTransfusion, "BR-265") { "「${input.orderKind}」のオーダーでは、数量「${input.quantityBasis}」を使えません" }
+            check(input.role in rolesOf(input.orderKind), "BR-265") { "「${input.orderKind}」のオーダーでは、役割「${input.role}」を使えません" }
+            check(input.quantityBasis in basesOf(input.orderKind, input.role), "BR-265") { "「${input.orderKind}」のオーダーの「${input.role}」では、数量「${input.quantityBasis}」を使えません" }
             check(input.source.isNotBlank()) { "根拠を入力してください" }
         }
         problems.throwIfAny()
-        val rule = OrderCostRule(id, revision.id, input.orderKind, requirement, procedure!!.id, input.role, input.quantityBasis, input.source.trim())
+        val rule = OrderCostRule(id, revision.id, input.orderKind, requirement, procedure?.id, input.role, input.quantityBasis, input.source.trim(), comment?.id)
         conflicts(rule, of(revision.id)).forEach { problems.add(it) }
         problems.throwIfAny()
         return rule
@@ -93,7 +112,7 @@ object OrderCostRules {
 
     /** UC-005 A3：同じ条件で同じ行為を 2 回算定してしまう対応 */
     private fun conflicts(rule: OrderCostRule, others: List<OrderCostRule>): List<String> = others
-        .filter { it.id != rule.id && it.orderKind == rule.orderKind && it.medicalProcedureMasterId == rule.medicalProcedureMasterId && conditionsOf(it) == conditionsOf(rule) }
+        .filter { it.id != rule.id && it.orderKind == rule.orderKind && it.medicalProcedureMasterId == rule.medicalProcedureMasterId && it.commentMasterId == rule.commentMasterId && conditionsOf(it) == conditionsOf(rule) }
         .map {
             if (it.role == rule.role && it.quantityBasis == rule.quantityBasis) "重複：対応 ${it.id} と同じ内容です（根拠：${it.source}）"
             else "矛盾：対応 ${it.id} に、同じ条件と行為で、別の役割か数量があります（根拠：${it.source}）"
@@ -103,16 +122,29 @@ object OrderCostRules {
     fun copy(fromRevisionId: Long, target: ScoreTableRevision): Pair<Int, List<OrderCostRule>> {
         val source = of(fromRevisionId)
         val present = of(target.id).map { it.copy(id = 0) }
-        val codes = MedicalProcedureMasterTable.listByIds(source.map { it.medicalProcedureMasterId }).mapValues { it.value.code }
+        val codes = MedicalProcedureMasterTable.listByIds(source.mapNotNull { it.medicalProcedureMasterId }).mapValues { it.value.code }
         val successors = NationalMasterLookup.proceduresOn(codes.values, target.effectiveFrom)
-        val (usable, abolished) = source.partition { codes.getValue(it.medicalProcedureMasterId) in successors }
-        val copies = usable.map { it.copy(id = 0, scoreTableRevisionId = target.id, medicalProcedureMasterId = successors.getValue(codes.getValue(it.medicalProcedureMasterId)).id) }
+        val (usable, abolished) = source.partition { rule -> rule.medicalProcedureMasterId?.let { codes.getValue(it) in successors } ?: true }
+        val copies = usable.map { rule -> rule.copy(id = 0, scoreTableRevisionId = target.id, medicalProcedureMasterId = rule.medicalProcedureMasterId?.let { successors.getValue(codes.getValue(it)).id }) }
             .filter { it !in present }
         OrderCostRuleTable.addAll(copies)
         return copies.size to abolished
     }
 
-    private val TRANSFUSION_BASES = setOf(OrderCostRuleQuantityBasis.`輸血量の最初の200mL`, OrderCostRuleQuantityBasis.輸血量の残り)
+    private val REHABILITATION_ROLES = setOf(OrderCostRuleRole.リハビリの加算, OrderCostRuleRole.起算日のコメント, OrderCostRuleRole.状態のコメント)
+
+    private fun rolesOf(kind: OrderCostRuleOrderKind): Set<OrderCostRuleRole> = when (kind) {
+        OrderCostRuleOrderKind.輸血 -> setOf(OrderCostRuleRole.輸血料)
+        OrderCostRuleOrderKind.リハビリ -> REHABILITATION_ROLES
+        OrderCostRuleOrderKind.照射 -> OrderCostRuleRole.entries.toSet() - REHABILITATION_ROLES - OrderCostRuleRole.輸血料
+    }
+
+    private fun basesOf(kind: OrderCostRuleOrderKind, role: OrderCostRuleRole): Set<OrderCostRuleQuantityBasis> = when {
+        kind == OrderCostRuleOrderKind.輸血 -> setOf(OrderCostRuleQuantityBasis.`輸血量の最初の200mL`, OrderCostRuleQuantityBasis.輸血量の残り)
+        kind == OrderCostRuleOrderKind.照射 -> setOf(OrderCostRuleQuantityBasis.`1回`, OrderCostRuleQuantityBasis.枚数)
+        role.isComment -> setOf(OrderCostRuleQuantityBasis.`1回`)
+        else -> setOf(OrderCostRuleQuantityBasis.単位数)
+    }
 }
 
 class OrderCostRuleQuery : Query {

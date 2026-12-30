@@ -32,7 +32,7 @@ class OutpatientScene(private val test: HenryTest, hasOrderCosts: Boolean = fals
             "medicines" to (1..8).map { medicine("$it", price = "16.50") } +
                 listOf(medicine("9", price = "16.50", form = "注射"), medicine("10", price = "11.90", form = "外用", more = arrayOf("unit" to "g")), medicine("11", "架空の先発品", price = "100.00")),
             "diseases" to listOf(disease("1", "架空の特定疾患", "isSpecificDisease" to true), disease("2", "架空のかぜ")),
-            "comments" to listOf(mapOf("code" to "1", "text" to "架空のコメント", "needsValue" to true)),
+            "comments" to listOf(mapOf("code" to "1", "text" to "架空のコメント", "needsValue" to true)) + if (hasOrderCosts) OrderCostMasters.comments else emptyList(),
         )
         val rules = listOf(
             rule(revision, "1", "加算", "requirement" to "診察=初診"), rule(revision, "2", "加算", "requirement" to "診察=再診"),

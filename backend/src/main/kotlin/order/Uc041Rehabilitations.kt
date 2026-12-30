@@ -139,12 +139,15 @@ data class EarlyRehabilitationPeriod(val label: String, val from: LocalDate, val
 /** BR-104：早期加算の期限 */
 object EarlyRehabilitation {
     private val REVISED_ON: LocalDate = LocalDate.of(2026, 6, 1)
+    const val BEFORE_REVISION = "起算日から 30 日以内"
+    const val FIRST_DAYS = "1～3 日"
+    const val LATER_DAYS = "4～14 日"
 
     /** 2026 年 6 月からは入院日から 14 日以内、それより前は起算日から 30 日以内。月をまたぐときは、それぞれの日の規則を使う */
     fun periods(countedFrom: LocalDate, admittedOn: LocalDate?): List<EarlyRehabilitationPeriod> {
-        val old = EarlyRehabilitationPeriod("起算日から 30 日以内", countedFrom, minOf(countedFrom.plusDays(29), REVISED_ON.minusDays(1)))
+        val old = EarlyRehabilitationPeriod(BEFORE_REVISION, countedFrom, minOf(countedFrom.plusDays(29), REVISED_ON.minusDays(1)))
         val new = admittedOn?.let {
-            listOf(EarlyRehabilitationPeriod("1～3 日", it, it.plusDays(2)), EarlyRehabilitationPeriod("4～14 日", it.plusDays(3), it.plusDays(13)))
+            listOf(EarlyRehabilitationPeriod(FIRST_DAYS, it, it.plusDays(2)), EarlyRehabilitationPeriod(LATER_DAYS, it.plusDays(3), it.plusDays(13)))
         }.orEmpty().map { it.copy(from = maxOf(it.from, REVISED_ON)) }
         return (listOf(old) + new).filter { it.from <= it.to }
     }
@@ -162,6 +165,8 @@ data class RehabilitationAdditionPeriod(
 
 /** BR-104、BR-259～262：加算の期限 */
 object RehabilitationAdditions {
+    /** 早期の加算の、日数の区分 */
+    val EARLY_LABELS = listOf(EarlyRehabilitation.BEFORE_REVISION, EarlyRehabilitation.FIRST_DAYS, EarlyRehabilitation.LATER_DAYS)
     private const val DAYS_FROM_START = 14L
     private const val DAYS_FOR_HOLIDAY = 30L
     private const val DAYS_TO_WAIT = 7L
@@ -175,8 +180,11 @@ object RehabilitationAdditions {
 
     /** BR-259：加算の起算日。心大血管と呼吸器では、発症日などから 7 日目と、治療開始日の、早いほう */
     fun countedFrom(detail: RehabilitationOrderDetail, orderStart: LocalDate): LocalDate? = detail.additionStartDate?.let {
-        if (detail.diseaseCategory in WAITING) minOf(it.plusDays(DAYS_TO_WAIT - 1), treatmentStartedOn(detail, orderStart)) else it
+        if (detail.diseaseCategory in WAITING) minOf(waitedFrom(detail.diseaseCategory, it), treatmentStartedOn(detail, orderStart)) else it
     }
+
+    /** 発症日などだけから決まる起算日。心大血管と呼吸器では 7 日目 */
+    fun waitedFrom(category: RehabilitationOrderDetailDiseaseCategory, eventOn: LocalDate): LocalDate = if (category in WAITING) eventOn.plusDays(DAYS_TO_WAIT - 1) else eventOn
 
     /** 四つの加算の期限。対象でなければ空 */
     fun periods(detail: RehabilitationOrderDetail, orderStart: LocalDate, acute: List<RehabilitationAcutePeriod>): List<RehabilitationAdditionPeriod> {

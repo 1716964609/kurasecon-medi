@@ -2,6 +2,7 @@
 package com.sunlightjetrans.henrypoc.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.generator.annotations.GraphQLIgnore
 import com.sunlightjetrans.henrypoc.common.RecordTable
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -182,34 +183,42 @@ object CalculationRuleTable : RecordTable<CalculationRule>("calculation_rule", "
 }
 
 /** オーダーの内容と診療行為の対応：オーダーの種類 */
-enum class OrderCostRuleOrderKind { 照射, 輸血 }
+enum class OrderCostRuleOrderKind { 照射, 輸血, リハビリ }
 
 /** オーダーの内容と診療行為の対応：費用の中での役割。割合を掛ける相手と、月 1 回の相手を見分ける */
-enum class OrderCostRuleRole { 透視診断, 写真診断, 撮影, 造影剤注入手技, 造影剤使用加算, 電子画像管理加算, コンピューター断層診断, 輸血料 }
+enum class OrderCostRuleRole {
+    透視診断, 写真診断, 撮影, 造影剤注入手技, 造影剤使用加算, 電子画像管理加算, コンピューター断層診断, 輸血料, リハビリの加算, 起算日のコメント, 状態のコメント;
+
+    /** 診療行為ではなく、選択式コメントを付ける役割か */
+    @get:GraphQLIgnore
+    val isComment get() = this == 起算日のコメント || this == 状態のコメント
+}
 
 /** オーダーの内容と診療行為の対応：数量の求め方 */
-enum class OrderCostRuleQuantityBasis { `1回`, 枚数, `輸血量の最初の200mL`, 輸血量の残り }
+enum class OrderCostRuleQuantityBasis { `1回`, 枚数, `輸血量の最初の200mL`, 輸血量の残り, 単位数 }
 
-@GraphQLDescription("オーダーの内容と診療行為の対応。診療行為のコードを持たない照射と輸血の費用を、データで決める（BR-265）")
+@GraphQLDescription("オーダーの内容と診療行為の対応。診療行為のコードを持たない照射と輸血の費用と、リハビリの加算を、データで決める（BR-265、BR-269）")
 data class OrderCostRule(
     val id: Long = 0,
     @GraphQLDescription("改定の版") val scoreTableRevisionId: Long,
     @GraphQLDescription("オーダーの種類") val orderKind: OrderCostRuleOrderKind,
     @GraphQLDescription("当てはまる条件。「名前=値」を 1 行に一つ書き、すべてを満たすときに当てはまる") val requirement: String,
-    @GraphQLDescription("算定する行為") val medicalProcedureMasterId: Long,
+    @GraphQLDescription("算定する行為。コメントを付ける役割では空") val medicalProcedureMasterId: Long?,
     @GraphQLDescription("費用の中での役割") val role: OrderCostRuleRole,
     @GraphQLDescription("数量の求め方") val quantityBasis: OrderCostRuleQuantityBasis,
     @GraphQLDescription("根拠（区分番号、通知の項目）") val source: String,
+    @GraphQLDescription("付ける選択式コメント。行為を算定する役割では空") val commentMasterId: Long? = null,
 )
 
 object OrderCostRuleTable : RecordTable<OrderCostRule>("order_cost_rule", "オーダーと診療行為の対応") {
     val scoreTableRevisionId = long("score_table_revision_id")
     val orderKind = enumerationByName("order_kind", 20, OrderCostRuleOrderKind::class)
     val requirement = varchar("requirement", 1000)
-    val medicalProcedureMasterId = long("medical_procedure_master_id")
+    val medicalProcedureMasterId = long("medical_procedure_master_id").nullable()
     val role = enumerationByName("role", 30, OrderCostRuleRole::class)
     val quantityBasis = enumerationByName("quantity_basis", 20, OrderCostRuleQuantityBasis::class)
     val sourceColumn = varchar("source", 500)
+    val commentMasterId = long("comment_master_id").nullable()
 
     override fun idOf(record: OrderCostRule) = record.id
     override fun read(row: ResultRow) = OrderCostRule(
@@ -221,6 +230,7 @@ object OrderCostRuleTable : RecordTable<OrderCostRule>("order_cost_rule", "オ�
         row[role],
         row[quantityBasis],
         row[sourceColumn],
+        row[commentMasterId],
     )
     override fun write(to: UpdateBuilder<*>, record: OrderCostRule) {
         to[scoreTableRevisionId] = record.scoreTableRevisionId
@@ -230,6 +240,7 @@ object OrderCostRuleTable : RecordTable<OrderCostRule>("order_cost_rule", "オ�
         to[role] = record.role
         to[quantityBasis] = record.quantityBasis
         to[sourceColumn] = record.source
+        to[commentMasterId] = record.commentMasterId
     }
 }
 

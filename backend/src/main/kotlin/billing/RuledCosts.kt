@@ -56,10 +56,10 @@ class RuledCosts(private val catalog: MasterCatalog, private val date: LocalDate
     }
 
     private val rules: List<Rule> by lazy {
-        val records = catalog.revisionOn(date)?.let { OrderCostRules.of(it.id) }.orEmpty().sortedBy { it.id }
-        val masters = MedicalProcedureMasterTable.listByIds(records.map { it.medicalProcedureMasterId })
+        val records = catalog.revisionOn(date)?.let { OrderCostRules.of(it.id) }.orEmpty().filter { it.orderKind != OrderCostRuleOrderKind.リハビリ }.sortedBy { it.id }
+        val masters = MedicalProcedureMasterTable.listByIds(records.mapNotNull { it.medicalProcedureMasterId })
         val current = catalog.proceduresOn(masters.values.map { it.code }, date)
-        records.map { Rule(it, masters.getValue(it.medicalProcedureMasterId).let { old -> current[old.code] ?: old }) }
+        records.map { Rule(it, masters.getValue(it.medicalProcedureMasterId!!).let { old -> current[old.code] ?: old }) }
     }
 
     /** 当てはまる対応。同じ行為を、別の条件で二度は算定しない */
