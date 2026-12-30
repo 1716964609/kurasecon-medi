@@ -110,6 +110,24 @@ class Uc047OrderChangesTest : HenryTest() {
     }
 
     @Test
+    fun `BR-120 UC-047 A3 開始日から止めた Rp は、終了日の計算に入れない`(): Unit = with(scene()) {
+        val regular = mapOf("dosageForm" to "内用", "usageNote" to "毎食後", "days" to 7, "items" to listOf(mapOf("facilityMedicineId" to tablet, "dose" to "3")))
+        val asNeeded = mapOf("dosageForm" to "内用", "usageNote" to "痛いとき", "isAsNeeded" to true, "repeatCount" to 5, "items" to listOf(mapOf("facilityMedicineId" to tablet, "dose" to "1")))
+        fun prescribe(vararg rps: Map<String, Any?>) =
+            doctor.mutate("orderPrescription", "header" to header(), "input" to mapOf("dispensing" to "院内", "rps" to rps.toList()), select = select)["order"].recordId
+
+        val mixed = prescribe(regular, asNeeded)
+        assertEquals("2026-06-21", order(mixed).text("endDate"))
+        assertEquals("2026-06-15" to null, stop(mixed, "2026-06-15", "rpNumber" to 1).let { it.text("startDate") to it.text("endDate") }, "残りは、日数のない頓用だけである")
+        assertContains(refuseStop(mixed, "2026-06-15", "rpNumber" to 2).reasons.single(), "取消")
+        assertEquals("2026-06-17", stop(mixed, "2026-06-18", "rpNumber" to 2).text("endDate"))
+
+        val two = prescribe(regular, regular + ("days" to 3))
+        assertEquals("2026-06-17", stop(two, "2026-06-15", "rpNumber" to 1).text("endDate"), "残りの Rp の最後の日になる")
+        assertContains(refuseStop(two, "2026-06-15", "rpNumber" to 2).reasons.single(), "取消")
+    }
+
+    @Test
     fun `UC-047 食事の中止は前の日の夕食で終わり、期間のないオーダーは取消を使う`(): Unit = with(scene()) {
         val meal = doctor.mutate("orderMeal", "header" to header(), "input" to clinic.mealInput(), select = select)["order"].recordId
         stop(meal, "2026-06-20")

@@ -83,10 +83,11 @@ class OrderChanges(private val prescriptions: ElectronicPrescriptions) {
         val endDate = when (order.kind) {
             OrderKind.処方, OrderKind.注射 -> {
                 val stopped = rps.map { if (chosen == null || it.id == chosen.id) it.copy(discontinuedFrom = from) else it }
-                val ends = stopped.mapNotNull { OrderRps.endOf(order.kind, it, start) }
-                if (ends.isNotEmpty() && ends.size == stopped.size && ends.all { it < start }) reject("すべての Rp を開始日から止めるときは、取消を使ってください")
+                // 開始日から止めた Rp は、一度も使わないので、終了日の計算に入れない
+                val remaining = stopped.filter { rp -> rp.discontinuedFrom.let { it == null || it > start } }
+                if (remaining.isEmpty()) reject("すべての Rp を開始日から止めるときは、取消を使ってください")
                 stopped.forEach(OrderRpTable::overwrite)
-                ends.maxOrNull()
+                remaining.mapNotNull { OrderRps.endOf(order.kind, it, start) }.maxOrNull()
             }
             OrderKind.リハビリ -> from.minusDays(1)
             OrderKind.食事 -> {
