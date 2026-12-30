@@ -97,6 +97,33 @@ class Uc046ApprovalsTest : HenryTest() {
     }
 
     @Test
+    fun `BR-275 UC-046 A1 確認の依頼の一覧だけで、患者、注意事項、依頼した職員、今の内容が分かる`(): Unit = with(scene()) {
+        val shown = "id patient { id patientNumber name } alerts { allergyNames hasInfection } requestedByName currentContent diseaseName diseaseStartDate"
+        fun requests(vararg more: Pair<String, Any?>) = doctor.query("confirmationRequests", *more, select = shown).rows
+        clerk.mutate("registerPatientAllergy", "patientId" to patient, "input" to mapOf("category" to "薬剤", "name" to "架空の薬", "startedOn" to "2026-06-01"), select = "allergies { id }")
+        val session = clinic.session(clinic.patient("架空 外来"), doctor)
+        clerk.mutate("openOutpatientRecord", "sessionId" to session, select = "isEditable")
+        for (content in listOf("架空の下書き", "架空の本文")) clerk.mutate("saveOutpatientRecord", "sessionId" to session, "input" to mapOf("content" to content), select = "id")
+        val input = mapOf("diseaseCode" to "8000001", "startDate" to "2026-06-15", "scope" to "入院", "isSuspected" to true)
+        clerk.mutate("registerPatientDisease", "patientId" to patient, "input" to input, "doctorId" to doctor.staffId, select = "disease { id }")
+
+        val (record, disease) = requests()
+        val clerkName = clerk.query("home", select = "staff { name }")["staff"].text("name")
+        val expected = doctor.query("patientDiseases", "patientId" to patient, select = "disease { displayName }")[0]["disease"].text("displayName")
+        assertEquals(listOf("架空 外来", clerkName, "架空の本文", null, null), listOf(record["patient"].text("name"), record.text("requestedByName"), record.text("currentContent"), record.text("diseaseName"), record.text("diseaseStartDate")))
+        assertEquals(listOf(null, expected, "2026-06-15"), listOf("currentContent", "diseaseName", "diseaseStartDate").map(disease::text))
+        assertEquals(patient, disease["patient"].recordId)
+        assertEquals(listOf(emptyList(), listOf("架空の薬")), listOf(record, disease).map { it["alerts"]["allergyNames"].rows.map { name -> name.asString() } })
+        assertEquals(0, clinic("別の架空病院").doctor().query("confirmationRequests", select = shown).size(), "ほかの医療機関の依頼は見えない")
+
+        for (request in listOf(record, disease)) {
+            val discarded = doctor.mutate("decideConfirmation", "id" to request.recordId, "isApproved" to false, select = "__typename status currentContent diseaseName")
+            assertEquals(listOf("ConfirmationRequest", "破棄済", null, null), listOf("__typename", "status", "currentContent", "diseaseName").map(discarded::text))
+        }
+        assertEquals(2, requests("status" to "破棄済").size, "なくなった診療録と傷病名の依頼も、一覧に残る")
+    }
+
+    @Test
     fun `UC-046 A1 A2 オーダーと、職員が変更した傷病名を、まとめて承認する`(): Unit = with(scene()) {
         val orders = List(2) { order() }
         val input = mapOf("diseaseCode" to "8000001", "startDate" to "2026-06-15", "scope" to "入院")

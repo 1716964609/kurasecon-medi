@@ -179,11 +179,12 @@ class OutpatientRecordQuery : Query {
         return revisions.map { DocumentRevisionView(editors.getValue(it.editedBy), it) }
     }
 
-    @GraphQLDescription("UC-027 A4、UC-046 A1：職員が変更した診療録と傷病名の、確認の依頼")
-    fun confirmationRequests(doctorId: Long? = null, status: ConfirmationRequestStatus = ConfirmationRequestStatus.未確認): List<ConfirmationRequest> =
+    @GraphQLDescription("UC-027 A4、UC-046 A1：職員が変更した診療録と傷病名の、確認の依頼。一覧に出す内容も返す（BR-275）")
+    fun confirmationRequests(doctorId: Long? = null, status: ConfirmationRequestStatus = ConfirmationRequestStatus.未確認): List<ConfirmationRequestView> = Confirmations.view(
         ConfirmationRequestTable.list {
             listOfNotNull(ConfirmationRequestTable.status eq status, doctorId?.let { ConfirmationRequestTable.doctorId eq it }).compoundAnd()
-        }
+        },
+    )
 }
 
 class OutpatientRecordMutation : Mutation {
@@ -244,5 +245,5 @@ class OutpatientRecordMutation : Mutation {
     }
 
     @GraphQLDescription("UC-027 A4、UC-046 A1：職員の変更を承認する（isApproved = true）か、破棄して変更前に戻す")
-    fun decideConfirmation(id: Long, isApproved: Boolean): ConfirmationRequest = Confirmations.decide(id, isApproved)
+    fun decideConfirmation(id: Long, isApproved: Boolean): ConfirmationRequestView = Confirmations.view(Confirmations.decide(id, isApproved))
 }

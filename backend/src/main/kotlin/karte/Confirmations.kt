@@ -1,12 +1,36 @@
 package com.sunlightjetrans.henrypoc.karte
 
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.generator.annotations.GraphQLName
 import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.actor
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.requireDoctor
+import java.time.LocalDate
+import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+
+@GraphQLName("ConfirmationRequest")
+@GraphQLDescription("職員が診療録または傷病名を変更した後、担当医に送る確認の依頼。")
+data class ConfirmationRequestView(
+    val id: Long,
+    @GraphQLDescription("患者") val patientId: Long,
+    @GraphQLDescription("対象の記録") val clinicalDocumentId: Long?,
+    @GraphQLDescription("対象の傷病名") val patientDiseaseId: Long?,
+    @GraphQLDescription("変更した職員") val requestedBy: Long,
+    @GraphQLDescription("担当医") val doctorId: Long,
+    @GraphQLDescription("状態") val status: ConfirmationRequestStatus,
+    @GraphQLDescription("処理日時") val decidedAt: OffsetDateTime?,
+    @GraphQLDescription("変更前の内容。破棄したときに戻す。新しく作ったものなら空") val previousContent: String?,
+    val patient: Patient,
+    @GraphQLDescription("氏名の横に出す、アレルギーと感染症の注意（BR-223）") val alerts: PatientAlerts,
+    @GraphQLDescription("変更した職員の氏名") val requestedByName: String,
+    @GraphQLDescription("診療録の今の本文。傷病名の依頼と、破棄してなくなった診療録では空（BR-275）") val currentContent: String?,
+    @GraphQLDescription("傷病名の今の名称。診療録の依頼と、破棄してなくなった傷病名では空（BR-275）") val diseaseName: String?,
+    @GraphQLDescription("傷病名の今の開始日") val diseaseStartDate: LocalDate?,
+)
 
 /** 職員が変更した診療録と傷病名を、医師が確認する（BR-059、BR-113）。診療録と傷病名の操作から使う */
 object Confirmations {
@@ -25,6 +49,24 @@ object Confirmations {
     fun requestForDisease(disease: PatientDisease, doctorId: Long, previous: String?) {
         if (openOfDisease(disease.id) != null) return
         ConfirmationRequestTable.add(ConfirmationRequest(0, disease.patientId, null, disease.id, actor().staffId, doctorId, ConfirmationRequestStatus.未確認, null, previous))
+    }
+
+    fun view(request: ConfirmationRequest): ConfirmationRequestView = view(listOf(request)).single()
+
+    /** 一覧で使うので、患者、職員、診療録、傷病名を、それぞれまとめて読む */
+    fun view(requests: List<ConfirmationRequest>): List<ConfirmationRequestView> {
+        val patients = PatientTable.listByIds(requests.map { it.patientId })
+        val alerts = Precautions.alerts(patients.keys)
+        val staff = StaffTable.listByIds(requests.map { it.requestedBy })
+        val documents = ClinicalDocumentTable.listByIds(requests.mapNotNull { it.clinicalDocumentId }).filterValues { it.status != ClinicalDocumentStatus.削除済 }
+        val diseases = PatientDiseaseTable.listByIds(requests.mapNotNull { it.patientDiseaseId })
+        return requests.map {
+            val disease = it.patientDiseaseId?.let(diseases::get)
+            ConfirmationRequestView(
+                it.id, it.patientId, it.clinicalDocumentId, it.patientDiseaseId, it.requestedBy, it.doctorId, it.status, it.decidedAt, it.previousContent,
+                patients.getValue(it.patientId), alerts.getValue(it.patientId), staff.getValue(it.requestedBy).name, it.clinicalDocumentId?.let(documents::get)?.content, disease?.displayName, disease?.startDate,
+            )
+        }
     }
 
     fun close(request: ConfirmationRequest, status: ConfirmationRequestStatus): ConfirmationRequest =

@@ -229,7 +229,7 @@ class QueryCountTest : HenryTest() {
             doctor.reading("patientSessions", "patientId" to patient, select = "sessions { visitPurpose { name } doctor { name } hasRecord } hasMore"),
             doctor.reading("patientDiseases", "patientId" to patient, select = "disease { displayName } modifiers { name } master { icd10Code }"),
             doctor.reading("searchDiseases", "keyword" to "架空", select = "name"),
-            doctor.reading("confirmationRequests", "doctorId" to doctor.staffId, select = "id"),
+            doctor.reading("confirmationRequests", "doctorId" to doctor.staffId, select = "patient { name } alerts { allergyNames } requestedByName currentContent diseaseName diseaseStartDate"),
         ) {
             val session = clinic.session(patient, doctor, "2026-06-15T1$it:00:00+09:00", "架空の目的$it")
             doctor.mutate("openOutpatientRecord", "sessionId" to session, select = "isEditable")
@@ -237,6 +237,11 @@ class QueryCountTest : HenryTest() {
             val modifiers = listOf(mapOf("code" to "900$it", "name" to "急性$it", "position" to "接頭語"))
             val input = mapOf("diseaseCode" to "999900$it", "startDate" to "2026-06-01", "scope" to "入院・外来", "modifiers" to modifiers)
             clinic.staff().mutate("registerPatientDisease", "patientId" to patient, "input" to input, "doctorId" to doctor.staffId, select = "disease { id }")
+            // 別の患者の、職員が書いた診療録
+            val other = clinic.session(clinic.patient(), doctor)
+            val clerk = clinic.staff()
+            clerk.mutate("openOutpatientRecord", "sessionId" to other, select = "isEditable")
+            clerk.mutate("saveOutpatientRecord", "sessionId" to other, "input" to mapOf("content" to "架空の代行入力$it"), select = "id")
             if (it > 1) Masters.register(admin, "2026-0${it + 5}-01", "diseases" to listOf(disease("888800$it", "架空症$it")))
         }
     }

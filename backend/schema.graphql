@@ -605,13 +605,22 @@ type ComposedDisease {
 
 "職員が診療録または傷病名を変更した後、担当医に送る確認の依頼。"
 type ConfirmationRequest {
+  "氏名の横に出す、アレルギーと感染症の注意（BR-223）"
+  alerts: PatientAlerts!
   "対象の記録"
   clinicalDocumentId: Long
+  "診療録の今の本文。傷病名の依頼と、破棄してなくなった診療録では空（BR-275）"
+  currentContent: String
   "処理日時"
   decidedAt: DateTime
+  "傷病名の今の名称。診療録の依頼と、破棄してなくなった傷病名では空（BR-275）"
+  diseaseName: String
+  "傷病名の今の開始日"
+  diseaseStartDate: Date
   "担当医"
   doctorId: Long!
   id: Long!
+  patient: Patient!
   "対象の傷病名"
   patientDiseaseId: Long
   "患者"
@@ -620,6 +629,8 @@ type ConfirmationRequest {
   previousContent: String
   "変更した職員"
   requestedBy: Long!
+  "変更した職員の氏名"
+  requestedByName: String!
   "状態"
   status: ConfirmationRequestStatus!
 }
@@ -4559,7 +4570,7 @@ type Query {
   collectibleConsents(date: Date!, patientId: Long!): [UninsuredConsent!]!
   "UC-029：修飾語を組み合わせた病名と、ICD-10 を示す。まだ保存しない"
   composeDisease(diseaseCode: String!, isSuspected: Boolean, modifiers: [DiseaseModifierInput!]): ComposedDisease!
-  "UC-027 A4、UC-046 A1：職員が変更した診療録と傷病名の、確認の依頼"
+  "UC-027 A4、UC-046 A1：職員が変更した診療録と傷病名の、確認の依頼。一覧に出す内容も返す（BR-275）"
   confirmationRequests(doctorId: Long, status: ConfirmationRequestStatus): [ConfirmationRequest!]!
   "UC-064、UC-065 手順 1・2：1 か月のカレンダー"
   costCalendar(id: Long!): CostCalendarView!
