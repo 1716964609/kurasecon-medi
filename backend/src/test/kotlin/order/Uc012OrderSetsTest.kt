@@ -111,6 +111,20 @@ class Uc012OrderSetsTest : HenryTest() {
     }
 
     @Test
+    fun `UC-012 終わったセットと、これから始まるセットも一覧にできる`() {
+        val clinic = clinic()
+        val doctor = clinic.doctor()
+        val id = doctor.mutate("registerOrderSet", "input" to set("終わった", "記録" to "文章"), select = select)["orderSet"].recordId
+        doctor.mutate("endOrderSet", "id" to id, "lastDay" to "2026-06-14", select = "id")
+        doctor.mutate("registerOrderSet", "input" to set("使用中", "記録" to "文章"), select = select)
+        doctor.mutate("registerOrderSet", "input" to set("これから", "記録" to "文章") + ("validFrom" to "2026-07-01"), select = select)
+        doctor.mutate("registerOrderSet", "input" to set("一人だけ", "記録" to "文章") + ("patientId" to clinic.patient()), select = select)
+        assertEquals(listOf<String?>("使用中"), doctor.names("2026-06-15"))
+        val all = doctor.query("orderSets", "includesAll" to true, select = select).toList().map { it["orderSet"].text("name") }
+        assertEquals(setOf<String?>("終わった", "使用中", "これから"), all.toSet(), "特定の患者だけのセットは、患者を渡したときだけ返す")
+    }
+
+    @Test
     fun `UC-012 まだ使い始めていないセットは、そのまま直せる`() {
         val doctor = clinic().doctor()
         val input = set("準備中", "記録" to "下書き") + ("validFrom" to "2026-07-01")

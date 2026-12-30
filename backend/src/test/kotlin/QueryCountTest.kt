@@ -256,6 +256,8 @@ class QueryCountTest : HenryTest() {
         val old = clinic.doctor()
         assertConstant(
             admin.reading("facilityMedicines", "search" to "架空", select = "facilityMedicine { name } medicine { name }"),
+            admin.reading("facilityMedicines", "includesAll" to true, select = "facilityMedicine { name } medicine { name } isUsable"),
+            admin.reading("orderSets", "includesAll" to true, select = "orderSet { name } items { content displayName }"),
             admin.reading("labTests", select = "name"),
             admin.reading("labTestGroups", select = "group { name } labTests { name }"),
             admin.reading("orderSets", select = "orderSet { name } items { content displayName }"),

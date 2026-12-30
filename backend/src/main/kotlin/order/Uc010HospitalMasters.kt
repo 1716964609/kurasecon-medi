@@ -17,6 +17,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.Op
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.or
 
 data class NonInsuredServiceInput(
@@ -109,17 +110,35 @@ val dosageUsageMaster = VersionedMaster(
     DosageUsageTable, { it.name }, { Period(it.validFrom, it.validTo) }, { r, p -> r.copy(validFrom = p.from, validTo = p.to) },
 )
 
-data class UsableMedicine(val facilityMedicine: FacilityMedicine, val medicine: MedicineMaster)
+data class UsableMedicine(
+    val facilityMedicine: FacilityMedicine,
+    @GraphQLDescription("その日の国のマスターの内容。廃止された薬では、最後の版の内容") val medicine: MedicineMaster,
+    @GraphQLDescription("その日に使えるか。期間の外の採用薬と、国のマスターで廃止された薬では false") val isUsable: Boolean = true,
+)
 
 object FacilityMedicines {
+    private fun matching(search: String?): Op<Boolean> =
+        if (search.isNullOrBlank()) Op.TRUE
+        else (FacilityMedicineTable.name contains search) or (FacilityMedicineTable.kana contains search) or (FacilityMedicineTable.searchKeyword contains search)
+
     fun usable(date: LocalDate, search: String?): List<UsableMedicine> {
-        val usable = facilityMedicineMaster.usableOn(date) {
-            if (search.isNullOrBlank()) Op.TRUE
-            else (FacilityMedicineTable.name contains search) or (FacilityMedicineTable.kana contains search) or (FacilityMedicineTable.searchKeyword contains search)
-        }
+        val usable = facilityMedicineMaster.usableOn(date) { matching(search) }
         val codes = MedicineMasterTable.listByIds(usable.map { it.medicineMasterId }).mapValues { it.value.code }
         val medicines = NationalMasterLookup.medicinesOn(codes.values, date)
         return usable.mapNotNull { m -> medicines[codes[m.medicineMasterId]]?.let { UsableMedicine(m, it) } }
+    }
+
+    /** 終わったもの、これから始まるもの、国のマスターで廃止された薬も含める。使えるかどうかは [date] で決める */
+    fun all(date: LocalDate, search: String?): List<UsableMedicine> {
+        val all = FacilityMedicineTable.list { matching(search) }
+        val codes = MedicineMasterTable.listByIds(all.map { it.medicineMasterId }).mapValues { it.value.code }
+        val current = NationalMasterLookup.medicinesOn(codes.values, date)
+        val rest = codes.values.toSet() - current.keys
+        val last = MedicineMasterTable.list { MedicineMasterTable.code inList rest }.groupBy { it.code }.mapValues { (_, versions) -> versions.maxWith(compareBy({ it.validFrom }, { it.id })) }
+        return all.map { m ->
+            val code = codes.getValue(m.medicineMasterId)
+            UsableMedicine(m, current[code] ?: last.getValue(code), code in current && date in Period(m.validFrom, m.validTo))
+        }
     }
 }
 
@@ -130,8 +149,9 @@ class HospitalOrderMasterQuery : Query {
     @GraphQLDescription("UC-010：用法。その日（省けば今日）に使えるものだけを返す")
     fun dosageUsages(on: LocalDate? = null, includesAll: Boolean = false): List<DosageUsage> = dosageUsageMaster.list(on, includesAll)
 
-    @GraphQLDescription("UC-010：採用薬。院内の名称、読み、キーワードで探せる。国のマスターで廃止された薬は返さない")
-    fun facilityMedicines(on: LocalDate? = null, search: String? = null): List<UsableMedicine> = FacilityMedicines.usable(on ?: AppClock.today(), search)
+    @GraphQLDescription("UC-010：採用薬。院内の名称、読み、キーワードで探せる。国のマスターで廃止された薬は返さない。includesAll なら、終わったもの、これから始まるもの、廃止された薬も返し、isUsable で示す")
+    fun facilityMedicines(on: LocalDate? = null, search: String? = null, includesAll: Boolean = false): List<UsableMedicine> =
+        (on ?: AppClock.today()).let { if (includesAll) FacilityMedicines.all(it, search) else FacilityMedicines.usable(it, search) }
 }
 
 class HospitalOrderMasterMutation : Mutation {

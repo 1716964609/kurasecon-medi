@@ -4650,8 +4650,8 @@ type Query {
   facilityCriteriaStatus(yearMonth: String): [StandardStatus!]!
   "UC-056 手順 2：使う様式、実績の期間、計算の結果、足りない条件"
   facilityFiling(id: Long!): FacilityFiling!
-  "UC-010：採用薬。院内の名称、読み、キーワードで探せる。国のマスターで廃止された薬は返さない"
-  facilityMedicines(on: Date, search: String): [UsableMedicine!]!
+  "UC-010：採用薬。院内の名称、読み、キーワードで探せる。国のマスターで廃止された薬は返さない。includesAll なら、終わったもの、これから始まるもの、廃止された薬も返し、isUsable で示す"
+  facilityMedicines(includesAll: Boolean, on: Date, search: String): [UsableMedicine!]!
   "UC-056：施設基準の届出の台帳"
   facilityStandards: [FacilityStandard!]!
   "UC-055 A2：期限の 30 日前、7 日前、1 日前からの知らせ"
@@ -4758,8 +4758,8 @@ type Query {
   orderRequests(doctorId: Long, kinds: [OrderKind!], roomId: Long, statuses: [OrderStatus!], wardId: Long): [OrderRequest!]!
   "UC-012：セットのフォルダ"
   orderSetFolders: [OrderSetFolder!]!
-  "UC-012：その日（省けば今日）に使えるセット。患者を渡すと、その患者だけのセットも返す"
-  orderSets(kind: OrderSetKind, on: Date, patientId: Long): [OrderSetWithItems!]!
+  "UC-012：その日（省けば今日）に使えるセット。患者を渡すと、その患者だけのセットも返す。includesAll なら、終わったものと、これから始まるものも返す"
+  orderSets(includesAll: Boolean, kind: OrderSetKind, on: Date, patientId: Long): [OrderSetWithItems!]!
   "UC-012 A1：その日（省けば今日）に使えないコードを含むセットを探す"
   orderSetsWithAbolishedCodes(on: Date): [AbolishedCodeInSet!]!
   "UC-027、UC-034～UC-044：受付または入院のオーダー。取り消したものは、includesCancelled のときだけ返す"
@@ -6104,6 +6104,9 @@ type UnverifiedClaim {
 
 type UsableMedicine {
   facilityMedicine: FacilityMedicine!
+  "その日に使えるか。期間の外の採用薬と、国のマスターで廃止された薬では false"
+  isUsable: Boolean!
+  "その日の国のマスターの内容。廃止された薬では、最後の版の内容"
   medicine: MedicineMaster!
 }
 

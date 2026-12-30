@@ -53,6 +53,28 @@ class Uc010HospitalMastersTest : HenryTest() {
     }
 
     @Test
+    fun `UC-010 採用薬を、終わったものと廃止された薬も含めて一覧にする`() {
+        val admin = clinic().admin
+        Masters.register(admin, "2026-06-01", "medicines" to listOf(Masters.medicine("1", "架空錠"), Masters.medicine("2", "架空散")))
+        fun register(name: String, code: String, vararg period: Pair<String, Any?>) =
+            admin.mutate("registerFacilityMedicine", "input" to mapOf("medicineCode" to code, "name" to name, "dosageForms" to "内用", "unit" to "錠") + period, select = "id")
+        register("廃止される薬", "1")
+        register("終わった薬", "2", "validTo" to "2026-06-30")
+        register("使っている薬", "2")
+        register("これからの薬", "2", "validFrom" to "2026-08-01")
+        Masters.register(admin, "2026-07-01", "medicines" to listOf(Masters.medicine("2", "新しい架空散")), "abolishedCodes" to listOf("1"))
+        val select = "facilityMedicine { name } medicine { name } isUsable"
+        assertEquals(listOf<String?>("使っている薬"), admin.query("facilityMedicines", "on" to "2026-07-15", select = select).toList().map { it["facilityMedicine"].text("name") })
+        val all = admin.query("facilityMedicines", "on" to "2026-07-15", "includesAll" to true, select = select).toList()
+            .associate { it["facilityMedicine"].text("name") to (it["medicine"].text("name") to it["isUsable"].asBoolean()) }
+        assertEquals(
+            mapOf<String?, Pair<String?, Boolean>>("廃止される薬" to ("架空錠" to false), "終わった薬" to ("新しい架空散" to false), "使っている薬" to ("新しい架空散" to true), "これからの薬" to ("新しい架空散" to false)), all,
+        )
+        assertEquals(1, admin.query("facilityMedicines", "search" to "廃止", "on" to "2026-07-15", "includesAll" to true, select = select).size())
+        assertEquals(0, clinic("別の架空病院").admin.query("facilityMedicines", "includesAll" to true, select = select).size())
+    }
+
+    @Test
     fun `UC-010 期間が重なる登録は断り、マスターは変わらない`() {
         val admin = clinic().admin
         val input = mapOf("name" to "内科", "sortOrder" to 1)

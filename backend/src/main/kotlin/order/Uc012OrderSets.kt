@@ -126,18 +126,20 @@ object OrderSets {
     }
 
     /** その日に、この患者に使えるセット */
-    fun usable(date: LocalDate, patientId: Long?): List<OrderSet> =
-        orderSetMaster.usableOn(date).filter { it.patientId == null || it.patientId == patientId }
+    fun usable(date: LocalDate, patientId: Long?): List<OrderSet> = of(patientId) { orderSetMaster.usableOn(date) }
+
+    /** ほかの患者だけのセットを除く */
+    fun of(patientId: Long?, sets: () -> List<OrderSet>): List<OrderSet> = sets().filter { it.patientId == null || it.patientId == patientId }
 }
 
 class OrderSetQuery : Query {
     @GraphQLDescription("UC-012：セットのフォルダ")
     fun orderSetFolders(): List<OrderSetFolder> = OrderSetFolderTable.listAll()
 
-    @GraphQLDescription("UC-012：その日（省けば今日）に使えるセット。患者を渡すと、その患者だけのセットも返す")
-    fun orderSets(kind: OrderSetKind? = null, patientId: Long? = null, on: LocalDate? = null): List<OrderSetWithItems> {
+    @GraphQLDescription("UC-012：その日（省けば今日）に使えるセット。患者を渡すと、その患者だけのセットも返す。includesAll なら、終わったものと、これから始まるものも返す")
+    fun orderSets(kind: OrderSetKind? = null, patientId: Long? = null, on: LocalDate? = null, includesAll: Boolean = false): List<OrderSetWithItems> {
         val date = on ?: AppClock.today()
-        val sets = OrderSets.usable(date, patientId).filter { kind == null || it.kind == kind }
+        val sets = OrderSets.of(patientId) { orderSetMaster.list(date, includesAll) }.filter { kind == null || it.kind == kind }
         val items = OrderSets.itemsOf(sets.map { it.id })
         return OrderSets.view(sets.map { it to items[it.id].orEmpty() }, date)
     }
