@@ -204,7 +204,23 @@ class Payments(private val machine: PaymentMachine) {
     }
 }
 
-class PaymentQuery : Query {
+@GraphQLDescription("自動精算機に送って、まだ領収を登録していない請求")
+data class PendingMachinePayment(
+    val patient: Patient, val invoice: InvoiceView,
+    @GraphQLDescription("精算機に送った額") val sentAmount: BigDecimal, val sentAt: OffsetDateTime,
+    @GraphQLDescription("患者が支払った額。空なら、支払いを待っている。値があれば、receivePaymentMachineResult で領収にする") val paidAmount: BigDecimal?,
+    val paidAt: OffsetDateTime?,
+)
+
+class PaymentQuery(private val machine: PaymentMachine) : Query {
+    @GraphQLDescription("UC-061 A2：自動精算機に送って、まだ領収を登録していない請求。送った順")
+    fun pendingMachinePayments(): List<PendingMachinePayment> {
+        val pending = machine.pending().sortedWith(compareBy({ it.sentAt }, { it.request.invoiceId }))
+        val invoices = Invoices.view(InvoiceTable.listByIds(pending.map { it.request.invoiceId }).values.toList()).associateBy { it.invoice.id }
+        val patients = PatientTable.listByIds(invoices.values.map { it.invoice.patientId }.toSet())
+        return pending.mapNotNull { sent -> invoices[sent.request.invoiceId]?.let { PendingMachinePayment(patients.getValue(it.invoice.patientId), it, sent.request.amount, sent.sentAt, sent.paid?.amount, sent.paid?.paidAt) } }
+    }
+
     @GraphQLDescription("UC-061 手順 1・2：受診の、請求と領収の画面。確定していなければ空")
     fun sessionPayments(sessionId: Long): PaymentScreen? {
         SessionTable.get(sessionId)

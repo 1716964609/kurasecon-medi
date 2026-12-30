@@ -11,6 +11,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 data class PaymentMachineRequest(val invoiceId: Long, val patientNumber: String, val patientName: String, val amount: BigDecimal)
 
+/** 精算機に送って、まだ結果を保存していない依頼 */
+class PendingMachineRequest(val request: PaymentMachineRequest, val sentAt: OffsetDateTime, val paid: PaymentMachineResult.Paid?)
+
 sealed interface PaymentMachineResult {
     data class Paid(val amount: BigDecimal, val paidAt: OffsetDateTime) : PaymentMachineResult
 
@@ -25,6 +28,9 @@ interface PaymentMachine {
     fun send(request: PaymentMachineRequest): Boolean
     fun resultOf(invoiceId: Long): PaymentMachineResult
 
+    /** 結果をまだ保存していない依頼 */
+    fun pending(): List<PendingMachineRequest>
+
     /** 結果を保存したので、同じ結果を二度と返さない */
     fun acknowledge(invoiceId: Long)
 }
@@ -33,7 +39,7 @@ interface PaymentMachine {
 class SimulatedPaymentMachine : PaymentMachine {
     private class State {
         @Volatile var isAvailable = true
-        val requests = ConcurrentHashMap<Long, PaymentMachineRequest>()
+        val requests = ConcurrentHashMap<Long, Pair<PaymentMachineRequest, OffsetDateTime>>()
         val payments = ConcurrentHashMap<Long, PaymentMachineResult.Paid>()
     }
 
@@ -46,17 +52,19 @@ class SimulatedPaymentMachine : PaymentMachine {
 
     fun pay(invoiceId: Long, amount: BigDecimal?) {
         val request = state().requests[invoiceId] ?: reject("精算機に、この請求が届いていません")
-        state().payments[invoiceId] = PaymentMachineResult.Paid(amount ?: request.amount, AppClock.now())
+        state().payments[invoiceId] = PaymentMachineResult.Paid(amount ?: request.first.amount, AppClock.now())
     }
 
     override fun send(request: PaymentMachineRequest): Boolean {
         if (!state().isAvailable) return false
-        state().requests[request.invoiceId] = request
+        state().requests[request.invoiceId] = request to AppClock.now()
         return true
     }
 
     override fun resultOf(invoiceId: Long): PaymentMachineResult =
         state().payments[invoiceId] ?: if (state().requests.containsKey(invoiceId)) PaymentMachineResult.Waiting else PaymentMachineResult.NotRequested
+
+    override fun pending(): List<PendingMachineRequest> = state().let { state -> state.requests.values.map { (request, sentAt) -> PendingMachineRequest(request, sentAt, state.payments[request.invoiceId]) } }
 
     /** トランザクションが終わった後にも呼ばれるので、医療機関を調べ直さない。請求の番号は、すべての医療機関で重ならない */
     override fun acknowledge(invoiceId: Long) = states.values.forEach {

@@ -1,6 +1,7 @@
 package com.sunlightjetrans.henrypoc.billing
 
 import com.sunlightjetrans.henrypoc.HenryTest
+import com.sunlightjetrans.henrypoc.User
 import com.sunlightjetrans.henrypoc.recordId
 import com.sunlightjetrans.henrypoc.rows
 import com.sunlightjetrans.henrypoc.text
@@ -62,6 +63,28 @@ class Uc061PaymentsTest : HenryTest() {
         assertEquals("0" to "なし", paid.balance())
         assertEquals(listOf("架空の現金", "false"), paid["payments"].rows.single().let { listOf(it.text("methodName"), it.text("isCanceled")) })
         assertEquals("0" to "1400", view(first).yen("pastUnpaid") to view(first)["invoice"].yen("balance"))
+    }
+
+    @Test
+    fun `UC-061 A2 画面を閉じても、自動精算機に送って支払いを待っている請求が分かる`(): Unit = with(Desk()) {
+        val shown = "patient { id } invoice { invoice { id } balance } sentAmount sentAt paidAmount paidAt"
+        fun pending(user: User = clerk) = user.query("pendingMachinePayments", select = shown).rows
+        val (_, first) = invoice()
+        at("2026-06-16T09:00")
+        val (_, second) = invoice("2026-06-16T10:00:00+09:00")
+        assertEquals(0, pending().size)
+        act("sendToPaymentMachine", "invoiceId" to second)
+        at("2026-06-16T12:00")
+        act("sendToPaymentMachine", "invoiceId" to first)
+        val sent = pending()
+        assertEquals(listOf(second, first), sent.map { it["invoice"]["invoice"].recordId }, "送った順")
+        assertEquals(listOf("$patient", "1400", "2026-06-16T12:00+09:00", null), sent.last().let { listOf(it["patient"].text("id"), it.yen("sentAmount"), it.text("sentAt"), it.text("paidAmount")) })
+        assertEquals(0, pending(clinic("別の架空病院").admin).size, "ほかの医療機関からは見えない")
+
+        clerk.mutate("payAtSimulatedMachine", "invoiceId" to first)
+        assertEquals("1400" to "2026-06-16T12:00+09:00", pending().last().let { it.yen("paidAmount") to it.text("paidAt") }, "支払った後も、領収にするまで残る")
+        act("receivePaymentMachineResult", "invoiceId" to first)
+        assertEquals(listOf(second), pending().map { it["invoice"]["invoice"].recordId })
     }
 
     @Test

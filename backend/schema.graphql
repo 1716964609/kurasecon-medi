@@ -4291,6 +4291,18 @@ type PaymentView {
   receiverName: String
 }
 
+"自動精算機に送って、まだ領収を登録していない請求"
+type PendingMachinePayment {
+  invoice: InvoiceView!
+  "患者が支払った額。空なら、支払いを待っている。値があれば、receivePaymentMachineResult で領収にする"
+  paidAmount: Decimal
+  paidAt: DateTime
+  patient: Patient!
+  "精算機に送った額"
+  sentAmount: Decimal!
+  sentAt: DateTime!
+}
+
 type PhysiologicalContent {
   items: [PhysiologicalOrderItemView!]!
 }
@@ -4823,6 +4835,8 @@ type Query {
   patients(limit: Int, search: String): [PatientView!]!
   "UC-010：支払方法。その日（省けば今日）に使えるものだけを返す"
   paymentMethods(includesAll: Boolean, on: Date): [PaymentMethod!]!
+  "UC-061 A2：自動精算機に送って、まだ領収を登録していない請求。送った順"
+  pendingMachinePayments: [PendingMachinePayment!]!
   "UC-023、UC-025：入院予定、または退院予定の患者"
   plannedHospitalizations(status: HospitalizationStatus!): [HospitalizationView!]!
   "UC-035 BR-256：妊娠と授乳についての回答。新しい順に、最大で 100 件"

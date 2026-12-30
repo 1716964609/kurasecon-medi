@@ -955,6 +955,7 @@ class QueryCountTest : HenryTest() {
         val sheet = "medicines { name dose usage }"
         assertConstant(
             clerk.reading("sessionPayments", "sessionId" to session, select = "pastUnpaid payments { methodName receiverName payment { amount } }"),
+            clerk.reading("pendingMachinePayments", select = "patient { name } invoice { amount } sentAmount"),
             clerk.reading("outpatientDocuments", "sessionId" to session, select = "statement { lines { section names } } prescriptions { doctorName lines } medicineInformation { $sheet } medicineNotebook { $sheet }"),
         ) {
             prescribe(session, rp(it))
@@ -966,6 +967,8 @@ class QueryCountTest : HenryTest() {
             val other = visit(patient, "2026-06-15T1$it:00:00+09:00", purpose = "架空の目的$it")
             finish(other)
             confirm(other)
+            val sent = clerk.query("sessionPayments", "sessionId" to other, select = "invoice { invoice { id } }")["invoice"]["invoice"].recordId
+            clerk.mutate("sendToPaymentMachine", "invoiceId" to sent, select = "pastUnpaid")
         }
     }
 
