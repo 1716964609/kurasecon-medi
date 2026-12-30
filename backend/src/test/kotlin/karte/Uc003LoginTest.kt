@@ -5,10 +5,12 @@ import com.sunlightjetrans.henrypoc.HenryTest
 import com.sunlightjetrans.henrypoc.TestApp
 import com.sunlightjetrans.henrypoc.User
 import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.Base32
 import com.sunlightjetrans.henrypoc.texts
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class Uc003LoginTest : HenryTest() {
     private fun credentials(user: User, password: String = user.password, otp: String = SimulatedIdentityProvider.currentOtp(user.otpSecret)) =
@@ -23,6 +25,26 @@ class Uc003LoginTest : HenryTest() {
         assertEquals("架空病院", result["medicalInstitutions"][0]["name"].asString())
         val home = Api({ result["accessToken"].asString() }, clinic.id).query("home", select = "staff { email } medicalInstitution { name }")
         assertEquals(clinic.admin.email, home["staff"]["email"].asString())
+    }
+
+    /** 出典：RFC 6238 の付録 B（SHA-1）。鍵は文字列「12345678901234567890」のバイト列で、8 桁の例の下 6 桁を使う */
+    @Test
+    fun `BR-008 ワンタイムパスワードは、Base32 を戻したバイト列から RFC 6238 のとおりに計算する`() {
+        val secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+        assertEquals("12345678901234567890", Base32.decode(secret).decodeToString())
+        val examples = mapOf(59L to "287082", 1111111109L to "081804", 1111111111L to "050471", 1234567890L to "005924", 2000000000L to "279037", 20000000000L to "353130")
+        assertEquals(examples, examples.mapValues { (seconds, _) -> SimulatedIdentityProvider.otpAt(secret, seconds / 30) })
+    }
+
+    /** 出典：RFC 4648 の第 10 節。末尾の「=」は除く */
+    @Test
+    fun `BR-008 認証アプリに登録する鍵は、20 バイトの Base32 である`() {
+        val examples = mapOf("" to "", "f" to "MY", "fo" to "MZXQ", "foo" to "MZXW6", "foob" to "MZXW6YQ", "fooba" to "MZXW6YTB", "foobar" to "MZXW6YTBOI")
+        assertEquals(examples, examples.mapValues { Base32.encode(it.key.toByteArray()) })
+        examples.forEach { (plain, encoded) -> assertEquals(plain, Base32.decode(encoded).decodeToString()) }
+        val secret = clinic().admin.otpSecret
+        assertTrue(Regex("[A-Z2-7]{32}").matches(secret))
+        assertEquals(20, Base32.decode(secret).size)
     }
 
     @Test

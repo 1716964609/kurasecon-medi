@@ -1,6 +1,7 @@
 package com.sunlightjetrans.henrypoc.karte
 
 import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.Base32
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.Path
@@ -24,7 +25,7 @@ interface IdentityProvider {
     /** 招待メールを送る。すでにアカウントがある人は、所属する医療機関だけを増やす */
     fun invite(email: String, medicalInstitutionId: Long)
 
-    /** 招待された人がパスワードを決める。ワンタイムパスワードのアプリに登録する鍵を返す。確認コードが正しくなければ null */
+    /** 招待された人がパスワードを決める。ワンタイムパスワードのアプリに登録する鍵を、Base32 で返す。確認コードが正しくなければ null */
     fun acceptInvitation(email: String, invitationCode: String, password: String): String?
 
     /** アプリに出た最初のワンタイムパスワードを確かめ、アカウントを有効にする */
@@ -101,7 +102,7 @@ class SimulatedIdentityProvider(private val file: Path? = null, private val iter
     override fun acceptInvitation(email: String, invitationCode: String, password: String): String? {
         val account = accounts[key(email)] ?: return null
         if (account.isActive || account.mailedCode == null || account.mailedCode != invitationCode) return null
-        val secret = newSecret()
+        val secret = Base32.encode(ByteArray(OTP_KEY_BYTES).also(random::nextBytes))
         store(account.copy(passwordHash = hash(password, account.salt), otpSecret = secret))
         return secret
     }
@@ -199,11 +200,14 @@ class SimulatedIdentityProvider(private val file: Path? = null, private val iter
         private const val MAX_LOCK_SECONDS = 900L
         private const val OTP_STEP_SECONDS = 30L
 
+        /** HMAC-SHA-1 の出力と同じ長さ（RFC 4226 の第 4 節） */
+        private const val OTP_KEY_BYTES = 20
+
         /** RFC 6238 の時刻によるワンタイムパスワード（6 桁） */
         fun currentOtp(secret: String): String = otpAt(secret, AppClock.now().toEpochSecond() / OTP_STEP_SECONDS)
 
-        private fun otpAt(secret: String, step: Long): String {
-            val mac = Mac.getInstance("HmacSHA1").apply { init(SecretKeySpec(secret.toByteArray(), "HmacSHA1")) }
+        internal fun otpAt(secret: String, step: Long): String {
+            val mac = Mac.getInstance("HmacSHA1").apply { init(SecretKeySpec(Base32.decode(secret), "HmacSHA1")) }
             val digest = mac.doFinal(ByteBuffer.allocate(Long.SIZE_BYTES).putLong(step).array())
             val offset = digest.last().toInt() and 0x0f
             val number = ByteBuffer.wrap(digest, offset, Int.SIZE_BYTES).int and Int.MAX_VALUE

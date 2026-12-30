@@ -2400,7 +2400,7 @@ type Mutation {
   abolishMeasurementItem(id: Long!): MeasurementItem!
   "UC-056 手順 5：受理番号と受理日を登録し、算定開始日を決める（BR-142）"
   acceptFacilityFiling(acceptanceNumber: String!, acceptedOn: Date!, id: Long!, transitionalUntil: Date): FacilityStandard!
-  "UC-002：招待された職員がパスワードを決める。ワンタイムパスワードのアプリに登録する鍵を返す"
+  "UC-002：招待された職員がパスワードを決める。ワンタイムパスワードのアプリに登録する鍵を、Base32 で返す"
   acceptInvitation(email: String!, invitationCode: String!, password: String!): String!
   "UC-046：医師が出したオーダーを、職員が受諾する。まとめて選べる（A2）"
   acceptOrders(ids: [Long!]!): [OrderView!]!

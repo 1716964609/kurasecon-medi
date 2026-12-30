@@ -115,7 +115,7 @@ class AccountMutation(private val identityProvider: IdentityProvider) : Mutation
     }
 
     @PublicOperation
-    @GraphQLDescription("UC-002：招待された職員がパスワードを決める。ワンタイムパスワードのアプリに登録する鍵を返す")
+    @GraphQLDescription("UC-002：招待された職員がパスワードを決める。ワンタイムパスワードのアプリに登録する鍵を、Base32 で返す")
     fun acceptInvitation(email: String, invitationCode: String, password: String): String {
         requireStrong(password)
         return identityProvider.acceptInvitation(email, invitationCode, password) ?: reject("招待の確認コードが正しくありません")
