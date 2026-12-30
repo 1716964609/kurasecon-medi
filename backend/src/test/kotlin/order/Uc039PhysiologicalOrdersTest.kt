@@ -24,8 +24,8 @@ class Uc039PhysiologicalOrdersTest : HenryTest() {
         fun refuse(vararg codes: String, user: User = doctor) = user.refused("orderPhysiologicalTests", "header" to header, "input" to input(codes), select = select)
     }
 
-    private fun scene() = clinic().let {
-        val procedures = listOf(procedure("160000001", "架空の心電図", category = "60"), procedure("160000002", "架空の超音波", category = "60"), procedure("140000001", "架空の処置", category = "40"))
+    private fun scene(vararg more: Map<String, Any?>) = clinic().let {
+        val procedures = more.toList() + listOf(procedure("160000001", "架空の心電図", category = "60"), procedure("160000002", "架空の超音波", category = "60"), procedure("140000001", "架空の処置", category = "40"))
         Masters.register(it.admin, "2026-06-01", "procedures" to procedures)
         Scene(it, it.doctor())
     }
@@ -40,6 +40,18 @@ class Uc039PhysiologicalOrdersTest : HenryTest() {
         assertEquals(listOf<String?>("架空の備考", "架空の備考"), saved["content"]["items"].rows.map { it["item"].text("comment") })
         val requests = clinic.staff().query("orderRequests", "kinds" to listOf("生体検査"), "statuses" to listOf("未受諾"), select = "request { order { id } }")
         assertEquals(listOf(saved["order"].recordId), requests.rows.map { it["request"]["order"].recordId })
+    }
+
+    @Test
+    fun `UC-039 診療識別が 3 桁でも 2 桁でも、先頭が 60 の検査だけが見つかる`() = with(
+        scene(
+            procedure("160000003", "架空の脳波", category = "600"), procedure("160000004", "架空の呼吸機能検査", category = "601"),
+            procedure("160000005", "架空の手術", category = "500"), procedure("160000006", "架空の麻酔", category = "160"),
+        ),
+    ) {
+        val found = doctor.query("searchPhysiologicalTests", "keyword" to "架空", select = "name").texts("name")
+        assertEquals(setOf<String?>("架空の心電図", "架空の超音波", "架空の脳波", "架空の呼吸機能検査"), found.toSet())
+        assertEquals("架空の脳波", order("160000003")["content"]["items"][0]["procedure"].text("name"))
     }
 
     @Test

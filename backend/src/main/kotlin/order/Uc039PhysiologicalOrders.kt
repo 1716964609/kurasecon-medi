@@ -12,6 +12,7 @@ import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.like
 
 data class PhysiologicalOrderItemInput(@GraphQLDescription("診療行為コード") val procedureCode: String, @GraphQLDescription("備考") val comment: String? = null)
 
@@ -35,9 +36,9 @@ object PhysiologicalOrders {
     private const val TEST_CATEGORY = "60"
     private const val MAX_FOUND = 50
 
-    /** 診療識別 60（検査）の診療行為から探す */
+    /** 診療識別の先頭の 2 桁が 60（検査）の診療行為から探す。マスターの診療識別は、「600」のような 3 桁である */
     fun search(keyword: String, date: LocalDate): List<MedicalProcedureMaster> = MedicalProcedureMasterTable.list(MAX_FOUND) {
-        (MedicalProcedureMasterTable.categoryCode eq TEST_CATEGORY) and (MedicalProcedureMasterTable.name contains keyword) and
+        (MedicalProcedureMasterTable.categoryCode like "$TEST_CATEGORY%") and (MedicalProcedureMasterTable.name contains keyword) and
             isValidOn(MedicalProcedureMasterTable.validFrom, MedicalProcedureMasterTable.validTo, date)
     }
 
