@@ -45,7 +45,12 @@ data class CalculationRuleInput(
 )
 
 data class RuleField(val name: String, val isRequired: Boolean, val meaning: String)
-data class RuleCopyResult(val copied: Int, @GraphQLDescription("廃止されたコードを使うので、複製しなかったルール") val abolished: List<CalculationRule>)
+data class RuleCopyResult(
+    val copied: Int,
+    @GraphQLDescription("廃止されたコードを使うので、複製しなかったルール") val abolished: List<CalculationRule>,
+    @GraphQLDescription("複製した、オーダーと診療行為の対応の件数") val copiedOrderCosts: Int,
+    @GraphQLDescription("廃止されたコードを使うので、複製しなかった対応") val abolishedOrderCosts: List<OrderCostRule>,
+)
 
 data class FacilityCriterionInput(
     val notation: String,
@@ -155,11 +160,11 @@ class RuleRequirement private constructor(val terms: List<Term>) {
         private fun term(line: String) =
             TERM.find(line.trim())?.destructured?.let { (name, operator, value) -> Term(name.trim(), operator, value.trim()) }
 
-        fun problemsIn(text: String): List<String> = text.lines().filter { it.isNotBlank() }.mapNotNull { line ->
+        fun problemsIn(text: String, names: Set<String> = FACTS): List<String> = text.lines().filter { it.isNotBlank() }.mapNotNull { line ->
             val term = term(line)
             when {
                 term == null -> "条件の書き方が正しくありません：$line"
-                term.name !in FACTS -> "条件に使えない名前です：${term.name}"
+                term.name !in names -> "条件に使えない名前です：${term.name}"
                 term.operator in setOf(">=", "<=") && term.value.toBigDecimalOrNull() == null -> "数で比べる条件に、数ではない値があります：$line"
                 else -> null
             }
@@ -269,7 +274,7 @@ class CalculationRuleMutation : Mutation {
         return true
     }
 
-    @GraphQLDescription("UC-005 A1：前の版のルールを、「準備中」の版に一括で複製する")
+    @GraphQLDescription("UC-005 A1：前の版のルールと、オーダーと診療行為の対応を、「準備中」の版に一括で複製する")
     fun copyCalculationRules(fromRevisionId: Long, toRevisionId: Long): RuleCopyResult {
         requirePermission(MASTER_EDIT)
         val target = RuleBook.openRevision(toRevisionId)
@@ -290,7 +295,8 @@ class CalculationRuleMutation : Mutation {
             }
         }.filter { copy -> present.none { it.copy(id = 0) == copy } }
         CalculationRuleTable.addAll(copies)
-        return RuleCopyResult(copies.size, abolished)
+        val (orderCosts, abolishedOrderCosts) = OrderCostRules.copy(fromRevisionId, target)
+        return RuleCopyResult(copies.size, abolished, orderCosts, abolishedOrderCosts)
     }
 
     @GraphQLDescription("UC-005 A2：施設基準の条件（分子、分母、基準値）を登録する")

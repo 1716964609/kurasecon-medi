@@ -181,6 +181,58 @@ object CalculationRuleTable : RecordTable<CalculationRule>("calculation_rule", "
     }
 }
 
+/** オーダーの内容と診療行為の対応：オーダーの種類 */
+enum class OrderCostRuleOrderKind { 照射, 輸血 }
+
+/** オーダーの内容と診療行為の対応：費用の中での役割。割合を掛ける相手と、月 1 回の相手を見分ける */
+enum class OrderCostRuleRole { 透視診断, 写真診断, 撮影, 造影剤注入手技, 造影剤使用加算, 電子画像管理加算, コンピューター断層診断, 輸血料 }
+
+/** オーダーの内容と診療行為の対応：数量の求め方 */
+enum class OrderCostRuleQuantityBasis { `1回`, 枚数, `輸血量の最初の200mL`, 輸血量の残り }
+
+@GraphQLDescription("オーダーの内容と診療行為の対応。診療行為のコードを持たない照射と輸血の費用を、データで決める（BR-265）")
+data class OrderCostRule(
+    val id: Long = 0,
+    @GraphQLDescription("改定の版") val scoreTableRevisionId: Long,
+    @GraphQLDescription("オーダーの種類") val orderKind: OrderCostRuleOrderKind,
+    @GraphQLDescription("当てはまる条件。「名前=値」を 1 行に一つ書き、すべてを満たすときに当てはまる") val requirement: String,
+    @GraphQLDescription("算定する行為") val medicalProcedureMasterId: Long,
+    @GraphQLDescription("費用の中での役割") val role: OrderCostRuleRole,
+    @GraphQLDescription("数量の求め方") val quantityBasis: OrderCostRuleQuantityBasis,
+    @GraphQLDescription("根拠（区分番号、通知の項目）") val source: String,
+)
+
+object OrderCostRuleTable : RecordTable<OrderCostRule>("order_cost_rule", "オーダーと診療行為の対応") {
+    val scoreTableRevisionId = long("score_table_revision_id")
+    val orderKind = enumerationByName("order_kind", 20, OrderCostRuleOrderKind::class)
+    val requirement = varchar("requirement", 1000)
+    val medicalProcedureMasterId = long("medical_procedure_master_id")
+    val role = enumerationByName("role", 30, OrderCostRuleRole::class)
+    val quantityBasis = enumerationByName("quantity_basis", 20, OrderCostRuleQuantityBasis::class)
+    val sourceColumn = varchar("source", 500)
+
+    override fun idOf(record: OrderCostRule) = record.id
+    override fun read(row: ResultRow) = OrderCostRule(
+        row[id],
+        row[scoreTableRevisionId],
+        row[orderKind],
+        row[requirement],
+        row[medicalProcedureMasterId],
+        row[role],
+        row[quantityBasis],
+        row[sourceColumn],
+    )
+    override fun write(to: UpdateBuilder<*>, record: OrderCostRule) {
+        to[scoreTableRevisionId] = record.scoreTableRevisionId
+        to[orderKind] = record.orderKind
+        to[requirement] = record.requirement
+        to[medicalProcedureMasterId] = record.medicalProcedureMasterId
+        to[role] = record.role
+        to[quantityBasis] = record.quantityBasis
+        to[sourceColumn] = record.source
+    }
+}
+
 /** 施設基準ごとに満たすべき条件と計算方法：どの期間の実績を使うか */
 enum class FacilityCriterionPeriodType { `直近１月`, `直近３月`, `直近４月`, `直近６月`, `直近１年`, `前年１～１２月`, 前年度 }
 
