@@ -4021,6 +4021,11 @@ type PatientLimits {
   isBurdenZero: Boolean!
 }
 
+type PatientListCount {
+  category: PatientListCategory!
+  count: Int!
+}
+
 type PatientListRow {
   "今の入院。なければ最後の入院。「入院予定」では予定の入院。病棟、病室、担当医、入院何日目かを含む"
   hospitalization: HospitalizationView
@@ -4724,6 +4729,8 @@ type Query {
   patientLimits(on: Date, patientId: Long!): PatientLimits!
   "UC-014 A4：登録済みの患者を探す。氏名、読み、患者番号の一部、担当医、病棟で絞り込む（BR-233）"
   patientList(category: PatientListCategory, doctorId: Long, limit: Int, search: String, wardId: Long): [PatientListRow!]!
+  "UC-014 A4：患者一覧の、区分ごとの件数（BR-233）。条件は patientList と同じ。すべての区分を返す"
+  patientListCounts(doctorId: Long, search: String, wardId: Long): [PatientListCount!]!
   "UC-034～UC-047：患者の外来と入院のオーダー（BR-271）。after を渡すと、終わったものの続きだけを返す。limit は終わったものの件数で、100 件まで。取り消したものは、includesCancelled のときだけ、終わったものとして返す"
   patientOrders(after: Long, includesCancelled: Boolean, kind: OrderKind, limit: Int, patientId: Long!): PatientOrders!
   "UC-074：患者のアレルギーと感染症、種類ごとの確認の状況"

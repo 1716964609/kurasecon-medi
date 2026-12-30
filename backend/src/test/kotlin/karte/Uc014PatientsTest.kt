@@ -188,6 +188,14 @@ class Uc014PatientsTest : HenryTest() {
         assertEquals(listOf(left), ids("退院済み", "wardId" to east), "最後の入院の病棟で絞り込む")
         assertEquals(listOf(planned), ids("入院予定", "wardId" to east))
         assertEquals(listOf(left), ids(null, "wardId" to east), "今の入院が別の病棟なら、前の入院の病棟では出ない")
+
+        fun counts(vararg more: Pair<String, Any?>) = clinic.admin.query("patientListCounts", *more, select = "category count").rows.associate { it.text("category") to it["count"].asInt() }
+        assertEquals(mapOf<String?, Int>("すべて" to 6, "入院中" to 3, "入院予定" to 1, "退院済み" to 1), counts())
+        val stranger = clinic.doctor()
+        for (filter in listOf(emptyList(), listOf("wardId" to east), listOf("wardId" to clinic.ward()), listOf("doctorId" to doctor.staffId), listOf("doctorId" to stranger.staffId), listOf("search" to "P1"), listOf("search" to "カンジャ 架空"), listOf("search" to "%"), listOf("search" to "カンジャ5", "wardId" to east, "doctorId" to doctor.staffId))) {
+            val more = filter.toTypedArray<Pair<String, Any?>>()
+            assertEquals(listOf("すべて", "入院中", "入院予定", "退院済み").associate { it as String? to ids(it, *more).size }, counts(*more), "$filter：一覧と同じ条件で数える")
+        }
     }
 
     @Test
@@ -196,6 +204,8 @@ class Uc014PatientsTest : HenryTest() {
         clinic.admit(clinic.patient(), clinic.doctor())
         val stranger = clinic("別の架空病院").admin
         assertEquals(0, stranger.found().size)
+        assertEquals(listOf(0, 0, 0, 0), stranger.query("patientListCounts", select = "count").rows.map { it["count"].asInt() })
+        assertEquals("NOT_FOUND", stranger.refusedQuery("patientListCounts", "wardId" to clinic.ward(), select = "count").code)
         assertEquals("NOT_FOUND", stranger.refusedQuery("patientList", "wardId" to clinic.ward(), select = row).code)
     }
 }

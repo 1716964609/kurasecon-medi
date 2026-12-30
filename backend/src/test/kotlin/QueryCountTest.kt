@@ -721,12 +721,17 @@ class QueryCountTest : HenryTest() {
     fun `NFR-005 UC-014 患者の一覧の絞り込み`() {
         val clinic = clinic()
         val select = "patient { hasSameName alerts { __typename } } lastVisitedOn hospitalization { ward { name } room { name } doctor { name } dayNumber }"
+        val counts = clinic.admin.reading("patientListCounts", "search" to "架空", "wardId" to clinic.ward(), select = "category count")
         assertConstant(clinic.admin.reading("patientList", "category" to "入院中", "wardId" to clinic.ward(), select = select)) {
             val doctor = clinic.doctor()
             val patient = clinic.patient()
             clinic.session(patient, doctor)
             clinic.admit(patient, doctor)
         }
+        assertEquals(1, counts.run().second.count { "count(*)" in it }, "区分ごとに SQL を分けない")
+        val before = counts.run().second.size
+        repeat(3) { clinic.admit(clinic.patient(), clinic.doctor()) }
+        assertEquals(before, counts.run().second.size)
     }
 
     @Test
