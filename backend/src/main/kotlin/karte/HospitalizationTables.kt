@@ -265,6 +265,14 @@ data class OutsideVisit(
     @GraphQLDescription("理由") val reason: String,
     @GraphQLDescription("入院料の減算の割合") val deductionPercent: Int,
     @GraphQLDescription("費用の請求方法") val settlement: OutsideVisitSettlement,
+    @GraphQLDescription("相手の医療機関が算定した内容。内容を残す前に登録した受診では空") val claim: OutsideClaim? = null,
+)
+
+@GraphQLDescription("他の医療機関が算定した内容")
+data class OutsideClaim(
+    @GraphQLDescription("入院料に包括された内容を、相手が算定したか") val includesBundledServices: Boolean,
+    @GraphQLDescription("PET などの高額な検査をしたか") val includesExpensiveScan: Boolean,
+    @GraphQLDescription("相手が自分では請求せず、合議で精算するか") val isSettledByAgreement: Boolean,
 )
 
 object OutsideVisitTable : RecordTable<OutsideVisit>("outside_visit", "入院中の他医療機関受診") {
@@ -276,6 +284,9 @@ object OutsideVisitTable : RecordTable<OutsideVisit>("outside_visit", "入院中
     val reason = varchar("reason", 500)
     val deductionPercent = integer("deduction_percent")
     val settlement = enumerationByName("settlement", 20, OutsideVisitSettlement::class)
+    val includesBundledServices = bool("includes_bundled_services").nullable()
+    val includesExpensiveScan = bool("includes_expensive_scan").nullable()
+    val isSettledByAgreement = bool("is_settled_by_agreement").nullable()
 
     override fun idOf(record: OutsideVisit) = record.id
     override fun read(row: ResultRow) = OutsideVisit(
@@ -288,6 +299,7 @@ object OutsideVisitTable : RecordTable<OutsideVisit>("outside_visit", "入院中
         row[reason],
         row[deductionPercent],
         row[settlement],
+        row[includesBundledServices]?.let { OutsideClaim(it, row[includesExpensiveScan]!!, row[isSettledByAgreement]!!) },
     )
     override fun write(to: UpdateBuilder<*>, record: OutsideVisit) {
         to[hospitalizationId] = record.hospitalizationId
@@ -298,5 +310,8 @@ object OutsideVisitTable : RecordTable<OutsideVisit>("outside_visit", "入院中
         to[reason] = record.reason
         to[deductionPercent] = record.deductionPercent
         to[settlement] = record.settlement
+        to[includesBundledServices] = record.claim?.includesBundledServices
+        to[includesExpensiveScan] = record.claim?.includesExpensiveScan
+        to[isSettledByAgreement] = record.claim?.isSettledByAgreement
     }
 }

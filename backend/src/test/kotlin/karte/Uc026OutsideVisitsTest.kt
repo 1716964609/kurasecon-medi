@@ -8,6 +8,7 @@ import com.sunlightjetrans.henrypoc.texts
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import tools.jackson.databind.JsonNode
 
 /** 減算の割合の出典：docs/use-cases/UC-026 の BR-055 */
 class Uc026OutsideVisitsTest : HenryTest() {
@@ -99,5 +100,19 @@ class Uc026OutsideVisitsTest : HenryTest() {
         clinic.visit(id, input())
         assertEquals("NOT_FOUND", other.admin.refusedQuery("outsideVisits", "hospitalizationId" to id, select = select).code)
         assertEquals("NOT_FOUND", other.admin.refused("registerOutsideVisit", "hospitalizationId" to id, "input" to input(), select = select).code)
+    }
+
+    @Test
+    fun `UC-026 相手が算定した内容を残し、直すときに前の内容を読める`() {
+        val clinic = clinic()
+        val shown = "outsideVisit { id deductionPercent claim { includesBundledServices includesExpensiveScan isSettledByAgreement } }"
+        val id = clinic.admitTo("療養")
+        fun claim(visit: JsonNode) = visit["outsideVisit"]["claim"].let { listOf("includesBundledServices", "includesExpensiveScan", "isSettledByAgreement").map { name -> it[name].asBoolean() } }
+        val input = input("includesBundledServices" to true, "includesExpensiveScan" to true)
+        val visit = clinic.admin.mutate("registerOutsideVisit", "hospitalizationId" to id, "input" to input, select = shown)
+        assertEquals(listOf(true, true, false), claim(visit))
+        assertEquals(listOf(true, true, false), claim(clinic.admin.query("outsideVisits", "hospitalizationId" to id, select = shown)[0]))
+        clinic.admin.mutate("updateOutsideVisit", "id" to visit["outsideVisit"].recordId, "input" to input("isSettledByAgreement" to true), select = shown)
+        assertEquals(listOf(false, false, true), claim(clinic.admin.query("outsideVisits", "hospitalizationId" to id, select = shown)[0]))
     }
 }

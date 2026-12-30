@@ -3707,6 +3707,16 @@ type OutpatientRecordView {
   session: Session!
 }
 
+"他の医療機関が算定した内容"
+type OutsideClaim {
+  "入院料に包括された内容を、相手が算定したか"
+  includesBundledServices: Boolean!
+  "PET などの高額な検査をしたか"
+  includesExpensiveScan: Boolean!
+  "相手が自分では請求せず、合議で精算するか"
+  isSettledByAgreement: Boolean!
+}
+
 type OutsidePrescription {
   issuedOn: Date!
   orderId: Long!
@@ -3715,6 +3725,8 @@ type OutsidePrescription {
 
 "入院中の他医療機関受診。"
 type OutsideVisit {
+  "相手の医療機関が算定した内容。内容を残す前に登録した受診では空"
+  claim: OutsideClaim
   "入院料の減算の割合"
   deductionPercent: Int!
   "診療科"

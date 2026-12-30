@@ -143,6 +143,7 @@ class OutsideVisitMutation : Mutation {
         val record = OutsideVisit(
             id, hospitalization.id, input.visitedOn, input.institutionName.trim(), input.institutionCode.trim(), input.departmentName.trim(), input.reason.trim(),
             OutsideVisitRules.deductionPercent(ward, input.claim), settlement(ward, input.claim),
+            OutsideClaim(input.claim.includesBundledServices, input.claim.includesExpensiveScan, input.claim.isSettledByAgreement),
         )
         val saved = if (id == 0L) OutsideVisitTable.add(record) else OutsideVisitTable.save(record)
         enqueue(Topic.入院の内容変更, hospitalization.id)

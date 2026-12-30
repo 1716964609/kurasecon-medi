@@ -1747,6 +1747,13 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | reason | 理由 | String | 500 | Not Null |
 | deduction_percent | 入院料の減算の割合 | Integer | 10 | Not Null, Values: 0, 5, 10, 15, 20, 35, 40 |
 | settlement | 費用の請求方法 | String | 20 | Not Null, Values: 他院が請求, 当院が請求し合議 |
+| includes_bundled_services | 入院料に包括された内容を、相手が算定したか | Boolean | 1 | Optional |
+| includes_expensive_scan | PET などの高額な検査をしたか | Boolean | 1 | Optional |
+| is_settled_by_agreement | 相手が自分では請求せず、合議で精算するか | Boolean | 1 | Optional |
+
+#### Constraints
+
+相手が算定した内容の 3 つは、すべて値があるか、すべて空である。
 
 ## エンティティ：電子カルテ
 
