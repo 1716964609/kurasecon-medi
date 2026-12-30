@@ -179,6 +179,34 @@ class Uc004NationalMastersTest : HenryTest() {
     }
 
     @Test
+    fun `BR-276 UC-004 差分には、名称と点数のほかに変わった項目も書き、前と後が同じ文字にならない`() {
+        val admin = clinic().admin
+        fun contents(isNew: Boolean) = arrayOf<Pair<String, Any?>>(
+            "procedures" to listOf(
+                procedure("1", more = arrayOf("sectionCode" to if (isNew) "K002" else "K001", "isDpcBundled" to if (isNew) false else null)), procedure("2", category = if (isNew) "120" else "110"),
+            ),
+            "medicines" to listOf(medicine("6", more = arrayOf("maxDays" to if (isNew) 14 else null, "isNarcotic" to isNew))),
+            "equipment" to listOf(mapOf("code" to "7", "name" to "架空の器材", "price" to "500", "unit" to if (isNew) "個" else null)),
+            "comments" to listOf(mapOf("code" to "8", "text" to "架空のコメント", "needsValue" to isNew)),
+            "diseases" to listOf(disease("5", more = arrayOf("icd10Code" to if (isNew) "Z98" else "Z99")), disease("4")),
+        )
+        Masters.register(admin, "2026-06-01", *contents(false))
+        val differences = admin.query("previewNationalMasters", "files" to Masters.files("2027-06-01", "次", *contents(true)), select = preview)["differences"].rows
+        assertEquals(
+            mapOf<String?, Pair<String?, String?>>(
+                "1" to ("架空の行為1 100.00（点数）、区分番号：K001、DPC：なし" to "架空の行為1 100.00（点数）、区分番号：K002、DPC：出来高"),
+                "2" to ("架空の行為2 100.00（点数）、診療識別：110" to "架空の行為2 100.00（点数）、診療識別：120"),
+                "6" to ("架空の薬6 10.00円/錠、麻薬：いいえ、投薬日数の上限：なし" to "架空の薬6 10.00円/錠、麻薬：はい、投薬日数の上限：14 日"),
+                "7" to ("架空の器材 500.00円、単位：なし" to "架空の器材 500.00円、単位：個"),
+                "8" to ("架空のコメント、記入：不要" to "架空のコメント、記入：必要"),
+                "5" to ("架空の病気5、ICD-10：Z99" to "架空の病気5、ICD-10：Z98"),
+            ),
+            differences.associate { it.text("code") to (it.text("before") to it.text("after")) },
+        )
+        assertEquals(setOf<String?>("変更"), differences.map { it.text("change") }.toSet())
+    }
+
+    @Test
     fun `UC-004 登録しただけの版は、施行日を過ぎてもまだ使われない`() {
         val admin = clinic().admin
         Masters.confirm(admin, Masters.register(admin, "2026-06-01", "procedures" to listOf(procedure("1", points = 100))), "1", 100)

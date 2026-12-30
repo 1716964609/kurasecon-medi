@@ -85,7 +85,11 @@ data class NationalMasterFiles(
     @GraphQLDescription("この版で廃止するコード") val abolishedCodes: List<String> = emptyList(),
 )
 
-data class MasterDifference(val master: String, val code: String, val change: String, val before: String?, val after: String?)
+data class MasterDifference(
+    val master: String, val code: String, val change: String,
+    @GraphQLDescription("前の内容。「変更」では、名称と点数や薬価の後に、変わった項目だけを書く（BR-276）") val before: String?,
+    @GraphQLDescription("新しい内容。書き方は before と同じ") val after: String?,
+)
 data class ImportPreview(
     @GraphQLDescription("登録できない理由。空なら登録できる") val problems: List<String>,
     val differences: List<MasterDifference>,
@@ -98,6 +102,7 @@ private class DatedMaster<R : Any>(
     val timeline: Timeline<R, String>,
     val code: (R) -> String,
     val summary: (R) -> String,
+    val details: (R) -> List<Pair<String, String>>,
     val rows: List<R>?,
     private val from: LocalDate,
 ) {
@@ -114,10 +119,22 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
     private val dated = listOf<DatedMaster<*>>(
         DatedMaster(
             "点数", MedicalProcedureMasterTable, procedureTimeline, { it.code }, { "${it.name} ${it.points}（${it.pointType}）${stepsOf(it)}" },
+            {
+                listOf(
+                    "診療識別" to it.categoryCode, "区分番号" to (it.sectionCode ?: NONE),
+                    "DPC" to when (it.isDpcBundled) { true -> "含まれる"; false -> "出来高"; null -> NONE },
+                )
+            },
             files.procedures?.map { it.toRecord(from) }, from,
         ),
         DatedMaster(
             "医薬品", MedicineMasterTable, medicineTimeline, { it.code }, { "${it.name} ${it.price}円/${it.unit}" },
+            {
+                listOf(
+                    "剤形" to it.dosageForm.name, "麻薬" to yesNo(it.isNarcotic), "後発品のある先発品" to yesNo(it.isOriginalWithGeneric),
+                    "投薬日数の上限" to (it.maxDays?.let { days -> "$days 日" } ?: NONE), "リフィル" to yesNo(it.isRefillable), "在宅自己注射" to yesNo(it.isSelfInjectable), "バイオ後続品" to yesNo(it.isBiosimilar),
+                )
+            },
             files.medicines?.map {
                 MedicineMaster(
                     0, it.code, it.name, it.unit, it.price.yen(), it.dosageForm, it.isNarcotic, it.isOriginalWithGeneric, it.maxDays,
@@ -126,7 +143,7 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
             }, from,
         ),
         DatedMaster(
-            "器材", EquipmentMasterTable, equipmentTimeline, { it.code }, { "${it.name} ${it.price}円" },
+            "器材", EquipmentMasterTable, equipmentTimeline, { it.code }, { "${it.name} ${it.price}円" }, { listOf("単位" to (it.unit ?: NONE)) },
             files.equipment?.map { EquipmentMaster(0, it.code, it.name, it.unit, it.price.yen(), from) }, from,
         ),
     )
@@ -139,8 +156,10 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
         files.procedures.orEmpty().forEach { row -> row.stepProblem()?.let { problems += "点数 ${row.code}：$it" } }
         val differences = mutableListOf<MasterDifference>()
         dated.forEach { inspect(it, problems, differences) }
-        inspectUndated("コメント", files.comments, { it.code }, commentsIn(files.comments).mapValues { it.value.text }, { it.text }, problems, differences)
-        inspectUndated("病名", files.diseases, { it.code }, diseasesIn(files.diseases).mapValues { it.value.name }, { it.name }, problems, differences)
+        val comments = commentsIn(files.comments).mapValues { (_, old) -> CommentRow(old.code, old.text, old.needsValue) }
+        inspectUndated("コメント", files.comments, { it.code }, comments, { it.text }, { listOf("記入" to if (it.needsValue) "必要" else "不要") }, problems, differences)
+        val diseases = diseasesIn(files.diseases).mapValues { (_, old) -> DiseaseRow(old.code, old.name, old.icd10Code, old.isSpecificDisease) }
+        inspectUndated("病名", files.diseases, { it.code }, diseases, { it.name }, { listOf("ICD-10" to (it.icd10Code ?: NONE), "特定疾患" to yesNo(it.isSpecificDisease)) }, problems, differences)
         val confirmed = ScoreTableRevisionTable.listAll().any { it.effectiveFrom == from && it.status == ScoreTableRevisionStatus.確定 }
         if (confirmed) problems += "適用開始日 $from の版は、すでに確定しています"
         return ImportPreview(problems, differences)
@@ -158,26 +177,32 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
             else problems += "${master.label} $code：前の版にあるコードが抜けています"
         }
         master.timeline.changes(master.existing, rows, from).forEach { (before, after) ->
-            differences += MasterDifference(
-                master.label, master.code(after!!), if (before == null) "追加" else "変更", before?.let(master.summary), master.summary(after),
-            )
+            differences += difference(master.label, master.code(after!!), before, after, master.summary, master.details)
         }
     }
+
+    /** BR-276：名称と点数のほかは、変わった項目だけを書き足す。前と後が同じ文字にならないようにする */
+    private fun <R : Any> difference(label: String, code: String, before: R?, after: R, summary: (R) -> String, details: (R) -> List<Pair<String, String>>): MasterDifference {
+        if (before == null) return MasterDifference(label, code, "追加", null, summary(after))
+        val changed = details(before).zip(details(after)).filter { (old, new) -> old != new }
+        fun text(record: R, items: List<Pair<String, String>>) = summary(record) + items.joinToString("") { (name, value) -> "、$name：$value" }
+        return MasterDifference(label, code, "変更", text(before, changed.map { it.first }), text(after, changed.map { it.second }))
+    }
+
+    private fun yesNo(value: Boolean) = if (value) "はい" else "いいえ"
 
     private fun <R : Any> currentBefore(master: DatedMaster<R>): Map<String, R> =
         master.timeline.currentOn(master.existing, from.minusDays(1))
 
-    private fun <I> inspectUndated(
-        label: String, rows: List<I>?, code: (I) -> String, existing: Map<String, String>, text: (I) -> String,
+    private fun <I : Any> inspectUndated(
+        label: String, rows: List<I>?, code: (I) -> String, existing: Map<String, I>, summary: (I) -> String, details: (I) -> List<Pair<String, String>>,
         problems: MutableList<String>, differences: MutableList<MasterDifference>,
     ) {
         if (rows == null) return
         rows.duplicatesBy(code).forEach { problems += "$label $it：同じコードが 2 件以上あります" }
         for (row in rows) {
             val before = existing[code(row)]
-            if (before != text(row)) {
-                differences += MasterDifference(label, code(row), if (before == null) "追加" else "変更", before, text(row))
-            }
+            if (before != row) differences += difference(label, code(row), before, row, summary, details)
         }
     }
 
@@ -207,6 +232,7 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
 
     private companion object {
         const val CHUNK = 5000
+        const val NONE = "なし"
     }
 
     /** コメントと病名には期間がないので、コードごとに 1 件を保つ */

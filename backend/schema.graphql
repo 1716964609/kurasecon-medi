@@ -2068,7 +2068,9 @@ type LongListedMedicine {
 }
 
 type MasterDifference {
+  "新しい内容。書き方は before と同じ"
   after: String
+  "前の内容。「変更」では、名称と点数や薬価の後に、変わった項目だけを書く（BR-276）"
   before: String
   change: String!
   code: String!
