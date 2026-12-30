@@ -3,6 +3,7 @@ package com.sunlightjetrans.henrypoc.karte
 import com.sunlightjetrans.henrypoc.HenryTest
 import com.sunlightjetrans.henrypoc.common.institutionTransaction
 import com.sunlightjetrans.henrypoc.recordId
+import com.sunlightjetrans.henrypoc.rows
 import com.sunlightjetrans.henrypoc.text
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -38,7 +39,7 @@ class Uc018DeclarationsTest : HenryTest() {
     fun `UC-018 A1 月末になっても分からなければ、現在、過去、不詳の順で請求の書き方を決める`() {
         val clinic = clinic()
         val clerk = clinic.staff()
-        fun claim(patient: Long) = clerk.query("unverifiedClaim", "patientId" to patient, "yearMonth" to "2026-06", select = "kind insurance { number } remarks")
+        fun claim(patient: Long) = clerk.query("unverifiedClaim", "patientId" to patient, "yearMonth" to "2026-06", select = "kind insurance { number } insurerNumber symbol number remarks missingItems")
         val current = clinic.patient().also { clinic.insurance(it) }
         val past = clinic.patient().also { clinic.insurance(it, 3, "validTo" to "2026-05-31") }
         val unknown = clinic.patient()
@@ -46,7 +47,60 @@ class Uc018DeclarationsTest : HenryTest() {
         for (patient in listOf(current, past, unknown)) clerk.mutate("declareQualification", "patientId" to patient, "input" to declaration, select = "id")
         assertEquals(listOf<String?>("現在の資格", "過去の資格", "資格不詳"), listOf(current, past, unknown).map { claim(it).text("kind") })
         assertEquals("1", claim(past)["insurance"].text("number"))
-        assertContains(claim(unknown).text("remarks")!!, "架空健康保険組合")
+        assertContains(claim(unknown)["remarks"].rows.map { it.asString() }, "架空健康保険組合")
+    }
+
+    private val full = declaration + mapOf(
+        "insuranceKind" to "社保", "employerName" to "架空商事", "address" to "東京都架空区1-1\n大阪府架空市2-2", "phone" to "03-0000-0000", "contactedOn" to "2026-06-20",
+    )
+    private val claim = "kind insurerNumber symbol number remarks missingItems"
+
+    /** 番号と文言の出典：docs/score-references.md の第 8 節 */
+    @Test
+    fun `BR-255 不詳なら 7 を並べた番号とし、摘要欄に決められた順で申立書の内容を書く`() {
+        val clinic = clinic()
+        val clerk = clinic.staff()
+        val patient = clinic.patient("架空 花子", "1980-04-01", "kana" to "かくう はなこ")
+        clerk.mutate("declareQualification", "patientId" to patient, "input" to full, select = "id")
+        val view = clerk.query("unverifiedClaim", "patientId" to patient, "yearMonth" to "2026-06", select = claim)
+        assertEquals(listOf("77777777", null, "777777777"), listOf(view.text("insurerNumber"), view.text("symbol"), view.text("number")))
+        assertEquals(
+            listOf("不詳", "カクウ ハナコ", "社保", "架空健康保険組合", "架空商事", "東京都架空区1-1", "大阪府架空市2-2", "03-0000-0000", "2026年6月20日"), view["remarks"].rows.map { it.asString() },
+        )
+        assertEquals(0, view["missingItems"].size())
+
+        val elder = clinic.patient(birthDate = "1940-04-01")
+        clerk.mutate("declareQualification", "patientId" to elder, "input" to full + ("insuranceKind" to "後期"), select = "id")
+        assertEquals("77777777", clerk.query("unverifiedClaim", "patientId" to elder, "yearMonth" to "2026-06", select = claim).text("number"), "後期高齢者医療は 8 桁")
+    }
+
+    @Test
+    fun `BR-255 過去の資格なら過去の番号と「旧資格情報」、現在の資格なら何も書かない`() {
+        val clinic = clinic()
+        val clerk = clinic.staff()
+        val past = clinic.patient().also { clinic.insurance(it, 3, "validTo" to "2026-05-31") }
+        val current = clinic.patient().also { clinic.insurance(it) }
+        for (patient in listOf(past, current)) clerk.mutate("declareQualification", "patientId" to patient, "input" to declaration, select = "id")
+        fun view(patient: Long) = clerk.query("unverifiedClaim", "patientId" to patient, "yearMonth" to "2026-06", select = claim)
+        assertEquals(listOf("99999997", "架空", "1"), listOf("insurerNumber", "symbol", "number").map { view(past).text(it) })
+        assertEquals(listOf("旧資格情報"), view(past)["remarks"].rows.map { it.asString() })
+        assertEquals(0, view(current)["remarks"].size() + view(current)["missingItems"].size())
+        assertRule("BR-255", clerk.refused("registerUnverifiedInsurance", "patientId" to current, "yearMonth" to "2026-06", "input" to emptyMap<String, Any?>(), select = "id"))
+    }
+
+    @Test
+    fun `UC-018 A1 不詳のとき、摘要欄に必要で申立書に入力されていない項目を示し、後から足せる`() {
+        val clinic = clinic()
+        val clerk = clinic.staff()
+        val patient = clinic.patient()
+        fun missing() = clerk.query("unverifiedClaim", "patientId" to patient, "yearMonth" to "2026-06", select = claim)["missingItems"].rows.map { it.asString() }
+        val id = clerk.mutate("declareQualification", "patientId" to patient, "input" to declaration + ("insuranceKind" to "社保"), select = "id").recordId
+        assertEquals(listOf("事業所名", "住所", "連絡先", "患者に連絡した日"), missing())
+        clerk.mutate("updateQualificationDeclaration", "id" to id, "input" to full - "contactedOn", select = "id")
+        assertEquals(listOf("患者に連絡した日"), missing())
+        clerk.mutate("updateQualificationDeclaration", "id" to id, "input" to full, select = "id")
+        assertEquals(emptyList(), missing())
+        assertEquals("NOT_FOUND", clinic("別の架空病院").staff().refused("updateQualificationDeclaration", "id" to id, "input" to full, select = "id").code)
     }
 
     @Test

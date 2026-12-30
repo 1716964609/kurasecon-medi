@@ -51,7 +51,7 @@ object HealthInsurances {
 
     /** 保存はできるが、確認が必要なこと（A4） */
     fun warnings(insurance: PatientHealthInsurance): List<String> =
-        if (insurance.insuranceSystem in WITHOUT_INSURER) emptyList() else listOfNotNull(CheckDigit.warning("保険者番号", insurance.insurerNumber, 6, 8))
+        if (insurance.insuranceSystem in WITHOUT_INSURER || UnverifiedClaims.isUnknown(insurance)) emptyList() else listOfNotNull(CheckDigit.warning("保険者番号", insurance.insurerNumber, 6, 8))
 
     /** 特別療養費は 10 割で計算する（A2） */
     fun normalized(insurance: PatientHealthInsurance) = if (isSpecialCare(insurance.insuranceSystem)) insurance.copy(burdenRate = 10) else insurance

@@ -105,6 +105,9 @@ object InsuranceConfirmationTable : RecordTable<InsuranceConfirmation>("insuranc
     }
 }
 
+/** 申立書に書かれた保険の種類 */
+enum class QualificationDeclarationInsuranceKind { 社保, 国保, 後期, その他, わからない }
+
 @GraphQLDescription("被保険者資格申立書。")
 data class QualificationDeclaration(
     val id: Long = 0,
@@ -114,6 +117,12 @@ data class QualificationDeclaration(
     @GraphQLDescription("記入された内容") val content: String,
     @GraphQLDescription("口頭で確認したか") val isOral: Boolean,
     @GraphQLDescription("資格を確認できた日時") val resolvedAt: OffsetDateTime? = null,
+    @GraphQLDescription("保険の種類") val insuranceKind: QualificationDeclarationInsuranceKind? = null,
+    @GraphQLDescription("事業所名") val employerName: String? = null,
+    @GraphQLDescription("住所。複数あるときは 1 行に一つ書く") val address: String? = null,
+    @GraphQLDescription("連絡先") val phone: String? = null,
+    @GraphQLDescription("患者に連絡した日") val contactedOn: LocalDate? = null,
+    @GraphQLDescription("請求のために登録した、仮の保険（BR-255）") val claimInsuranceId: Long? = null,
 )
 
 object QualificationDeclarationTable : RecordTable<QualificationDeclaration>("qualification_declaration", "被保険者資格申立書") {
@@ -123,6 +132,12 @@ object QualificationDeclarationTable : RecordTable<QualificationDeclaration>("qu
     val content = varchar("content", 1000)
     val isOral = bool("is_oral")
     val resolvedAt = timestampWithTimeZone("resolved_at").nullable()
+    val insuranceKind = enumerationByName("insurance_kind", 20, QualificationDeclarationInsuranceKind::class).nullable()
+    val employerName = varchar("employer_name", 200).nullable()
+    val address = varchar("address", 1000).nullable()
+    val phone = varchar("phone", 50).nullable()
+    val contactedOn = date("contacted_on").nullable()
+    val claimInsuranceId = long("claim_insurance_id").nullable()
 
     override fun idOf(record: QualificationDeclaration) = record.id
     override fun read(row: ResultRow) = QualificationDeclaration(
@@ -133,6 +148,12 @@ object QualificationDeclarationTable : RecordTable<QualificationDeclaration>("qu
         row[content],
         row[isOral],
         row[resolvedAt],
+        row[insuranceKind],
+        row[employerName],
+        row[address],
+        row[phone],
+        row[contactedOn],
+        row[claimInsuranceId],
     )
     override fun write(to: UpdateBuilder<*>, record: QualificationDeclaration) {
         to[patientId] = record.patientId
@@ -141,6 +162,12 @@ object QualificationDeclarationTable : RecordTable<QualificationDeclaration>("qu
         to[content] = record.content
         to[isOral] = record.isOral
         to[resolvedAt] = record.resolvedAt
+        to[insuranceKind] = record.insuranceKind
+        to[employerName] = record.employerName
+        to[address] = record.address
+        to[phone] = record.phone
+        to[contactedOn] = record.contactedOn
+        to[claimInsuranceId] = record.claimInsuranceId
     }
 }
 

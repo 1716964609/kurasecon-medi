@@ -145,6 +145,7 @@ erDiagram
     PATIENT |o--o{ QUALIFICATION_CHECK : "patient_id"
     PATIENT ||--o{ INSURANCE_CONFIRMATION : "patient_id"
     PATIENT ||--o{ QUALIFICATION_DECLARATION : "patient_id"
+    PATIENT_HEALTH_INSURANCE |o--o{ QUALIFICATION_DECLARATION : "claim_insurance_id"
     PATIENT ||--o{ PATIENT_HEALTH_INSURANCE : "patient_id"
     PATIENT ||--o{ PATIENT_ACCIDENT_INSURANCE : "patient_id"
     PATIENT ||--o{ PATIENT_PUBLIC_SUBSIDY : "patient_id"
@@ -1455,6 +1456,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | address | 住所。複数あるときは 1 行に一つ書く ※ | String | 1000 | Optional |
 | phone | 連絡先 ※ | String | 50 | Optional |
 | contacted_on | 患者に連絡した日 ※ | Date | - | Optional |
+| claim_insurance_id | 請求のために登録した、仮の保険（BR-255） ※ | Long | 19 | Optional, Foreign Key (PATIENT_HEALTH_INSURANCE.id) |
 | content | 記入された内容 | String | 1000 | Not Null |
 | is_oral | 口頭で確認したか | Boolean | 1 | Not Null |
 | resolved_at | 資格を確認できた日時 | DateTime | - | Optional |

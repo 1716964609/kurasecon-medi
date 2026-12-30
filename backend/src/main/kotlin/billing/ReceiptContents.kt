@@ -22,6 +22,7 @@ import com.sunlightjetrans.henrypoc.karte.PatientTable
 import com.sunlightjetrans.henrypoc.karte.PublicSubsidy
 import com.sunlightjetrans.henrypoc.karte.PublicSubsidyTable
 import com.sunlightjetrans.henrypoc.karte.SessionTable
+import com.sunlightjetrans.henrypoc.karte.UnverifiedClaims
 import com.sunlightjetrans.henrypoc.order.OrderKind
 import com.sunlightjetrans.henrypoc.order.OrderRpDispensing
 import com.sunlightjetrans.henrypoc.order.OrderRps
@@ -98,6 +99,7 @@ object ReceiptContents {
         val subsidies = InsuranceCombinations.inOrder(PatientPublicSubsidyTable.listByIds(groups.subsidyIds.values.flatten().toSet()).values.toList())
         val systems = PublicSubsidyTable.listByIds(subsidies.map { it.publicSubsidyId }.toSet())
         val notes = SpecialNotes.of(receipts, groups, patients)
+        val unverified = UnverifiedClaims.remarksByInsurance(groups.insurances.values, patients)
 
         return receipts.map { receipt ->
             val key = groups.keyOf(receipt.insuranceCombinationId)
@@ -118,7 +120,9 @@ object ReceiptContents {
                 receipt, institution, patient, PatientRules.claimName(patient), groups.payerOf(receipt.insuranceCombinationId), insurance, insurance?.let { HealthInsurances.burdenRateOn(it, patient.birthDate, lastDate) },
                 subsidies.filter { it.id in used }.map { ReceiptSubsidy(it, systems.getValue(it.publicSubsidyId)) }.filter { it.system.showsOnReceipt }, notes.getValue(receipt.id),
                 diseases[receipt.patientId].orEmpty().filter { isShown(it.disease, receipt) && isFor(it.disease.insuranceCombinationId) }, lines, dpc, lines.sumOf { it.totalPoints } + dpc, mealsOf(meals, masters),
-                remarks.filter { it.patientId == receipt.patientId && it.scope.name == receipt.scope.name && isFor(it.insuranceCombinationId) },
+                // 資格を確認できないときの書き方は、摘要欄の先頭に書く（BR-255）
+                unverified[key.healthInsuranceId].orEmpty().map { ReceiptRemarksColumn(0, receipt.patientId, null, receipt.insuranceCombinationId, it, ReceiptRemarksColumnScope.valueOf(receipt.scope.name), "$month") } +
+                    remarks.filter { it.patientId == receipt.patientId && it.scope.name == receipt.scope.name && isFor(it.insuranceCombinationId) },
                 descriptions.filter { it.patientId == receipt.patientId && it.scope.name == receipt.scope.name && isFor(it.insuranceCombinationId) },
             )
         }
