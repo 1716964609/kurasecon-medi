@@ -12,6 +12,7 @@ import com.sunlightjetrans.henrypoc.karte.PatientAllergyCategory
 import com.sunlightjetrans.henrypoc.karte.PatientTable
 import com.sunlightjetrans.henrypoc.karte.Precautions
 import com.sunlightjetrans.henrypoc.karte.StaffTable
+import com.sunlightjetrans.henrypoc.karte.WardCatalog
 import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.compoundAnd
@@ -94,9 +95,10 @@ class OrderQuery : Query {
             listOfNotNull(OrderTable.status inList shown, kinds?.let { OrderTable.kind inList it }, doctorId?.let { OrderTable.doctorId eq it }).compoundAnd()
         }
         val stays = Hospitalizations.view(HospitalizationTable.listByIds(orders.mapNotNull { it.hospitalizationId }).values.toList()).associateBy { it.hospitalization.id }
+        val (wards, rooms) = wardId?.let(WardCatalog::sameWardIds) to roomId?.let(WardCatalog::sameRoomIds)
         val selected = orders.filter { order ->
             val stay = order.hospitalizationId?.let(stays::get)
-            (wardId == null || stay?.ward?.id == wardId) && (roomId == null || stay?.room?.id == roomId)
+            (wards == null || stay?.ward?.id in wards) && (rooms == null || stay?.room?.id in rooms)
         }
         val patients = PatientTable.listByIds(selected.map { it.patientId })
         val alerts = Precautions.alerts(patients.keys)

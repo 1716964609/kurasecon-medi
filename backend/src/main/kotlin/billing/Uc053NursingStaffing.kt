@@ -15,6 +15,7 @@ import com.sunlightjetrans.henrypoc.common.validate
 import com.sunlightjetrans.henrypoc.karte.Staff
 import com.sunlightjetrans.henrypoc.karte.StaffTable
 import com.sunlightjetrans.henrypoc.karte.Ward
+import com.sunlightjetrans.henrypoc.karte.WardCatalog
 import com.sunlightjetrans.henrypoc.karte.WardCensus
 import com.sunlightjetrans.henrypoc.karte.WardTable
 import java.math.BigDecimal
@@ -73,11 +74,13 @@ object NursingStaffing {
     private fun monthOf(value: String) = parseYearMonth(value).let { it.atDay(1).atJst() to it.plusMonths(1).atDay(1).atJst() }
 
     private fun shiftsOf(wardId: Long, yearMonth: String): List<NursingShiftRecord> = monthOf(yearMonth).let { (from, until) ->
-        NursingShiftRecordTable.list { (NursingShiftRecordTable.wardId eq wardId) and (NursingShiftRecordTable.startsAt greaterEq from) and (NursingShiftRecordTable.startsAt less until) }
+        NursingShiftRecordTable.list { (NursingShiftRecordTable.wardId inList WardCatalog.sameWardIds(wardId)) and (NursingShiftRecordTable.startsAt greaterEq from) and (NursingShiftRecordTable.startsAt less until) }
     }
 
+    /** 病棟の内容を変える前に作った様式9 も返す。確定したものがあれば、それを優先する */
     private fun reportOf(wardId: Long, yearMonth: String): WardStaffingReport? =
-        WardStaffingReportTable.list { (WardStaffingReportTable.wardId eq wardId) and (WardStaffingReportTable.yearMonth eq yearMonth) }.singleOrNull()
+        WardStaffingReportTable.list { (WardStaffingReportTable.wardId inList WardCatalog.sameWardIds(wardId)) and (WardStaffingReportTable.yearMonth eq yearMonth) }
+            .maxWithOrNull(compareBy({ it.status == WardStaffingReportStatus.確定 }, { it.wardId }))
 
     /** 確定した様式9。同じ名前の病棟が二つあるときは、新しいほう */
     fun confirmed(wardIds: List<Long>, yearMonth: String): WardStaffingReport? = WardStaffingReportTable.list {
@@ -86,7 +89,7 @@ object NursingStaffing {
 
     private fun requireOpen(wardId: Long, yearMonth: String) {
         // 同じ病棟の取り込みと確定を、順番に行う
-        WardTable.lock(wardId)
+        WardTable.lock(WardCatalog.sameWardIds(wardId).min())
         if (reportOf(wardId, yearMonth)?.status == WardStaffingReportStatus.確定) reject("$yearMonth の様式9 は確定しています")
     }
 
@@ -153,7 +156,7 @@ object NursingStaffing {
         val figures = figures(WardTable.get(wardId), yearMonth)
         val old = reportOf(wardId, yearMonth)
         val report = WardStaffingReport(
-            old?.id ?: 0, wardId, yearMonth, figures.averagePatients, figures.nursesPerDay, figures.requiredNurses, figures.averageNightHours, WardStaffingReportStatus.未確定,
+            old?.id ?: 0, old?.wardId ?: wardId, yearMonth, figures.averagePatients, figures.nursesPerDay, figures.requiredNurses, figures.averageNightHours, WardStaffingReportStatus.未確定,
         )
         return view(if (old == null) WardStaffingReportTable.add(report) else WardStaffingReportTable.save(report), figures)
     }
@@ -254,7 +257,7 @@ object NursingStaffing {
     private fun excessMonths(report: WardStaffingReport): Int {
         val month = parseYearMonth(report.yearMonth)
         val before = (1L..TOLERATED_MONTHS).map { month.minusMonths(it).toString() }
-        val exceeded = WardStaffingReportTable.list { (WardStaffingReportTable.wardId eq report.wardId) and (WardStaffingReportTable.yearMonth inList before) }
+        val exceeded = WardStaffingReportTable.list { (WardStaffingReportTable.wardId inList WardCatalog.sameWardIds(report.wardId)) and (WardStaffingReportTable.yearMonth inList before) }
             .filter { it.averageNightHours > MAX_NIGHT_HOURS }.map { it.yearMonth }.toSet()
         return 1 + before.takeWhile { it in exceeded }.size
     }

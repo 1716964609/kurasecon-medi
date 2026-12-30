@@ -17,6 +17,18 @@ class Uc063DpcCodingsTest : HenryTest() {
     private val main = "医療資源を最も投入"
 
     @Test
+    fun `BR-277 UC-063 入院の途中で病棟が DPC の対象になると、その日から数える`(): Unit = with(DpcScene(this)) {
+        val patient = clinic.patient()
+        val plain = clinic.ward("架空の一般病棟")
+        val stay = admit(patient, "2026-06-10", plain)
+        disease(patient, "1", main)
+        clinic.admin.mutate(
+            "changeWard", "wardId" to plain, "effectiveFrom" to "2026-06-13", "input" to mapOf("name" to "架空の一般病棟", "wardType" to "一般", "isCommunityCare" to false, "isDpc" to true), select = "id",
+        )
+        assertEquals("2026-06-13" to "3", decide(stay).let { it.text("periodStart") to it["stage"].text("dayNumber") })
+    }
+
+    @Test
     fun `UC-063 病名の役割を示すと、分類、入院期間、1 日の点数が分かり、医師が決めて退院時に確定する`(): Unit = with(DpcScene(this)) {
         val patient = clinic.patient()
         val stay = admit(patient)

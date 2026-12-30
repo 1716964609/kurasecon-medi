@@ -14,6 +14,7 @@ import com.sunlightjetrans.henrypoc.karte.PatientAlerts
 import com.sunlightjetrans.henrypoc.karte.PatientTable
 import com.sunlightjetrans.henrypoc.karte.Precautions
 import com.sunlightjetrans.henrypoc.karte.StaffTable
+import com.sunlightjetrans.henrypoc.karte.WardCatalog
 import java.time.LocalDate
 import java.time.LocalTime
 import org.jetbrains.exposed.v1.core.JoinType
@@ -62,7 +63,8 @@ object Tasks {
             .apply { if (hospitalizationId != null) andWhere { OrderTable.hospitalizationId eq hospitalizationId } }
             .apply { if (patientId != null) andWhere { OrderTable.patientId eq patientId } }
             .map { row: ResultRow -> TaskTable.read(row) }
-        return viewWithWard(tasks).filter { wardId == null || it.second == wardId }.map { it.first }
+        val wards = wardId?.let(WardCatalog::sameWardIds)
+        return viewWithWard(tasks).filter { wards == null || it.second in wards }.map { it.first }
             .filter { view -> view.rp?.rp?.discontinuedFrom.let { it == null || view.task.scheduledDate < it } }
             .sortedWith(compareBy(SCHEDULE) { it.task })
     }

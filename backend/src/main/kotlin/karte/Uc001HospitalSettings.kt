@@ -20,6 +20,7 @@ import java.security.MessageDigest
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 
@@ -84,19 +85,46 @@ object WardCatalog {
         if (on !in room.period) reject("病室が有効期間外です", "BR-001")
     }
 
-    /** 病棟の内容が変わった後は、同じ名前の新しい 1 件を使う */
-    fun wardOn(wardId: Long, on: LocalDate): Ward {
-        val ward = WardTable.get(wardId)
-        if (on in ward.period) return ward
-        return WardTable.list { WardTable.name eq ward.name }.firstOrNull { on in it.period } ?: ward
+    fun wardOn(wardId: Long, on: LocalDate): Ward = PlaceVersions.of(listOf(wardId), emptyList()).wardOn(WardTable.get(wardId).id, on)
+    fun roomOn(roomId: Long, on: LocalDate): Room = PlaceVersions.of(emptyList(), listOf(RoomTable.get(roomId).id)).roomOn(roomId, on)
+
+    /** 同じ病棟の、すべての版の番号。病棟の番号で絞るときに使う */
+    fun sameWardIds(wardId: Long): Set<Long> = WardCensus.sameWards(WardTable.get(wardId)).map { it.id }.toSet()
+
+    /** 同じ病室の、すべての版の番号 */
+    fun sameRoomIds(roomId: Long): Set<Long> = RoomTable.get(roomId).let { room ->
+        RoomTable.list { (RoomTable.wardId inList sameWardIds(room.wardId)) and (RoomTable.name eq room.name) }.map { it.id }.toSet()
+    }
+}
+
+/**
+ * 病棟と病室の内容を変えると新しい 1 件になるが、入院は前の 1 件を指し続ける。同じ名前なら同じ場所とみなし、その日の内容を返す（BR-277）。
+ * いくつの入院でも、決まった本数の SQL で読む。
+ */
+class PlaceVersions private constructor(private val wards: Map<Long, Ward>, private val rooms: Map<Long, Room>) {
+    private val wardsByName = wards.values.groupBy { it.name }
+    private val roomsByPlace = rooms.values.groupBy(::placeOf)
+
+    private fun placeOf(room: Room) = wards.getValue(room.wardId).name to room.name
+
+    /** その日に有効な版がなければ、渡した番号の内容を返す */
+    fun wardOn(wardId: Long, on: LocalDate): Ward = wards.getValue(wardId).let { ward -> if (on in ward.period) ward else wardsByName.getValue(ward.name).firstOrNull { on in it.period } ?: ward }
+
+    fun roomOn(roomId: Long, on: LocalDate): Room = rooms.getValue(roomId).let { room -> if (on in room.period) room else roomsByPlace.getValue(placeOf(room)).firstOrNull { on in it.period } ?: room }
+
+    /** 期間の中で有効だった版。始まりの早い順 */
+    fun wardsBetween(wardId: Long, period: Period): List<Ward> = wards.getValue(wardId).let { ward ->
+        wardsByName.getValue(ward.name).filter { it.period.overlaps(period) }.sortedBy { it.validFrom ?: LocalDate.MIN }.ifEmpty { listOf(ward) }
     }
 
-    fun roomOn(roomId: Long, on: LocalDate): Room {
-        val room = RoomTable.get(roomId)
-        if (on in room.period) return room
-        val ward = wardOn(room.wardId, on)
-        return RoomTable.list { (RoomTable.wardId eq ward.id) and (RoomTable.name eq room.name) }
-            .firstOrNull { on in it.period } ?: room
+    companion object {
+        fun of(wardIds: Collection<Long>, roomIds: Collection<Long>): PlaceVersions {
+            val rooms = RoomTable.listByIds(roomIds).values
+            val named = WardTable.listByIds(wardIds + rooms.map { it.wardId }).values
+            val wards = if (named.isEmpty()) emptyList() else WardTable.list { WardTable.name inList named.map { it.name }.toSet() }
+            val sameRooms = if (rooms.isEmpty()) emptyList() else RoomTable.list { (RoomTable.wardId inList wards.map { it.id }) and (RoomTable.name inList rooms.map { it.name }.toSet()) }
+            return PlaceVersions(wards.associateBy { it.id }, sameRooms.associateBy { it.id })
+        }
     }
 }
 

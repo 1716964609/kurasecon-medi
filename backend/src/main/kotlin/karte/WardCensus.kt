@@ -12,7 +12,7 @@ import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.or
 
-/** ある日に、ある病棟にいた患者。退院の日を含む */
+/** ある日に、ある病棟にいた患者。退院の日を含む。[wardId] は、その日の版の番号（BR-277） */
 data class StayDay(val stay: Hospitalization, val date: LocalDate, val wardId: Long)
 
 /** 病棟の延べ患者数と、新しく入った患者、出た患者の数 */
@@ -37,11 +37,12 @@ object WardCensus {
     fun stayDays(wardIds: Collection<Long>, from: LocalDate, to: LocalDate): List<StayDay> {
         val stays = staysBetween(from, to)
         val moves = movesOf(stays)
+        val versions = PlaceVersions.of(moves.values.flatten().map { it.wardId }.toSet(), emptyList())
         return stays.flatMap { stay ->
             val last = minOf(stay.dischargedOn.takeIf { stay.status == HospitalizationStatus.退院済 } ?: to, to)
             val places = moves[stay.id].orEmpty()
             generateSequence(maxOf(stay.admittedOn!!, from)) { it.plusDays(1) }.takeWhile { it <= last }
-                .mapNotNull { date -> places.lastOrNull { it.movedAt!!.toJstDate() <= date }?.let { StayDay(stay, date, it.wardId) } }
+                .mapNotNull { date -> places.lastOrNull { it.movedAt!!.toJstDate() <= date }?.let { StayDay(stay, date, versions.wardOn(it.wardId, date).id) } }
                 .filter { it.wardId in wardIds }.toList()
         }
     }

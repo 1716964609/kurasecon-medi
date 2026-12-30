@@ -63,7 +63,7 @@ object OutsideVisitRules {
 
     fun wardOn(record: Hospitalization, date: LocalDate): Ward {
         if (!Hospitalizations.isStayingOn(record, date)) reject("受診日に、この患者は入院していません")
-        return WardTable.get(Hospitalizations.locationOn(record.id, date)!!.wardId)
+        return WardCatalog.wardOn(Hospitalizations.locationOn(record.id, date)!!.wardId, date)
     }
 
     fun letters(patientId: Long) = PatientFileTable.list { (PatientFileTable.patientId eq patientId) and (PatientFileTable.title contains LETTER) }
@@ -74,11 +74,11 @@ object OutsideVisitRules {
         if (records.isEmpty()) return emptyList()
         val locations = Hospitalizations.locations(hospitalizationId)
         val departments = Hospitalizations.departments(hospitalizationId)
-        val wards = WardTable.listByIds(locations.map { it.wardId })
+        val places = PlaceVersions.of(locations.map { it.wardId }, emptyList())
         val names = DepartmentTable.listByIds(departments.map { it.departmentId })
         val hospital = MedicalInstitutionTable.get(institutionId())
         return records.map { record ->
-            val ward = wards.getValue(with(Hospitalizations) { locations.at(record.visitedOn.plusDays(1).atJst().minusNanos(1000)) }!!.wardId)
+            val ward = places.wardOn(with(Hospitalizations) { locations.at(record.visitedOn.plusDays(1).atJst().minusNanos(1000)) }!!.wardId, record.visitedOn)
             val department = with(Hospitalizations) { departments.on(record.visitedOn) }?.let { names[it.departmentId]?.name }
             OutsideVisitView(record, explanation(record, ward, department, hospital))
         }

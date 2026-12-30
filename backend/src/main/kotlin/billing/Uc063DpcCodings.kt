@@ -25,7 +25,7 @@ import com.sunlightjetrans.henrypoc.karte.Hospitalizations.at
 import com.sunlightjetrans.henrypoc.karte.PatientDiseaseDpcRole
 import com.sunlightjetrans.henrypoc.karte.PatientDiseaseScope
 import com.sunlightjetrans.henrypoc.karte.PatientDiseaseStatus
-import com.sunlightjetrans.henrypoc.karte.WardTable
+import com.sunlightjetrans.henrypoc.karte.PlaceVersions
 import com.sunlightjetrans.henrypoc.karte.WardWardType
 import java.time.LocalDate
 import java.time.YearMonth
@@ -285,11 +285,11 @@ object DpcCodings {
     /** DPC の対象病棟にいた日と、そこから続けて地域包括ケア病棟にいた日 */
     private fun datesByWard(stay: Hospitalization, dates: List<LocalDate>): Pair<Set<LocalDate>, Set<LocalDate>> {
         val locations = Hospitalizations.locations(stay.id)
-        val wards = WardTable.listByIds(locations.map { it.wardId })
+        val places = PlaceVersions.of(locations.map { it.wardId }, emptyList())
         val dpc = linkedSetOf<LocalDate>()
         val care = linkedSetOf<LocalDate>()
         for (date in dates) {
-            val ward = locations.at(date.plusDays(1).atJst().minusNanos(1000))?.let { wards.getValue(it.wardId) } ?: continue
+            val ward = locations.at(date.plusDays(1).atJst().minusNanos(1000))?.let { places.wardOn(it.wardId, date) } ?: continue
             val yesterday = date.minusDays(1)
             if (ward.isDpc) dpc += date
             else if (ward.wardType == WardWardType.地域包括ケア && (yesterday in dpc || yesterday in care)) care += date

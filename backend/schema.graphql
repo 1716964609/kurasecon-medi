@@ -1454,7 +1454,9 @@ type HospitalizationView {
   "いまの病棟と病室。入院予定のときは、予定の場所"
   location: HospitalizationLocation
   patient: Patient!
+  "病室の内容。日付の選び方は ward と同じ（BR-277）"
   room: Room
+  "病棟の、今日（退院した患者では退院日、入院予定では予定日）の内容。途中で内容が変わっていれば、location の番号とは違う（BR-277）"
   ward: Ward
 }
 

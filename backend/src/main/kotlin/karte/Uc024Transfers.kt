@@ -44,9 +44,9 @@ class TransferMutation : Mutation {
         val record = Hospitalizations.requireStaying(hospitalizationId)
         checkTransfer(record, input.movedAt)
         if (input.roomCharge != null && input.roomCharge < BigDecimal.ZERO) reject("室料差額は 0 円以上にしてください")
-        Hospitalizations.requireUsableBed(input.wardId, input.roomId, input.bedPosition, input.movedAt.toJstDate())
+        val bed = Hospitalizations.requireUsableBed(input.wardId, input.roomId, input.bedPosition, input.movedAt.toJstDate())
         return HospitalizationLocationTable.add(
-            HospitalizationLocation(0, record.id, input.wardId, input.roomId, input.bedPosition, input.movedAt, false, input.roomCharge ?: chargeOf(input.roomId)),
+            HospitalizationLocation(0, record.id, bed.wardId, bed.roomId, input.bedPosition, input.movedAt, false, input.roomCharge ?: chargeOf(bed.roomId)),
         )
     }
 
@@ -64,8 +64,8 @@ class TransferMutation : Mutation {
             check(!at.isAfter(AppClock.now())) { "まだ来ていない日時の移動は、完了できません" }
             check(new.roomId != null) { "病室を決めてから、移動を完了してください" }
         }
-        Hospitalizations.requireUsableBed(new.wardId, new.roomId, new.bedPosition, at.toJstDate())
-        HospitalizationLocationTable.save(new.copy(isCompleted = true))
+        val bed = Hospitalizations.requireUsableBed(new.wardId, new.roomId, new.bedPosition, at.toJstDate())
+        HospitalizationLocationTable.save(new.copy(wardId = bed.wardId, roomId = bed.roomId, isCompleted = true))
         enqueue(Topic.入院の内容変更, record.id)
         return Hospitalizations.view(record)
     }

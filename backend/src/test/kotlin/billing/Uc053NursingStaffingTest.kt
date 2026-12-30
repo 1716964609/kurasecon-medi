@@ -55,6 +55,20 @@ class Uc053NursingStaffingTest : HenryTest() {
     }
 
     @Test
+    fun `BR-277 UC-053 月の途中で病棟の内容を変えても、前に取り込んだ勤務表と様式9 を、新しい番号で見て、確定できる`(): Unit = with(Scene()) {
+        days(nurses[0], 1..14)
+        import()
+        val new = clinic.admin.mutate(
+            "changeWard", "wardId" to ward, "effectiveFrom" to "2026-06-15", "input" to mapOf("name" to "架空病棟", "wardType" to "一般", "isCommunityCare" to false, "isDpc" to true), select = "id",
+        ).recordId
+        val month = arrayOf<Pair<String, Any?>>("wardId" to new, "yearMonth" to "2026-06")
+        assertEquals(1, chief.query("wardStaffing", *month, select = select)["people"].size())
+        assertEquals("確定", chief.mutate("confirmWardStaffing", *month, select = select)["report"].text("status"))
+        chief.refused("confirmWardStaffing", "wardId" to ward, "yearMonth" to "2026-06", select = select)
+        assertEquals("確定", view()["report"].text("status"))
+    }
+
+    @Test
     fun `UC-053 勤務表を取り込むと配置と夜勤時間が計算され、届け出た配置と比べて確定し、様式9 を出力できる`(): Unit = with(Scene()) {
         days(nurses[0], 1..30)
         days(nurses[1], 1..30)

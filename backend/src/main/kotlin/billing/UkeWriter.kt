@@ -17,7 +17,7 @@ import com.sunlightjetrans.henrypoc.karte.PatientHealthInsuranceRelationship
 import com.sunlightjetrans.henrypoc.karte.PatientLimitRules
 import com.sunlightjetrans.henrypoc.karte.PatientRules
 import com.sunlightjetrans.henrypoc.karte.PatientSex
-import com.sunlightjetrans.henrypoc.karte.WardTable
+import com.sunlightjetrans.henrypoc.karte.PlaceVersions
 import com.sunlightjetrans.henrypoc.karte.WardWardType
 import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.toJstDate
@@ -59,7 +59,7 @@ class ClaimDetails(
                 (HospitalizationTable.patientId inList inpatientIds) and (HospitalizationTable.status neq HospitalizationStatus.入院予定) and (HospitalizationTable.admittedOn lessEq contents.maxOf { it.receipt.periodEnd })
             }
             val locations = HospitalizationLocationTable.list { (HospitalizationLocationTable.hospitalizationId inList stays.map { it.id }) and (HospitalizationLocationTable.isCompleted eq true) }.sortedBy { it.movedAt!!.toInstant() }.groupBy { it.hospitalizationId }
-            val wards = WardTable.listByIds(locations.values.flatten().map { it.wardId }.toSet())
+            val places = PlaceVersions.of(locations.values.flatten().map { it.wardId }.toSet(), emptyList())
             val ceilings = PatientCeilingAmountApplicationTable.list { PatientCeilingAmountApplicationTable.patientId inList patientIds }.groupBy { it.patientId }
             val exemptions = PatientBurdenExemptionTable.list { PatientBurdenExemptionTable.patientId inList patientIds }.groupBy { it.patientId }
             val calendars = CostCalendarTable.list { (CostCalendarTable.hospitalizationId inList stays.map { it.id }) and (CostCalendarTable.yearMonth inList contents.map { it.receipt.treatmentMonth }.toSet()) }.groupBy { it.hospitalizationId to it.yearMonth }
@@ -68,14 +68,18 @@ class ClaimDetails(
                 val own = if (receipt.scope == ReceiptScope.外来) emptyList() else stays.filter { it.patientId == receipt.patientId && (it.dischargedOn == null || it.dischargedOn >= receipt.periodStart) && it.admittedOn!! <= receipt.periodEnd }.sortedBy { it.admittedOn }
                 val moves = own.flatMap { stay ->
                     val all = locations[stay.id].orEmpty().filter { it.movedAt!!.toJstDate() <= receipt.periodEnd }
-                    all.filterIndexed { i, _ -> i == all.lastIndex || all[i + 1].movedAt!!.toJstDate() > receipt.periodStart }
+                    all.withIndex().filter { (i, _) -> i == all.lastIndex || all[i + 1].movedAt!!.toJstDate() > receipt.periodStart }.flatMap { (i, location) ->
+                        val from = maxOf(location.movedAt!!.toJstDate(), receipt.periodStart)
+                        val until = maxOf(from, minOf(all.getOrNull(i + 1)?.movedAt?.toJstDate()?.minusDays(1) ?: receipt.periodEnd, stay.dischargedOn ?: receipt.periodEnd, receipt.periodEnd))
+                        places.wardsBetween(location.wardId, Period(from, until))
+                    }
                 }
                 val burdens = if (receipt.scope == ReceiptScope.外来) PatientBurdens.monthly(content.patient, YearMonth.parse(receipt.treatmentMonth)).filter { it.date in receipt.periodStart..receipt.periodEnd }
                 // 入院の負担額は月ごとなので、分けたレセプトでは最後のものに書く
                 else if (receipt.periodEnd != YearMonth.parse(receipt.treatmentMonth).atEndOfMonth()) emptyList()
                 else own.flatMap { calendars[it.id to receipt.treatmentMonth].orEmpty() }.flatMap { InpatientBurdens.of(content.patient, it).receiptBurdens }
                 receipt.id to ClaimDetails(
-                    own.firstOrNull()?.admittedOn, moves.mapNotNull { WARD_CODES[wards.getValue(it.wardId).wardType] }.fold(emptyList<String>()) { all, code -> if (all.lastOrNull() == code) all else all + code }.take(4), burdens,
+                    own.firstOrNull()?.admittedOn, moves.mapNotNull { WARD_CODES[it.wardType] }.fold(emptyList<String>()) { all, code -> if (all.lastOrNull() == code) all else all + code }.take(4), burdens,
                     PatientLimitRules.ceilingOn(ceilings[receipt.patientId].orEmpty(), receipt.periodEnd), exemptions[receipt.patientId].orEmpty().firstOrNull { receipt.periodEnd in Period(it.validFrom, it.validTo) }?.kind,
                 )
             }

@@ -494,8 +494,8 @@ class MeasurementQuery : Query {
 
     @GraphQLDescription("UC-030 A1：病棟の一括入力の画面。いま病棟にいる患者を、病室の順に返す")
     fun wardMeasurementSheets(wardId: Long, measurementCategoryId: Long): List<MeasurementSheet> {
-        WardTable.get(wardId)
-        val stays = Hospitalizations.view(HospitalizationTable.list { HospitalizationTable.status inList Hospitalizations.STAYING }).filter { it.ward?.id == wardId }
+        val wards = WardCatalog.sameWardIds(wardId)
+        val stays = Hospitalizations.view(HospitalizationTable.list { HospitalizationTable.status inList Hospitalizations.STAYING }).filter { it.ward?.id in wards }
         return Measurements.sheets(stays.sortedWith(compareBy({ it.room?.name.orEmpty() }, { it.patient.patientNumber })).map { it.patient }, measurementCategoryId)
     }
 

@@ -53,9 +53,10 @@ private object PatientLists {
             WHERE x.patient_id = p.id AND (x.status = '入院予定') = v.planned
             ORDER BY (x.status = '退院済'), CASE WHEN x.status = '入院予定' THEN x.admitted_on END ASC NULLS LAST, x.admitted_on DESC NULLS LAST, x.id DESC LIMIT 1
         ) h ON true"""
+    /** 病棟の内容を変えて新しい 1 件になっていても、同じ名前なら同じ病棟とみなす（BR-277） */
     private const val WARD = """(
             SELECT l.ward_id FROM hospitalization_location l WHERE l.hospitalization_id = h.id AND (l.is_completed OR h.status = '入院予定')
-            ORDER BY CASE WHEN h.status = '入院予定' THEN l.moved_at END ASC, l.moved_at DESC, l.id DESC LIMIT 1) = ?"""
+            ORDER BY CASE WHEN h.status = '入院予定' THEN l.moved_at END ASC, l.moved_at DESC, l.id DESC LIMIT 1) IN (SELECT w.id FROM ward w WHERE w.name = (SELECT n.name FROM ward n WHERE n.id = ?))"""
     private const val DOCTOR = """(
             SELECT d.doctor_id FROM hospitalization_department d WHERE d.hospitalization_id = h.id AND (d.is_completed OR h.status = '入院予定')
             ORDER BY CASE WHEN h.status = '入院予定' THEN d.start_date END ASC, d.start_date DESC, d.id DESC LIMIT 1) = ?"""
