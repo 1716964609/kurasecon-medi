@@ -73,6 +73,12 @@ data class ReviewedReceiptView(
 @GraphQLDescription("通知と、患者ごとの変更箇所")
 data class ReviewNoticeView(val notice: ReviewNotice, @GraphQLDescription("すべての変更箇所に、対応を決めたか") val isProcessed: Boolean, val receipts: List<ReviewedReceiptView>)
 
+@GraphQLDescription("請求の取下げの申出（FR-128）")
+data class ClaimWithdrawal(
+    val request: ReassessmentRequest, val receipt: Receipt, val patient: Patient, @GraphQLDescription("請求した月") val claimMonth: String,
+    @GraphQLDescription("提出先。保険の内容が変わって決まらなければ空") val payer: ReviewNoticePayer?,
+)
+
 @GraphQLDescription("再審査の申出書、または取下げの依頼書の内容")
 data class ReassessmentDocument(
     val request: ReassessmentRequest, val institution: MedicalInstitution, val receipt: Receipt, val patient: Patient, val payer: ReviewNoticePayer, val claimMonth: String, val insurerNumber: String?,
@@ -251,6 +257,20 @@ class ReviewNotices(private val storage: FileStorage, private val claimFiles: Cl
         return ReassessmentRequestTable.save(old.copy(reason = reason.trim()))
     }
 
+    /** 取下げの申出。新しい順。結果が出たものは増え続けるので、診療月で絞る */
+    fun withdrawals(statuses: List<ReassessmentRequestStatus>, month: YearMonth?): List<ClaimWithdrawal> {
+        if (month == null && ReassessmentRequestStatus.結果済 in statuses) reject("結果が出た取下げを見るときは、診療月を選んでください")
+        val rows = ReassessmentRequestTable.innerJoin(ReceiptTable, { receiptId }, { id }).selectAll().where {
+            val isChosen = (ReassessmentRequestTable.kind eq ReassessmentRequestKind.取下げ) and (ReassessmentRequestTable.status inList statuses)
+            if (month == null) isChosen else isChosen and (ReceiptTable.treatmentMonth eq month.toString())
+        }.map { ReassessmentRequestTable.read(it) to ReceiptTable.read(it) }.sortedByDescending { it.first.id }
+        val patients = PatientTable.listByIds(rows.map { it.second.patientId }.toSet())
+        val groups = ClaimGroups(rows.map { it.second.insuranceCombinationId })
+        return rows.map { (request, receipt) ->
+            ClaimWithdrawal(request, receipt, patients.getValue(receipt.patientId), "${Receipts.claimMonthOf(receipt)}", groups.payerOf(receipt.insuranceCombinationId)?.let { ReviewNoticePayer.valueOf(it.name) })
+        }
+    }
+
     /** 手順 5・6 */
     fun submit(requestId: Long): ReassessmentDocument {
         val request = ReassessmentRequestTable.lock(requestId)
@@ -374,6 +394,11 @@ class ReviewNoticeQuery(private val notices: ReviewNotices, private val online: 
 
     @GraphQLDescription("UC-073 A3：未対応の変更箇所に、対応させられるレセプト")
     fun reviewMatchCandidates(adjustmentId: Long): List<ReceiptView> = notices.candidates(adjustmentId)
+
+    @GraphQLDescription("UC-073、FR-128：請求の取下げの申出。通知から作ったものも含む。新しい順。省けば、結果を待っているものだけ。結果が出たものを見るときは、診療月（YYYY-MM）が要る")
+    fun claimWithdrawals(
+        statuses: List<ReassessmentRequestStatus> = listOf(ReassessmentRequestStatus.作成中, ReassessmentRequestStatus.申出中), treatmentMonth: String? = null,
+    ): List<ClaimWithdrawal> = notices.withdrawals(statuses, treatmentMonth?.let(::parseYearMonth))
 
     @GraphQLDescription("UC-073 手順 6：再審査の申出書、または取下げの依頼書を、もう一度見る")
     fun reassessmentDocument(requestId: Long): ReassessmentDocument = notices.document(ReassessmentRequestTable.get(requestId))

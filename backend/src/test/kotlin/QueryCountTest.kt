@@ -1169,4 +1169,14 @@ class QueryCountTest : HenryTest() {
         candidates.assertConstant(few)
         assertEquals(statistics.second.size, clerk.reading("reviewStatistics", "from" to "2026-07", "to" to "2026-07", select = "byItem { name } byReason { name } byDoctor { name } totalCount").run().second.size)
     }
+
+    @Test
+    fun `NFR-005 UC-073 請求の取下げの一覧`(): Unit = with(NoticeScene(this)) {
+        repeat(4) { claims.settled() }
+        claims.accepted()
+        val receipts = claims.receipts().map { it["receipt"].recordId }
+        assertConstant(clerk.reading("claimWithdrawals", select = "request { id } receipt { id } patient { name } claimMonth payer")) {
+            clerk.mutate("createClaimWithdrawal", "receiptId" to receipts[it - 1], "reason" to "架空の理由", select = "id")
+        }
+    }
 }

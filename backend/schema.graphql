@@ -541,6 +541,17 @@ type ClaimFileView {
   problems: [ClaimFileProblem!]!
 }
 
+"請求の取下げの申出（FR-128）"
+type ClaimWithdrawal {
+  "請求した月"
+  claimMonth: String!
+  patient: Patient!
+  "提出先。保険の内容が変わって決まらなければ空"
+  payer: ReviewNoticePayer
+  receipt: Receipt!
+  request: ReassessmentRequest!
+}
+
 "1 件の診療記録（文書記録物）。"
 type ClinicalDocument {
   "承認した医師"
@@ -4593,6 +4604,8 @@ type Query {
   claimFile(id: Long!): ClaimFileView!
   "UC-069：請求年月の請求ファイル。新しい順"
   claimFiles(claimMonth: String!): [ClaimFileView!]!
+  "UC-073、FR-128：請求の取下げの申出。通知から作ったものも含む。新しい順。省けば、結果を待っているものだけ。結果が出たものを見るときは、診療月（YYYY-MM）が要る"
+  claimWithdrawals(statuses: [ReassessmentRequestStatus!], treatmentMonth: String): [ClaimWithdrawal!]!
   "UC-056 手順 6：その日に算定できる施設基準の略称。病棟を省けば、病院全体の届出だけ"
   claimableNotations(date: Date!, wardId: Long): [String!]!
   "記録の分類（記録タブ）"

@@ -114,6 +114,30 @@ class Uc073ReviewNoticesTest : HenryTest() {
     }
 
     @Test
+    fun `UC-073 FR-128 通知のない取下げを、後から探して、申し出て、結果を入れられる`(): Unit = with(NoticeScene(this)) {
+        claims.settled()
+        claims.accepted()
+        val receipt = claims.receipts().single()["receipt"].recordId
+        val shown = "request { id status reason result } receipt { id treatmentMonth } patient { patientNumber } claimMonth payer"
+        fun list(vararg args: Pair<String, Any?>) = clerk.query("claimWithdrawals", *args, select = shown).rows
+        assertEquals(0, list().size)
+        clerk.mutate("createClaimWithdrawal", "receiptId" to receipt, "reason" to "架空の理由", select = "id")
+
+        val made = list().single()
+        assertEquals(listOf<String?>("作成中", "架空の理由"), listOf("status", "reason").map(made["request"]::text))
+        assertEquals(listOf<String?>("$receipt", "2026-06", "P1", "2026-07", "社会保険"), listOf(made["receipt"].text("id"), made["receipt"].text("treatmentMonth"), made["patient"].text("patientNumber"), made.text("claimMonth"), made.text("payer")))
+        assertEquals(0, clinic("別の架空病院").admin.query("claimWithdrawals", select = "claimMonth").size(), "ほかの医療機関からは見えない")
+
+        submit(made["request"].recordId)
+        assertEquals(listOf<String?>("申出中"), list().map { it["request"].text("status") })
+        finish(list().single()["request"].recordId, "取下げ済")
+        assertEquals(0, list().size, "結果が出たものは、ふだんは示さない")
+        assertContains(clerk.refusedQuery("claimWithdrawals", "statuses" to listOf("結果済"), select = "claimMonth").reasons.single(), "診療月を選んでください")
+        assertEquals(listOf<String?>("取下げ済"), list("statuses" to listOf("結果済"), "treatmentMonth" to "2026-06").map { it["request"].text("result") })
+        assertEquals(0, list("statuses" to listOf("結果済"), "treatmentMonth" to "2026-05").size)
+    }
+
+    @Test
     fun `UC-073 A1 BR-219 減点を、項目、理由、医師ごとに集計する`(): Unit = with(NoticeScene(this)) {
         claims.settled()
         claims.settled()
