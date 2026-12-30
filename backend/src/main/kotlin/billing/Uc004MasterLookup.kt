@@ -2,13 +2,19 @@ package com.sunlightjetrans.henrypoc.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Query
+import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.RecordTable
+import com.sunlightjetrans.henrypoc.common.contains
+import com.sunlightjetrans.henrypoc.common.isValidOn
+import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.karte.DiseaseMaster
 import com.sunlightjetrans.henrypoc.karte.DiseaseMasterTable
 import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
 import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
 import com.sunlightjetrans.henrypoc.order.MedicineMaster
 import com.sunlightjetrans.henrypoc.order.MedicineMasterTable
+import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.and
 
 /** 国のマスターの番号だけを持つ記録（算定ルールや検査項目など）の画面に、コードと名称を出す */
 class NationalMasterLookupQuery : Query {
@@ -24,5 +30,23 @@ class NationalMasterLookupQuery : Query {
     @GraphQLDescription("UC-004：病名を、番号でまとめて読む。渡した順に並べ、ない番号は結果に入れない")
     fun diseases(ids: List<Long>): List<DiseaseMaster> = DiseaseMasterTable.inOrder(ids)
 
+    @GraphQLDescription("UC-010：採用薬を登録するときに、国の医薬品を名称で探す。自院で採用していない薬も返す。その日（省けば今日）に有効なものを、50 件まで返す")
+    fun searchNationalMedicines(keyword: String, on: LocalDate? = null): List<MedicineMaster> {
+        val word = requireWord(keyword, "薬の名称を入力してください")
+        return MedicineMasterTable.list(MAX_FOUND) { (MedicineMasterTable.name contains word) and isValidOn(MedicineMasterTable.validFrom, MedicineMasterTable.validTo, on ?: AppClock.today()) }
+    }
+
+    @GraphQLDescription("UC-004：レセプトのコメントを、文面で探す。50 件まで返す")
+    fun searchComments(keyword: String): List<CommentMaster> {
+        val word = requireWord(keyword, "コメントの文面を入力してください")
+        return CommentMasterTable.list(MAX_FOUND) { CommentMasterTable.text contains word }
+    }
+
+    private fun requireWord(keyword: String, message: String): String = keyword.trim().ifEmpty { reject(message) }
+
     private fun <R : Any> RecordTable<R>.inOrder(ids: List<Long>): List<R> = listByIds(ids).let { found -> ids.distinct().mapNotNull(found::get) }
+
+    private companion object {
+        const val MAX_FOUND = 50
+    }
 }

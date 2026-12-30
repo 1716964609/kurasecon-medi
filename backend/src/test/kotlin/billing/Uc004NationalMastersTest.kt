@@ -153,6 +153,32 @@ class Uc004NationalMastersTest : HenryTest() {
     }
 
     @Test
+    fun `UC-004 UC-010 国の医薬品とコメントを名称で探し、見つけたコードで採用薬を登録できる`() {
+        val clinic = clinic()
+        val admin = clinic.admin
+        val comments = listOf("8" to "架空の実施日", "9" to "別の文面").map { (code, text) -> mapOf("code" to code, "text" to text) }
+        Masters.register(admin, "2026-06-01", "medicines" to listOf(medicine("61", "架空錠 100%"), medicine("62", "架空散"), medicine("63", "別の薬")), "comments" to comments)
+        Masters.register(admin, "2026-07-01", "medicines" to listOf(medicine("61", "架空錠 100%"), medicine("63", "別の薬"), medicine("64", "架空の新薬")), "abolishedCodes" to listOf("62"))
+        fun codes(keyword: String, vararg on: Pair<String, Any?>) = admin.query("searchNationalMedicines", "keyword" to keyword, *on, select = "code").texts("code")
+
+        assertEquals(listOf<String?>("61", "62"), codes(" 架空 "))
+        assertEquals(listOf<String?>("61", "64"), codes("架空", "on" to "2026-07-01"), "廃止された薬は出ず、新しい薬が出る")
+        assertEquals(listOf<String?>("61"), codes("0%"), "記号も、ただの文字として探す")
+        clinic.medicine(codes("架空錠").single()!!)
+        assertEquals(listOf<String?>("8"), admin.query("searchComments", "keyword" to "実施日", select = "code").texts("code"))
+        for (name in listOf("searchNationalMedicines", "searchComments")) admin.refusedQuery(name, "keyword" to " ", select = "code")
+    }
+
+    @Test
+    fun `UC-004 名称で探した医薬品とコメントは、50 件まで返す`() {
+        val admin = clinic().admin
+        Masters.register(
+            admin, "2026-06-01", "medicines" to (1..51).map { medicine("$it") }, "comments" to (1..51).map { mapOf("code" to "$it", "text" to "架空のコメント") },
+        )
+        for (name in listOf("searchNationalMedicines", "searchComments")) assertEquals(50, admin.query(name, "keyword" to "架空", select = "code").size())
+    }
+
+    @Test
     fun `UC-004 登録しただけの版は、施行日を過ぎてもまだ使われない`() {
         val admin = clinic().admin
         Masters.confirm(admin, Masters.register(admin, "2026-06-01", "procedures" to listOf(procedure("1", points = 100))), "1", 100)
