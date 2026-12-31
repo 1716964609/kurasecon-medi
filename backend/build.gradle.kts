@@ -94,6 +94,24 @@ tasks.register<JavaExec>("loadDemoData") {
     mainClass = "com.sunlightjetrans.kurasecon.medi.demo.MainKt"
 }
 
+/** 見本のデータのクラス。サーバーの jar には入れない */
+val demoJar = tasks.register<Jar>("demoJar") {
+    archiveClassifier = "demo"
+    from(demo.output)
+}
+
+/** Gradle のないサーバーに置くもの。動かし方は README.md に書いた */
+tasks.register<Sync>("demoDistribution") {
+    group = "distribution"
+    description = "サーバーの jar と、見本のデータを入れるプログラムを、build/distributions/release/ に出す"
+    into(layout.buildDirectory.dir("distributions/release"))
+    from(tasks.named<Jar>("shadowJar")) { rename { "backend.jar" } }
+    into("demo") {
+        from(demoJar)
+        from(demo.runtimeClasspath - demo.output - sourceSets.main.get().runtimeClasspath)
+    }
+}
+
 tasks.test {
     // データベース kurasecon_medi_test を共有するので、一つの JVM で順番に実行する
     maxParallelForks = 1

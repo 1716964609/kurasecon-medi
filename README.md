@@ -96,6 +96,15 @@ read -rs KURASECON_DEMO_PASSWORD && export KURASECON_DEMO_PASSWORD
 BACKEND_URL=http://localhost:8080
 ```
 
+サーバーのように Gradle のない場所では、`./gradlew demoDistribution` で `backend/build/distributions/release/` に出したものだけで動く。設定は、`KURASECON_PORT` や `KURASECON_DATABASE_URL` などの環境変数で変えられる（名前と初期値は `backend/src/main/resources/application.yaml`）。
+
+```bash
+java -cp "backend.jar:demo/*" com.sunlightjetrans.kurasecon.medi.demo.MainKt
+java -jar backend.jar
+```
+
+`KURASECON_DEMO_QUIET=true` にすると、見本のデータを入れたときに、メールアドレスも鍵も出さず、件数だけを出す。
+
 テストは、`kurasecon_medi_test` という空のデータベースを同じように作り、`backend/` で `./gradlew test` を実行する。
 
 ## 文書
