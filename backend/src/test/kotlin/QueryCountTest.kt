@@ -20,6 +20,8 @@ import com.sunlightjetrans.kurasecon.medi.billing.DPC
 import com.sunlightjetrans.kurasecon.medi.billing.DpcScene
 import com.sunlightjetrans.kurasecon.medi.billing.HINT
 import com.sunlightjetrans.kurasecon.medi.billing.HINT_RULE
+import com.sunlightjetrans.kurasecon.medi.billing.HINT_SETTING
+import com.sunlightjetrans.kurasecon.medi.billing.HINT_STATISTIC
 import com.sunlightjetrans.kurasecon.medi.billing.HintScene
 import com.sunlightjetrans.kurasecon.medi.billing.INQUIRY
 import com.sunlightjetrans.kurasecon.medi.billing.INSURER_CLAIM
@@ -38,6 +40,7 @@ import com.sunlightjetrans.kurasecon.medi.billing.RESIDUAL
 import com.sunlightjetrans.kurasecon.medi.billing.ROUTE_SWITCH
 import com.sunlightjetrans.kurasecon.medi.billing.StatementScene
 import com.sunlightjetrans.kurasecon.medi.billing.ThirdPartyScene
+import com.sunlightjetrans.kurasecon.medi.billing.hintSetting
 import com.sunlightjetrans.kurasecon.medi.karte.Accidents
 import com.sunlightjetrans.kurasecon.medi.karte.TRAFFIC_ACCIDENT
 import java.util.concurrent.CopyOnWriteArrayList
@@ -1370,6 +1373,29 @@ class QueryCountTest : KuraseconTest() {
         assertConstant(clerk.reading("calculationInquiries", "statuses" to listOf("返事待ち", "返事あり"), select = INQUIRY)) {
             val sent = with(inquiries) { send("problemReportId" to problem(finished())).inquiryId }
             inquiries.reply(sent)
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-095 効き目の集計、抜き出し、試し、調整の一覧の SQL は、手がかりが増えても増えない`(): Unit = with(HintScene(this)) {
+        val period = arrayOf<Pair<String, Any?>>("from" to "2026-06-01", "to" to "2026-06-30")
+        val item = arrayOf<Pair<String, Any?>>("procedureCode" to "22", "kind" to "記録の不足")
+        assertConstant(
+            clerk.reading("calculationHintStatistics", *period, select = HINT_STATISTIC), clerk.reading("hintExcerpts", *item, *period, select = "serviceDate text"),
+            clerk.reading("tryHintSetting", "input" to hintSetting("extraKeywords" to "架空の語句"), select = "shownBefore shownAfter"),
+            clerk.reading("hintSettings", select = "setting { $HINT_SETTING } itemName changedByName isAbolished"),
+        ) {
+            val written = tumorVisit()
+            write(written, "治療の方針を説明した。")
+            answer(hints(written).single(), "書いてある")
+            val resolved = tumorVisit()
+            hints(resolved)
+            write(resolved, "治療計画を書いた。")
+            hints(resolved)
+            finish(resolved, "治療計画を書いた。")
+            clerk.mutate("confirmSessionAccounting", "sessionAccountingId" to accounting(resolved)["accounting"].recordId, select = "difference")
+            if (it > 1) hints(tumorVisit())
+            clerk.mutate("saveHintSetting", "input" to hintSetting("procedureCode" to "$it", "isEnabled" to false), select = "id")
         }
     }
 }

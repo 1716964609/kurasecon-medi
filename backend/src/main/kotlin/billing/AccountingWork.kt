@@ -77,6 +77,8 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
     protected val usesHints by lazy { HintStart.isStartedOn(date) }
     protected val records by lazy { if (usesHints) recordTexts() else null }
 
+    protected val hintSettings by lazy { if (usesHints) catalog.hintSettingsOn(date) else HintSettings.NONE }
+
     /** 「行っていない」と答えた項目。自動では付けない（BR-431） */
     private val notDone: Map<String, CalculationHint> by lazy { if (usesHints) notDoneHints().filter { it.procedureCode != null }.associateBy { it.procedureCode!! } else emptyMap() }
 

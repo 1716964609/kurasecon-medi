@@ -353,7 +353,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     /** BR-182：90 日を超え、例外でないとき */
     private val isOver90Days = dayNumber > LONG_STAY_DAYS && !stay.isOver90DaysExempt
 
-    private fun engine(): RuleEngine = RuleEngine(catalog, date, patient.id, NO_ACCOUNTING, patient.birthDate?.let { Ages.yearsOn(it, date) }, facts(), records)
+    private fun engine(): RuleEngine = RuleEngine(catalog, date, patient.id, NO_ACCOUNTING, patient.birthDate?.let { Ages.yearsOn(it, date) }, facts(), records, hintSettings)
 
     override fun currentEngine() = engine()
 

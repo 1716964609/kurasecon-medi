@@ -454,7 +454,7 @@ object OutpatientAccountings {
             )
         }
 
-        private fun engine(views: List<OrderView>) = RuleEngine(catalog, date, patient.id, accounting.id, patient.birthDate?.let { Ages.yearsOn(it, date) }, factsOf(views), records)
+        private fun engine(views: List<OrderView>) = RuleEngine(catalog, date, patient.id, accounting.id, patient.birthDate?.let { Ages.yearsOn(it, date) }, factsOf(views), records, hintSettings)
 
         override fun currentEngine() = engine(importedViews())
 

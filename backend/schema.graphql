@@ -2099,6 +2099,77 @@ type HintExample {
   sessionId: Long
 }
 
+"「書いてある」と答えた記録の、語句の前後の文。患者の名前は出さない"
+type HintExcerpt {
+  serviceDate: Date!
+  text: String!
+}
+
+"手がかりの、自院での調整。項目と種類ごとに持つ。登録のないものは、国のルールのまま使う。"
+type HintSetting {
+  "変えた職員"
+  changedBy: Long!
+  "自院の書き方に合わせて足す語句。1 行に一つ（BR-430）"
+  extraKeywords: String
+  id: Long!
+  "示すかどうか"
+  isEnabled: Boolean!
+  "手がかりの種類"
+  kind: CalculationHintKind!
+  "医療機関"
+  medicalInstitutionId: Long!
+  "項目の診療行為のコード"
+  procedureCode: String!
+  "変えた理由"
+  reason: String!
+  "知らせる職種を変えるときの職種"
+  responsibleRole: ResponsibleRole
+  "使い始める日"
+  validFrom: Date!
+  "使い終わる日"
+  validTo: Date
+}
+
+"この 3 か月に示した手がかりに、調整を当てはめ直した結果（UC-095 手順 6）"
+type HintSettingTrial {
+  shownAfter: Int!
+  shownBefore: Int!
+}
+
+"手がかりの調整の 1 件を、画面に示す形にしたもの"
+type HintSettingView {
+  changedByName: String!
+  "新しい版で廃止されたコード（A2）"
+  isAbolished: Boolean!
+  itemName: String!
+  setting: HintSetting!
+}
+
+"手がかりの項目と種類ごとの、効き目（UC-095 手順 2）。医師ごとには分けない（BR-428）"
+type HintStatistic {
+  "「書いてある」と答えた件数"
+  alreadyWritten: Int!
+  "手がかりの後に算定した点数。解消した後に、確定した会計に入った分だけ（BR-429）"
+  confirmedPoints: Int!
+  itemName: String!
+  kind: CalculationHintKind!
+  "見直しの印（BR-427）"
+  needsReview: Boolean!
+  "「当てはまらない」と答えた件数"
+  notApplicable: Int!
+  "「行っていない」と答えた件数"
+  notDone: Int!
+  procedureCode: String!
+  "「このまま進める」と答えた件数"
+  proceeded: Int!
+  "解消した件数"
+  resolved: Int!
+  "いちばん新しい調整。保存した日の分は、翌日から使う"
+  setting: HintSetting
+  "示した件数。続いている入院の手がかりは、最初の日に 1 件と数える"
+  shown: Int!
+}
+
 type Home {
   medicalInstitution: MedicalInstitution!
   permissions: [StaffPermissionPermission!]!
@@ -4034,6 +4105,8 @@ type Mutation {
   saveCeilingAmount(id: Long, input: CeilingAmountInput!, patientId: Long!): PatientCeilingAmountApplication!
   "UC-056 BR-145：POST /files で送った届出書と添付資料の写しを、届出に付ける"
   saveFacilityFilingCopy(id: Long!, storageKey: String!): FacilityStandard!
+  "UC-095 手順 7：調整を保存し、翌日から使う。示すことにして、語句と職種を空にすると、国のルールのままに戻る"
+  saveHintSetting(input: HintSettingInput!): HintSetting!
   "UC-094 手順 3：下書きを保存する。id を渡すと、下書きを直す"
   saveInstitutionHintRule(id: Long, input: InstitutionHintRuleInput!): InstitutionHintRuleView!
   "UC-030：1 人の患者の数値と評価を記録する"
@@ -5774,6 +5847,8 @@ type Query {
   availableWards(on: Date!): [WardWithRooms!]!
   "UC-062：患者の一括精算。新しい順。取り消したものも含む"
   batchSettlements(patientId: Long!): [BatchSettlement!]!
+  "UC-095 手順 2：期間に示した手がかりの効き目。見直しの印のあるものを先に、示した件数の多い順。departmentId は、外来では担当医の、入院ではその日の診療科"
+  calculationHintStatistics(departmentId: Long, from: Date!, isInpatient: Boolean, to: Date!): [HintStatistic!]!
   "UC-090 手順 8、UC-091 手順 5：1 回の受診、または 1 回の入院の手がかり。解消と見送りも含む。算定ナビを使っていなければ空"
   calculationHints(hospitalizationId: Long, sessionId: Long): [CalculationHintView!]!
   "UC-059 BR-159：患者の算定履歴。確定した会計だけ。1 年まで"
@@ -5859,6 +5934,10 @@ type Query {
   facilityTasks(includesCompleted: Boolean): [FacilityTask!]!
   "UC-070：保留中のレセプト。診療月にかかわらず、古い順にすべて返す"
   heldReceipts: [ReceiptView!]!
+  "UC-095 手順 4：「書いてある」と答えた記録の、語句の前後の文。新しい順に 50 件まで。同じ語句がなければ、いちばん近い文を示す"
+  hintExcerpts(from: Date!, kind: CalculationHintKind!, procedureCode: String!, to: Date!): [HintExcerpt!]!
+  "UC-095 A1・A2：いまの調整。止めたものを先に示す。国のルールのままに戻したものは出さない"
+  hintSettings: [HintSettingView!]!
   "UC-003：ホーム画面。ログイン中の本人と、選んだ医療機関"
   home: Home!
   "UC-001：医療機関と、すべての病棟・病室を見る"
@@ -6149,6 +6228,8 @@ type Query {
   trafficAccidentList(limit: Int, methods: [AccidentPaymentRouteMethod!], onlyWithTasks: Boolean, status: PatientTrafficAccidentStatus): TrafficAccidentList!
   "UC-044：血液型の確定と、同意書の保存を確かめる"
   transfusionReadiness(patientId: Long!): TransfusionReadiness!
+  "UC-095 手順 6：この 3 か月に示した手がかりに当てはめ直す。保存はしない。「算定漏れのおそれ」で語句を足したときに増える分は、数えない"
+  tryHintSetting(input: HintSettingInput!): HintSettingTrial!
   "UC-094 手順 4：この 3 か月の会計に当てはめる。保存はしない"
   tryInstitutionHintRule(input: InstitutionHintRuleInput!): InstitutionHintRuleTrial!
   "UC-093 手順 4・5：試すための文章の、どこに語句があるか。保存はしない"
@@ -9096,6 +9177,17 @@ input HealthInsuranceInput {
 input HeardVitalInput {
   name: String!
   value: String!
+}
+
+input HintSettingInput {
+  "国のルールの語句に足す語句。1 行に一つ（BR-430）。「請求できないおそれ」には使えない"
+  extraKeywords: String
+  isEnabled: Boolean!
+  kind: CalculationHintKind!
+  procedureCode: String!
+  reason: String!
+  "知らせる職種を変えるときだけ入れる"
+  responsibleRole: ResponsibleRole
 }
 
 input HospitalizationInput {

@@ -33,6 +33,14 @@ class MasterCatalog(private val testing: ScoreTableRevision? = null) {
     private val usable = revisions.filter { it.status == ScoreTableRevisionStatus.確定 || it.id == testing?.id }
     private val unusableDates = revisions.map { it.effectiveFrom }.toSet() - usable.map { it.effectiveFrom }.toSet()
 
+    /** 確定した版のうち、いちばん新しい施行日 */
+    val latestEffectiveFrom: LocalDate? = usable.maxOfOrNull { it.effectiveFrom }
+
+    private val hintSettings by lazy { HintSettingTable.listAll() }
+
+    /** その日に使う、手がかりの調整（UC-095）。何日分を調べても、読むのは 1 回だけ */
+    fun hintSettingsOn(date: LocalDate) = HintSettings(hintSettings.filter { it.validFrom <= date && (it.validTo == null || date <= it.validTo) })
+
     /** その日に使う版。同じ施行日の版が複数あるときは、最後に確定したものを使う */
     fun revisionOn(date: LocalDate): ScoreTableRevision? =
         usable.filter { it.effectiveFrom <= date }.maxWithOrNull(compareBy({ it.effectiveFrom }, { it.id == testing?.id }, { it.confirmedAt }, { it.id }))

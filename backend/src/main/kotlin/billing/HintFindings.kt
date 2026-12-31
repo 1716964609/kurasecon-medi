@@ -34,14 +34,15 @@ data class Finding(
 }
 
 /** その日の記録の本文から、語句を探す（BR-422） */
-class RecordTexts(private val documents: List<ClinicalDocument>) {
-    private val types by lazy { ClinicalDocumentTypeTable.listByIds(documents.mapNotNull { it.clinicalDocumentTypeId }).mapValues { it.value.name } }
+class RecordTexts(private val documents: List<ClinicalDocument>, private val knownTypes: Map<Long, String>? = null) {
+    private val types by lazy { knownTypes ?: ClinicalDocumentTypeTable.listByIds(documents.mapNotNull { it.clinicalDocumentTypeId }).mapValues { it.value.name } }
     private val texts by lazy { documents.map { it.clinicalDocumentTypeId?.let(types::get) to SearchableText(it.content) } }
 
-    fun has(requirement: RecordRequirement): Boolean {
-        val words = SearchableText.wordsIn(requirement.keywords)
-        return texts.any { (type, text) -> isIn(requirement.recordKind, type) && words.any { it in text } }
-    }
+    /** [extra] は、自院で足した語句（BR-430） */
+    fun has(requirement: RecordRequirement, extra: List<String> = emptyList()): Boolean = hasAny(requirement.recordKind, SearchableText.wordsIn(requirement.keywords) + extra)
+
+    fun hasAny(kind: RecordRequirementRecordKind, words: List<String>): Boolean =
+        texts.any { (type, text) -> isIn(kind, type) && words.any { it in text } }
 
     /** 外来の診療録には分類がない。入院の診療録は「入院」に書く */
     private fun isIn(kind: RecordRequirementRecordKind, type: String?) = when (kind) {

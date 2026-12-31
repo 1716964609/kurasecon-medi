@@ -27,6 +27,8 @@ class RuleEngine(
     private val facts: Map<String, Set<String>>,
     /** その日の記録の本文。算定ナビを使わないときは空で、結果は使う前と変わらない（NFR-056） */
     private val records: RecordTexts? = null,
+    /** 手がかりの、自院での調整（UC-095） */
+    private val settings: HintSettings = HintSettings.NONE,
 ) {
     private val revision = catalog.revisionOn(date)
     private val codes = mutableMapOf<Long, String>()
@@ -69,8 +71,9 @@ class RuleEngine(
     /** 根拠を示せないものは、手がかりにしない（1.8 の 4） */
     private fun finding(rule: Rule, code: String, condition: String, message: String): Finding? {
         val source = rule.record.source
-        if (records == null || source.isNullOrBlank()) return null
-        return Finding(CalculationHintKind.請求できないおそれ, code, condition, message, source, ruleId = rule.record.id)
+        val kind = CalculationHintKind.請求できないおそれ
+        if (records == null || source.isNullOrBlank() || !settings.isEnabled(code, kind)) return null
+        return Finding(kind, code, condition, message, source, settings.roleOf(code, kind) ?: ResponsibleRole.医師, ruleId = rule.record.id)
     }
 
     /** BR-404：病名の候補は示さない */
@@ -156,10 +159,13 @@ class RuleEngine(
         }
         // 加算のルールがいくつもあるときは、条件を満たしたルールの記載だけを見る
         val unused = if (additions.values.any { it.isEmpty() }) additions.filterValues { it.isNotEmpty() }.keys else emptySet()
-        val written = own.filter { it.record.needsRecord || it.record.needsDocument }.associateWith { requirementsOf(it, RecordRequirementRole.必要な記載) }
+        val written = own.filter { it.record.needsRecord || it.record.needsDocument }
+            // 止めたものは、登録がないときと同じに扱う（UC-095、BR-432）
+            .associateWith { if (settings.isEnabled(target.code, CalculationHintKind.記録の不足)) requirementsOf(it, RecordRequirementRole.必要な記載) else emptyList() }
+        val extra = settings.wordsOf(target.code, CalculationHintKind.記録の不足)
         if (own.any { it.record.needsRecord && written[it].isNullOrEmpty() }) notes += "診療録への記載を確かめてください"
         if (own.any { it.record.needsDocument && (it.record.needsRecord || written[it].isNullOrEmpty()) }) notes += "計画書、説明書、または同意書を確かめてください"
-        val lacks = (written - unused).values.flatten().filter { !records!!.has(it) }.map { lackOf(it, target.code) }
+        val lacks = (written - unused).values.flatten().filter { !records!!.has(it, extra) }.map { lackOf(it, target.code) }
         return RuleJudgement(problems.distinct(), lacks.distinct(), notes.distinct())
     }
 
@@ -173,7 +179,7 @@ class RuleEngine(
     private fun lackOf(requirement: RecordRequirement, code: String): Judged {
         val place = if (requirement.recordKind == RecordRequirementRecordKind.すべて) "記録" else requirement.recordKind.name
         val message = "${requirement.name}が、${place}に見つかりません"
-        return Judged(message, Finding(CalculationHintKind.記録の不足, code, "記載:${requirement.name}", message, requirement.source, requirement.responsibleRole, requirement.calculationRuleId, requirement.id))
+        return Judged(message, Finding(CalculationHintKind.記録の不足, code, "記載:${requirement.name}", message, requirement.source, settings.roleOf(code, CalculationHintKind.記録の不足) ?: requirement.responsibleRole, requirement.calculationRuleId, requirement.id))
     }
 
     /** 週は日曜日から、月は 1 日から */
@@ -228,7 +234,8 @@ class RuleEngine(
     /** 行ったことを示す語句が記録にあり、記録の種類のほかの条件も満たすのに、まだない行為（BR-402 の「算定漏れのおそれ」） */
     fun omissions(present: Collection<CountedProcedure>): Map<String, Finding> {
         val records = records ?: return emptyMap()
-        fun wordOf(rule: Rule) = requirementsOf(rule, RecordRequirementRole.行ったことを示す語句).firstOrNull(records::has)
+        val kind = CalculationHintKind.算定漏れのおそれ
+        fun wordOf(rule: Rule) = if (settings.isEnabled(rule.code, kind)) requirementsOf(rule, RecordRequirementRole.行ったことを示す語句).firstOrNull { records.has(it, settings.wordsOf(rule.code, kind)) } else null
         val found = addable(present, RECORD) { wordOf(it) != null }
         if (found.isEmpty()) return emptyMap()
         // ほかの項目に包括されるものは、足しても請求できない（BR-412）
@@ -237,7 +244,7 @@ class RuleEngine(
         return found.filter { it.code !in bundled }.associate { rule ->
             val word = wordOf(rule)!!
             val message = "${word.name}の記載がありますが、${masters.getValue(rule.code).name}が入っていません"
-            rule.code to Finding(CalculationHintKind.算定漏れのおそれ, rule.code, "算定漏れ", message, word.source, word.responsibleRole, rule.record.id, word.id)
+            rule.code to Finding(kind, rule.code, "算定漏れ", message, word.source, settings.roleOf(rule.code, kind) ?: word.responsibleRole, rule.record.id, word.id)
         }
     }
 
