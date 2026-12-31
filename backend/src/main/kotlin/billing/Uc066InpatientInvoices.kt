@@ -190,7 +190,10 @@ object InpatientInvoices {
     // ここから、概算（A4、FR-115）
 
     /** 退院日までの費用を試しに取り込んで計算し、終わったら、すべて元に戻す */
-    fun estimate(stay: Hospitalization, from: LocalDate?, through: LocalDate): InpatientEstimate {
+    fun estimate(stay: Hospitalization, from: LocalDate?, through: LocalDate): InpatientEstimate = estimate(stay, from, through) { estimate, _ -> estimate }
+
+    /** [read] で、元に戻す前のカレンダーを読める */
+    fun <T> estimate(stay: Hospitalization, from: LocalDate?, through: LocalDate, read: (InpatientEstimate, List<CostCalendar>) -> T): T {
         if (stay.status == HospitalizationStatus.入院予定) reject("まだ入院していません")
         val start = maxOf(from ?: minOf(through, AppClock.today()).withDayOfMonth(1), stay.admittedOn!!)
         validate {
@@ -210,8 +213,9 @@ object InpatientInvoices {
                 DpcCodings.review(assumed)
             }
             val patient = PatientTable.get(stay.patientId)
-            val estimates = months.map { month -> InpatientBurdens.of(patient, InpatientAccountings.calendarOf(assumed, month)).let { MonthlyEstimate(month.toString(), it.points, it.charges, it.total, it.problems) } }
-            InpatientEstimate(through, estimates, estimates.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount })
+            val calendars = months.map { InpatientAccountings.calendarOf(assumed, it) }
+            val estimates = calendars.map { calendar -> InpatientBurdens.of(patient, calendar).let { MonthlyEstimate(calendar.yearMonth, it.points, it.charges, it.total, it.problems) } }
+            read(InpatientEstimate(through, estimates, estimates.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount }), calendars)
         }
     }
 

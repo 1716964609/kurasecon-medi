@@ -61,6 +61,7 @@ val costsOfHospitalization = HospitalizationUsage { id ->
         "コストカレンダー（${months.joinToString("、")}）が残っています。先に、医事課がコストカレンダーを削除してください".takeIf { months.isNotEmpty() },
         "DPC の分類を決めています。DPC の分類のある入院は取り消せません".takeIf { DpcCodingTable.exists { DpcCodingTable.hospitalizationId eq id } },
         "看護必要度の記録があります。看護必要度の記録のある入院は取り消せません".takeIf { NursingNeedAssessmentTable.exists { NursingNeedAssessmentTable.hospitalizationId eq id } },
+        "費用の見込みを患者に伝えた記録があります。その記録のある入院は取り消せません".takeIf { CostEstimateTable.exists { CostEstimateTable.hospitalizationId eq id } },
         "保険外の費用の説明と同意の記録があります。その記録のある入院は取り消せません".takeIf { UninsuredConsentTable.exists { UninsuredConsentTable.hospitalizationId eq id } },
     )
 }

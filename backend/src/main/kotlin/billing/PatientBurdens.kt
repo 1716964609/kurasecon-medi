@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.generator.annotations.GraphQLIgnore
 import com.sunlightjetrans.kurasecon.medi.common.Period
 import com.sunlightjetrans.kurasecon.medi.common.atJst
 import com.sunlightjetrans.kurasecon.medi.common.institutionId
@@ -57,6 +58,8 @@ data class InsuranceCharge(
     val subsidies: List<SubsidyCharge>,
     @GraphQLDescription("窓口で受け取る額。自賠責の分は 1 円単位（BR-326）。保険会社が一部負担金を払うときは 0 円で、その額は accident の copayment にある") val amount: BigDecimal,
     @GraphQLDescription("事故の組合せのとき、A～D と払う人（UC-082）") val accident: AccidentCharge? = null,
+    /** その月の外来の、高額療養費の上限額。限度額適用の登録がなければ空 */
+    @get:GraphQLIgnore val limitAmount: BigDecimal? = null,
 )
 
 /** レセプトに書く負担額。[subsidies] は、給付のある公費ごとの患者の負担額 */
@@ -76,6 +79,7 @@ object PatientBurdens {
         var burden: BigDecimal = BigDecimal.ZERO
         var counter: BigDecimal = BigDecimal.ZERO
         var isLimited = false
+        var limit: BigDecimal? = null
         val subsidies = mutableListOf<SubsidyCharge>()
 
         /** 公費を使う前の、医療保険の負担額 */
@@ -136,7 +140,7 @@ object PatientBurdens {
             calculate(materials, session.scheduledAt).filter { it.accountingId == accountingId }.map {
                 val isCovered = materials.liability.isCopaymentCovered(it.combination, it.date)
                 InsuranceCharge(
-                    it.combination.id, it.combination.name, it.points, it.cost, it.rate, it.isLimited, it.subsidies, if (isCovered) BigDecimal.ZERO else it.counter, if (isCovered) it.accident?.copy(copayment = it.counter) else it.accident,
+                    it.combination.id, it.combination.name, it.points, it.cost, it.rate, it.isLimited, it.subsidies, if (isCovered) BigDecimal.ZERO else it.counter, if (isCovered) it.accident?.copy(copayment = it.counter) else it.accident, it.limit,
                 )
             }
         }
@@ -202,6 +206,7 @@ object PatientBurdens {
             cost += entry.cost
             limitOf(materials.patient, materials.applications, limits, entry.date)?.let { (limit, isMultiple) ->
                 val most = limit.outpatientAmount ?: Calculators.highCostLimit(limit, cost, isMultiple)
+                entry.limit = most
                 val left = (most - paid).max(BigDecimal.ZERO)
                 if (entry.burden > left) {
                     entry.burden = left

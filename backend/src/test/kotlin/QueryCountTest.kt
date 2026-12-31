@@ -14,6 +14,7 @@ import com.sunlightjetrans.kurasecon.medi.billing.ACCOUNTING
 import com.sunlightjetrans.kurasecon.medi.billing.AccidentScene
 import com.sunlightjetrans.kurasecon.medi.billing.CALENDAR
 import com.sunlightjetrans.kurasecon.medi.billing.CERTIFICATE
+import com.sunlightjetrans.kurasecon.medi.billing.COST_ESTIMATE
 import com.sunlightjetrans.kurasecon.medi.billing.Certificates
 import com.sunlightjetrans.kurasecon.medi.billing.ClaimScene
 import com.sunlightjetrans.kurasecon.medi.billing.DPC
@@ -40,6 +41,7 @@ import com.sunlightjetrans.kurasecon.medi.billing.RESIDUAL
 import com.sunlightjetrans.kurasecon.medi.billing.ROUTE_SWITCH
 import com.sunlightjetrans.kurasecon.medi.billing.StatementScene
 import com.sunlightjetrans.kurasecon.medi.billing.ThirdPartyScene
+import com.sunlightjetrans.kurasecon.medi.billing.estimateInput
 import com.sunlightjetrans.kurasecon.medi.billing.hintSetting
 import com.sunlightjetrans.kurasecon.medi.karte.Accidents
 import com.sunlightjetrans.kurasecon.medi.karte.EXPLANATION_FORM
@@ -165,6 +167,18 @@ class QueryCountTest : KuraseconTest() {
         ) {
             scene.checked("name" to "架空薬$it")
             scene.prescribe(scene.painkiller)
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-103 患者に伝えた費用の見込み`() {
+        val scene = OutpatientScene(this)
+        val patient = scene.clinic.patient()
+        scene.clinic.insurance(patient)
+        assertConstant(scene.clerk.reading("costEstimates", "patientId" to patient, select = COST_ESTIMATE)) {
+            val session = scene.visit(patient, "2026-06-${10 + it}T10:00:00+09:00")
+            scene.finish(session)
+            scene.clerk.mutate("saveCostEstimate", "input" to estimateInput(patient, "sessionId" to session), select = COST_ESTIMATE)
         }
     }
 

@@ -73,6 +73,9 @@ class AdministrationSync(val order: Order, val task: Task, val record: Administr
 
 /** 外来会計の取り込みと算定（UC-058）。計算の順序は、費用の取得、包括の判定、点数の計算（BR-153）。自己負担額は、見るたびに点数から求める */
 object OutpatientAccountings {
+    /** 金額には関わらない、赤の問題 */
+    const val NO_RECORD = "医師が承認した診療録がありません（BR-149）"
+
     /** 医師の承認が済んでいる状態 */
     private val APPROVED = setOf(OrderStatus.未受諾, OrderStatus.有効, OrderStatus.取消未承認)
     private val FINISHED = setOf(SessionStatus.会計待, SessionStatus.会計済)
@@ -107,9 +110,10 @@ object OutpatientAccountings {
 
     /**
      * 会計を試しに計算し、見つけた問題を返す。会計を開くとき（[open]、[edit]）と同じ取り込みと計算を通す（NFR-051）。
-     * 会計の表に書き込むので、必ず rehearse の中で呼ぶ
+     * 会計の表に書き込むので、必ず rehearse の中で呼ぶ。
+     * [importsRest] なら、会計を開いた後に出したオーダーも取り込む（UC-103）
      */
-    fun calculateForTrial(session: Session): List<Problem> {
+    fun calculateForTrial(session: Session, importsRest: Boolean = false): List<Problem> {
         serialize("accounting:${session.id}")
         val existing = ofSession(session.id)
         return Work(existing ?: create(session)).run {
@@ -118,6 +122,12 @@ object OutpatientAccountings {
                 refreshAutomatic()
             } else {
                 detectChanges()
+                if (importsRest) {
+                    val before = units().size
+                    importNew(requestFor(session, CostSyncRequestTrigger.手動))
+                    // 新しいものがなければ、職員が直した自動の項目を元に戻さない
+                    if (units().size != before) refreshAutomatic()
+                }
             }
             finish()
         }
@@ -483,7 +493,7 @@ object OutpatientAccountings {
 
         private fun problemsOf(calculated: Calculated, views: List<OrderView>): List<Problem> = buildList {
             val units = calculated.units
-            if (OutpatientRecords.of(session.id)?.status != ClinicalDocumentStatus.承認済) add(RED to "医師が承認した診療録がありません（BR-149）")
+            if (OutpatientRecords.of(session.id)?.status != ClinicalDocumentStatus.承認済) add(RED to NO_RECORD)
             addAll(commonProblems(calculated))
             addAll(waitingInquiries(accounting.id, null))
             val combinations = InsuranceCombinations.of(patient.id)

@@ -81,7 +81,7 @@ object SessionHintTrials {
     }
 
     /** BR-411：承認を待っているものは承認され、まだ実施していないものは、今日実施したことにする */
-    private fun assumeDone(session: Session) {
+    internal fun assumeDone(session: Session) {
         val date = session.scheduledAt.toJstDate()
         ClinicalDocumentTable.list { (ClinicalDocumentTable.sessionId eq session.id) and (ClinicalDocumentTable.status eq ClinicalDocumentStatus.未承認) }
             .forEach { ClinicalDocumentTable.overwrite(it.copy(status = ClinicalDocumentStatus.承認済)) }

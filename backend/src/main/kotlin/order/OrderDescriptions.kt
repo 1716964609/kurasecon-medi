@@ -14,6 +14,19 @@ object OrderDescriptions {
         return ((old - new.toSet()).map { "削除：$it" } + (new - old.toSet()).map { "追加：$it" }).joinToString("\n").ifEmpty { null }
     }
 
+    /** 患者に伝える、行うものの名前（UC-103） */
+    fun namesOf(content: OrderContent): List<String> = when (content) {
+        is Prescription -> content.rps.flatMap { rp -> rp.items.map { it.name } }
+        is Injection -> content.rps.flatMap { rp -> rp.items.map { it.name } }
+        is LabTestContent -> content.items.map { it.labTest.name }
+        is PhysiologicalContent -> content.items.map { it.procedure.name }
+        is ImagingContent -> listOf(line("${content.detail.modality}", content.detail.bodyPart))
+        is RehabilitationContent -> listOf("リハビリ")
+        is MealContent -> listOf("食事")
+        is AccountingRequestContent -> content.items.map { it.name }
+        is TransfusionContent -> listOf("輸血")
+    }.distinct()
+
     private fun linesOf(content: OrderContent): List<String> = when (content) {
         is Prescription -> content.rps.flatMap(::linesOf)
         is Injection -> content.rps.flatMap(::linesOf)

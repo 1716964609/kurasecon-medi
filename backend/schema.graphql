@@ -1475,6 +1475,60 @@ type CostCalendarView {
   totalPoints: Int!
 }
 
+"患者に伝えた費用の見込み（UC-103）。"
+type CostEstimate {
+  "患者の答え"
+  answer: CostEstimateAnswer!
+  "試算した額（円）"
+  calculatedAmount: Decimal!
+  "含まれるもの"
+  contents: String!
+  "伝えた幅の上（円）"
+  highAmount: Decimal!
+  "入院"
+  hospitalizationId: Long
+  id: Long!
+  "使った言語"
+  language: String!
+  "伝えた幅の下（円）"
+  lowAmount: Decimal!
+  "患者"
+  patientId: Long!
+  "伝えた日時"
+  presentedAt: DateTime!
+  "伝えた職員"
+  presentedBy: Long!
+  "外来受診"
+  sessionId: Long
+}
+
+"会計と同じ計算で試算した額（BR-482）"
+type CostEstimatePreview {
+  "高額療養費の、自己負担の上限（A4）"
+  burdenLimit: Decimal
+  "患者が払う額の試算（円）"
+  calculatedAmount: Decimal!
+  "含まれるもの。オーダーの名前"
+  contents: [String!]!
+  "日本の公的な保険があるか（BR-480）"
+  hasJapaneseInsurance: Boolean!
+  "使う保険の組合せ。または「日本の公的な保険なし」"
+  insuranceName: String!
+  points: Decimal!
+  "計算できなかったものなど"
+  problems: [String!]!
+  "1 点の単価（円）。日本の保険があれば 10"
+  yenPerPoint: Decimal!
+}
+
+type CostEstimateView {
+  "いまの会計の額（円）"
+  currentAmount: Decimal!
+  estimate: CostEstimate!
+  "上の額の 8 割を超えた（A2）"
+  isNearLimit: Boolean!
+}
+
 "オーダーや記録から求めた「計上すべき費用」の中間データ。ドメイン図の CostInvocation。"
 type CostInvocation {
   "請求"
@@ -3931,6 +3985,8 @@ type Mutation {
   deletePayment(paymentId: Long!): PaymentScreen!
   "UC-052：リハビリの記録を削除する。削除した後も履歴に残る（BR-132）"
   deleteRehabilitationRecord(id: Long!): RehabilitationRecordView!
+  "UC-103：まだ使っていない単価を消す"
+  deleteSelfPayStandard(id: Long!): Boolean!
   "UC-002 A1：アカウントを削除する。ログインを止め、過去の記録は残す"
   deleteStaffAccount(staffId: Long!): Staff!
   "UC-032 A2：使えない下書きを破棄する。診療録には入らない"
@@ -4327,6 +4383,8 @@ type Mutation {
   saveCareInsurance(id: Long, input: CareInsuranceInput!, patientId: Long!): PatientCareInsurance!
   "UC-021：限度額適用認定を登録する。id を渡すと、その 1 件を直す"
   saveCeilingAmount(id: Long, input: CeilingAmountInput!, patientId: Long!): PatientCeilingAmountApplication!
+  "UC-103 手順 7：伝えた見込みと、患者の答えを残す"
+  saveCostEstimate(input: CostEstimateInput!): CostEstimateView!
   "UC-101 手順 5～8：下書きに、患者の答えを書く"
   saveExplanation(id: Long!, input: ExplanationAnswerInput!): ExplanationRecordView!
   "UC-102 手順 2～5、A2：説明文書を登録する。id を省けば新しい文書、承認待ちの版を渡せばその版を直し、承認した版を渡せば次の版を作る"
@@ -4353,6 +4411,8 @@ type Mutation {
   saveRecordRequirement(id: Long, input: RecordRequirementInput!): RecordRequirement!
   "UC-089 手順 5：医師が、後遺障害診断書の下書きを保存する。id に下書きを渡すと直し、確定した診断書を渡すと、新しい版の下書きを作る（A4）"
   saveResidualCertificate(accidentId: Long!, id: Long, input: ResidualCertificateInput!): ResidualCertificateView!
+  "UC-103：1 点の単価を登録する。id を渡すと直す"
+  saveSelfPayStandard(id: Long, input: SelfPayStandardInput!): SelfPayStandard!
   "UC-030 A1：何人分もまとめて記録する。一つでも誤りがあれば、何も登録しない"
   saveWardMeasurements(measurementCategoryId: Long!, rows: [WardMeasurementRowInput!]!): [MeasurementView!]!
   "UC-092 手順 3・A2・A3：医師に確認を頼む。もう一度聞くときは、前の依頼を渡す"
@@ -6192,6 +6252,8 @@ type Query {
   costCalendarRevisions(calendarId: Long!): [AccountingRevisionView!]!
   "UC-023：入院のコストカレンダー"
   costCalendars(hospitalizationId: Long!): [CostCalendar!]!
+  "UC-103：患者に伝えた見込み。新しい順"
+  costEstimates(patientId: Long!): [CostEstimateView!]!
   "UC-049 BR-125：一つの依頼で取り込んだ、計上すべき費用"
   costInvocations(costSyncRequestId: Long!): [CostInvocation!]!
   "UC-027：患者の費用を取り込む依頼"
@@ -6451,6 +6513,8 @@ type Query {
   prescriptionSpecialCharges(orderId: Long!): [SpecialChargeView!]!
   "UC-084 手順 4：作る前の明細書を計算して示す。保存はしない"
   previewAccidentStatement(input: AccidentStatementInput!): AccidentStatementView!
+  "UC-103 手順 2、BR-482：会計と同じ計算で試算する。会計には残さない。外来は sessionId、入院は hospitalizationId と through を渡す"
+  previewCostEstimate(hospitalizationId: Long, sessionId: Long, through: Date): CostEstimatePreview!
   "UC-004：国のファイルを検査し、前の版との差分を見る。まだ登録しない"
   previewNationalMasters(files: NationalMasterFilesInput!): ImportPreview!
   "UC-088 手順 2：支払方法を切り替えると計算し直す会計、領収、明細書と、切り替えられない理由。保存はしない"
@@ -6517,6 +6581,8 @@ type Query {
   searchNationalMedicines(keyword: String!, on: Date): [MedicineMaster!]!
   "UC-039：生体検査の項目を名称で探す。50 件まで返す"
   searchPhysiologicalTests(keyword: String!, on: Date): [MedicalProcedureMaster!]!
+  "UC-103：日本の公的な保険がない患者の、1 点の単価。新しい順"
+  selfPayStandards: [SelfPayStandard!]!
   "UC-058：外来会計の内容、問題、自己負担額。まだ開いていなければ空"
   sessionAccounting(sessionId: Long!): SessionAccountingView
   "UC-061 手順 1・2：受診の、請求と領収の画面。確定していなければ空"
@@ -7428,6 +7494,19 @@ type SectionPoints {
   points: Int!
   "点数表の部（C-025）"
   section: String!
+}
+
+"日本の公的な保険がない患者の、1 点の単価（BR-479）。"
+type SelfPayStandard {
+  id: Long!
+  "医療機関"
+  medicalInstitutionId: Long!
+  "開始日"
+  validFrom: Date!
+  "終了日"
+  validTo: Date
+  "1 点の単価（円）"
+  yenPerPoint: Decimal!
 }
 
 "1 回の外来受診。受付から会計まで一貫して使う。ドメイン図の Session。"
@@ -8428,6 +8507,9 @@ scalar ConfirmationRequestStatus
 "次のどれか：70歳未満、70歳以上"
 scalar CopaymentLimitAgeGroup
 
+"次のどれか：進める、医師と相談する、考えたい"
+scalar CostEstimateAnswer
+
 "次のどれか：オーダー、実施記録、文書記録物、数値記録物、病棟の設定"
 scalar CostInvocationSourceKind
 
@@ -9339,6 +9421,18 @@ input CopaymentLimitInput {
   multipleAmount: Decimal
   outpatientAmount: Decimal
   outpatientAnnualAmount: Decimal
+}
+
+input CostEstimateInput {
+  answer: CostEstimateAnswer!
+  calculatedAmount: Decimal!
+  contents: String!
+  highAmount: Decimal!
+  hospitalizationId: Long
+  language: String!
+  lowAmount: Decimal!
+  patientId: Long!
+  sessionId: Long
 }
 
 input DailyCountInput {
@@ -10685,6 +10779,12 @@ input RpItemInput {
 input RpTimingInput {
   scheduledTime: String
   timing: OrderRpTimingTiming
+}
+
+input SelfPayStandardInput {
+  validFrom: Date!
+  validTo: Date
+  yenPerPoint: Decimal!
 }
 
 input SessionInput {
