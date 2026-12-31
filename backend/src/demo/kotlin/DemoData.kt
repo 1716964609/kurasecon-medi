@@ -190,6 +190,14 @@ class DemoData(
                 )
                 DemoAccidents(desk).fill(inpatients[1], fracture, today.minusDays(5))
 
+                // 患者を入れない病棟。画面から入院させて、病棟の種類と医療区分で変わる入院料を試す
+                val recovery = register("registerWard", "name" to "6 階回復期リハ病棟", "wardType" to "回復期リハ", "isCommunityCare" to false)
+                room(recovery, "601", 4)
+                room(recovery, "602", 1)
+                val longTerm = register("registerWard", "name" to "7 階療養病棟", "wardType" to "療養", "isCommunityCare" to false)
+                room(longTerm, "701", 4)
+                room(longTerm, "702", 1, "areaPerBed" to "10.5", "roomCharge" to "4000")
+
                 // DPC の対象病棟に入院中。分類を決め、昨日までの費用を取り込んである（UC-008、UC-063、UC-064）
                 admin.mutate(
                     "registerDpcHospitalCoefficient", "effectiveFrom" to DemoMasters.FROM,

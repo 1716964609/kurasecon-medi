@@ -41,14 +41,14 @@ class DemoDataTest : KuraseconTest() {
     fun `UC-014 UC-020 UC-025 どちらの医療機関にも、病棟、患者、受付、入院、すべての種類のオーダーがある`() {
         val demo = demo()
         demo.load()
-        // DPC を試すほうの医療機関には、DPC の病棟と、そこに入院中の患者が一人ずつ多い
-        for ((domain, visits, rooms) in listOf(Triple("minato.example", 6, listOf(2, 2, 1)), Triple("yamanote.example", 4, listOf(2, 2)))) {
+        // DPC を試すほうの医療機関には、DPC の病棟と、そこに入院中の患者が一人ずつ多い。回復期リハと療養の病棟には、患者がいない
+        for ((domain, visits, rooms) in listOf(Triple("minato.example", 6 to 4, listOf(2, 2, 2, 2, 1)), Triple("yamanote.example", 4 to 3, listOf(2, 2)))) {
             val clerk = demo.user("clerk@$domain")
             val wards = clerk.query("hospitalSettings", select = "wards { rooms { name } }")["wards"].rows
             assertEquals(rooms, wards.map { it["rooms"].size() })
             val sessions = clerk.query("sessions", "on" to TODAY, select = "session { id }").rows.map { it["session"].recordId }
             val stays = clerk.query("inpatients", select = "hospitalization { id }").rows.map { it["hospitalization"].recordId }
-            assertEquals(listOf(visits, rooms.size + 1), listOf(sessions.size, stays.size))
+            assertEquals(visits, sessions.size to stays.size)
             assertEquals(1, clerk.query("plannedHospitalizations", "status" to "入院予定", select = "hospitalization { id }").size())
             val orders = sessions.flatMap { clerk.query("orders", "sessionId" to it, select = "order { kind status }").rows } + stays.flatMap { clerk.query("orders", "hospitalizationId" to it, select = "order { kind status }").rows }
             assertEquals(setOf<String?>("処方", "注射", "検体検査", "生体検査", "照射", "リハビリ", "食事", "輸血", "会計依頼"), orders.map { it["order"].text("kind") }.toSet())
@@ -197,6 +197,54 @@ class DemoDataTest : KuraseconTest() {
             return coding()["candidates"].rows.single()["classification"].text("code")
         }
         assertEquals(listOf<String?>("999999xx99x1xx", "999999xx01xxxx"), listOf("42", "52").map(::candidateAfter))
+    }
+
+    @Test
+    fun `UC-064 BR-068 回復期リハ病棟と療養病棟に 10 日前から入院させると、病棟の種類と医療区分に合う入院料が毎日付く`() {
+        val demo = demo()
+        demo.load()
+        val (doctor, clerk) = listOf("doctor1", "clerk").map { demo.user("$it@minato.example") }
+        val wards = clerk.query("hospitalSettings", select = "wards { ward { id name wardType } rooms { id name bedCount roomCharge } }")["wards"].rows.associateBy { it["ward"].text("name") }
+        assertEquals(listOf("回復期リハ", "療養"), listOf("6 階回復期リハ病棟", "7 階療養病棟").map { wards.getValue(it)["ward"].text("wardType") })
+        assertEquals(listOf<Pair<Int, Int?>>(4 to null, 1 to 4000), wards.getValue("7 階療養病棟")["rooms"].rows.map { it["bedCount"].asInt() to it.text("roomCharge")?.toBigDecimal()?.toInt()?.takeIf { charge -> charge > 0 } }.toList())
+        val department = clerk.query("departments", select = "id").rows.first().recordId
+        val doctorId = doctor.query("home", select = "staff { id }")["staff"].recordId
+        var number = 900
+
+        fun admit(ward: String, bed: Int): Long {
+            val input = mapOf("patientNumber" to "%05d".format(++number), "name" to "架空 入院$number", "kana" to "カクウ ニュウイン", "birthDate" to "1950-01-01", "sex" to "女")
+            val patient = clerk.mutate("registerPatient", "input" to input, select = "patient { id }")["patient"].recordId
+            val place = mapOf("admittedOn" to "2026-12-05", "wardId" to wards.getValue(ward)["ward"].recordId, "roomId" to wards.getValue(ward)["rooms"][0].recordId, "bedPosition" to bed, "departmentId" to department, "doctorId" to doctorId)
+            val stay = clerk.mutate("planHospitalization", "patientId" to patient, "input" to place, select = "hospitalization { id }")["hospitalization"].recordId
+            clerk.mutate("completeAdmission", "id" to stay, "admittedAt" to "2026-12-05T10:00:00+09:00", select = "hospitalization { id }")
+            return stay
+        }
+
+        /** 入院料の名前から日付へと、問題の報告 */
+        fun calendar(stay: Long): Pair<Map<String, List<String>>, List<String>> {
+            drainQueue()
+            clerk.mutate("importInpatientCosts", "hospitalizationId" to stay, "from" to "2026-12-05", "to" to "2026-12-14", select = "id")
+            drainQueue()
+            val id = clerk.query("costCalendars", "hospitalizationId" to stay, select = "id").rows.single().recordId
+            val view = clerk.query("costCalendar", "id" to id, select = "problems { message } rows { unit { categoryCode } items { name } days { date } }")
+            val fees = view["rows"].rows.filter { it["unit"].text("categoryCode")!!.startsWith("9") }.flatMap { row -> row["items"].rows.flatMap { item -> row["days"].rows.map { item.text("name")!! to it.text("date")!! } } }
+            return fees.groupBy({ it.first }, { it.second }).mapValues { it.value.sorted() } to view["problems"].rows.map { it.text("message")!! }.toList()
+        }
+
+        val days = (5..14).map { "2026-12-%02d".format(it) }
+        assertEquals(mapOf("架空の回復期リハ病棟入院料" to days), calendar(admit("6 階回復期リハ病棟", 1)).first)
+        for (category in 1..3) {
+            val stay = admit("7 階療養病棟", category)
+            if (category == 1) {
+                val (fees, problems) = calendar(stay)
+                assertEquals(emptyMap(), fees)
+                assertTrue(problems.any { "医療区分とADL 区分の評価がないので、入院料を決められません（BR-068）" in it }, "$problems")
+            }
+            doctor.mutate("registerMedicalCategory", "hospitalizationId" to stay, "input" to mapOf("medicalCategory" to category, "startDate" to "2026-12-05", "targetCategory" to "架空の対象"), select = "id")
+            val (fees, problems) = calendar(stay)
+            assertEquals(mapOf("架空の療養病棟入院基本料（医療区分 $category）" to days), fees)
+            assertTrue(problems.any { it.startsWith("ADL 区分の評価がない") }, "$problems")
+        }
     }
 
     @Test

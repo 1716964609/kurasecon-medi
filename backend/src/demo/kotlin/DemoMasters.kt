@@ -38,7 +38,13 @@ internal object DemoMasters {
         procedure(TUMOR_CARE, "腫瘍の管理料", 250, "130"), procedure(LIFESTYLE_CARE, "生活習慣病の管理料", 350, "130"),
         procedure(TUMOR_MARKER, "腫瘍マーカー検査", 110, "600"), procedure(MONTHLY_TEST, "月 1 回までの検査", 75, "600"), procedure(ANEMIA_TEST, "貧血の検査", 40, "600"),
         procedure("90", "一般病棟入院基本料", 1500, "900"), procedure("91", "地域包括ケア入院料", 2500, "920"),
+        procedure("92", "回復期リハ病棟入院料", 2100, "920"), procedure("93", "療養病棟入院基本料（医療区分 1）", 900, "900"), procedure("94", "療養病棟入院基本料（医療区分 2）", 1300, "900"),
+        procedure("95", "療養病棟入院基本料（医療区分 3）", 1700, "900"),
     )
+
+    /** ルールの条件。入院料は、病棟の種別で決める。療養病棟は、医療区分でも分ける（BR-068） */
+    private val REQUIREMENTS = listOf("11" to "診察=初診", "12" to "診察=再診", "90" to "入外=入院\n病棟の種別=一般", "91" to "病棟の種別=地域包括ケア", "92" to "病棟の種別=回復期リハ") +
+        listOf("93", "94", "95").mapIndexed { i, code -> code to "病棟の種別=療養\n医療区分=${i + 1}" }
 
     val MEDICINES = listOf(
         Medicine("101", "架空の降圧錠", "錠", "10.40", "内用"), Medicine("102", "架空の解熱鎮痛錠", "錠", "6.10", "内用"), Medicine("103", "架空の胃薬カプセル", "カプセル", "12.30", "内用"),
@@ -114,7 +120,7 @@ internal object DemoMasters {
             "comments" to COMMENTS.map { (code, text) -> mapOf("code" to code, "text" to text, "needsValue" to (code == "903")) },
         )
         val revision = admin.mutate("importNationalMasters", "files" to files, select = "id").recordId
-        for ((code, requirement) in listOf("11" to "診察=初診", "12" to "診察=再診", "90" to "入外=入院\n病棟の種別=一般", "91" to "病棟の種別=地域包括ケア")) {
+        for ((code, requirement) in REQUIREMENTS) {
             val rule = mapOf("scoreTableRevisionId" to revision, "procedureCode" to code, "ruleType" to "加算", "requirement" to requirement, "source" to SOURCE)
             admin.mutate("registerCalculationRule", "input" to rule, select = "id")
         }
