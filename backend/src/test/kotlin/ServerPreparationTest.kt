@@ -6,15 +6,25 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.config.ApplicationConfig
 import io.ktor.server.config.MapApplicationConfig
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.netty.Netty
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
 import java.net.ServerSocket
+import java.net.URI
 import java.sql.DriverManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.measureTimedValue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.postgresql.ds.PGSimpleDataSource
 
@@ -65,6 +75,26 @@ class ServerPreparationTest : KuraseconTest() {
 
     @Test
     fun `NFR-045 データベースが答えないときも、2 秒以内に 503 を返す`() = ServerSocket(0).use { silent -> unavailable("jdbc:postgresql://127.0.0.1:${silent.localPort}/kurasecon_medi_test") }
+
+    @Test
+    fun `NFR-045 終わるときは、受け付けた処理の答えを返してから止まる`(): Unit = runBlocking {
+        val received = CompletableDeferred<Unit>()
+        val server = embeddedServer(Netty, port = 0, host = "127.0.0.1") {
+            configureShutdown()
+            routing {
+                get("/slow") {
+                    received.complete(Unit)
+                    delay(1000)
+                    call.respondText("終わりました")
+                }
+            }
+        }.start()
+        val port = server.engine.resolvedConnectors().single().port
+        val answer = async(Dispatchers.IO) { URI("http://127.0.0.1:$port/slow").toURL().readText() }
+        received.await()
+        launch(Dispatchers.IO) { server.stop(200, 5000) }
+        assertEquals("終わりました", answer.await())
+    }
 
     @Test
     fun `NFR-045 前の版に戻しても、知らない番号のマイグレーションがあるまま起動できる`(): Unit = runBlocking {

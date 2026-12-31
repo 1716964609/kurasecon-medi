@@ -5,10 +5,11 @@ ktor:
     host: "$KURASECON_HOST:127.0.0.1"
     port: "$KURASECON_PORT:8080"
     # 終わるときは、受け付けた処理を最長 5 秒待つ（ミリ秒）
-    shutdownGracePeriod: 1000
+    shutdownGracePeriod: 200
     shutdownTimeout: 5000
   application:
     modules:
+      - com.sunlightjetrans.kurasecon.medi.ShutdownKt.configureShutdown
       - com.sunlightjetrans.kurasecon.medi.KoinKt.configureKoin
       - com.sunlightjetrans.kurasecon.medi.DatabaseKt.configureDatabase
       - com.sunlightjetrans.kurasecon.medi.common.GraphQlServerKt.configureGraphQl
