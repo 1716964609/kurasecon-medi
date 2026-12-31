@@ -4,8 +4,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
-  // 左下には職員の切り替えがあるので、開発用の印は右下に出す
-  devIndicators: { position: "bottom-right" },
+  // 開発用の丸い印は、画面のボタンと間違えるので出さない
+  devIndicators: false,
   turbopack: {
     rules: {
       "*.css": {

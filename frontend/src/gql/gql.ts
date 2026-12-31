@@ -15,10 +15,10 @@ import * as types from './graphql';
  * Learn more about it here: https://the-guild.dev/graphql/codegen/plugins/presets/preset-client#reducing-bundle-size
  */
 type Documents = {
-    "\n  mutation Login($email: String!, $password: String!, $otp: String!) {\n    login(email: $email, password: $password, otp: $otp) {\n      accessToken\n      refreshToken\n      medicalInstitutions {\n        id\n        name\n      }\n    }\n  }\n": typeof types.LoginDocument,
     "\n  mutation Logout($refreshToken: String!) {\n    logout(refreshToken: $refreshToken)\n  }\n": typeof types.LogoutDocument,
     "\n  mutation RefreshLogin($refreshToken: String!) {\n    refreshLogin(refreshToken: $refreshToken) {\n      accessToken\n    }\n  }\n": typeof types.RefreshLoginDocument,
-    "\n  query Home {\n    home {\n      staff {\n        name\n        role\n        occupation\n      }\n      medicalInstitution {\n        name\n      }\n    }\n  }\n": typeof types.HomeDocument,
+    "\n  query Home {\n    home {\n      staff {\n        id\n        name\n        role\n        occupation\n      }\n      medicalInstitution {\n        name\n      }\n    }\n  }\n": typeof types.HomeDocument,
+    "\n  mutation Login($email: String!, $password: String!, $otp: String!) {\n    login(email: $email, password: $password, otp: $otp) {\n      accessToken\n      refreshToken\n      medicalInstitutions {\n        id\n        name\n      }\n    }\n  }\n": typeof types.LoginDocument,
     "\n  query PatientBand($patientId: Long!, $today: Date!) {\n    patient(id: $patientId) {\n      age\n      hasSameName\n      alerts {\n        ...PatientAlerts\n      }\n      patient {\n        ...PatientBasics\n      }\n    }\n    patientInsurances(patientId: $patientId) {\n      current {\n        burdenRate\n        insurance {\n          insuranceSystem\n        }\n      }\n    }\n    sessions(on: $today, patientId: $patientId) {\n      session {\n        id\n        status\n      }\n    }\n    patientTrafficAccidents(patientId: $patientId) {\n      accident {\n        id\n      }\n    }\n  }\n": typeof types.PatientBandDocument,
     "\n  mutation RegisterTrafficAccident(\n    $patientId: Long!\n    $input: TrafficAccidentInput!\n    $accidentInsuranceId: Long\n    $acceptsSameDate: Boolean\n  ) {\n    registerTrafficAccident(\n      patientId: $patientId\n      input: $input\n      accidentInsuranceId: $accidentInsuranceId\n      acceptsSameDate: $acceptsSameDate\n    ) {\n      accident {\n        id\n      }\n    }\n  }\n": typeof types.RegisterTrafficAccidentDocument,
     "\n  mutation ChangeTrafficAccident($id: Long!, $input: TrafficAccidentInput!) {\n    changeTrafficAccident(id: $id, input: $input) {\n      accident {\n        id\n      }\n    }\n  }\n": typeof types.ChangeTrafficAccidentDocument,
@@ -644,10 +644,10 @@ type Documents = {
     "\n  query StaffNames {\n    staffMembers {\n      staff {\n        id\n        name\n      }\n    }\n  }\n": typeof types.StaffNamesDocument,
 };
 const documents: Documents = {
-    "\n  mutation Login($email: String!, $password: String!, $otp: String!) {\n    login(email: $email, password: $password, otp: $otp) {\n      accessToken\n      refreshToken\n      medicalInstitutions {\n        id\n        name\n      }\n    }\n  }\n": types.LoginDocument,
     "\n  mutation Logout($refreshToken: String!) {\n    logout(refreshToken: $refreshToken)\n  }\n": types.LogoutDocument,
     "\n  mutation RefreshLogin($refreshToken: String!) {\n    refreshLogin(refreshToken: $refreshToken) {\n      accessToken\n    }\n  }\n": types.RefreshLoginDocument,
-    "\n  query Home {\n    home {\n      staff {\n        name\n        role\n        occupation\n      }\n      medicalInstitution {\n        name\n      }\n    }\n  }\n": types.HomeDocument,
+    "\n  query Home {\n    home {\n      staff {\n        id\n        name\n        role\n        occupation\n      }\n      medicalInstitution {\n        name\n      }\n    }\n  }\n": types.HomeDocument,
+    "\n  mutation Login($email: String!, $password: String!, $otp: String!) {\n    login(email: $email, password: $password, otp: $otp) {\n      accessToken\n      refreshToken\n      medicalInstitutions {\n        id\n        name\n      }\n    }\n  }\n": types.LoginDocument,
     "\n  query PatientBand($patientId: Long!, $today: Date!) {\n    patient(id: $patientId) {\n      age\n      hasSameName\n      alerts {\n        ...PatientAlerts\n      }\n      patient {\n        ...PatientBasics\n      }\n    }\n    patientInsurances(patientId: $patientId) {\n      current {\n        burdenRate\n        insurance {\n          insuranceSystem\n        }\n      }\n    }\n    sessions(on: $today, patientId: $patientId) {\n      session {\n        id\n        status\n      }\n    }\n    patientTrafficAccidents(patientId: $patientId) {\n      accident {\n        id\n      }\n    }\n  }\n": types.PatientBandDocument,
     "\n  mutation RegisterTrafficAccident(\n    $patientId: Long!\n    $input: TrafficAccidentInput!\n    $accidentInsuranceId: Long\n    $acceptsSameDate: Boolean\n  ) {\n    registerTrafficAccident(\n      patientId: $patientId\n      input: $input\n      accidentInsuranceId: $accidentInsuranceId\n      acceptsSameDate: $acceptsSameDate\n    ) {\n      accident {\n        id\n      }\n    }\n  }\n": types.RegisterTrafficAccidentDocument,
     "\n  mutation ChangeTrafficAccident($id: Long!, $input: TrafficAccidentInput!) {\n    changeTrafficAccident(id: $id, input: $input) {\n      accident {\n        id\n      }\n    }\n  }\n": types.ChangeTrafficAccidentDocument,
@@ -1276,10 +1276,6 @@ const documents: Documents = {
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation Login($email: String!, $password: String!, $otp: String!) {\n    login(email: $email, password: $password, otp: $otp) {\n      accessToken\n      refreshToken\n      medicalInstitutions {\n        id\n        name\n      }\n    }\n  }\n"): typeof import('./graphql').LoginDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
 export function graphql(source: "\n  mutation Logout($refreshToken: String!) {\n    logout(refreshToken: $refreshToken)\n  }\n"): typeof import('./graphql').LogoutDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
@@ -1288,7 +1284,11 @@ export function graphql(source: "\n  mutation RefreshLogin($refreshToken: String
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query Home {\n    home {\n      staff {\n        name\n        role\n        occupation\n      }\n      medicalInstitution {\n        name\n      }\n    }\n  }\n"): typeof import('./graphql').HomeDocument;
+export function graphql(source: "\n  query Home {\n    home {\n      staff {\n        id\n        name\n        role\n        occupation\n      }\n      medicalInstitution {\n        name\n      }\n    }\n  }\n"): typeof import('./graphql').HomeDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation Login($email: String!, $password: String!, $otp: String!) {\n    login(email: $email, password: $password, otp: $otp) {\n      accessToken\n      refreshToken\n      medicalInstitutions {\n        id\n        name\n      }\n    }\n  }\n"): typeof import('./graphql').LoginDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

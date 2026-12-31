@@ -6,6 +6,7 @@ import { Notice } from "@/components/notice";
 import { useFakeStore } from "@/fake/store";
 import type { StaffMember } from "@/fake/types";
 import { LoginForm, NO_INPUT } from "./login-form";
+import { StaffList } from "./staff-list";
 
 /** これだけ続けて間違えるとロックする */
 const MAX_FAILURES = 3;
@@ -74,26 +75,16 @@ export function SampleLogin() {
           )
         }
       />
-      <section aria-label="見本の職員" className="w-80">
-        <h2 className="font-heading text-lg font-semibold">見本の職員</h2>
-        <p className="mt-1 mb-3 text-muted-foreground">
-          選ぶと、左の欄に入ります。職種によって、できることが変わります。
-        </p>
-        <ul className="divide-y overflow-hidden rounded-lg bg-background">
-          {data.staffMembers.filter(inTenure).map((staff) => (
-            <li key={staff.id}>
-              <button
-                type="button"
-                className="flex w-full items-baseline justify-between px-4 py-2.5 text-left outline-none hover:bg-secondary focus-visible:bg-secondary"
-                onClick={() => fillSample(staff)}
-              >
-                <span className="font-medium">{staff.name}</span>
-                <span className="text-xs text-muted-foreground">{staff.jobType}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <StaffList
+        title="見本の職員"
+        description="選ぶと、左の欄に入ります。職種によって、できることが変わります。"
+        choices={data.staffMembers.filter(inTenure).map((staff) => ({
+          key: String(staff.id),
+          name: staff.name,
+          note: staff.jobType,
+          onSelect: () => fillSample(staff),
+        }))}
+      />
     </>
   );
 }

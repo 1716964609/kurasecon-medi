@@ -1,4 +1,5 @@
 import type { TypedDocumentString } from "@/gql/graphql";
+import type { GuideAnswer } from "@/guide/ask";
 import { openFresh } from "./navigation";
 
 // ブラウザから BFF を呼ぶ。バックエンドには直接つながない
@@ -93,8 +94,14 @@ export type LoginInput = { email: string; password: string; otp: string };
 
 /** 使う医療機関をまだ選んでいなければ、needsInstitution が true になる */
 export const login = (input: LoginInput) => call<{ needsInstitution: boolean }>("/api/session", "POST", input);
+/** 準備した職員でログインする（S01 の「パスワードなしで試す」） */
+export const loginAsDemo = (occupation: string) => call("/api/session/demo", "POST", { occupation });
 export const selectInstitution = (institutionId: number) => call("/api/session", "PUT", { institutionId });
 export const logout = () => call("/api/session", "DELETE");
+
+/** 手引きの「AI に聞く」。pathname は、今いる画面。近い説明を選ぶために使う */
+export const askGuide = (input: { question: string; pathname: string; role?: string }) =>
+  call<GuideAnswer>("/api/guide", "POST", input);
 
 export type StoredFile = { key: string; mimeType: string; size: number };
 

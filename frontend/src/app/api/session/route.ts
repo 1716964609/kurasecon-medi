@@ -1,21 +1,7 @@
 import { callBackend, readSession } from "@/bff/backend";
+import { openSession } from "@/bff/login";
 import { refuseCrossSite, respond } from "@/bff/respond";
-import type { Session } from "@/bff/session";
 import { graphql } from "@/gql";
-import type { LoginMutation } from "@/gql/graphql";
-
-const LOGIN = graphql(`
-  mutation Login($email: String!, $password: String!, $otp: String!) {
-    login(email: $email, password: $password, otp: $otp) {
-      accessToken
-      refreshToken
-      medicalInstitutions {
-        id
-        name
-      }
-    }
-  }
-`);
 
 const LOGOUT = graphql(`
   mutation Logout($refreshToken: String!) {
@@ -23,25 +9,13 @@ const LOGOUT = graphql(`
   }
 `);
 
-/** UC-003 の手順 1、2：ログインする。所属が一つなら、その医療機関を選んだことにする */
+/** UC-003 の手順 1、2：ログインする */
 export async function POST(request: Request) {
   const refused = refuseCrossSite(request);
   if (refused) return refused;
 
-  const { email, password, otp } = await request.json();
-  const { data, errors } = await callBackend<LoginMutation>(
-    { query: LOGIN.toString(), variables: { email, password, otp } },
-    null,
-  );
-  if (!data?.login) return respond({ errors });
-
-  const { accessToken, refreshToken, medicalInstitutions: institutions } = data.login;
-  const session: Session = {
-    accessToken,
-    refreshToken,
-    institutions,
-    ...(institutions.length === 1 && { institutionId: institutions[0].id }),
-  };
+  const session = await openSession(await request.json());
+  if (!("accessToken" in session)) return respond(session);
   return respond({ data: { needsInstitution: session.institutionId === undefined } }, session);
 }
 

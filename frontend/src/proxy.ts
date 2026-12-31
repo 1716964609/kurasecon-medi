@@ -11,6 +11,8 @@ export function proxy(request: NextRequest) {
   if (!process.env.BACKEND_URL) return NextResponse.next();
 
   const { pathname, searchParams } = request.nextUrl;
+  // ヘルプセンターは、ログインの前でも、医療機関を選ぶ前でも読める
+  if (pathname === "/help" || pathname.startsWith("/help/")) return NextResponse.next();
   const moveTo = (path: string) =>
     pathname === path ? NextResponse.next() : NextResponse.redirect(new URL(path, request.url));
 

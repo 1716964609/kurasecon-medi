@@ -5,14 +5,15 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Notice } from "@/components/notice";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { login } from "@/lib/api";
+import { login, loginAsDemo } from "@/lib/api";
 import { openFresh } from "@/lib/navigation";
+import { DemoLogin } from "./demo-login";
 import { LoginForm, NO_INPUT } from "./login-form";
 import { PasswordResetForm } from "./password-reset-form";
 import { useSubmit } from "@/lib/use-submit";
 
-/** S01 ログイン（UC-003）。バックエンドが本人を確かめる */
-export function LoginScreen() {
+/** S01 ログイン（UC-003）。バックエンドが本人を確かめる。[demoOccupations] は、入力しないで試せる職種 */
+export function LoginScreen({ demoOccupations }: { demoOccupations: string[] }) {
   const isExpired = useSearchParams().has("expired");
   const [input, setInput] = useState(NO_INPUT);
   const [isResetting, setIsResetting] = useState(false);
@@ -60,14 +61,28 @@ export function LoginScreen() {
         )
       }
       footer={
-        <div className="flex justify-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => setIsResetting(true)}>
-            パスワードを忘れた
-          </Button>
-          <Link href="/invitation" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-            招待メールが届いた
-          </Link>
-        </div>
+        <>
+          <div className="flex justify-center gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setIsResetting(true)}>
+              パスワードを忘れた
+            </Button>
+            <Link href="/invitation" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              招待メールが届いた
+            </Link>
+          </div>
+          {demoOccupations.length > 0 && (
+            <DemoLogin
+              occupations={demoOccupations}
+              disabled={isSending}
+              onSelect={(occupation) =>
+                submit(async () => {
+                  await loginAsDemo(occupation);
+                  openFresh("/reception");
+                })
+              }
+            />
+          )}
+        </>
       }
     />
   );

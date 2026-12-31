@@ -43,20 +43,22 @@ const SETTINGS: NavItem = {
   prefixes: ["/settings", "/simulators"],
 };
 
-export function MainNav({ account }: { account: React.ReactNode }) {
+type Slots = { guide: React.ReactNode; account: React.ReactNode };
+
+export function MainNav(slots: Slots) {
   // 番号を含む URL では、今の画面がどれかは開くまで決まらない。それまでは、どれも選んでいない形で出す。
   return (
-    <Suspense fallback={<NavBar pathname="" account={account} />}>
-      <CurrentNavBar account={account} />
+    <Suspense fallback={<NavBar pathname="" {...slots} />}>
+      <CurrentNavBar {...slots} />
     </Suspense>
   );
 }
 
-function CurrentNavBar({ account }: { account: React.ReactNode }) {
-  return <NavBar pathname={usePathname()} account={account} />;
+function CurrentNavBar(slots: Slots) {
+  return <NavBar pathname={usePathname()} {...slots} />;
 }
 
-function NavBar({ pathname, account }: { pathname: string; account: React.ReactNode }) {
+function NavBar({ pathname, guide, account }: { pathname: string } & Slots) {
   return (
     <nav
       aria-label="主メニュー"
@@ -75,6 +77,7 @@ function NavBar({ pathname, account }: { pathname: string; account: React.ReactN
         <NavLink key={item.label} item={item} pathname={pathname} />
       ))}
       <div className="mt-auto flex flex-col items-center gap-2.5">
+        {guide}
         <NavLink item={SETTINGS} pathname={pathname} />
         {account}
       </div>

@@ -1795,15 +1795,6 @@ export type WardMeasurementRowInput = {
   values: Array<MeasurementValueInput>;
 };
 
-export type LoginMutationVariables = Exact<{
-  email: string;
-  password: string;
-  otp: string;
-}>;
-
-
-export type LoginMutation = { login: { accessToken: string, refreshToken: string, medicalInstitutions: Array<{ id: number, name: string }> } };
-
 export type LogoutMutationVariables = Exact<{
   refreshToken: string;
 }>;
@@ -1821,7 +1812,16 @@ export type RefreshLoginMutation = { refreshLogin: { accessToken: string } };
 export type HomeQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type HomeQuery = { home: { staff: { name: string, role: "医師" | "職員", occupation: string | null }, medicalInstitution: { name: string } } };
+export type HomeQuery = { home: { staff: { id: number, name: string, role: "医師" | "職員", occupation: string | null }, medicalInstitution: { name: string } } };
+
+export type LoginMutationVariables = Exact<{
+  email: string;
+  password: string;
+  otp: string;
+}>;
+
+
+export type LoginMutation = { login: { accessToken: string, refreshToken: string, medicalInstitutions: Array<{ id: number, name: string }> } };
 
 export type PatientBandQueryVariables = Exact<{
   patientId: number;
@@ -8388,18 +8388,6 @@ export const WardMovementFieldsFragmentDoc = new TypedDocumentString(`
   }
 }
     `, {"fragmentName":"WardMovementFields"}) as unknown as TypedDocumentString<WardMovementFieldsFragment, unknown>;
-export const LoginDocument = new TypedDocumentString(`
-    mutation Login($email: String!, $password: String!, $otp: String!) {
-  login(email: $email, password: $password, otp: $otp) {
-    accessToken
-    refreshToken
-    medicalInstitutions {
-      id
-      name
-    }
-  }
-}
-    `) as unknown as TypedDocumentString<LoginMutation, LoginMutationVariables>;
 export const LogoutDocument = new TypedDocumentString(`
     mutation Logout($refreshToken: String!) {
   logout(refreshToken: $refreshToken)
@@ -8416,6 +8404,7 @@ export const HomeDocument = new TypedDocumentString(`
     query Home {
   home {
     staff {
+      id
       name
       role
       occupation
@@ -8426,6 +8415,18 @@ export const HomeDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<HomeQuery, HomeQueryVariables>;
+export const LoginDocument = new TypedDocumentString(`
+    mutation Login($email: String!, $password: String!, $otp: String!) {
+  login(email: $email, password: $password, otp: $otp) {
+    accessToken
+    refreshToken
+    medicalInstitutions {
+      id
+      name
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<LoginMutation, LoginMutationVariables>;
 export const PatientBandDocument = new TypedDocumentString(`
     query PatientBand($patientId: Long!, $today: Date!) {
   patient(id: $patientId) {

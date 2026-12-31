@@ -46,6 +46,13 @@ export function LoginForm({
         ログイン
       </Button>
       {footer}
+      <a
+        href="/help"
+        target="_blank"
+        className="self-center text-xs text-muted-foreground underline underline-offset-3 outline-none hover:text-accent-foreground focus-visible:text-accent-foreground"
+      >
+        使い方を見る（ヘルプセンター）
+      </a>
     </EntranceCard>
   );
 }

@@ -42,6 +42,9 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-primary-light: var(--primary-light);
+  --color-glow: var(--glow);
+  --animate-breathe: breathe 3.2s ease-in-out infinite;
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -66,6 +69,9 @@
   --popover-foreground: #2a1a42;
   --primary: #7145a4;
   --primary-foreground: #ffffff;
+  /* ログインの「パスワードなしで試す」と、その後ろの光だけに使う */
+  --primary-light: #8b5cc8;
+  --glow: #a64dff;
   --secondary: #f2e6ff;
   --secondary-foreground: #4c2c82;
   --muted: #fbf8fe;
@@ -113,6 +119,26 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* 息をするように、ゆっくり明るくなったり暗くなったりする */
+@keyframes breathe {
+  from,
+  to {
+    opacity: 0.25;
+    transform: scale(0.96, 0.85);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.03, 1.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-breathe {
+    animation: none;
+    opacity: 0.55;
   }
 }
 
