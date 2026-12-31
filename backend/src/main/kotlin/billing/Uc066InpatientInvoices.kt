@@ -130,7 +130,7 @@ object InpatientInvoices {
                 0, stay.patientId, null, calendarId, AppClock.today(), burden.points, burden.insuranceAmount, burden.mealAmount, burden.privateAmount, BigDecimal.ZERO,
                 overriddenAmount, overriddenMealAmount, InvoiceStatus.`作成済（未確定）`, false,
             ),
-        )
+        ).also { InsurerCopayments.save(it, burden.charges.mapNotNull { charge -> charge.accident }) }
     }
 
     private fun lockInpatient(invoiceId: Long): Invoice = InvoiceTable.lock(invoiceId).also { if (it.costCalendarId == null) reject("入院の請求ではありません") }

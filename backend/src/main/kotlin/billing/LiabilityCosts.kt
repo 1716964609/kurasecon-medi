@@ -27,6 +27,8 @@ data class AccidentCharge(
     @GraphQLDescription("払う人。保険会社の名称、「患者」、「労災保険」のどれか。決まっていなければ空（BR-325）") val payer: String?,
     @GraphQLDescription("自賠責の基準で計算した、技術と薬剤等の点数。健康保険と労災では空") val technicalPoints: Int?, val medicinePoints: Int?,
     @GraphQLDescription("自賠責の基準で計算した A～D と合計。健康保険と労災、計算基準がないときは空（BR-322、BR-323）") val amounts: StatementAmounts?,
+    @GraphQLDescription("支払方法の期間") val paymentRouteId: Long? = null,
+    @GraphQLDescription("健康保険の一部負担金のうち、保険会社が患者の代わりに払う額。患者が払うときは空（UC-087 A2）") val copayment: BigDecimal? = null,
 )
 
 /** 明細書の欄の決め方（BR-308）。例外の登録があれば、初期値より優先し、診療行為の指定を区分番号の指定より優先する */
@@ -103,13 +105,15 @@ class LiabilityCosts(combinations: Collection<InsuranceCombination>, units: Coll
     /** 食事と室料には加算率を掛け、初回入院時諸費用には掛けない（BR-324） */
     private fun usesRate(item: CalculationItem) = item.accidentFeeItemId?.let { fees.getValue(it).usesTechnicalRate } ?: true
 
-    /** 患者が払う割合（割）。事故でなければ空。健康保険は、保険会社が一部負担金を払うときだけ 0（BR-325） */
+    /** 健康保険の一部負担金を、保険会社が払うか（UC-087 A2）。上限額もレセプトも、患者が払うときと同じに計算し、最後に請求する相手だけを変える */
+    fun isCopaymentCovered(combination: InsuranceCombination, date: LocalDate) = combination.patientHealthInsuranceId != null && routeOn(combination, date)?.copaymentPayer == AccidentPaymentRouteCopaymentPayer.保険会社
+
+    /** 患者が払う割合（割）。事故でないものと健康保険では空にして、ふだんの負担割合を使う（BR-325、BR-354） */
     fun burdenRateOf(combination: InsuranceCombination, date: LocalDate): Int? {
         val route = routeOn(combination, date)
         return when {
             combination.patientAccidentInsuranceId != null -> 0
             isLiability(combination) -> if (route?.method == AccidentPaymentRouteMethod.一括対応) 0 else 10
-            route?.copaymentPayer == AccidentPaymentRouteCopaymentPayer.保険会社 -> 0
             else -> null
         }
     }
@@ -123,10 +127,10 @@ class LiabilityCosts(combinations: Collection<InsuranceCombination>, units: Coll
             AccidentPaymentRouteMethod.窓口で全額 -> "患者"
             else -> route.trafficAccidentInsurerId?.let(insurerNames::get) ?: "患者"
         }
-        if (!isLiability(combination)) return AccidentCharge(accidentId, route?.method, payer, null, null, null)
+        if (!isLiability(combination)) return AccidentCharge(accidentId, route?.method, payer, null, null, null, route?.id)
         val counted = units.filter { it.unit.categoryCode != Categories.NON_INSURED }
         return AccidentCharge(
-            accidentId, route?.method, payer, counted.sumOf { (it.unit.points - it.unit.medicinePoints) * it.unit.times }, counted.sumOf { it.unit.medicinePoints * it.unit.times }, totalsOf(units, date)?.rounded(),
+            accidentId, route?.method, payer, counted.sumOf { (it.unit.points - it.unit.medicinePoints) * it.unit.times }, counted.sumOf { it.unit.medicinePoints * it.unit.times }, totalsOf(units, date)?.rounded(), route?.id,
         )
     }
 }

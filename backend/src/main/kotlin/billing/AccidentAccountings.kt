@@ -47,6 +47,7 @@ object AccidentAccountings {
         }
         // 自賠責だけの日は包括にしないので、DPC の日数が変わることがある（BR-329）
         HospitalizationTable.listByIds(calendars.values.map { it.hospitalizationId }.toSet()).values.sortedBy { it.id }.forEach(DpcCodings::review)
+        SpecialNotes.followRoutes(accident)
         // 期間が変わると、会計が同じでも、明細書の期間と合わなくなる
         AccidentStatements.review(accident.patientId)
     }

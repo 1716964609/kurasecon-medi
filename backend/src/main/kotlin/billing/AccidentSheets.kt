@@ -12,6 +12,7 @@ import com.sunlightjetrans.henrypoc.karte.AccidentCertificates
 import com.sunlightjetrans.henrypoc.karte.AccidentConsents
 import com.sunlightjetrans.henrypoc.karte.AccidentDocument
 import com.sunlightjetrans.henrypoc.karte.AccidentPaymentRoute
+import com.sunlightjetrans.henrypoc.karte.AccidentPaymentRouteCopaymentPayer
 import com.sunlightjetrans.henrypoc.karte.AccidentPaymentRouteMethod
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
 import com.sunlightjetrans.henrypoc.karte.PatientTrafficAccident
@@ -59,6 +60,12 @@ class AccidentSheet(
 ) {
     val month: YearMonth = YearMonth.from(from)
     val isHealthInsurance = route.method == AccidentPaymentRouteMethod.健康保険
+
+    /** 保険会社が一部負担金を払う健康保険（UC-087 A2） */
+    val isCopaymentCovered = route.copaymentPayer == AccidentPaymentRouteCopaymentPayer.保険会社
+
+    /** 患者への請求を確定しないと、額が決まらない */
+    val needsInvoice = route.method == AccidentPaymentRouteMethod.窓口で全額 || isCopaymentCovered
 }
 
 /** 事故の分の費用。いくつもの事故の、期間の分をまとめて 1 回だけ読む（NFR-005） */
@@ -138,7 +145,7 @@ class AccidentSheetChecks(sheets: Collection<AccidentSheet>) {
 
     /** [insurerId] は、送り先の保険会社。患者に渡すときは空で、同意は要らない */
     fun missingOf(sheet: AccidentSheet, insurerId: Long?): List<AccidentMissing> = buildList {
-        if (!isSettled(sheet)) add(AccidentMissing(AccidentMissingKind.会計が未確定, if (sheet.scope == ReceiptScope.外来) "外来の会計が確定していません" else if (sheet.route.method == AccidentPaymentRouteMethod.窓口で全額) "入院の請求が確定していません" else "コストカレンダーに赤の問題が残っています", CLERK))
+        if (!isSettled(sheet)) add(AccidentMissing(AccidentMissingKind.会計が未確定, if (sheet.scope == ReceiptScope.外来) "外来の会計が確定していません" else if (sheet.needsInvoice) "入院の請求が確定していません" else "コストカレンダーに赤の問題が残っています", CLERK))
         if (!sheet.isHealthInsurance) {
             if (sheet.standard == null) add(AccidentMissing(AccidentMissingKind.計算基準がない, "診療日に使う自賠責の計算基準が登録されていません", CLERK))
             if (certificateFor(sheet) == null) {
@@ -155,10 +162,10 @@ class AccidentSheetChecks(sheets: Collection<AccidentSheet>) {
         }
     }
 
-    /** 入院は、患者に請求するときだけ、請求の確定を待つ。保険会社に請求するときは、赤の問題がなければよい */
+    /** 入院は、患者への請求から額が決まるときだけ、請求の確定を待つ。保険会社に請求するときは、赤の問題がなければよい */
     private fun isSettled(sheet: AccidentSheet): Boolean = when {
         sheet.scope == ReceiptScope.外来 -> sheet.accountings.all { it.status == SessionAccountingStatus.確定 }
-        sheet.route.method == AccidentPaymentRouteMethod.窓口で全額 -> sheet.calendarIds.all { it in confirmedCalendars }
+        sheet.needsInvoice -> sheet.calendarIds.all { it in confirmedCalendars }
         else -> sheet.calendarIds.all { id -> redDates[id].orEmpty().none { it == null || it in sheet.from..sheet.to } }
     }
 

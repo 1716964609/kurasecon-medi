@@ -5,6 +5,7 @@ import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.karte.AccidentConsents
+import com.sunlightjetrans.henrypoc.karte.AccidentPaymentRouteIllnessReportStatus
 import com.sunlightjetrans.henrypoc.karte.AccidentPaymentRouteMethod
 import com.sunlightjetrans.henrypoc.karte.ClaimDeadlineKind
 import com.sunlightjetrans.henrypoc.karte.Patient
@@ -23,7 +24,7 @@ import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.eq
 
 @GraphQLDescription("事故について、まだ済んでいないことの種類")
-enum class AccidentTaskKind { 支払方法が未定, 仕事中か不明, 同意書がない, 書類が未交付, 請求の期限が近い }
+enum class AccidentTaskKind { 支払方法が未定, 仕事中か不明, 同意書がない, 傷病届が未提出, 書類が未交付, 請求の期限が近い }
 
 data class AccidentTask(val kind: AccidentTaskKind, val message: String, @GraphQLDescription("支払方法が未定のときは、始まりの日を 1 日目とする日数。請求の期限が近いときは、最後の日までの残りの日数") val days: Int? = null)
 
@@ -66,6 +67,7 @@ object TrafficAccidentLists {
             add(AccidentTask(AccidentTaskKind.支払方法が未定, "支払方法が決まらないまま $days 日目です。決まるまで、会計は確定できません", days))
         }
         if (view.accident.workRelation == PatientTrafficAccidentWorkRelation.不明) add(AccidentTask(AccidentTaskKind.仕事中か不明, "仕事中か通勤中なら労災になり、健康保険は使えません"))
+        if (view.routes.any { it.route.illnessReportStatus == AccidentPaymentRouteIllnessReportStatus.未提出 }) add(AccidentTask(AccidentTaskKind.傷病届が未提出, "第三者行為による傷病届を、患者から保険者に出してもらってください"))
         val missing = route.trafficAccidentInsurerId?.let { AccidentConsents.missing(view.consents.map { it.consent }, it, PaymentRoutes.documentsFor(route.method), today) }.orEmpty()
         if (missing.isNotEmpty()) add(AccidentTask(AccidentTaskKind.同意書がない, "${missing.joinToString("と") { "「$it」" }}を保険会社に渡すことへの、有効な同意がありません"))
         if (handover?.isPending == true) add(AccidentTask(AccidentTaskKind.書類が未交付, "診断書と明細書を、まだ患者に渡していません"))

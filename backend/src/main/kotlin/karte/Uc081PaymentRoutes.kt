@@ -46,6 +46,16 @@ class PaymentRouteMutation : Mutation {
         return view(accidentId)
     }
 
+    @GraphQLDescription("UC-087 手順 3：第三者行為による傷病届を、患者が保険者に出した日を登録する。空にすると「未提出」に戻す。会計とレセプトは、出していなくても止めない（A3）")
+    fun recordIllnessReport(routeId: Long, on: LocalDate? = null): TrafficAccidentView {
+        val route = AccidentPaymentRouteTable.lock(routeId)
+        val accident = PatientTrafficAccidentTable.get(route.patientTrafficAccidentId)
+        if (route.method != AccidentPaymentRouteMethod.健康保険) reject("傷病届は、健康保険で診療している期間にだけ登録できます")
+        if (on != null && on !in accident.accidentDate..AppClock.today()) reject("傷病届を出した日を、事故日から今日までの日付にしてください")
+        AccidentPaymentRouteTable.overwrite(route.copy(illnessReportStatus = if (on == null) AccidentPaymentRouteIllnessReportStatus.未提出 else AccidentPaymentRouteIllnessReportStatus.提出済, illnessReportOn = on))
+        return view(accident.id)
+    }
+
     @GraphQLDescription("UC-081 手順 5・6：同意書を登録する。書いていない相手と内容には使えない（BR-319）")
     fun registerDisclosureConsent(accidentId: Long, input: DisclosureConsentInput): TrafficAccidentView {
         val accident = PatientTrafficAccidentTable.lock(accidentId)

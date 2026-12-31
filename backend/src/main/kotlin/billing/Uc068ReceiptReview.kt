@@ -9,6 +9,7 @@ import com.sunlightjetrans.henrypoc.common.parseYearMonth
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.serialize
 import com.sunlightjetrans.henrypoc.common.validate
+import com.sunlightjetrans.henrypoc.karte.AccidentPaymentRouteMethod
 import com.sunlightjetrans.henrypoc.karte.Ages
 import com.sunlightjetrans.henrypoc.karte.HealthInsurances
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
@@ -18,6 +19,8 @@ import com.sunlightjetrans.henrypoc.karte.PatientCeilingAmountApplicationTable
 import com.sunlightjetrans.henrypoc.karte.PatientHealthInsuranceInsuranceSystem
 import com.sunlightjetrans.henrypoc.karte.PatientLimitRules
 import com.sunlightjetrans.henrypoc.karte.PatientTable
+import com.sunlightjetrans.henrypoc.karte.PatientTrafficAccident
+import com.sunlightjetrans.henrypoc.karte.TrafficAccidents
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -74,6 +77,21 @@ object SpecialNotes {
             rate == 2 -> "41 区カ"
             else -> "42 区キ"
         }
+    }
+
+    /** 健康保険で交通事故を診療する期間に「10 第三」を付ける。開始日の月の 1 日からにして、レセプトを分けない（BR-350、BR-352） */
+    fun followRoutes(accident: PatientTrafficAccident) {
+        val routes = TrafficAccidents.routesOf(listOf(accident.id))[accident.id].orEmpty()
+        val old = ReceiptSpecialNoteTable.list { ReceiptSpecialNoteTable.accidentPaymentRouteId inList routes.map { it.id } }.associateBy { it.accidentPaymentRouteId }
+        val wanted = routes.filter { it.method == AccidentPaymentRouteMethod.健康保険 }.associate { it.id to ReceiptSpecialNote(old[it.id]?.id ?: 0, accident.patientId, THIRD_PARTY, it.startDate.withDayOfMonth(1), it.endDate, it.id) }
+        if (old.values.toSet() == wanted.values.toSet()) return
+        old.filterKeys { it !in wanted }.values.forEach { ReceiptSpecialNoteTable.remove(it.id) }
+        wanted.values.filter { it != old[it.accidentPaymentRouteId] }.forEach { if (it.id == 0L) ReceiptSpecialNoteTable.add(it) else ReceiptSpecialNoteTable.overwrite(it) }
+        Receipts.syncPatient(accident.patientId)
+    }
+
+    fun requireManual(note: ReceiptSpecialNote) {
+        if (note.accidentPaymentRouteId != null) reject("事故の支払方法から自動で付けた特記事項です。変えるときは、事故の支払方法を切り替えてください", "BR-350")
     }
 
     fun checked(patientId: Long, input: SpecialNoteInput, id: Long): ReceiptSpecialNote {
@@ -244,12 +262,14 @@ class ReceiptMutation : Mutation {
     @GraphQLDescription("UC-068 A1：特記事項を直す")
     fun updateSpecialNote(id: Long, input: SpecialNoteInput): ReceiptSpecialNote {
         val old = ReceiptSpecialNoteTable.lock(id)
+        SpecialNotes.requireManual(old)
         return ReceiptSpecialNoteTable.save(SpecialNotes.checked(old.patientId, input, id)).also { Receipts.syncPatient(old.patientId) }
     }
 
     @GraphQLDescription("UC-068 A1：特記事項を削除する")
     fun removeSpecialNote(id: Long): Boolean {
         val old = ReceiptSpecialNoteTable.lock(id)
+        SpecialNotes.requireManual(old)
         ReceiptSpecialNoteTable.remove(id)
         Receipts.syncPatient(old.patientId)
         return true

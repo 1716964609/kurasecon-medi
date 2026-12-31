@@ -108,7 +108,7 @@ object AccidentClaimMonths {
     private fun ofStatement(work: AccidentStatementWork, statement: AccidentStatement, names: Map<Long, String>, certificates: Map<Long, AccidentCertificate>, collection: StatementCollection?): AccidentMonth {
         val current = work.currentOf(statement)
         val mandate = statement.mandateFileId?.let { StatementMandate(statement.trafficAccidentInsurerId!!, it) }
-        val revised = if (statement.needsRevision) current?.takeIf { it.units.isNotEmpty() }?.let { work.draft(it, statement, mandate).statement.billedAmount } ?: BigDecimal.ZERO else null
+        val revised = if (statement.needsRevision) current?.takeIf { it.units.isNotEmpty() }?.let { work.draft(it, statement, mandate, statement.trafficAccidentInsurerId).statement.billedAmount } ?: BigDecimal.ZERO else null
         return AccidentMonth(
             "${YearMonth.from(statement.periodStart)}", statement.scope, work.routeOf(statement), statement.trafficAccidentInsurerId?.let(names::get), statement.periodStart, statement.periodEnd, statement.actualDays, AccidentStatements.amountsOf(statement),
             statement.billedAmount, statement.accidentCertificateId?.let(certificates::get), statement, revised, revised?.let { it - statement.billedAmount }, emptyList(), false, collection, current?.let(work::patientPaymentOf),
@@ -180,7 +180,7 @@ object AccidentClaimMonths {
 }
 
 class AccidentStatementQuery : Query {
-    @GraphQLDescription("UC-084：事故の、診療月、入外、支払方法の期間ごとの請求の状況。古い順。支払方法が確認中の分と、労災の分は含まない")
+    @GraphQLDescription("UC-084：事故の、診療月、入外、支払方法の期間ごとの請求の状況。古い順。支払方法が確認中の分と、労災の分は含まない。健康保険で患者が一部負担金を払う分は、保険会社から求められたときだけ明細書を作る（UC-087 手順 7）")
     fun accidentMonths(accidentId: Long): List<AccidentMonth> = AccidentClaimMonths.of(PatientTrafficAccidentTable.get(accidentId))
 
     @GraphQLDescription("UC-084 手順 1・2：保険会社への請求の一覧。送る前のものと、作った明細書を一緒に返す。treatmentMonth を省くと、この 12 か月の診療の分と、それより前の、まだ終わっていない請求を返す")

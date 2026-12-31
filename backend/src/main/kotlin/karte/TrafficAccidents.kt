@@ -110,21 +110,35 @@ object TrafficAccidents {
     private val WITHOUT_INSURER = setOf(PatientTrafficAccidentCounterpart.保険なし, PatientTrafficAccidentCounterpart.逃げた, PatientTrafficAccidentCounterpart.相手がいない)
 
     /** 会計で選ぶ保険組合せ。なければ作る。事故だけなら「自賠責（事故日）」 */
-    fun combinationFor(accident: PatientTrafficAccident, insurance: PatientHealthInsurance? = null, workers: PatientAccidentInsurance? = null): InsuranceCombination {
-        val name = nameOf(accident, insurance, workers)
-        val existing = InsuranceCombinationTable.list { InsuranceCombinationTable.patientTrafficAccidentId eq accident.id }.firstOrNull { it.patientHealthInsuranceId == insurance?.id && it.patientAccidentInsuranceId == workers?.id }
-        return existing ?: InsuranceCombinationTable.add(InsuranceCombination(0, accident.patientId, insurance?.id, workers?.id, name, accident.id))
+    fun combinationFor(accident: PatientTrafficAccident, insurance: PatientHealthInsurance? = null, workers: PatientAccidentInsurance? = null, subsidyIds: List<Long> = emptyList()): InsuranceCombination {
+        val name = nameOf(accident, insurance, workers, namesOfSubsidies(subsidyIds))
+        val existing = InsuranceCombinationTable.list { InsuranceCombinationTable.patientTrafficAccidentId eq accident.id }.firstOrNull { it.patientHealthInsuranceId == insurance?.id && it.patientAccidentInsuranceId == workers?.id && InsuranceCombinations.subsidyIdsOf(it.id) == subsidyIds }
+        if (existing != null) return existing
+        return InsuranceCombinationTable.add(InsuranceCombination(0, accident.patientId, insurance?.id, workers?.id, name, accident.id)).also { new ->
+            subsidyIds.forEachIndexed { i, id -> InsuranceCombinationSubsidyTable.add(InsuranceCombinationSubsidy(0, new.id, id, i + 1)) }
+        }
     }
 
-    private fun nameOf(accident: PatientTrafficAccident, insurance: PatientHealthInsurance?, workers: PatientAccidentInsurance?) =
-        if (insurance == null && workers == null) "自賠責（${accident.accidentDate}）" else "${insurance?.insuranceSystem?.name ?: "労災"} + 交通事故（${accident.accidentDate}）"
+    /** 健康保険では「協会（第三者行為 事故日）」（UC-087 手順 4） */
+    private fun nameOf(accident: PatientTrafficAccident, insurance: PatientHealthInsurance?, workers: PatientAccidentInsurance?, subsidies: List<String> = emptyList()) = when {
+        insurance != null -> "${(listOf(insurance.insuranceSystem.name) + subsidies).joinToString(" + ")}（第三者行為 ${accident.accidentDate}）"
+        workers != null -> "労災 + 交通事故（${accident.accidentDate}）"
+        else -> "自賠責（${accident.accidentDate}）"
+    }
+
+    private fun namesOfSubsidies(ids: List<Long>): List<String> {
+        if (ids.isEmpty()) return emptyList()
+        val held = PatientPublicSubsidyTable.listByIds(ids.toSet())
+        val names = PublicSubsidyTable.listByIds(held.values.map { it.publicSubsidyId }.toSet())
+        return ids.map { names.getValue(held.getValue(it).publicSubsidyId).name }
+    }
 
     /** 事故日を直したら、組合せの表示名も直す */
     fun renameCombinations(accident: PatientTrafficAccident) {
         val combinations = InsuranceCombinationTable.list { InsuranceCombinationTable.patientTrafficAccidentId eq accident.id }
         val insurances = PatientHealthInsuranceTable.listByIds(combinations.mapNotNull { it.patientHealthInsuranceId }.toSet())
         val workers = PatientAccidentInsuranceTable.listByIds(combinations.mapNotNull { it.patientAccidentInsuranceId }.toSet())
-        combinations.forEach { InsuranceCombinationTable.overwrite(it.copy(name = nameOf(accident, it.patientHealthInsuranceId?.let(insurances::getValue), it.patientAccidentInsuranceId?.let(workers::getValue)))) }
+        combinations.forEach { InsuranceCombinationTable.overwrite(it.copy(name = nameOf(accident, it.patientHealthInsuranceId?.let(insurances::getValue), it.patientAccidentInsuranceId?.let(workers::getValue), namesOfSubsidies(InsuranceCombinations.subsidyIdsOf(it.id))))) }
     }
 
     fun newRoute(accident: PatientTrafficAccident, method: AccidentPaymentRouteMethod, combination: InsuranceCombination, start: LocalDate) =

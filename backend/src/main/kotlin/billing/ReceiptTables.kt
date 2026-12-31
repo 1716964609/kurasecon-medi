@@ -183,6 +183,7 @@ data class ReceiptSpecialNote(
     @GraphQLDescription("コード（例：「10 第三」「09 施」）") val code: String,
     @GraphQLDescription("開始日") val startDate: LocalDate,
     @GraphQLDescription("終了日") val endDate: LocalDate? = null,
+    @GraphQLDescription("支払方法から自動で付けた特記事項のとき、その支払方法の期間（BR-350）。支払方法が変わると、一緒に変わる") val accidentPaymentRouteId: Long? = null,
 )
 
 object ReceiptSpecialNoteTable : RecordTable<ReceiptSpecialNote>("receipt_special_note", "特記事項") {
@@ -190,6 +191,7 @@ object ReceiptSpecialNoteTable : RecordTable<ReceiptSpecialNote>("receipt_specia
     val code = varchar("code", 5)
     val startDate = date("start_date")
     val endDate = date("end_date").nullable()
+    val accidentPaymentRouteId = long("accident_payment_route_id").nullable()
 
     override fun idOf(record: ReceiptSpecialNote) = record.id
     override fun read(row: ResultRow) = ReceiptSpecialNote(
@@ -198,12 +200,14 @@ object ReceiptSpecialNoteTable : RecordTable<ReceiptSpecialNote>("receipt_specia
         row[code],
         row[startDate],
         row[endDate],
+        row[accidentPaymentRouteId],
     )
     override fun write(to: UpdateBuilder<*>, record: ReceiptSpecialNote) {
         to[patientId] = record.patientId
         to[code] = record.code
         to[startDate] = record.startDate
         to[endDate] = record.endDate
+        to[accidentPaymentRouteId] = record.accidentPaymentRouteId
     }
 }
 

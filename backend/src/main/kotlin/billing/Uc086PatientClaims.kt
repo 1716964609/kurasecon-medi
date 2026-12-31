@@ -49,7 +49,7 @@ object StatementFees {
     /** 新しい版にしても、文書料は二度請求しない。前の版の請求を引き継ぐ（BR-338） */
     fun follow(patientId: Long, replaced: AccidentStatement?, saved: AccidentStatement, lines: List<AccidentStatementLine>) {
         val before = replaced?.takeIf { it.purpose == AccidentStatementPurpose.患者に交付 }?.let { ofStatements(listOf(it.id)).singleOrNull() }
-        val fee = if (saved.purpose != AccidentStatementPurpose.患者に交付) BigDecimal.ZERO else feeLinesOf(lines).fold(BigDecimal.ZERO) { sum, it -> sum + it.amount!! * BigDecimal(it.times) }
+        val fee = if (saved.purpose != AccidentStatementPurpose.患者に交付) BigDecimal.ZERO else AccidentStatements.feesOf(lines)
         if (before != null && fee.signum() == 0) {
             if (Invoices.view(listOf(before)).single().paidAmount.signum() != 0) reject("文書料を患者から領収しています。領収を取り消してから、作り直してください", "BR-338")
             InvoiceTable.save(before.copy(status = InvoiceStatus.取消済))

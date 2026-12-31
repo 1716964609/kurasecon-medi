@@ -28,6 +28,7 @@ import com.sunlightjetrans.henrypoc.billing.OutpatientScene
 import com.sunlightjetrans.henrypoc.billing.PatientClaimScene
 import com.sunlightjetrans.henrypoc.billing.PaymentScene
 import com.sunlightjetrans.henrypoc.billing.StatementScene
+import com.sunlightjetrans.henrypoc.billing.ThirdPartyScene
 import com.sunlightjetrans.henrypoc.karte.Accidents
 import com.sunlightjetrans.henrypoc.karte.TRAFFIC_ACCIDENT
 import java.util.concurrent.CopyOnWriteArrayList
@@ -1160,6 +1161,24 @@ class QueryCountTest : HenryTest() {
             val route = Accidents.decide(clerk, Accidents.register(clerk, patient)["accident"].recordId, Accidents.route("窓口で全額"))["routes"].rows.single()["route"]
             val session = base.scene.visit(patient, "2026-06-15T10:00:00+09:00").also { id -> base.scene.finish(id) }
             base.scene.act("addCalculationUnit", "sessionAccountingId" to base.id(session), "input" to mapOf("items" to listOf(base.fee("R02")), "insuranceCombinationId" to route["insuranceCombinationId"].asLong()))
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-087 健康保険の事故の月ごとの一覧と、保険会社への一部負担金の請求`(): Unit = with(ThirdPartyScene(this, isCovered = true)) {
+        at("2026-12-31T10:00")
+        fun settled(day: String) = confirmAccounting(treat(day))
+        settled("2026-06-15")
+        assertConstant(clerk.reading("accidentMonths", "accidentId" to base.accident, select = ACCIDENT_MONTH_ROW)) { settled("2026-${"%02d".format(it + 6)}-10") }
+        assertConstant(clerk.reading("insurerClaims", "treatmentMonth" to "2026-06", select = INSURER_CLAIM)) { count ->
+            val patient = base.clinic.patient().also { base.clinic.insurance(it) }
+            val accident = Accidents.register(clerk, patient)["accident"].recordId
+            val insurer = clerk.mutate("addAccidentInsurer", "accidentId" to accident, "input" to Accidents.link(Accidents.insurer(clerk, "架空の保険$count")), select = TRAFFIC_ACCIDENT)["insurers"].rows.last()["accidentInsurer"].recordId
+            Accidents.consent(clerk, patient, accident, insurer)
+            val route = Accidents.decide(clerk, accident, Accidents.route("健康保険", "copaymentPayer" to "保険会社", "accidentInsurerId" to insurer))["routes"].rows.single()["route"]
+            val session = base.scene.visit(patient, "2026-06-15T10:00:00+09:00").also { id -> base.scene.finish(id) }
+            base.scene.act("addCalculationUnit", "sessionAccountingId" to base.id(session), "input" to mapOf("items" to listOf(item()), "insuranceCombinationId" to route["insuranceCombinationId"].asLong()))
+            confirmAccounting(session)
         }
     }
 

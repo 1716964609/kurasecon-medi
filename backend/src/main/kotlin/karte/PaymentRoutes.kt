@@ -14,10 +14,13 @@ import org.jetbrains.exposed.v1.core.inList
 @GraphQLDescription("新しい支払方法（UC-081、UC-087、UC-088）")
 data class PaymentRouteInput(
     @GraphQLDescription("確認中のほかの四つから選ぶ（BR-315）") val method: AccidentPaymentRouteMethod,
-    @GraphQLDescription("支払う保険会社。一括対応では必ず要る") val accidentInsurerId: Long? = null,
+    @GraphQLDescription("支払う保険会社。一括対応と、保険会社が一部負担金を払う健康保険では必ず要る。ほかの支払方法では使わない") val accidentInsurerId: Long? = null,
     @GraphQLDescription("保険会社が認めた傷病と部位") val coveredRange: String? = null,
     @GraphQLDescription("途中で止まることがあると患者に説明した日。一括対応では必ず要る（BR-318）") val explainedOn: LocalDate? = null,
     @GraphQLDescription("労災で使う、患者の労災保険") val accidentInsuranceId: Long? = null,
+    @GraphQLDescription("健康保険で使う、ふだんの保険組合せ。公費も一緒に使うときに選ぶ。省けば、開始日に有効な医療保険だけ") val insuranceCombinationId: Long? = null,
+    @GraphQLDescription("健康保険の一部負担金を払う人。省けば患者（UC-087 A2）") val copaymentPayer: AccidentPaymentRouteCopaymentPayer? = null,
+    @GraphQLDescription("第三者行為による傷病届を、保険者に出した日。まだなら空にして、後で recordIllnessReport で登録する") val illnessReportOn: LocalDate? = null,
 )
 
 /** 事故の支払方法の期間。決めるときも切り替えるときも、同じ検査をする */
@@ -27,6 +30,8 @@ object PaymentRoutes {
     /** 保険会社に渡すことになる文書（UC-081 手順 4） */
     fun documentsFor(method: AccidentPaymentRouteMethod): List<AccidentDocument> = when (method) {
         AccidentPaymentRouteMethod.一括対応 -> listOf(AccidentDocument.診断書, AccidentDocument.診療報酬明細書)
+        // 保険会社が一部負担金を払うか、事故の分の明細書を求めたとき（UC-087 A2、A5）
+        AccidentPaymentRouteMethod.健康保険 -> listOf(AccidentDocument.診療報酬明細書)
         else -> emptyList()
     }
 
@@ -34,25 +39,44 @@ object PaymentRoutes {
     fun routeOf(accident: PatientTrafficAccident, input: PaymentRouteInput, start: LocalDate): AccidentPaymentRoute {
         val isLumpSum = input.method == AccidentPaymentRouteMethod.一括対応
         if (input.method == AccidentPaymentRouteMethod.確認中) reject("支払方法を選んでください", "BR-315")
-        if (input.method == AccidentPaymentRouteMethod.健康保険) reject("健康保険は、まだ選べません", "BR-315")
+        val isHealthInsurance = input.method == AccidentPaymentRouteMethod.健康保険
+        val isCovered = isHealthInsurance && input.copaymentPayer == AccidentPaymentRouteCopaymentPayer.保険会社
         validate {
             check(!isLumpSum || input.accidentInsurerId != null, "BR-315") { "一括対応では、支払う保険会社を選んでください" }
+            check(!isCovered || input.accidentInsurerId != null, "BR-315") { "一部負担金を払う保険会社を選んでください" }
+            check(!isHealthInsurance || !TrafficAccidents.isAtWork(accident.workRelation), "BR-312") { "仕事中と通勤中の事故では、健康保険を使えません。労災保険を登録してください" }
+            check(!isHealthInsurance || accident.workRelation != PatientTrafficAccidentWorkRelation.不明, "BR-312") { "仕事中か通勤中かが分かるまで、健康保険を選べません" }
+            check(input.illnessReportOn == null || input.illnessReportOn in accident.accidentDate..AppClock.today()) { "傷病届を出した日を、事故日から今日までの日付にしてください" }
             check(!isLumpSum || input.explainedOn != null, "BR-318") { "保険会社が途中でやめることがあり、そのときは患者が払うことになると説明した日を入力してください" }
             check(input.explainedOn == null || input.explainedOn <= AppClock.today()) { "説明した日が未来の日付です" }
             check((input.coveredRange?.length ?: 0) <= MAX_RANGE) { "保険会社が認めた傷病と部位は $MAX_RANGE 文字までにしてください" }
             check(input.method != AccidentPaymentRouteMethod.労災 || TrafficAccidents.isAtWork(accident.workRelation), "BR-312") { "労災は、仕事中か通勤中の事故だけで選べます" }
             check(input.method != AccidentPaymentRouteMethod.労災 || input.accidentInsuranceId != null, "BR-312") { "先に労災保険を登録して、選んでください" }
         }
-        val insurer = input.accidentInsurerId?.takeIf { isLumpSum }?.let { TrafficAccidents.insurerOf(accident.id, it) }
+        val insurer = input.accidentInsurerId?.takeIf { isLumpSum || isCovered }?.let { TrafficAccidents.insurerOf(accident.id, it) }
         if (insurer != null) {
             val missing = AccidentConsents.missing(AccidentConsents.ofAccidents(listOf(accident.id)), insurer.id, documentsFor(input.method), AppClock.today())
             if (missing.isNotEmpty()) reject("この保険会社に${missing.joinToString("と") { "「$it」" }}を渡すことへの同意がないので、「${input.method}」にできません。先に同意書を登録してください", "BR-319")
         }
         val workers = input.accidentInsuranceId?.takeIf { input.method == AccidentPaymentRouteMethod.労災 }?.let { TrafficAccidents.requireWorkersInsurance(accident, it) }
-        return TrafficAccidents.newRoute(accident, input.method, TrafficAccidents.combinationFor(accident, workers = workers), start).copy(
+        val combination = if (isHealthInsurance) healthCombination(accident, input.insuranceCombinationId, start) else TrafficAccidents.combinationFor(accident, workers = workers)
+        return TrafficAccidents.newRoute(accident, input.method, combination, start).copy(
             trafficAccidentInsurerId = insurer?.id, coveredRange = input.coveredRange?.trim()?.ifEmpty { null }?.takeIf { isLumpSum },
             explainedOn = input.explainedOn.takeIf { isLumpSum }, explainedBy = actor().staffId.takeIf { isLumpSum },
+            copaymentPayer = if (isHealthInsurance) input.copaymentPayer ?: AccidentPaymentRouteCopaymentPayer.患者 else null,
+            illnessReportStatus = if (!isHealthInsurance) null else if (input.illnessReportOn == null) AccidentPaymentRouteIllnessReportStatus.未提出 else AccidentPaymentRouteIllnessReportStatus.提出済,
+            illnessReportOn = input.illnessReportOn.takeIf { isHealthInsurance },
         )
+    }
+
+    /** UC-087 手順 2・4：開始日に有効な医療保険に、事故を足した組合せ。公費があれば、それも同じものにする */
+    private fun healthCombination(accident: PatientTrafficAccident, baseId: Long?, start: LocalDate): InsuranceCombination {
+        val base = baseId?.let { InsuranceCombinations.requireUsable(it, accident.patientId, start) }
+        if (base != null && (base.patientHealthInsuranceId == null || base.patientAccidentInsuranceId != null || base.patientTrafficAccidentId != null)) reject("医療保険を含む、ふだんの保険組合せを選んでください", "BR-312")
+        val insurance = if (base != null) PatientHealthInsuranceTable.get(base.patientHealthInsuranceId!!)
+        else HealthInsurances.of(accident.patientId).firstOrNull { start in it.period } ?: reject("$start に有効な医療保険が登録されていません。先に保険を登録してください", "BR-312")
+        if (!HealthInsurances.isClaimable(insurance.insuranceSystem)) reject("「${insurance.insuranceSystem}」では、健康保険の診療にできません", "BR-312")
+        return TrafficAccidents.combinationFor(accident, insurance, subsidyIds = base?.let { InsuranceCombinations.subsidyIdsOf(it.id) }.orEmpty())
     }
 
     /** [target] を [new] の前日で終え、残りの期間を [new] にする。始まりが同じなら、置き換える（BR-316） */
@@ -63,6 +87,8 @@ object PaymentRoutes {
             AccidentPaymentRouteTable.add(rest)
         }
         changed(target.patientTrafficAccidentId)
+        // 保留中のレセプトは、保険を確かめるまで請求しない（BR-206）
+        InsuranceChanges.changed(PatientTrafficAccidentTable.get(target.patientTrafficAccidentId).patientId)
         return saved
     }
 

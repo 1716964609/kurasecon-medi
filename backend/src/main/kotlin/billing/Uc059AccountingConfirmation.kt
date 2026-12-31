@@ -91,7 +91,7 @@ object Invoices {
         val invoice = ofAccounting(accountingId) ?: return
         val view = OutpatientAccountingViews.of(accounting)
         val isChanged = isEdited || !view.canConfirm || view.insuranceAmount.compareTo(invoice.insuranceAmount) != 0 || view.privateAmount.compareTo(invoice.privateAmount) != 0 ||
-            view.specialCharges.map { it.kind to it.total.toLong() } != view(listOf(invoice)).single().specialCharges.map { it.kind to (it.amount + it.taxAmount).toLong() }
+            InsurerCopayments.differs(invoice, view.charges.mapNotNull { it.accident }) || view.specialCharges.map { it.kind to it.total.toLong() } != view(listOf(invoice)).single().specialCharges.map { it.kind to (it.amount + it.taxAmount).toLong() }
         if (!isChanged) return
         SessionAccountingTable.overwrite(accounting.copy(status = SessionAccountingStatus.要再確定))
         InvoiceTable.overwrite(invoice.copy(status = InvoiceStatus.請求後変更))
@@ -130,6 +130,7 @@ object Invoices {
         val base = old ?: Invoice(0, session.patientId, accountingId, null, AppClock.today(), 0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null, null, InvoiceStatus.確定済, false)
         val invoice = base.copy(totalPoints = view.totalPoints, insuranceAmount = view.insuranceAmount, privateAmount = view.privateAmount, overriddenAmount = overriddenAmount, status = InvoiceStatus.確定済)
         val saved = if (old == null) InvoiceTable.add(invoice) else InvoiceTable.save(invoice)
+        InsurerCopayments.save(saved, view.charges.mapNotNull { it.accident })
         PartialUninsuredChargeTable.list { PartialUninsuredChargeTable.invoiceId eq saved.id }.forEach { PartialUninsuredChargeTable.remove(it.id) }
         PartialUninsuredChargeTable.addAll(view.specialCharges.map { PartialUninsuredCharge(0, saved.id, it.kind, it.rawAmount.setScale(2, RoundingMode.HALF_UP), it.amount, it.taxAmount) })
         val amount = view(listOf(saved)).single().amount

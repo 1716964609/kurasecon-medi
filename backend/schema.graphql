@@ -179,11 +179,15 @@ type AccidentCertificateView {
 type AccidentCharge {
   "自賠責の基準で計算した A～D と合計。健康保険と労災、計算基準がないときは空（BR-322、BR-323）"
   amounts: StatementAmounts
+  "健康保険の一部負担金のうち、保険会社が患者の代わりに払う額。患者が払うときは空（UC-087 A2）"
+  copayment: Decimal
   medicinePoints: Int
   "診療した日の支払方法。期間の外なら空"
   method: AccidentPaymentRouteMethod
   "払う人。保険会社の名称、「患者」、「労災保険」のどれか。決まっていなければ空（BR-325）"
   payer: String
+  "支払方法の期間"
+  paymentRouteId: Long
   "自賠責の基準で計算した、技術と薬剤等の点数。健康保険と労災では空"
   technicalPoints: Int
   trafficAccidentId: Long!
@@ -2298,7 +2302,7 @@ type InpatientRecordView {
 type InsuranceCharge {
   "事故の組合せのとき、A～D と払う人（UC-082）"
   accident: AccidentCharge
-  "窓口で受け取る額。自賠責の分は 1 円単位（BR-326）"
+  "窓口で受け取る額。自賠責の分は 1 円単位（BR-326）。保険会社が一部負担金を払うときは 0 円で、その額は accident の copayment にある"
   amount: Decimal!
   "医療保険の負担割合（割）。医療保険がなければ 10、労災と、保険会社が払う自賠責は 0"
   burdenRate: Int!
@@ -3573,6 +3577,8 @@ type Mutation {
   receiveAtDepartment(orderId: Long!): DepartmentOrderView!
   "UC-061 A2：自動精算機の支払結果を受け取り、領収を登録する"
   receivePaymentMachineResult(invoiceId: Long!): PaymentScreen!
+  "UC-087 手順 3：第三者行為による傷病届を、患者が保険者に出した日を登録する。空にすると「未提出」に戻す。会計とレセプトは、出していなくても止めない（A3）"
+  recordIllnessReport(on: Date, routeId: Long!): TrafficAccidentView!
   "UC-081 手順 1・2：保険会社との連絡を記録する。書き換えはできない"
   recordInsurerContact(accidentId: Long!, input: InsurerContactInput!): TrafficAccidentView!
   "UC-020 A2：ほかの医療機関で支払った自己負担額を記録し、当月の上限に算入する"
@@ -5443,7 +5449,7 @@ type Query {
   accidentInsuranceMonths(patientId: Long!): [AccidentInsuranceView!]!
   "UC-086 手順 5：自賠責の明細書から作った請求（文書料、UC-085 の差額）の領収書"
   accidentInvoiceReceipt(paymentId: Long!): AccidentInvoiceReceipt!
-  "UC-084：事故の、診療月、入外、支払方法の期間ごとの請求の状況。古い順。支払方法が確認中の分と、労災の分は含まない"
+  "UC-084：事故の、診療月、入外、支払方法の期間ごとの請求の状況。古い順。支払方法が確認中の分と、労災の分は含まない。健康保険で患者が一部負担金を払う分は、保険会社から求められたときだけ明細書を作る（UC-087 手順 7）"
   accidentMonths(accidentId: Long!): [AccidentMonth!]!
   "UC-084 手順 6：印刷する明細書。確定したときの内容。保険会社に送るものは、有効な同意がなければ断る（BR-340）"
   accidentStatement(id: Long!): AccidentStatementView!
@@ -6046,6 +6052,8 @@ type ReceiptRemarksColumn {
 
 "特記事項。"
 type ReceiptSpecialNote {
+  "支払方法から自動で付けた特記事項のとき、その支払方法の期間（BR-350）。支払方法が変わると、一緒に変わる"
+  accidentPaymentRouteId: Long
   "コード（例：「10 第三」「09 施」）"
   code: String!
   "終了日"
@@ -7395,7 +7403,7 @@ scalar AccidentStatementShortfallHandling
 "次のどれか：作成中、確定、送付済、交付済、一部入金、入金済、取消済"
 scalar AccidentStatementStatus
 
-"次のどれか：支払方法が未定、仕事中か不明、同意書がない、書類が未交付、請求の期限が近い"
+"次のどれか：支払方法が未定、仕事中か不明、同意書がない、傷病届が未提出、書類が未交付、請求の期限が近い"
 scalar AccidentTaskKind
 
 "次のどれか：赤（確定できない）、黄（請求に問題のおそれ）、青（要確認）"
@@ -8101,6 +8109,8 @@ input AccidentStatementInput {
   periodEnd: Date!
   "対象の期間。続いた 2 か月をまとめるのは、診断書も 2 か月分のときだけ（BR-335）"
   periodStart: Date!
+  "健康保険で診療した事故の分の明細書を求めた保険会社（UC-087 手順 7）。保険会社が一部負担金を払うときは要らない"
+  recipientInsurerId: Long
   "作り直すとき、置き換える版。確定すると、その版は「取消済」になる（BR-339）"
   replacesId: Long
   scope: ReceiptScope!
@@ -9200,12 +9210,18 @@ input PaymentMethodInput {
 input PaymentRouteInput {
   "労災で使う、患者の労災保険"
   accidentInsuranceId: Long
-  "支払う保険会社。一括対応では必ず要る"
+  "支払う保険会社。一括対応と、保険会社が一部負担金を払う健康保険では必ず要る。ほかの支払方法では使わない"
   accidentInsurerId: Long
+  "健康保険の一部負担金を払う人。省けば患者（UC-087 A2）"
+  copaymentPayer: AccidentPaymentRouteCopaymentPayer
   "保険会社が認めた傷病と部位"
   coveredRange: String
   "途中で止まることがあると患者に説明した日。一括対応では必ず要る（BR-318）"
   explainedOn: Date
+  "第三者行為による傷病届を、保険者に出した日。まだなら空にして、後で recordIllnessReport で登録する"
+  illnessReportOn: Date
+  "健康保険で使う、ふだんの保険組合せ。公費も一緒に使うときに選ぶ。省けば、開始日に有効な医療保険だけ"
+  insuranceCombinationId: Long
   "確認中のほかの四つから選ぶ（BR-315）"
   method: AccidentPaymentRouteMethod!
 }

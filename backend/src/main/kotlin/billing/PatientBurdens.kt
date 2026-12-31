@@ -55,7 +55,7 @@ data class InsuranceCharge(
     @GraphQLDescription("医療保険の負担割合（割）。医療保険がなければ 10、労災と、保険会社が払う自賠責は 0") val burdenRate: Int,
     @GraphQLDescription("外来の月の上限額で、自己負担を減らしたか") val isLimited: Boolean,
     val subsidies: List<SubsidyCharge>,
-    @GraphQLDescription("窓口で受け取る額。自賠責の分は 1 円単位（BR-326）") val amount: BigDecimal,
+    @GraphQLDescription("窓口で受け取る額。自賠責の分は 1 円単位（BR-326）。保険会社が一部負担金を払うときは 0 円で、その額は accident の copayment にある") val amount: BigDecimal,
     @GraphQLDescription("事故の組合せのとき、A～D と払う人（UC-082）") val accident: AccidentCharge? = null,
 )
 
@@ -134,7 +134,10 @@ object PatientBurdens {
         val materials = Materials(patient, times.minBy { it.toInstant() }.toJstDate().withDayOfMonth(1), times.maxBy { it.toInstant() })
         return sessions.mapValues { (accountingId, session) ->
             calculate(materials, session.scheduledAt).filter { it.accountingId == accountingId }.map {
-                InsuranceCharge(it.combination.id, it.combination.name, it.points, it.cost, it.rate, it.isLimited, it.subsidies, it.counter, it.accident)
+                val isCovered = materials.liability.isCopaymentCovered(it.combination, it.date)
+                InsuranceCharge(
+                    it.combination.id, it.combination.name, it.points, it.cost, it.rate, it.isLimited, it.subsidies, if (isCovered) BigDecimal.ZERO else it.counter, if (isCovered) it.accident?.copy(copayment = it.counter) else it.accident,
+                )
             }
         }
     }

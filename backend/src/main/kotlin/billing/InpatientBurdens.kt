@@ -116,9 +116,13 @@ object InpatientBurdens {
         val masters = ItemMasters.of(own.flatMap { it.units }.flatMap { it.items })
         val charges = own.map { entry ->
             val used = links[entry.combination.id].orEmpty().map { id -> systems.getValue(subsidies.first { it.id == id }.publicSubsidyId) }
+            val meal = if (entry.isLiability) BigDecimal.ZERO else meals.of(entry.units, entry.days, masters, entry.combination, used)
+            // 患者の窓口負担を 0 円にするので、食事の標準負担額も保険会社の分に入れる（UC-087 A2）
+            val isCovered = entry.liability.isCopaymentCovered(entry.combination, entry.date)
             InpatientCharge(
-                entry.combination.id, entry.combination.name, entry.points, entry.dpcPoints, entry.cost, entry.rate, entry.limit, entry.isLimited, entry.subsidies, entry.counter,
-                if (entry.isLiability) BigDecimal.ZERO else CostCalendarViews.mealAmountOf(entry.units), if (entry.isLiability) BigDecimal.ZERO else meals.of(entry.units, entry.days, masters, entry.combination, used), Invoices.privateAmountOf(entry.units, masters), entry.accident,
+                entry.combination.id, entry.combination.name, entry.points, entry.dpcPoints, entry.cost, entry.rate, entry.limit, entry.isLimited, entry.subsidies, if (isCovered) BigDecimal.ZERO else entry.counter,
+                if (entry.isLiability) BigDecimal.ZERO else CostCalendarViews.mealAmountOf(entry.units), if (isCovered) BigDecimal.ZERO else meal, Invoices.privateAmountOf(entry.units, masters),
+                if (isCovered) entry.accident?.copy(copayment = entry.counter + meal) else entry.accident,
             )
         }
         return InpatientBurden(charges, problems.distinct(), own.map { ReceiptBurden(it.combination.id, it.date, it.insuredBurden, it.isLimited, it.collected) })

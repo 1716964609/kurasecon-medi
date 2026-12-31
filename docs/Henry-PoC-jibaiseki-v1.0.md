@@ -179,8 +179,8 @@ flowchart TD
 |---|---|---|---|---|---|
 | FR-152 | 被害者請求の書類 | 患者として、自分で自賠責に請求できるように、領収書、診断書、明細書をそろえて受け取りたい。 | 高 | Implemented | UC-086 |
 | FR-153 | 請求の期限の表示 | 医事課職員として、患者が請求の権利を失わないように声をかけるために、事故日と症状固定日から数えた期限を見たい。 | 中 | Open | UC-086、UC-089 |
-| FR-154 | 健康保険での診療（第三者行為） | 医事課職員として、レセプトの返戻を防ぐために、健康保険を選んだら、特記事項「10 第三」が自動で付くようにしたい。 | 高 | Open | UC-087 |
-| FR-155 | 事故の分だけの明細書 | 医事課職員として、保険会社からの求めにその日のうちに応じるために、健康保険で計算した事故の分だけの明細書を作りたい。 | 高 | Open | UC-087 |
+| FR-154 | 健康保険での診療（第三者行為） | 医事課職員として、レセプトの返戻を防ぐために、健康保険を選んだら、特記事項「10 第三」が自動で付くようにしたい。 | 高 | Implemented | UC-087 |
+| FR-155 | 事故の分だけの明細書 | 医事課職員として、保険会社からの求めにその日のうちに応じるために、健康保険で計算した事故の分だけの明細書を作りたい。 | 高 | Implemented | UC-087 |
 | FR-156 | 支払方法の切り替え | 医事課職員として、保険会社が支払いをやめても会計を作り直さずに済むように、切り替える日を決めるだけで、その日から後の会計の支払方法を変えたい。 | 高 | Open | UC-088 |
 
 #### 治療の終わり
@@ -903,10 +903,10 @@ flowchart TD
 | 主アクター | 医事課職員 |
 | 協力者 | 患者 |
 | ゴール | 健康保険で正しく計算され、事故の分がいつでも取り出せる |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-154 健康保険での診療（第三者行為）、FR-155 事故の分だけの明細書 |
-| 書き込むエンティティ | ACCIDENT_PAYMENT_ROUTE、INSURANCE_COMBINATION、RECEIPT_SPECIAL_NOTE、ACCIDENT_STATEMENT、ACCIDENT_STATEMENT_LINE、PATIENT_FILE |
-| 読み取るエンティティ | PATIENT_TRAFFIC_ACCIDENT、PATIENT_HEALTH_INSURANCE、TRAFFIC_ACCIDENT_INSURER、ACCIDENT_DISCLOSURE_CONSENT、CALCULATION_UNIT、CALCULATION_ITEM、NON_INSURED_SERVICE |
+| 書き込むエンティティ | ACCIDENT_PAYMENT_ROUTE、INSURANCE_COMBINATION、RECEIPT_SPECIAL_NOTE、INSURER_COPAYMENT、ACCIDENT_STATEMENT、ACCIDENT_STATEMENT_LINE、PATIENT_FILE |
+| 読み取るエンティティ | PATIENT_TRAFFIC_ACCIDENT、PATIENT_HEALTH_INSURANCE、TRAFFIC_ACCIDENT_INSURER、ACCIDENT_DISCLOSURE_CONSENT、CALCULATION_UNIT、CALCULATION_ITEM、INVOICE、AUTO_LIABILITY_STANDARD |
 
 #### 事前条件
 
@@ -1159,8 +1159,8 @@ flowchart TD
 | 計算の基準 | レセコン | 3 | ACCIDENT_FEE_ITEM、AUTO_LIABILITY_STANDARD、AUTO_LIABILITY_ITEM_CLASS |
 | 事故と支払方法 | カルテ | 6 | AUTO_INSURER、PATIENT_TRAFFIC_ACCIDENT、TRAFFIC_ACCIDENT_INSURER、ACCIDENT_PAYMENT_ROUTE、ACCIDENT_DISCLOSURE_CONSENT、INSURER_CONTACT |
 | 診断書 | カルテ | 4 | ACCIDENT_CERTIFICATE、ACCIDENT_CERTIFICATE_DISEASE、RESIDUAL_DISABILITY_CERTIFICATE、RESIDUAL_DISABILITY_FINDING |
-| 明細書と入金 | レセコン | 4 | ACCIDENT_STATEMENT、ACCIDENT_STATEMENT_LINE、INSURER_PAYMENT、INSURER_PAYMENT_ALLOCATION |
-| 合計 | － | 17 | 既存の 151 と合わせて 168 |
+| 明細書と入金 | レセコン | 5 | ACCIDENT_STATEMENT、ACCIDENT_STATEMENT_LINE、INSURER_PAYMENT、INSURER_PAYMENT_ALLOCATION、INSURER_COPAYMENT |
+| 合計 | － | 18 | 既存の 151 と合わせて 169 |
 
 ### 6.3 関係図
 
@@ -1221,6 +1221,8 @@ erDiagram
     INSURER_PAYMENT |o--o| INSURER_PAYMENT : "canceled_payment_id"
     INSURER_PAYMENT ||--o{ INSURER_PAYMENT_ALLOCATION : "insurer_payment_id"
     ACCIDENT_STATEMENT ||--o{ INSURER_PAYMENT_ALLOCATION : "accident_statement_id"
+    INVOICE ||--o{ INSURER_COPAYMENT : "invoice_id"
+    ACCIDENT_PAYMENT_ROUTE ||--o{ INSURER_COPAYMENT : "accident_payment_route_id"
     ACCIDENT_FEE_ITEM |o--o{ CALCULATION_ITEM : "accident_fee_item_id"
     ACCIDENT_PAYMENT_ROUTE |o--o{ RECEIPT_SPECIAL_NOTE : "accident_payment_route_id"
 ```
@@ -1709,6 +1711,23 @@ erDiagram
 - 一つの入金の割り当ての合計は、入金の額と一致する
 - 同じ入金と同じ明細書の組は 1 件だけとする
 
+#### INSURER_COPAYMENT
+
+健康保険の一部負担金のうち、患者の代わりに保険会社が払う分。会計か入院の請求を確定したときの額を残す（BR-353、Q-365）。
+
+所管：レセコン。書き込み：UC-059、UC-066。読み取り：UC-087。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| invoice_id | 患者への請求。保険会社が払う分は、患者の請求額には入らない | Long | 19 | Not Null, Foreign Key (INVOICE.id) |
+| accident_payment_route_id | 支払方法の期間 | Long | 19 | Not Null, Foreign Key (ACCIDENT_PAYMENT_ROUTE.id) |
+| amount | 一部負担金。入院では、食事の標準負担額を含む | Decimal | 10,2 | Not Null, Min: 0 |
+
+**Constraints**
+
+- 同じ請求と同じ支払方法の期間の組は 1 件だけとする
+
 ### 6.5 既存のエンティティに足す属性
 
 | エンティティ | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
@@ -1740,7 +1759,7 @@ erDiagram
 | 制約 | 41 | 10 | 51 |
 | ユースケース | 77 | 12 | 89 |
 | 業務ルール | 281 | 68 | 349 |
-| エンティティ | 151 | 17 | 168 |
+| エンティティ | 151 | 18 | 169 |
 
 既存の業務ルールは、この文書を書いた時点の数である。
 
