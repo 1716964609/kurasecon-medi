@@ -46,6 +46,7 @@ data class TrafficAccidentView(
     @GraphQLDescription("診療の情報を渡すことへの同意。古い順（BR-319）") val consents: List<DisclosureConsentView>,
     @GraphQLDescription("保険会社との連絡。新しい順") val contacts: List<InsurerContactView>,
     @GraphQLDescription("診断書。期間と版の順で、差し替えた古い版も含む（UC-083）") val certificates: List<AccidentCertificateView>,
+    @GraphQLDescription("後遺障害診断書。版の順で、差し替えた古い版も含む（UC-089）") val residualCertificates: List<ResidualCertificateView>,
     @GraphQLDescription("患者が自賠責に請求できる期限。後遺障害は、症状固定を登録した後だけ") val deadlines: List<ClaimDeadline>,
     @GraphQLDescription("登録の内容から分かる、確かめること（BR-312、BR-313）") val notices: List<String>,
 )
@@ -76,14 +77,17 @@ object TrafficAccidents {
         val contacts = InsurerContactTable.list { InsurerContactTable.patientTrafficAccidentId inList ids }.sortedWith(compareByDescending<InsurerContact> { it.contactedAt }.thenByDescending { it.id })
         val staff = StaffTable.listByIds((routes.values.flatten().mapNotNull { it.explainedBy } + consents.map { it.explainedBy } + contacts.map { it.staffId }).toSet())
         val certificates = AccidentCertificates.view(AccidentCertificates.of(ids))
+        val residuals = ResidualCertificates.view(ResidualCertificates.of(ids), accidents.associateBy { it.id }).groupBy { it.certificate.patientTrafficAccidentId }
         return accidents.map { accident ->
             val own = routes[accident.id].orEmpty()
+            val residual = residuals[accident.id].orEmpty()
             TrafficAccidentView(
                 accident, totals[accident.id], insurers.filter { it.accidentInsurer.patientTrafficAccidentId == accident.id },
                 own.map { PaymentRouteView(it, combinations.getValue(it.insuranceCombinationId).name, it.trafficAccidentInsurerId?.let(names::getValue), it.explainedBy?.let(staff::getValue)?.name) },
                 consents.filter { it.patientTrafficAccidentId == accident.id }.map { DisclosureConsentView(it, AccidentConsents.documentsOf(it), names.getValue(it.trafficAccidentInsurerId), staff.getValue(it.explainedBy).name) },
                 contacts.filter { it.patientTrafficAccidentId == accident.id }.map { InsurerContactView(it, it.trafficAccidentInsurerId?.let(names::getValue), staff.getValue(it.staffId).name) },
-                certificates.filter { it.certificate.patientTrafficAccidentId == accident.id }, deadlinesOf(accident), noticesOf(accident, own),
+                certificates.filter { it.certificate.patientTrafficAccidentId == accident.id }, residual, deadlinesOf(accident),
+                noticesOf(accident, own) + listOfNotNull("発行した後遺障害診断書と、症状固定の登録が合いません。新しい版を作ってください".takeIf { residual.any { it.needsRevision } }),
             )
         }
     }

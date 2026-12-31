@@ -13,6 +13,7 @@ import com.sunlightjetrans.henrypoc.karte.Patient
 import com.sunlightjetrans.henrypoc.karte.PatientDisease
 import com.sunlightjetrans.henrypoc.karte.PatientDiseaseScope
 import com.sunlightjetrans.henrypoc.karte.PatientDiseaseStatus
+import com.sunlightjetrans.henrypoc.karte.PatientTrafficAccidentStatus
 import com.sunlightjetrans.henrypoc.karte.TrafficAccidents
 import com.sunlightjetrans.henrypoc.karte.period
 import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
@@ -228,7 +229,13 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             }
             if (AutoLiabilityStandards.on(date) == null) add(RED to "診療日に使う自賠責の計算基準が登録されていないので、金額を計算できません（BR-305）")
         }
-        val treated = TrafficAccidents.of(patient.id).filter { it.firstVisitOn <= date && (it.endedOn == null || date <= it.endedOn) }
+        val accidents = TrafficAccidents.of(patient.id)
+        val fixed = accidents.filter { it.status == PatientTrafficAccidentStatus.症状固定 && it.endedOn!! < date }.associateBy { it.id }
+        if (fixed.isNotEmpty()) {
+            val used = InsuranceCombinationTable.listByIds(calculated.units.filter { it.unit.categoryCode != Categories.NON_INSURED }.map { it.unit.insuranceCombinationId }.toSet()).values.mapNotNull { fixed[it.patientTrafficAccidentId] }.distinct()
+            for (accident in used) add(YELLOW to "交通事故（${accident.accidentDate}）は、${accident.endedOn} に症状固定になっています。患者に説明し、健康保険か自費を選んでください（UC-089 A5）")
+        }
+        val treated = accidents.filter { it.firstVisitOn <= date && (it.endedOn == null || date <= it.endedOn) }
         if (treated.isEmpty()) return@buildList
         // 職員が手で足した項目と、オーダーで保険組合せを選んだものは、もう決まっている
         val units = calculated.units.filter { target ->

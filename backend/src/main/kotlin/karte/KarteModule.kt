@@ -75,5 +75,7 @@ val karteModule = module {
     single { PaymentRouteQuery() } bind Query::class
     single { PaymentRouteMutation() } bind Mutation::class
     single { RouteSwitchMutation(get()) } bind Mutation::class
+    single { ResidualCertificateQuery(get()) } bind Query::class
+    single { TreatmentEndMutation(get()) } bind Mutation::class
     single { WardStatusMutation() } bind Mutation::class
 }

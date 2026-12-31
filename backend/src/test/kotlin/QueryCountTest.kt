@@ -27,6 +27,7 @@ import com.sunlightjetrans.henrypoc.billing.NoticeScene
 import com.sunlightjetrans.henrypoc.billing.OutpatientScene
 import com.sunlightjetrans.henrypoc.billing.PatientClaimScene
 import com.sunlightjetrans.henrypoc.billing.PaymentScene
+import com.sunlightjetrans.henrypoc.billing.RESIDUAL
 import com.sunlightjetrans.henrypoc.billing.ROUTE_SWITCH
 import com.sunlightjetrans.henrypoc.billing.StatementScene
 import com.sunlightjetrans.henrypoc.billing.ThirdPartyScene
@@ -1190,6 +1191,23 @@ class QueryCountTest : HenryTest() {
         certify(1)
         confirm()
         assertConstant(clerk.reading("previewRouteSwitch", "accidentId" to base.accident, "startDate" to "2026-06-15", "input" to Accidents.route("窓口で全額"), select = ROUTE_SWITCH)) { treated("2026-${"%02d".format(it + 6)}-10") }
+    }
+
+    @Test
+    fun `NFR-005 UC-089 後遺障害診断書がある事故の一覧`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        val doctor = clinic.doctor()
+        fun fixed(day: Int) {
+            val accident = Accidents.register(clinic.admin, patient, "accidentDate" to "2026-06-0$day")["accident"].recordId
+            doctor.mutate("endAccidentTreatment", "accidentId" to accident, "status" to "症状固定", "on" to "2026-06-15", select = "notices")
+            val input = mapOf("diseaseNames" to "架空", "inpatientDays" to 0, "outpatientActualDays" to 0, "findings" to listOf(mapOf("kind" to "変形", "site" to "架空")))
+            doctor.mutate("saveResidualCertificate", "accidentId" to accident, "input" to input, select = RESIDUAL)
+        }
+        fixed(5)
+        assertConstant(
+            clinic.admin.reading("patientTrafficAccidents", "patientId" to patient, select = "residualCertificates { $RESIDUAL } deadlines { lastDay }"), clinic.admin.reading("trafficAccidentList", select = ACCIDENT_LIST),
+        ) { fixed(it) }
     }
 
     @Test

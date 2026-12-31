@@ -71,8 +71,8 @@ object TrafficAccidentLists {
         val missing = route.trafficAccidentInsurerId?.let { AccidentConsents.missing(view.consents.map { it.consent }, it, PaymentRoutes.documentsFor(route.method), today) }.orEmpty()
         if (missing.isNotEmpty()) add(AccidentTask(AccidentTaskKind.同意書がない, "${missing.joinToString("と") { "「$it」" }}を保険会社に渡すことへの、有効な同意がありません"))
         if (handover?.isPending == true) add(AccidentTask(AccidentTaskKind.書類が未交付, "診断書と明細書を、まだ患者に渡していません"))
-        // 傷害の期限を示すのは、患者が自分で請求し、まだ書類を渡していないときだけ
-        view.deadlines.filter { it.daysLeft in 0..NOTICE_DAYS && (it.kind == ClaimDeadlineKind.後遺障害 || handover?.isDone == false) }
+        // 傷害の期限を示すのは、患者が自分で請求し、まだ書類を渡していないときだけ。後遺障害は、診断書を渡すまで
+        view.deadlines.filter { it.daysLeft in 0..NOTICE_DAYS && (if (it.kind == ClaimDeadlineKind.後遺障害) view.residualCertificates.none { one -> one.certificate.handedOn != null } else handover?.isDone == false) }
             .forEach { add(AccidentTask(AccidentTaskKind.請求の期限が近い, "患者が自賠責に${it.kind}の請求をできるのは、${it.lastDay} までです。書類を渡したかを確かめてください", it.daysLeft)) }
     }
 

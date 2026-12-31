@@ -3331,6 +3331,8 @@ type Mutation {
   confirmInsuranceManually(patientId: Long!, targetKind: InsuranceConfirmationTargetKind!): InsuranceConfirmation!
   "UC-047 A6：実施する職員が、取消を確認する"
   confirmOrderCancellation(id: Long!): OrderView!
+  "UC-089 手順 6～8：医師が後遺障害診断書を確定し、PDF を患者ファイルに保存する。前の版は「差し替え済」になる"
+  confirmResidualCertificate(id: Long!): ResidualCertificateView!
   "UC-073 A2：審査支払機関が変えた保険を確認し、患者の保険に反映する"
   confirmReviewedInsurer(id: Long!, input: InsurerConfirmationInput): ReviewNoticeView!
   "UC-009：公式の計算例との差がないときだけ、版を確定する"
@@ -3421,6 +3423,8 @@ type Mutation {
   editCalendarDay(additions: [CalculationUnitInput!], calendarId: Long!, changes: [CalendarUnitChangeInput!], date: Date!): CostCalendarDay!
   "UC-078 A1：項目の使用を終える。終了日までは使える"
   endAccidentFeeItem(id: Long!, lastDay: Date!): AccidentFeeItem!
+  "UC-089 手順 1、A1、A2、A4：医師が、治癒、症状固定、転医、中止、死亡と、その日付を登録する。治癒、転医、中止、死亡では、続いている事故の病名に転帰を付ける。登録した後に直すときは changedReason が要り、前の日付と理由が endChangedReason に残る（BR-360）。まだ請求していない診療月は accidentMonths、請求の期限は deadlines で分かる"
+  endAccidentTreatment(accidentId: Long!, changedReason: String, on: Date!, status: PatientTrafficAccidentStatus!): TrafficAccidentView!
   "UC-010：診療科の使用を終える。終了日までは使える"
   endDepartment(id: Long!, lastDay: Date!): Department!
   "UC-010：用法の使用を終える。終了日までは使える"
@@ -3593,6 +3597,8 @@ type Mutation {
   recordReassessmentResult(requestId: Long!, result: ReassessmentRequestResult!): ReassessmentRequest!
   "UC-052：リハビリの実施を記録する。療法士は、記録する本人になる"
   recordRehabilitation(input: RehabilitationRecordInput!, orderId: Long!): RehabilitationRecordView!
+  "UC-089 手順 8：後遺障害診断書を渡した相手と日を記録する。保険会社に渡すときは、後遺障害診断書を含む有効な同意が要る（BR-363）。accidentInsurerId を付けると、その保険会社への同意を確かめる"
+  recordResidualCertificateHandover(accidentInsurerId: Long, id: Long!, on: Date!, to: ResidualDisabilityCertificateHandedTo!): ResidualCertificateView!
   "UC-084 手順 7・8：保険会社への送付日を登録し、入金予定日を翌月末にする。患者に渡す明細書では、渡した日になる（UC-086 手順 6）"
   recordStatementSent(id: Long!, on: Date!): AccidentStatement!
   "UC-057 手順 4：署名した同意書（患者のファイル）と同意日を保存する。日付を省けば今日"
@@ -3781,6 +3787,8 @@ type Mutation {
   saveOutpatientRecord(input: RecordInput!, sessionId: Long!): ClinicalDocument!
   "UC-015：POST /files で送ったファイルを、患者のファイルとして保存する"
   savePatientFile(input: PatientFileInput!, patientId: Long!, storageKey: String!): PatientFile!
+  "UC-089 手順 5：医師が、後遺障害診断書の下書きを保存する。id に下書きを渡すと直し、確定した診断書を渡すと、新しい版の下書きを作る（A4）"
+  saveResidualCertificate(accidentId: Long!, id: Long, input: ResidualCertificateInput!): ResidualCertificateView!
   "UC-030 A1：何人分もまとめて記録する。一つでも誤りがあれば、何も登録しない"
   saveWardMeasurements(measurementCategoryId: Long!, rows: [WardMeasurementRowInput!]!): [MeasurementView!]!
   "UC-061 A2：患者と金額を自動精算機に送る"
@@ -5742,6 +5750,8 @@ type Query {
   prepareAccidentCertificate(accidentId: Long!, from: Date!, to: Date!): AccidentCertificateDraft!
   "UC-026：持参する診療情報提供書と、病棟に応じた減算の割合を示す。まだ保存しない"
   prepareOutsideVisit(claim: OutsideClaimInput, hospitalizationId: Long!, visitedOn: Date!): OutsideVisitPreparation!
+  "UC-089 手順 4：後遺障害診断書の初期値と、記録から数えた日数。症状固定を登録した事故だけで使える"
+  prepareResidualCertificate(accidentId: Long!): ResidualCertificateDraft!
   "UC-034 BR-082：入院の処方の区分、開始日、日数の初期値"
   prescriptionDefaults(hospitalizationId: Long!, startDate: Date): PrescriptionDefaults!
   "UC-036 A3：処方の登録履歴。新しい順"
@@ -5784,6 +5794,8 @@ type Query {
   regularPrescriptionPlans: [RegularPrescriptionPlan!]!
   "UC-052：リハビリのオーダーの期間、内容、残りの期限と、実施の記録"
   rehabilitationProgress(orderId: Long!): RehabilitationProgress!
+  "UC-089 手順 8：印刷する後遺障害診断書。保険会社に渡すときは accidentInsurerId を付ける。後遺障害診断書を含む、有効な同意がなければ断る（BR-340、BR-363）"
+  residualCertificate(accidentInsurerId: Long, id: Long!): ResidualCertificateDocument!
   "UC-071 手順 2：返戻ファイルの、患者ごとの理由と状態"
   returnFile(id: Long!): ReturnFileView!
   "UC-071：アップロードした返戻ファイル。審査支払機関が返戻した年月で絞る。新しい順"
@@ -6280,6 +6292,114 @@ type RequiredDocument {
   document: AccidentDocument!
   "有効な同意があるか"
   hasConsent: Boolean!
+}
+
+"印刷する後遺障害診断書。確定したときの内容（NFR-048）"
+type ResidualCertificateDocument {
+  accidentDate: Date!
+  certificate: ResidualCertificateView!
+  institutionAddress: String!
+  institutionName: String!
+  institutionPhoneNumber: String!
+  patientAddress: String
+  patientBirthDate: Date
+  patientName: String!
+  "保存した PDF。GET /files/{storageKey} で開く"
+  storageKey: String
+}
+
+"後遺障害診断書を書き始めるときの内容（UC-089 手順 4）"
+type ResidualCertificateDraft {
+  accidentDate: Date!
+  "初期値。書きかけか、確定した診断書があれば、その内容。まだ保存していなければ、番号は 0"
+  certificate: ResidualDisabilityCertificate!
+  "下書き、または確定した診断書。あれば、その番号を渡して保存する"
+  existing: ResidualCertificateView
+  findings: [ResidualDisabilityFinding!]!
+  "自院の初診日から症状固定日までの、記録から数えた日数"
+  recorded: AccidentCareDays!
+}
+
+type ResidualCertificateView {
+  certificate: ResidualDisabilityCertificate!
+  doctorName: String!
+  findings: [ResidualDisabilityFinding!]!
+  "確定した後に、事故の症状固定日が変わったので、新しい版が要るか（UC-089 A4）"
+  needsRevision: Boolean!
+}
+
+"後遺障害診断書。確定したときの内容をそのまま残す。"
+type ResidualDisabilityCertificate {
+  "確定した日時"
+  confirmedAt: DateTime
+  "傷病名"
+  diseaseNames: String!
+  "医師"
+  doctorId: Long!
+  "渡した日"
+  handedOn: Date
+  "渡した相手"
+  handedTo: ResidualDisabilityCertificateHandedTo
+  id: Long!
+  "入院の日数"
+  inpatientDays: Int!
+  "自院の入院の初日"
+  inpatientFrom: Date
+  "自院の入院の末日"
+  inpatientTo: Date
+  "他覚的な所見と検査の結果"
+  objectiveFindings: String!
+  "職業"
+  occupation: String
+  "通院の実日数"
+  outpatientActualDays: Int!
+  "自院の通院の初日"
+  outpatientFrom: Date
+  "自院の通院の末日"
+  outpatientTo: Date
+  "発行した PDF"
+  patientFileId: Long
+  "事故"
+  patientTrafficAccidentId: Long!
+  "前からあった障害。なければ「なし」"
+  preExisting: String!
+  "症状が重くなる、または軽くなる見通し"
+  prospect: String!
+  "置き換えた前の版"
+  replacesId: Long
+  "状態"
+  status: ResidualDisabilityCertificateStatus!
+  "自覚症状"
+  subjectiveSymptoms: String!
+  "症状固定日"
+  symptomFixedOn: Date!
+  "版"
+  version: Int!
+}
+
+"後遺障害診断書の、部位ごとの所見。"
+type ResidualDisabilityFinding {
+  "自動の左（度）"
+  activeLeft: Int
+  "自動の右（度）"
+  activeRight: Int
+  "所見、または他動で測れなかった理由"
+  description: String
+  id: Long!
+  "種類"
+  kind: ResidualDisabilityFindingKind!
+  "運動の種類（屈曲、伸展など）。可動域だけで使う"
+  movement: String
+  "他動の左（度）"
+  passiveLeft: Int
+  "他動の右（度）"
+  passiveRight: Int
+  "後遺障害診断書"
+  residualDisabilityCertificateId: Long!
+  "部位"
+  site: String!
+  "順序"
+  sortOrder: Int!
 }
 
 "審査支払機関からダウンロードした返戻ファイル。"
@@ -7056,6 +7176,8 @@ type TrafficAccidentView {
   insurers: [AccidentInsurerView!]!
   "登録の内容から分かる、確かめること（BR-312、BR-313）"
   notices: [String!]!
+  "後遺障害診断書。版の順で、差し替えた古い版も含む（UC-089）"
+  residualCertificates: [ResidualCertificateView!]!
   "支払方法の期間。古い順（BR-316）"
   routes: [PaymentRouteView!]!
 }
@@ -7942,6 +8064,15 @@ scalar RehabilitationOrderDetailDiseaseCategory
 
 "次のどれか：発症日、手術日、急性増悪日、治療開始日"
 scalar RehabilitationOrderDetailStartReason
+
+"次のどれか：患者、保険会社"
+scalar ResidualDisabilityCertificateHandedTo
+
+"次のどれか：下書き、確定、差し替え済"
+scalar ResidualDisabilityCertificateStatus
+
+"次のどれか：関節の可動域、短縮、変形、欠損、傷あと、神経と精神、視力、聴力、その他"
+scalar ResidualDisabilityFindingKind
 
 "次のどれか：原審査（HEN）、再審査（SAH）"
 scalar ReturnFileKind
@@ -9544,6 +9675,40 @@ input ReplacementStandardInput {
   notation: String
   nursingNeedType: FacilityStandardNursingNeedType
   nursingRatio: Int
+}
+
+"後遺障害診断書の内容。下書きでは、書きかけでもよい。症状固定日は、事故に登録した日になる。等級の欄はない（BR-361）"
+input ResidualCertificateInput {
+  diseaseNames: String!
+  findings: [ResidualFindingInput!]
+  inpatientDays: Int!
+  inpatientFrom: Date
+  inpatientTo: Date
+  objectiveFindings: String
+  occupation: String
+  outpatientActualDays: Int!
+  outpatientFrom: Date
+  outpatientTo: Date
+  "前からあった障害。なければ「なし」"
+  preExisting: String
+  "症状が重くなる、または軽くなる見通し"
+  prospect: String
+  subjectiveSymptoms: String
+}
+
+"部位ごとの所見。関節の可動域では、左右の両方の値が要る。ほかの種類では、所見が要る（BR-362）"
+input ResidualFindingInput {
+  activeLeft: Int
+  "自動の値（度）。自動の値だけのときは、description に理由を書く"
+  activeRight: Int
+  description: String
+  kind: ResidualDisabilityFindingKind!
+  "運動の種類（屈曲、伸展など）。可動域だけで使う"
+  movement: String
+  passiveLeft: Int
+  "他動の値（度）"
+  passiveRight: Int
+  site: String!
 }
 
 input RoomInput {
