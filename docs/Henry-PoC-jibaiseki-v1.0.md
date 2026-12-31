@@ -166,7 +166,7 @@ flowchart TD
 
 | ID | タイトル | ユーザーストーリー | 優先度 | 状態 | ユースケース |
 |---|---|---|---|---|---|
-| FR-146 | 自賠責の診断書 | 医師として、毎月の診断書を短い時間で書くために、傷病名、入院期間、通院日数が入った下書きから始めたい。 | 高 | Open | UC-083 |
+| FR-146 | 自賠責の診断書 | 医師として、毎月の診断書を短い時間で書くために、傷病名、入院期間、通院日数が入った下書きから始めたい。 | 高 | Implemented | UC-083 |
 | FR-147 | 診療報酬明細書 | 医事課職員として、手書きをなくすために、自賠責の様式の明細書を、会計の内容から月ごとに自動で作りたい。 | 高 | Open | UC-084 |
 | FR-148 | 送付の管理 | 医事課職員として、送り忘れを防ぐために、診療月ごとに、まだ作っていないもの、足りない書類、送付日、入金予定日を一覧で見たい。 | 高 | Open | UC-084 |
 | FR-149 | 保険会社からの入金 | 医事課職員として、患者の未収と混ぜずに管理するために、保険会社からの入金を明細書と突き合わせて登録したい。 | 高 | Open | UC-085 |
@@ -628,7 +628,7 @@ flowchart TD
 | 主アクター | 医師 |
 | 協力者 | 医事課職員 |
 | ゴール | 診療月ごとの診断書が、医師の確認を経て発行できる |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-146 自賠責の診断書 |
 | 書き込むエンティティ | ACCIDENT_CERTIFICATE、ACCIDENT_CERTIFICATE_DISEASE、PATIENT_FILE |
 | 読み取るエンティティ | PATIENT、PATIENT_TRAFFIC_ACCIDENT、PATIENT_DISEASE、SESSION、HOSPITALIZATION、CLINICAL_DOCUMENT |
@@ -1755,7 +1755,7 @@ erDiagram
 | FR-143 | 自賠責の基準での計算 | UC-082 | CALCULATION_ITEM、ACCIDENT_FEE_ITEM、AUTO_LIABILITY_STANDARD | レセコン | 未提供（負担 0 円の仮の保険で会計だけを行う） |
 | FR-144 | 窓口の負担 | UC-082 | ACCIDENT_PAYMENT_ROUTE、INVOICE | カルテ、レセコン | 限定的（0 円だけ） |
 | FR-145 | 事故ごとの累計 | UC-082 | CALCULATION_UNIT、PATIENT_TRAFFIC_ACCIDENT | カルテ、レセコン | 提供済み |
-| FR-146 | 自賠責の診断書 | UC-083 | ACCIDENT_CERTIFICATE、ACCIDENT_CERTIFICATE_DISEASE | カルテ | 未提供 |
+| FR-146 | 自賠責の診断書 | UC-083 | ACCIDENT_CERTIFICATE、ACCIDENT_CERTIFICATE_DISEASE | カルテ | 提供済み |
 | FR-147 | 診療報酬明細書 | UC-084 | ACCIDENT_STATEMENT、ACCIDENT_STATEMENT_LINE | レセコン | 未提供（手書き、旧レセコン、WebORCA） |
 | FR-148 | 送付の管理 | UC-084 | ACCIDENT_STATEMENT | レセコン | 未提供 |
 | FR-149 | 保険会社からの入金 | UC-085 | INSURER_PAYMENT、INSURER_PAYMENT_ALLOCATION | レセコン | 未提供 |

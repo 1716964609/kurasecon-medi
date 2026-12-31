@@ -12,6 +12,8 @@ import com.sunlightjetrans.henrypoc.billing.ACCIDENT_MONTH
 import com.sunlightjetrans.henrypoc.billing.ACCOUNTING
 import com.sunlightjetrans.henrypoc.billing.AccidentScene
 import com.sunlightjetrans.henrypoc.billing.CALENDAR
+import com.sunlightjetrans.henrypoc.billing.CERTIFICATE
+import com.sunlightjetrans.henrypoc.billing.Certificates
 import com.sunlightjetrans.henrypoc.billing.ClaimScene
 import com.sunlightjetrans.henrypoc.billing.DPC
 import com.sunlightjetrans.henrypoc.billing.DpcScene
@@ -1104,6 +1106,16 @@ class QueryCountTest : HenryTest() {
             add(session, mapOf("procedureCode" to "${count % 3 + 6}"))
             add(visit("2026-06-${15 + count}T1$count:30:00+09:00"), fee("R02"))
         }
+    }
+
+    @Test
+    fun `NFR-005 UC-083 診断書の一覧と、確認を待つ診断書`(): Unit = with(Certificates(LiabilityScene(this))) {
+        at("2026-12-31T10:00")
+        val disease = disease()
+        assertConstant(
+            base.clerk.reading("patientTrafficAccidents", "patientId" to base.patient, select = "certificates { $CERTIFICATE }"),
+            doctor.reading("accidentCertificatesToConfirm", select = "patient { name } accident { id } certificate { $CERTIFICATE }"),
+        ) { count -> save(input(disease, 0, "2026-0${count + 5}-15", "2026-0${count + 5}-20")) }
     }
 
     @Test

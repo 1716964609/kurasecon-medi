@@ -60,9 +60,9 @@ class Uc015PatientFilesTest : HenryTest() {
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "video/mp4",
         )
         assertEquals(List(5) { 201 }, types.map { staff.upload(scan, it).first })
-        // 上限はテスト用の設定で 2,000 バイトにしている。本番の設定は 5 GB
-        assertEquals(201, staff.upload(ByteArray(2000), "video/mp4").first)
-        val (status, body) = staff.upload(ByteArray(2001), "video/mp4")
+        // 上限はテスト用の設定で 100,000 バイトにしている。本番の設定は 5 GB
+        assertEquals(201, staff.upload(ByteArray(100_000), "video/mp4").first)
+        val (status, body) = staff.upload(ByteArray(100_001), "video/mp4")
         assertEquals(400 to "BR-029", status to body.text("rule"))
     }
 

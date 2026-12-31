@@ -17,4 +17,4 @@ simulator:
   passwordIterations: "1"
   fileDirectory: "build/test-files"
   # 5 GB のファイルは送れないので、小さい上限で確かめる
-  maxFileBytes: "2000"
+  maxFileBytes: "100000"

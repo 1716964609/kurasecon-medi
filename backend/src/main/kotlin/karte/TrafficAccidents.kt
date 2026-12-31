@@ -37,6 +37,7 @@ data class TrafficAccidentView(
     @GraphQLDescription("支払方法の期間。古い順（BR-316）") val routes: List<PaymentRouteView>,
     @GraphQLDescription("診療の情報を渡すことへの同意。古い順（BR-319）") val consents: List<DisclosureConsentView>,
     @GraphQLDescription("保険会社との連絡。新しい順") val contacts: List<InsurerContactView>,
+    @GraphQLDescription("診断書。期間と版の順で、差し替えた古い版も含む（UC-083）") val certificates: List<AccidentCertificateView>,
     @GraphQLDescription("登録の内容から分かる、確かめること（BR-312、BR-313）") val notices: List<String>,
 )
 
@@ -65,6 +66,7 @@ object TrafficAccidents {
         val consents = AccidentConsents.ofAccidents(ids)
         val contacts = InsurerContactTable.list { InsurerContactTable.patientTrafficAccidentId inList ids }.sortedWith(compareByDescending<InsurerContact> { it.contactedAt }.thenByDescending { it.id })
         val staff = StaffTable.listByIds((routes.values.flatten().mapNotNull { it.explainedBy } + consents.map { it.explainedBy } + contacts.map { it.staffId }).toSet())
+        val certificates = AccidentCertificates.view(AccidentCertificates.of(ids))
         return accidents.map { accident ->
             val own = routes[accident.id].orEmpty()
             TrafficAccidentView(
@@ -72,7 +74,7 @@ object TrafficAccidents {
                 own.map { PaymentRouteView(it, combinations.getValue(it.insuranceCombinationId).name, it.trafficAccidentInsurerId?.let(names::getValue), it.explainedBy?.let(staff::getValue)?.name) },
                 consents.filter { it.patientTrafficAccidentId == accident.id }.map { DisclosureConsentView(it, AccidentConsents.documentsOf(it), names.getValue(it.trafficAccidentInsurerId), staff.getValue(it.explainedBy).name) },
                 contacts.filter { it.patientTrafficAccidentId == accident.id }.map { InsurerContactView(it, it.trafficAccidentInsurerId?.let(names::getValue), staff.getValue(it.staffId).name) },
-                noticesOf(accident, own),
+                certificates.filter { it.certificate.patientTrafficAccidentId == accident.id }, noticesOf(accident, own),
             )
         }
     }

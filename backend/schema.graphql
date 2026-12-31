@@ -42,6 +42,139 @@ type AbolishedCodeInSet {
   orderSet: OrderSet!
 }
 
+"診療の記録から数えた、事故の分の日数（BR-331）"
+type AccidentCareDays {
+  "入院した日と退院した日も、それぞれ 1 日と数える"
+  inpatientDays: Int!
+  inpatientFrom: Date
+  inpatientTo: Date
+  "同じ日に二度受診しても 1 日と数える"
+  outpatientActualDays: Int!
+  "通院した日"
+  outpatientDates: [Date!]!
+  outpatientFrom: Date
+  outpatientTo: Date
+}
+
+"自賠責の診断書。確定したときの内容をそのまま残す。"
+type AccidentCertificate {
+  "付き添いの初日"
+  attendantFrom: Date
+  "付き添いが必要だった理由。必要がなければ空"
+  attendantReason: String
+  "付き添いの末日"
+  attendantTo: Date
+  "確定した日時"
+  confirmedAt: DateTime
+  "症状の経過、治療の内容、今後の見通し"
+  course: String!
+  "医師"
+  doctorId: Long!
+  "主な検査の所見"
+  findings: String
+  "固定した初日"
+  fixationFrom: Date
+  "固定具の種類"
+  fixationKind: String
+  "固定した末日"
+  fixationTo: Date
+  "治癒した日、または治癒の見込みの日"
+  healedOn: Date
+  id: Long!
+  "初診時の意識障害。なければ「なし」"
+  initialConsciousness: String!
+  "入院の日数"
+  inpatientDays: Int!
+  "入院の初日"
+  inpatientFrom: Date
+  "入院の末日"
+  inpatientTo: Date
+  "転帰"
+  outcome: AccidentCertificateOutcome!
+  "通院の実日数"
+  outpatientActualDays: Int!
+  "通院の初日"
+  outpatientFrom: Date
+  "通院の末日"
+  outpatientTo: Date
+  "発行した PDF"
+  patientFileId: Long
+  "事故"
+  patientTrafficAccidentId: Long!
+  "対象の期間の末日"
+  periodEnd: Date!
+  "対象の期間の初日"
+  periodStart: Date!
+  "前からの病気と障害。なければ「なし」"
+  preExisting: String!
+  "置き換えた前の版"
+  replacesId: Long
+  "後遺障害の見込み"
+  residualDisability: AccidentCertificateResidualDisability!
+  "状態"
+  status: AccidentCertificateStatus!
+  "治療の開始日"
+  treatmentStartedOn: Date!
+  "版"
+  version: Int!
+}
+
+"診断書に載せた傷病名。"
+type AccidentCertificateDisease {
+  "診断書"
+  accidentCertificateId: Long!
+  "発行したときの名称"
+  displayName: String!
+  id: Long!
+  "元の傷病名"
+  patientDiseaseId: Long!
+  "順序"
+  sortOrder: Int!
+  "治療の開始日"
+  startedOn: Date!
+}
+
+"印刷する診断書。確定したときの内容（BR-333）"
+type AccidentCertificateDocument {
+  accidentDate: Date!
+  certificate: AccidentCertificateView!
+  institutionAddress: String!
+  institutionName: String!
+  institutionPhoneNumber: String!
+  patientAddress: String
+  patientBirthDate: Date
+  patientName: String!
+  "保存した PDF。GET /files/{storageKey} で開く"
+  storageKey: String
+}
+
+"診断書を書き始めるときの内容（UC-083 手順 2）"
+type AccidentCertificateDraft {
+  "初期値。この期間の診断書があれば、その内容。まだ保存していなければ、番号は 0"
+  certificate: AccidentCertificate!
+  diseases: [AccidentCertificateDisease!]!
+  "この期間の下書き、または確定した診断書。あれば、その番号を渡して保存する"
+  existing: AccidentCertificateView
+  "この期間より前の、最後に確定した診断書"
+  previous: AccidentCertificateView
+  "診療の記録から数えた日数"
+  recorded: AccidentCareDays!
+}
+
+"医師の確認を待っている診断書"
+type AccidentCertificateTask {
+  accident: PatientTrafficAccident!
+  certificate: AccidentCertificateView!
+  patient: Patient!
+}
+
+type AccidentCertificateView {
+  certificate: AccidentCertificate!
+  "載せた傷病名。載せる順"
+  diseases: [AccidentCertificateDisease!]!
+  doctorName: String!
+}
+
 "事故の組合せの、計算の内訳と、払う人（UC-082）"
 type AccidentCharge {
   "自賠責の基準で計算した A～D と合計。健康保険と労災、計算基準がないときは空（BR-322、BR-323）"
@@ -2861,6 +2994,8 @@ type Mutation {
   completeFacilityTask(completedOn: Date, id: Long!): FacilityTask!
   "UC-024：移動の後に完了し、居場所を確定する。予定と違ったときは、実際の内容を渡す"
   completeTransfer(actual: TransferInput, id: Long!): HospitalizationView!
+  "UC-083 手順 4～6：医師が診断書を確定し、PDF を患者ファイルに保存する。前の版は「差し替え済」になる"
+  confirmAccidentCertificate(id: Long!): AccidentCertificateView!
   "UC-032、UC-033：確認した下書きを、正式な記録として保存する。操作した職員が確認者になる（BR-073、BR-076）"
   confirmAiDraft(id: Long!, input: ConfirmDraftInput!): AiDraftView!
   "UC-074：聞き取った種類の、確認日時を記録する"
@@ -3301,6 +3436,8 @@ type Mutation {
   revokePermission(permission: StaffPermissionPermission!, staffId: Long!): StaffWithPermissions!
   "UC-057：同意を取り消す。取消日から計上できない"
   revokeUninsuredConsent(id: Long!, revokedOn: Date): UninsuredConsentView!
+  "UC-083：診断書の下書きを保存する。id に下書きを渡すと直し、確定した診断書を渡すと、新しい版の下書きを作る（A4）。医師でない職員は、確定する医師を選ぶ"
+  saveAccidentCertificate(accidentId: Long!, id: Long, input: AccidentCertificateInput!): AccidentCertificateView!
   "UC-072 手順 1：労災保険の、診療月ごとの内容を登録する。同じ月・同じ区分があれば直す。削除はできない"
   saveAccidentInsuranceMonth(accidentInsuranceId: Long!, input: AccidentMonthInput!): AccidentInsuranceMonth!
   "UC-021：自己負担の減額、免除、支払猶予を登録する。id を渡すと、その 1 件を直す"
@@ -4975,6 +5112,10 @@ type QualificationStatus {
 type Query {
   "UC-078 A2：この日以後に計算済みで、計算し直しが必要な労災と自賠責の会計"
   accidentAccountingsToRecalculate(since: Date!): [AccountingToRecalculate!]!
+  "UC-083 手順 6：印刷する診断書。保険会社に渡すときは accidentInsurerId を付ける。その保険会社への有効な同意がなければ断る（BR-340）"
+  accidentCertificate(accidentInsurerId: Long, id: Long!): AccidentCertificateDocument!
+  "UC-083 手順 1：自分の確認を待っている診断書の下書き。期間の古い順"
+  accidentCertificatesToConfirm: [AccidentCertificateTask!]!
   "UC-078：労災と自賠責だけの項目。その日（省けば今日）に使えるもの。includesAll なら、すべての版"
   accidentFeeItems(includesAll: Boolean, on: Date): [AccidentFeeItem!]!
   "UC-072 手順 1：患者の労災保険と、月ごとの登録"
@@ -5252,6 +5393,8 @@ type Query {
   plannedHospitalizations(status: HospitalizationStatus!): [HospitalizationView!]!
   "UC-035 BR-256：妊娠と授乳についての回答。新しい順に、最大で 100 件"
   pregnancyAnswers(patientId: Long!): [PatientPregnancyAnswer!]!
+  "UC-083 手順 2：診断書の初期値と、記録から数えた日数。from と to は診療月の初日と末日でよく、初診日と治療を終えた日に合わせて縮める"
+  prepareAccidentCertificate(accidentId: Long!, from: Date!, to: Date!): AccidentCertificateDraft!
   "UC-026：持参する診療情報提供書と、病棟に応じた減算の割合を示す。まだ保存しない"
   prepareOutsideVisit(claim: OutsideClaimInput, hospitalizationId: Long!, visitedOn: Date!): OutsideVisitPreparation!
   "UC-034 BR-082：入院の処方の区分、開始日、日数の初期値"
@@ -6485,6 +6628,8 @@ type TrafficAccidentView {
   accident: PatientTrafficAccident!
   "自院がこれまでに計算した診療費の合計。支払方法を問わず、文書料は含まない。ほかの医療機関の分と休業損害などは分からないので、限度額の残りは示さない（BR-328、C-042）。事故を直す操作の戻り値では空"
   calculatedTotal: Decimal
+  "診断書。期間と版の順で、差し替えた古い版も含む（UC-083）"
+  certificates: [AccidentCertificateView!]!
   "診療の情報を渡すことへの同意。古い順（BR-319）"
   consents: [DisclosureConsentView!]!
   "保険会社との連絡。新しい順"
@@ -6829,6 +6974,15 @@ type WristbandView {
   "今日の投与"
   tasks: [TaskView!]!
 }
+
+"次のどれか：治癒、継続、転医、中止、死亡"
+scalar AccidentCertificateOutcome
+
+"次のどれか：なし、あり、未定"
+scalar AccidentCertificateResidualDisability
+
+"次のどれか：下書き、確定、差し替え済"
+scalar AccidentCertificateStatus
 
 "次のどれか：初診、転医始診、継続、再発"
 scalar AccidentContinuation
@@ -7458,6 +7612,39 @@ input AcceptedStandardInput {
   validFrom: Date!
   validTo: Date
   wardId: Long
+}
+
+"自賠責の診断書の内容。下書きでは、書きかけでもよい"
+input AccidentCertificateInput {
+  attendantFrom: Date
+  attendantReason: String
+  attendantTo: Date
+  "症状の経過、治療の内容、今後の見通し"
+  course: String
+  "確定する医師。医師が自分で書くときは省く（BR-332）"
+  doctorId: Long
+  findings: String
+  fixationFrom: Date
+  fixationKind: String
+  fixationTo: Date
+  "治癒した日、または治癒の見込みの日"
+  healedOn: Date
+  initialConsciousness: String
+  inpatientDays: Int!
+  inpatientFrom: Date
+  inpatientTo: Date
+  outcome: AccidentCertificateOutcome!
+  outpatientActualDays: Int!
+  outpatientFrom: Date
+  outpatientTo: Date
+  "載せる傷病名。事故にひも付いたものを、載せる順に並べる（BR-367）"
+  patientDiseaseIds: [Long!]!
+  periodEnd: Date!
+  "診療月の中の期間。治癒が近いときだけ、続いた 2 か月（BR-330）"
+  periodStart: Date!
+  preExisting: String
+  residualDisability: AccidentCertificateResidualDisability
+  treatmentStartedOn: Date!
 }
 
 input AccidentFeeItemInput {

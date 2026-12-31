@@ -57,7 +57,7 @@ class PatientFileMutation(private val storage: FileStorage) : Mutation {
             PatientFileTable.remove(id)
         } catch (e: ExposedSQLException) {
             if (e.sqlState != FOREIGN_KEY_VIOLATION) throw e
-            reject("同意書として使っているファイルは削除できません", "BR-234")
+            reject("同意書または診断書として使っているファイルは削除できません", "BR-234")
         }
         if (!acceptsWarnings) reject("削除したファイルは元に戻せません。削除してよいか確かめてください", "BR-234", ErrorCode.NEEDS_CONFIRMATION)
         val stored = storage.find(institutionId(), file.storageKey)
