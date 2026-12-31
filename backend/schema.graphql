@@ -2193,6 +2193,80 @@ type FilingCriterion {
   to: Date!
 }
 
+"院内の辞書にある、薬剤師が確かめた海外の薬（UC-100）。"
+type ForeignMedicine {
+  "承認番号（BR-461）"
+  approvalNumber: String
+  "確かめた薬剤師"
+  checkedBy: Long!
+  "確かめた日"
+  checkedOn: Date!
+  "国と地域"
+  country: String!
+  "剤形"
+  dosageForm: String
+  "箱に書かれた一般名"
+  genericName: String
+  id: Long!
+  "伝統薬か"
+  isTraditional: Boolean!
+  "医療機関"
+  medicalInstitutionId: Long!
+  "箱に書かれた商品名"
+  name: String!
+  "確かめた資料"
+  sourceName: String!
+  "資料の URL"
+  sourceUrl: String
+}
+
+"読んだ文字から作った候補。読んだ文字にないものは空にする（UC-100 A1）"
+type ForeignMedicineCandidate {
+  approvalNumber: String
+  country: String
+  dosageForm: String
+  genericName: String
+  ingredients: [ForeignMedicineCandidateIngredient!]!
+  name: String
+}
+
+type ForeignMedicineCandidateIngredient {
+  name: String!
+  strength: String
+}
+
+"海外の薬の成分。二つ以上あることもある（UC-100）。"
+type ForeignMedicineIngredient {
+  "同じ成分の採用薬。薬剤師が選ぶ"
+  facilityMedicineId: Long
+  "同じ成分の採用薬の名前"
+  facilityMedicineName: String
+  "海外の薬"
+  foreignMedicineId: Long!
+  id: Long!
+  "成分の国際的な一般名（INN）。伝統薬では生薬の名前"
+  name: String!
+  "1 単位あたりの含量"
+  strength: String
+}
+
+type ForeignMedicineReading {
+  "読んだ文字にあるものだけを入れる。想像で埋めない（A1）"
+  candidate: ForeignMedicineCandidate!
+  "承認番号が同じ、辞書の薬（手順 4）"
+  known: ForeignMedicineView
+  "読んだ文字。1 行ずつ"
+  lines: [String!]!
+  result: ForeignMedicineReadingResult!
+}
+
+type ForeignMedicineView {
+  ingredients: [ForeignMedicineIngredient!]!
+  medicine: ForeignMedicine!
+  "確かめてから 1 年を過ぎた（BR-465）"
+  needsReview: Boolean!
+}
+
 type HealthInsuranceOnDate {
   "その日の負担割合（割）。年齢で切り替わる（BR-037）"
   burdenRate: Int!
@@ -2491,6 +2565,17 @@ type ImportPreview {
   differences: [MasterDifference!]!
   "登録できない理由。空なら登録できる"
   problems: [String!]!
+}
+
+type IngredientMatch {
+  "名前が同じアレルギーの登録"
+  allergyNames: [String!]!
+  "この採用薬を含む、有効な処方と注射"
+  currentOrders: [String!]!
+  facilityMedicineId: Long
+  "同じ成分の採用薬。なければ空"
+  facilityMedicineName: String
+  ingredientName: String!
 }
 
 type Injection {
@@ -3724,6 +3809,8 @@ type Mutation {
   changeVisitPurpose(effectiveFrom: Date!, id: Long!, input: VisitPurposeInput!): VisitPurpose!
   "UC-001：病棟の内容を、適用日から変える。元の内容は適用日の前日で終わる"
   changeWard(effectiveFrom: Date!, input: WardInput!, wardId: Long!): Ward!
+  "UC-100 手順 7：薬剤師が、公式の説明書で成分を確かめる。院内の辞書にも残す"
+  checkForeignMedicine(id: Long!, input: ForeignMedicineInput!): PatientForeignMedicineView!
   "UC-017：カードリーダーに置いたマイナンバーカードで、資格を取得する"
   checkQualificationByCard: QualificationResult!
   "UC-017 A1：保険証の記号・番号で資格を取得する"
@@ -3756,6 +3843,8 @@ type Mutation {
   confirmDpcCoding(classificationCode: String, hospitalizationId: Long!): DpcCodingView!
   "UC-101 手順 9・10：確定する。PDF を患者のファイルに保存し、診療録に見出しを足す"
   confirmExplanation(id: Long!): ExplanationRecordView!
+  "UC-100 手順 6：患者が、薬と飲み方を確かめた"
+  confirmForeignMedicineByPatient(id: Long!, usageByPatient: String!): PatientForeignMedicineView!
   "UC-066 手順 5：金額を確認した請求を確定する"
   confirmInpatientInvoices(invoiceIds: [Long!]!): [InpatientInvoiceView!]!
   "UC-017：保険証などを目で見て確認したことを記録する"
@@ -3832,6 +3921,8 @@ type Mutation {
   deletePatientAllergy(id: Long!): PatientPrecautions!
   "UC-015 A3：ファイルを 1 件削除する。元に戻せないので、確かめてから acceptsWarnings を付けて送り直す（BR-234）"
   deletePatientFile(acceptsWarnings: Boolean, id: Long!): Boolean!
+  "UC-100 A3：患者が違うと答えた候補を外す。「確認待ち」だけ"
+  deletePatientForeignMedicine(id: Long!): Boolean!
   "UC-074 A4：間違えて登録した感染症を削除する"
   deletePatientInfection(id: Long!): PatientPrecautions!
   "UC-099：間違えて足した表記を消す"
@@ -3872,6 +3963,8 @@ type Mutation {
   endFacilityCriterion(effectiveTo: Date!, id: Long!): FacilityCriterion!
   "UC-010：採用薬の使用を終える。終了日までは使える"
   endFacilityMedicine(id: Long!, lastDay: Date!): FacilityMedicine!
+  "UC-100：飲み終わった日を残す。空にすると、飲んでいることに戻す"
+  endForeignMedicine(endedOn: Date, id: Long!): PatientForeignMedicineView!
   "UC-010：撮影の装置の使用を終える。終了日までは使える"
   endImagingDevice(id: Long!, lastDay: Date!): ImagingDevice!
   "UC-010：選択肢の使用を終える。終了日までは使える"
@@ -3964,6 +4057,8 @@ type Mutation {
   login(email: String!, otp: String!, password: String!): LoginResult!
   "UC-003 A5：ログアウトする。更新用のトークンと、そこから作ったアクセストークンを使えなくする。すでに使えないトークンでも true を返す"
   logout(refreshToken: String!): Boolean!
+  "UC-100 A2：確かめられないので「成分不明」にする"
+  markForeignMedicineUnknown(id: Long!): PatientForeignMedicineView!
   "UC-071 手順 5：理由に、修正済の印を付ける。isFixed を false にすると外す"
   markReturnReason(id: Long!, isFixed: Boolean): ReturnFileView!
   "UC-073 A3：元のレセプトを手で選ぶ。同じ通知の、同じ患者の変更箇所をまとめて対応させる"
@@ -4016,6 +4111,8 @@ type Mutation {
   printLabels(date: Date, kind: BarcodeLabelKind!, patientId: Long!, taskIds: [Long!]): [LabelSheet!]!
   "UC-027 A2：過去の診療録を、今日の診療録の後ろに複製する"
   quoteRecord(clinicalDocumentId: Long!, sessionId: Long!): ClinicalDocument!
+  "UC-100 手順 3・4：写真の文字を読み、候補を作る。まだ登録しない"
+  readForeignMedicine(storageKey: String!): ForeignMedicineReading!
   "UC-091 A2：自分の職種では答えられない入院の手がかりを、別の職種に振り分け直す"
   reassignCalculationHint(id: Long!, responsibleRole: ResponsibleRole!): CalculationHintView!
   "UC-055：遅れて入った記録を反映するために、ある月の結果を計算し直す"
@@ -4246,6 +4343,8 @@ type Mutation {
   saveOutpatientRecord(input: RecordInput!, sessionId: Long!): ClinicalDocument!
   "UC-015：POST /files で送ったファイルを、患者のファイルとして保存する"
   savePatientFile(input: PatientFileInput!, patientId: Long!, storageKey: String!): PatientFile!
+  "UC-100 手順 1～4：「確認待ち」として登録する。id を渡すと直す"
+  savePatientForeignMedicine(id: Long, input: PatientForeignMedicineInput!, patientId: Long!): PatientForeignMedicineView!
   "UC-099 手順 5・6：話せる言語、通訳の要否、配慮してほしいことを登録する"
   savePatientLanguage(input: PatientLanguageInput!, patientId: Long!): PatientLanguage!
   "UC-099 手順 4：氏名のほかの表記を足す。id を渡すと直す"
@@ -4270,6 +4369,8 @@ type Mutation {
   setMeasurementItemVisibility(isVisible: Boolean!, measurementItemId: Long!, patientId: Long!): PatientMeasurementItemVisibility!
   "シミュレーター：受理の検査で、請求ファイルを差し戻す。理由を省くまで、確認したファイルをすべて差し戻す"
   setSimulatedClaimRejection(reason: String): SimulatorStatus!
+  "シミュレーター：薬の写真の文字を、どこまで読めるかを変える（UC-100）"
+  setSimulatedMedicineReading(result: ForeignMedicineReadingResult!): SimulatorStatus!
   "シミュレーター：自動精算機の故障と復旧"
   setSimulatedPaymentMachine(isAvailable: Boolean!): Boolean!
   "シミュレーター：電子処方箋管理サービスの故障と復旧。故障の間は、処方箋の登録と取消が失敗する"
@@ -5308,6 +5409,39 @@ type PatientFileFolder {
   name: String!
 }
 
+"患者が飲んでいる海外の薬（UC-100）。"
+type PatientForeignMedicine {
+  "薬剤師が確かめた日時"
+  checkedAt: DateTime
+  "確かめた薬剤師"
+  checkedBy: Long
+  "飲み終わった日"
+  endedOn: Date
+  "辞書の薬。成分が不明なら空"
+  foreignMedicineId: Long
+  id: Long!
+  "患者が確かめた日時"
+  patientConfirmedAt: DateTime
+  "患者"
+  patientId: Long!
+  "写真"
+  photoFileId: Long
+  "写真から読んだ文字。または、手で入力した名前"
+  readText: String
+  "状態（BR-462）"
+  status: PatientForeignMedicineStatus!
+  "患者が言った飲み方と目的"
+  usageByPatient: String
+}
+
+type PatientForeignMedicineView {
+  "成分ごとの、同じ成分の採用薬、今の処方、アレルギー（手順 8）。「確認済」になるまで空"
+  matches: [IngredientMatch!]!
+  "「確認済」になるまで空。確かめていない成分は出さない"
+  medicine: ForeignMedicineView
+  record: PatientForeignMedicine!
+}
+
 "患者の医療保険。ドメイン図の PatientHealthInsurance。"
 type PatientHealthInsurance {
   "負担割合（割）"
@@ -6107,6 +6241,10 @@ type Query {
   facilityTaskNotices: [FacilityTaskNotice!]!
   "UC-055：届出の用件。includesCompleted なら、終わったものも含む"
   facilityTasks(includesCompleted: Boolean): [FacilityTask!]!
+  "UC-100 手順 7：登録した文字から、もう一度、候補を作る"
+  foreignMedicineCandidate(id: Long!): ForeignMedicineReading!
+  "UC-100 手順 4：院内の辞書を、商品名、成分、承認番号の一部で探す。50 件まで"
+  foreignMedicines(search: String!): [ForeignMedicineView!]!
   "UC-070：保留中のレセプト。診療月にかかわらず、古い順にすべて返す"
   heldReceipts: [ReceiptView!]!
   "UC-095 手順 4：「書いてある」と答えた記録の、語句の前後の文。新しい順に 50 件まで。同じ語句がなければ、いちばん近い文を示す"
@@ -6257,6 +6395,8 @@ type Query {
   patientFileFolders: [PatientFileFolder!]!
   "UC-015：患者のファイル。中身は GET /files/{storageKey} で開く"
   patientFiles(patientFileFolderId: Long, patientId: Long!): [PatientFile!]!
+  "UC-100：患者の海外の薬。飲み終わったものも含む。新しい順"
+  patientForeignMedicines(patientId: Long!): [PatientForeignMedicineView!]!
   "UC-019：患者の保険。日を省けば今日の内容と通知を返す"
   patientInsurances(on: Date, patientId: Long!): PatientInsurances!
   "UC-061 UC-067 BR-281：患者 1 人の、外来と入院の請求。請求日の新しい順。取り消した請求は含まない。onlyUnsettled なら、未収と過入の、回収か返金が要る請求だけ"
@@ -7415,6 +7555,8 @@ type SimulatorStatus {
   isPrescriptionServiceAvailable: Boolean!
   "オンライン資格確認システムが応答するか。setSimulatedQualificationSystem で変える"
   isQualificationSystemAvailable: Boolean!
+  "薬の写真の文字を、どこまで読めるか（UC-100）。setSimulatedMedicineReading で変える"
+  medicineReading: ForeignMedicineReadingResult!
 }
 
 "一つの処方の、特別の料金（BR-160、BR-163、BR-164）。高額療養費の合計には含めない（BR-166）"
@@ -8382,6 +8524,9 @@ scalar FacilityStandardStatus
 "次のどれか：経過措置の再届出、８月の定例報告、変更届、実績報告"
 scalar FacilityTaskKind
 
+"次のどれか：読めた、一部だけ読めた、読めない"
+scalar ForeignMedicineReadingResult
+
 "次のどれか：新規、通算、治癒後の再発、３月以上の経過、難病等で１月以上の経過"
 scalar HospitalizationStartDateReason
 
@@ -8594,6 +8739,9 @@ scalar PatientDiseaseScope
 
 "次のどれか：未承認、承認済"
 scalar PatientDiseaseStatus
+
+"次のどれか：確認待ち、患者確認済、確認済、成分不明"
+scalar PatientForeignMedicineStatus
 
 "次のどれか：協会、組合、共済、国保、後期高齢者、国保（特別療養費）、後期高齢者（特別療養費）、公害、自費"
 scalar PatientHealthInsuranceInsuranceSystem
@@ -9417,6 +9565,26 @@ input FacilityTaskInput {
   staffId: Long
 }
 
+input ForeignMedicineIngredientInput {
+  facilityMedicineId: Long
+  name: String!
+  strength: String
+}
+
+input ForeignMedicineInput {
+  approvalNumber: String
+  country: String!
+  dosageForm: String
+  "辞書の薬を直すときに渡す"
+  foreignMedicineId: Long
+  genericName: String
+  ingredients: [ForeignMedicineIngredientInput!]!
+  isTraditional: Boolean!
+  name: String!
+  sourceName: String!
+  sourceUrl: String
+}
+
 input HealthInsuranceInput {
   "負担割合（割）。特別療養費は、いつも 10 割になる"
   burdenRate: Int!
@@ -10061,6 +10229,12 @@ input PatientFileInput {
   "フォルダ。全患者で共通（BR-028）"
   patientFileFolderId: Long
   title: String!
+}
+
+input PatientForeignMedicineInput {
+  photoFileId: Long
+  readText: String
+  usageByPatient: String
 }
 
 input PatientInput {

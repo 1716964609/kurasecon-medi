@@ -59,6 +59,8 @@ val orderModule = module {
     single { RehabilitationRecordMutation() } bind Mutation::class
     single { PatientCalendarQuery() } bind Query::class
     single { StandardRehabilitationQuery() } bind Query::class
+    single { ForeignMedicineQuery() } bind Query::class
+    single { ForeignMedicineMutation(get(), get()) } bind Mutation::class
     single { LabTestResultQuery() } bind Query::class
     single { LabTestResultMutation() } bind Mutation::class
 }

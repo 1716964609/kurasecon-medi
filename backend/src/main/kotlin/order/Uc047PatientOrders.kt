@@ -26,7 +26,7 @@ data class PatientOrders(
 )
 
 /** 患者のオーダーを、終わったかどうかで分けて読む（BR-271） */
-private object PatientOrderHistory {
+internal object PatientOrderHistory {
     private const val MAX_LIMIT = 100
 
     /** 日付未定のまま取り消したものは、終わったものの最後に並べる */

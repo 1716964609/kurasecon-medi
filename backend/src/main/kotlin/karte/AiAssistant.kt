@@ -1,9 +1,16 @@
 package com.sunlightjetrans.kurasecon.medi.karte
 
+import com.sunlightjetrans.kurasecon.medi.common.institutionId
 import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
 
 /** 聞き取ったバイタルサイン。名前は、標準分類「バイタルサイン」の項目名と同じにする */
 data class HeardVital(val name: String, val value: String)
+
+/** 写真の文字を、どこまで読めたか（UC-100） */
+enum class ForeignMedicineReadingResult { 読めた, 一部だけ読めた, 読めない }
+
+data class PhotoText(val result: ForeignMedicineReadingResult, val lines: List<String>)
 
 data class SpeechDraft(val draft: String, val vitals: List<HeardVital>)
 
@@ -19,6 +26,9 @@ interface AiAssistant {
     fun transcribe(recordings: List<ByteArray>): String
     fun draftFromSpeech(kind: AiDraftKind, transcript: String): SpeechDraft
     fun summarize(kind: AiDraftKind, records: List<Pair<LocalDate, String>>): String
+
+    /** 薬の箱などの写真から、印刷された文字だけを読む。読めないところは返さず、薬の名前を推測しない（BR-460） */
+    fun readPhoto(photo: ByteArray, mimeType: String): PhotoText
 }
 
 /**
@@ -28,8 +38,15 @@ interface AiAssistant {
 class SimulatedAiAssistant : AiAssistant {
     override var learnsFromInput = false
 
+    /** 写真をどこまで読めるか。医療機関ごとに持つ */
+    private val readings = ConcurrentHashMap<Long, ForeignMedicineReadingResult>()
+
+    fun setReading(result: ForeignMedicineReadingResult) { readings[institutionId()] = result }
+    fun reading(): ForeignMedicineReadingResult = readings[institutionId()] ?: ForeignMedicineReadingResult.読めた
+
     fun reset() {
         learnsFromInput = false
+        readings.clear()
     }
 
     override fun transcribe(recordings: List<ByteArray>): String = recordings.joinToString("\n") { spoken(it) ?: PLACEHOLDER }.trim()
@@ -56,7 +73,17 @@ class SimulatedAiAssistant : AiAssistant {
     override fun summarize(kind: AiDraftKind, records: List<Pair<LocalDate, String>>): String =
         "$kind\n経過：\n" + records.joinToString("\n") { (date, content) -> "$date　${content.lines().joinToString(" ") { it.trim() }.trim()}" }
 
+    /** どの写真でも、決まった架空の薬の箱の文字を返す */
+    override fun readPhoto(photo: ByteArray, mimeType: String): PhotoText = reading().let { result ->
+        when (result) {
+            ForeignMedicineReadingResult.読めた -> PhotoText(result, FICTIONAL_BOX)
+            ForeignMedicineReadingResult.一部だけ読めた -> PhotoText(result, FICTIONAL_BOX.take(1))
+            ForeignMedicineReadingResult.読めない -> PhotoText(result, emptyList())
+        }
+    }
+
     private companion object {
+        val FICTIONAL_BOX = listOf("架空止痛片", "通用名称：架空酚片", "成分：架空酚 0.3g", "剂型：片剂", "国药准字H00000000", "架空制药有限公司")
         const val PLACEHOLDER = "（代わりの実装では、音声を文字にできません）"
         const val NOT_SPOKEN = "（発言なし）"
         val OBJECTIVE = listOf("所見", "聴診", "検査結果")

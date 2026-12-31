@@ -52,6 +52,8 @@ import com.sunlightjetrans.kurasecon.medi.karte.explain
 import com.sunlightjetrans.kurasecon.medi.karte.saveForm
 import com.sunlightjetrans.kurasecon.medi.karte.speak
 import com.sunlightjetrans.kurasecon.medi.karte.usableForm
+import com.sunlightjetrans.kurasecon.medi.order.MedicineScene
+import com.sunlightjetrans.kurasecon.medi.order.PATIENT_FOREIGN_MEDICINE
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -151,6 +153,18 @@ class QueryCountTest : KuraseconTest() {
             val record = doctor.explain(patient, session, clinic.usableForm("架空の説明$it"))["record"].recordId
             doctor.answer(record, "decision" to "同意しない", "decisionReason" to "架空の理由")
             doctor.mutate("confirmExplanation", "id" to record, select = "formName")
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-100 患者の海外の薬と、院内の辞書`() {
+        val scene = MedicineScene(clinic())
+        assertConstant(
+            scene.pharmacist.reading("patientForeignMedicines", "patientId" to scene.patient, select = PATIENT_FOREIGN_MEDICINE),
+            scene.pharmacist.reading("foreignMedicines", "search" to "架空", select = "medicine { id name } ingredients { name facilityMedicineName } needsReview"),
+        ) {
+            scene.checked("name" to "架空薬$it")
+            scene.prescribe(scene.painkiller)
         }
     }
 
