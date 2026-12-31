@@ -13,7 +13,7 @@ say() { echo "== $*"; }
 parameter() { aws ssm get-parameter --with-decryption --name "/kurasecon/$1" --query Parameter.Value --output text; }
 
 say "パッケージ"
-dnf install -y -q postgresql18-server java-21-amazon-corretto-headless nodejs24 nginx certbot xfsprogs
+dnf install -y -q postgresql18-server postgresql18-contrib java-21-amazon-corretto-headless nodejs24 nginx certbot xfsprogs
 
 say "スワップ"
 if [ ! -e /swapfile ]; then

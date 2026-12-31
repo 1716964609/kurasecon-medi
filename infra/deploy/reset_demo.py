@@ -56,7 +56,7 @@ class Demo:
     def load(self):
         release = self.app.root / "current"
         environment = {
-            "PATH": "/usr/bin:/bin",
+            "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
             "LANG": "C.UTF-8",
             **settings_of(f"{self.app.name}.env"),
             **settings_of(f"{self.app.name}-demo.env"),
