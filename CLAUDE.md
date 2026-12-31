@@ -5,6 +5,7 @@
 ## 仕様
 
 - 正は `docs/`。vision、requirements、entity-model、use-cases、traceability がある。
+- 自賠責（交通事故の診療費、UC-078～089、BR-301～368）は、`docs/Henry-PoC-jibaiseki-v1.0.md` を正とする。UC の状態も、この文書の中で変える。
 - 実装はユースケース（UC）単位で行う。着手前に、その UC と、対応する要求、使うエンティティを読む。
 - 仕様にないことは推測で実装せず、質問する。
 - 仕様を変えるときは、先に `docs/` を直して承認を得てから、コードを直す。

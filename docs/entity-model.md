@@ -10,6 +10,7 @@
 - 「ドメイン図の XXX」と書かれたエンティティの名前は、Henry が公開した講演資料にある[エンティティ関係図](https://speakerdeck.com/agatan/cognitive-load-busters)から取った。
 - 「所管」は、カルテ、オーダー、レセコンの三つのモジュールのうち、どれがその表を管理するかを示す ※。原則として最初に使うモジュールに置き、後ろのモジュールは読み取れる。外部キーは後ろのモジュールから前のモジュールへだけ向ける（C-002）。
 - 業務用語と状態の名前は、画面と照らし合わせやすいように Henry の表記に合わせる。
+- 「（自賠責）」と書いた属性は、交通事故の診療費のために足した。指しているエンティティは[自賠責 補足文書](Henry-PoC-jibaiseki-v1.0.md)にある ※。
 
 ## Modules
 
@@ -29,6 +30,8 @@
 | 入院会計 | 8 | DPC の分類、コストカレンダー、毎月の自己負担、一括請求 |
 | レセプト・請求 | 12 | レセプト、UKE、返戻、労災、審査支払機関の通知 |
 | 合計 | 151 | － |
+
+自賠責の 17 のエンティティは、この表に含めず、[自賠責 補足文書](Henry-PoC-jibaiseki-v1.0.md)の 6 章にまとめた ※。
 
 ## エンティティ関係図
 
@@ -1556,10 +1559,12 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | patient_health_insurance_id | 主保険 | Long | 19 | Optional, Foreign Key (PATIENT_HEALTH_INSURANCE.id) |
 | patient_accident_insurance_id | 労災 | Long | 19 | Optional, Foreign Key (PATIENT_ACCIDENT_INSURANCE.id) |
 | name | 表示名（例：「協会 + マル障」） | String | 200 | Not Null |
+| patient_traffic_accident_id | 事故。事故だけなら自賠責の基準、医療保険もあれば第三者行為、労災もあれば労災で計算する（自賠責） ※ | Long | 19 | Optional, Foreign Key (PATIENT_TRAFFIC_ACCIDENT.id) |
 
 #### Constraints
 
-- 保険を一つも含まないときは自費とする
+- 保険も事故も含まないときは自費とする
+- 事故だけを含むときは自賠責とする ※
 
 ### INSURANCE_COMBINATION_SUBSIDY
 
@@ -1870,6 +1875,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | is_work_related | 職務上の傷病かどうか（標準仕様 別紙4） ※ | String | 10 | Optional, Values: 不明, 職務上, 職務外 |
 | insurance_combination_id | 特定の保険のレセプトだけに載せる | Long | 19 | Optional, Foreign Key (INSURANCE_COMBINATION.id) |
 | status | 状態 | String | 20 | Not Null, Values: 未承認, 承認済 |
+| patient_traffic_accident_id | 原因となった事故（自賠責、BR-367） ※ | Long | 19 | Optional, Foreign Key (PATIENT_TRAFFIC_ACCIDENT.id) |
 
 #### Constraints
 
@@ -2860,6 +2866,13 @@ Rp の中の薬品または器材。
 | origin | どのように入ったか。取り込み直しても「手動」は残る ※ | String | 10 | Not Null, Values: 取り込み, 自動, 手動 |
 | special_charge | 特別の料金の種類。あれば、保険の点数は残りの価格で計算する ※ | String | 20 | Optional, Values: 一部保険外療養, 長期収載品 |
 | rate_percent | 点数に掛ける割合（80 は 100 分の 80）。同じ部位の 2 種類目の写真診断などに入り、職員が外せる（BR-266、BR-267） ※ | Integer | 10 | Optional, Min: 1, Max: 100 |
+| accident_fee_item_id | 労災と自賠責だけの項目（自賠責） ※ | Long | 19 | Optional, Foreign Key (ACCIDENT_FEE_ITEM.id) |
+| statement_column | 自賠責の明細書の欄。自賠責の分だけが持つ（自賠責） ※ | String | 10 | Optional, Values: 技術, 薬剤等, 診察, その他, 食事 |
+| is_column_manual | 職員が欄を選び直したか。選び直した欄は、計算し直しても変えない（自賠責） ※ | Boolean | 1 | Optional |
+
+#### Constraints
+
+- 診療行為、医薬品、特定器材、コメント、保険外診療、食事、労災と自賠責だけの項目のうち、どれか一つを参照する ※
 
 ### ACCOUNTING_PROBLEM_REPORT
 
@@ -2934,6 +2947,7 @@ Rp の中の薬品または器材。
 #### Constraints
 
 - 10 円単位に四捨五入する
+- 自賠責の分は 1 円単位とする（BR-326） ※
 
 ### PARTIAL_UNINSURED_CHARGE ※
 
@@ -3216,6 +3230,7 @@ Rp の中の薬品または器材。
 | code | コード（例：「10 第三」「09 施」） | String | 5 | Not Null |
 | start_date | 開始日 | Date | - | Not Null |
 | end_date | 終了日 | Date | - | Optional |
+| accident_payment_route_id | 支払方法から自動で作った特記事項のとき、その支払方法（自賠責） ※ | Long | 19 | Optional, Foreign Key (ACCIDENT_PAYMENT_ROUTE.id) |
 
 #### Constraints
 
