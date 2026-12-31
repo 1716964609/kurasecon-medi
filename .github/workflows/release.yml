@@ -16,11 +16,6 @@ on:
 permissions:
   contents: read
 
-# 途中で止めると、サーバーがどうなったか分からなくなるので、前のものが終わるのを待つ
-concurrency:
-  group: release-medi
-  cancel-in-progress: false
-
 jobs:
   check:
     if: inputs.sha == ''
@@ -78,6 +73,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     environment: production
+
+    # 途中で止めると、サーバーがどうなったか分からなくなるので、前のものが終わるのを待つ
+    concurrency:
+      group: release-medi
+      cancel-in-progress: false
 
     permissions:
       contents: read

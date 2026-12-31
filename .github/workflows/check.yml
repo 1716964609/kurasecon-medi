@@ -20,7 +20,8 @@ jobs:
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+        # テストごとにデータベースを空にするので、メモリの上に置く
+        options: --tmpfs /var/lib/postgresql --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
 
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +37,12 @@ jobs:
 
       - name: 空のデータベースを作る
         run: |
+          # 壊れても作り直せるので、ディスクへの書き込みを待たない
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
+            -c "alter system set fsync = off" \
+            -c "alter system set synchronous_commit = off" \
+            -c "alter system set full_page_writes = off" \
+            -c "select pg_reload_conf()" \
             -c "create role kurasecon_medi login" \
             -c "create database kurasecon_medi_test owner kurasecon_medi"
 

@@ -65,7 +65,7 @@ resource "aws_vpc_security_group_ingress_rule" "https" {
 # 証明書の発行元は、確かめに来る場所を公開していない。Nginx は、確認用のファイルのほかは返さない
 resource "aws_vpc_security_group_ingress_rule" "certificate" {
   security_group_id = aws_security_group.app.id
-  description       = "Let's Encrypt HTTP-01 validation"
+  description       = "HTTP-01 certificate validation"
   ip_protocol       = "tcp"
   from_port         = 80
   to_port           = 80
