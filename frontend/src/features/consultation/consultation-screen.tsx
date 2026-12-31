@@ -1,0 +1,537 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { use, useId, useRef, useState } from "react";
+import { Chips } from "@/components/chips";
+import { ActionGroup, ActionItem } from "@/components/layout/actions";
+import { PatientBand } from "@/components/layout/patient-band";
+import { usePatientBand } from "@/components/layout/patient-layout";
+import { WorkLayout } from "@/components/layout/work-layout";
+import { Loaded } from "@/components/loaded";
+import { NotFoundMessage } from "@/components/not-found-message";
+import { Notice } from "@/components/notice";
+import { Refusal } from "@/components/refusal";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { useDiseases, type DiseaseView } from "@/features/diseases/disease";
+import { DiseaseDialog } from "@/features/diseases/disease-dialog";
+import { IssueDialog } from "@/features/orders/issue-dialog";
+import { OrderCard } from "@/features/orders/order-card";
+import { OrderDialog, type OrderTarget } from "@/features/orders/order-dialog";
+import type { OrderView } from "@/features/orders/order-view";
+import { CancelOrderDialog } from "@/features/orders/order-operation-dialogs";
+import { needsPregnancyAnswer, useOtcCheck, type OtcCheck } from "@/features/orders/otc-similar";
+import { PregnancyCheck } from "@/features/orders/pregnancy-check";
+import { useSessionOrders } from "@/features/orders/session-orders";
+import { SetDialog } from "@/features/orders/set-dialog";
+import { useEncounters } from "@/features/patient/encounters";
+import { RecordImages } from "@/features/records/record-images";
+import { RecordingDialog } from "@/features/records/recording-dialog";
+import { RevisionsDialog } from "@/features/records/revisions-dialog";
+import { APPROVE_ALL, DISCARD_CHANGE } from "@/features/requests/confirmations";
+import { graphql } from "@/gql";
+import type { OutpatientRecordQuery } from "@/gql/graphql";
+import { formatDateTime, formatShortDate, formatTime, toLocal } from "@/lib/format";
+import { useVisitPurposes } from "@/lib/masters";
+import { useAction } from "@/lib/query";
+import { useStaffName } from "@/lib/use-me";
+import { useNow } from "@/lib/use-now";
+import { useShortcuts } from "@/lib/use-shortcuts";
+import { useSubmit } from "@/lib/use-submit";
+import { PastRecords } from "./past-records";
+import { SchemaDialog } from "./schema-dialog";
+import { TemplateDialog } from "./template-dialog";
+import { useOpenConfirmations, useRecordEditor, useRecordQuery } from "./use-outpatient-record";
+
+const FINISH = graphql(`
+  mutation FinishConsultation($sessionId: Long!) {
+    finishConsultation(sessionId: $sessionId) {
+      isEditable
+    }
+  }
+`);
+
+/** S04 診察（UC-027、UC-029、UC-034、UC-035、UC-046） */
+export function ConsultationScreen({ params }: { params: Promise<{ sessionId: string }> }) {
+  const { sessionId } = use(params);
+  const now = useNow();
+  return now && <SessionLoader sessionId={Number(sessionId)} now={now} />;
+}
+
+function SessionLoader({ sessionId, now }: { sessionId: number; now: string }) {
+  const query = useRecordQuery(sessionId);
+  if (query.error?.code === "NOT_FOUND" || Number.isNaN(sessionId)) {
+    return (
+      <NotFoundMessage
+        message="この受付は見つかりません。取り消された可能性があります。"
+        href="/reception"
+        back="外来受付に戻る"
+      />
+    );
+  }
+  return (
+    <Loaded query={query}>
+      {({ outpatientRecord }) => <Consultation key={sessionId} view={outpatientRecord} now={now} />}
+    </Loaded>
+  );
+}
+
+/** 外来で出せるオーダー。数字は、追加を開くキー */
+const ORDER_KINDS = ["処方", "注射", "検体検査", "生体検査", "照射", "リハビリ", "会計依頼"] as const;
+const DESTINATIONS = ["入院のオーダー", "外来のオーダー"] as const;
+
+type Dialog = "傷病名" | "セット" | "テンプレート" | "録音" | "シェーマ" | "変更履歴";
+
+function Consultation({ view, now }: { view: OutpatientRecordQuery["outpatientRecord"]; now: string }) {
+  const { session, record, pastRecords, editorName, aiConfirmedBy } = view;
+  const { patientId, doctorId } = session;
+  const today = now.slice(0, 10);
+  const startedAt = toLocal(session.scheduledAt);
+  const on = startedAt.slice(0, 10);
+  // 過去の受付も、同じ画面で開く（UC-027 の A6）
+  const day = on === today ? "今日" : "この日";
+
+  const router = useRouter();
+  const act = useAction();
+  const noteId = useId();
+  const photoInput = useRef<HTMLInputElement>(null);
+  const editor = useRecordEditor(view);
+  const { canEdit, isDoctor, isOpening } = editor;
+  const images = useSubmit();
+  const approval = useSubmit();
+  const finishing = useSubmit();
+
+  const band = usePatientBand(patientId, today).data;
+  const purposes = useVisitPurposes(on);
+  const staffName = useStaffName();
+  const orders = useSessionOrders(session.id, { pollSeconds: 30 }).data?.orders ?? [];
+  const diseases = useDiseases(patientId).data?.patientDiseases ?? [];
+  const confirmations = useOpenConfirmations(patientId);
+  const stay = useEncounters(patientId, today)?.activeStay?.hospitalization;
+
+  const [orderTarget, setOrderTarget] = useState<OrderTarget | null>(null);
+  const [cancelling, setCancelling] = useState<OrderView | null>(null);
+  const [issuing, setIssuing] = useState<OrderView | null>(null);
+  const [editingDisease, setEditingDisease] = useState<DiseaseView | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  // 入院中の患者には、入院のオーダーを出す（UC-034 の A7）
+  const [destination, setDestination] = useState<(typeof DESTINATIONS)[number]>("入院のオーダー");
+  const toStay = stay && destination === "入院のオーダー";
+  const closeDialog = () => setDialog(null);
+
+  const check = useOtcCheck({
+    patientId,
+    medicineIds: orders.flatMap(({ content }) =>
+      content.__typename === "Prescription"
+        ? content.rps.flatMap((rp) => rp.items.map(({ item }) => item.facilityMedicineId))
+        : [],
+    ),
+    isInpatient: false,
+    on,
+  });
+  const unjudged = countUnjudged(orders, check);
+
+  const recordRequest = confirmations.find((request) => request.clinicalDocumentId === record?.id);
+  const diseaseRequests = confirmations.filter((request) => request.patientDiseaseId !== null);
+  const pendingOrders = orders.filter(({ order }) => order.status === "未承認" || order.status === "取消未承認");
+  const isSent = session.status === "会計待" || session.status === "会計済";
+  const pending = [
+    recordRequest && "診療録",
+    diseaseRequests.length > 0 && `傷病名 ${diseaseRequests.length} 件`,
+    pendingOrders.length > 0 && `オーダー ${pendingOrders.length} 件`,
+  ].filter(Boolean);
+
+  // 編集ロックは診療録だけのもので、オーダーと傷病名はいつでも出せる（BR-057）
+  useShortcuts({
+    ...Object.fromEntries(ORDER_KINDS.map((kind, index) => [index + 1, () => setOrderTarget({ kind })])),
+    S: () => setDialog("セット"),
+    D: () => setDialog("傷病名"),
+    ...(canEdit && {
+      T: () => setDialog("テンプレート"),
+      R: () => setDialog("録音"),
+      I: () => photoInput.current?.click(),
+      G: () => setDialog("シェーマ"),
+    }),
+  });
+
+  async function finish() {
+    await editor.flush();
+    await act(FINISH, { sessionId: session.id });
+    router.push(`/reception?selected=${session.id}`);
+  }
+
+  return (
+    <WorkLayout
+      past={
+        <>
+          {band && <PatientBand data={band} currentTab="外来" />}
+          <PastRecords
+            sessionId={session.id}
+            recent={pastRecords}
+            copyTo={{
+              sessionId: session.id,
+              day,
+              doctorId: isDoctor ? null : doctorId,
+              canQuote: canEdit,
+              beforeQuote: editor.flush,
+            }}
+          />
+        </>
+      }
+      panelLabel="操作"
+      panel={
+        <>
+          <h2 className="pl-1 text-[0.8125rem] font-bold">オーダーを追加</h2>
+          <ActionGroup>
+            {ORDER_KINDS.map((kind, index) => (
+              <ActionItem key={kind} shortcut={String(index + 1)} onClick={() => setOrderTarget({ kind })}>
+                {kind}
+              </ActionItem>
+            ))}
+          </ActionGroup>
+          <ActionGroup>
+            <ActionItem shortcut="S" onClick={() => setDialog("セット")}>
+              セットから入れる
+            </ActionItem>
+          </ActionGroup>
+          <h2 className="pt-3 pl-1 text-[0.8125rem] font-bold">書き加える</h2>
+          <ActionGroup>
+            <ActionItem shortcut="D" onClick={() => setDialog("傷病名")}>
+              傷病名
+            </ActionItem>
+            <ActionItem shortcut="T" disabled={!canEdit} onClick={() => setDialog("テンプレート")}>
+              テンプレート
+            </ActionItem>
+            <ActionItem shortcut="R" disabled={!canEdit} onClick={() => setDialog("録音")}>
+              録音して下書き
+            </ActionItem>
+            <ActionItem shortcut="I" disabled={!canEdit} onClick={() => photoInput.current?.click()}>
+              写真を貼る
+            </ActionItem>
+            <ActionItem shortcut="G" disabled={!canEdit} onClick={() => setDialog("シェーマ")}>
+              シェーマを描く
+            </ActionItem>
+          </ActionGroup>
+          <div className="mt-auto flex flex-col gap-2.5 pt-6">
+            {unjudged > 0 && <p className="px-1 text-xs text-pending">特別の料金 {unjudged} 件が未選択</p>}
+            <Refusal reasons={finishing.reasons} />
+            {isDoctor && session.status === "診察中" && (canEdit || isOpening) ? (
+              <Button
+                size="lg"
+                disabled={!canEdit || unjudged > 0 || finishing.isSending}
+                onClick={() => finishing.submit(finish)}
+              >
+                終えて送信
+              </Button>
+            ) : canEdit ? (
+              <Button variant="secondary" onClick={editor.stop}>
+                編集を終える
+              </Button>
+            ) : (
+              !isOpening && (
+                <>
+                  {isSent && (
+                    <p className="px-1 text-xs text-muted-foreground">送信済みです。直すと、会計にも伝わります。</p>
+                  )}
+                  {!editor.isLockedByOther && (
+                    <Button variant="secondary" onClick={editor.start}>
+                      {isDoctor ? "診療録を直す" : "代わりに入力する"}
+                    </Button>
+                  )}
+                  <Link
+                    href={`/reception?selected=${session.id}`}
+                    className={buttonVariants({ variant: "outline", className: "border-transparent" })}
+                  >
+                    外来受付に戻る
+                  </Link>
+                </>
+              )
+            )}
+          </div>
+        </>
+      }
+    >
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h2 className="font-heading text-[1.375rem] font-semibold">{day}の診療録</h2>
+        <span className="font-medium">{formatDateTime(startedAt)}</span>
+        <span className="ml-auto text-xs text-muted-foreground">
+          {purposes.find(({ value }) => value === String(session.visitPurposeId))?.label}　医師 {staffName(doctorId)}
+        </span>
+      </div>
+
+      {session.patientMemo && (
+        <p className="-mt-2 rounded-lg bg-info-soft px-3.5 py-2 text-info">受付から：{session.patientMemo}</p>
+      )}
+      {editor.isLockedByOther && (
+        <Notice tone="pending" title={`${editorName} さんが編集しています`}>
+          終わるまでは、診療録を直せません。オーダーと傷病名は入れられます。
+        </Notice>
+      )}
+      {canEdit && !isDoctor && (
+        <Notice tone="info" title="医師の代わりに入力しています">
+          入力した内容は「未承認」になり、{staffName(doctorId)}（医師）の確認を待ちます。
+        </Notice>
+      )}
+      {pending.length > 0 && (
+        <Notice tone="pending" title={`未承認の代行入力：${pending.join("、")}`}>
+          {isDoctor ? (
+            <span className="mt-1 flex gap-2">
+              <Button
+                size="sm"
+                disabled={approval.isSending}
+                onClick={() =>
+                  approval.submit(async () => {
+                    await act(APPROVE_ALL, {
+                      orderIds: pendingOrders.map(({ order }) => order.id),
+                      confirmationRequestIds: [...(recordRequest ? [recordRequest] : []), ...diseaseRequests].map(
+                        ({ id }) => id,
+                      ),
+                    });
+                    finishing.clear();
+                  })
+                }
+              >
+                まとめて承認する
+              </Button>
+              {recordRequest && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={approval.isSending}
+                  onClick={() =>
+                    approval.submit(async () => {
+                      await act(DISCARD_CHANGE, { id: recordRequest.id });
+                      finishing.clear();
+                    })
+                  }
+                >
+                  診療録の変更を破棄する
+                </Button>
+              )}
+            </span>
+          ) : (
+            "医師が承認するまで、診察を終えられません。"
+          )}
+        </Notice>
+      )}
+      <Refusal reasons={approval.reasons} />
+      {stay && (
+        <Notice tone="pending" title="この患者は入院中です">
+          <div className="flex flex-col gap-2">
+            これから出すオーダーを選んでください。入院のオーダーは、「オーダー」のタブで見られます。
+            <Chips label="オーダーを出す先" options={DESTINATIONS} value={destination} onChange={setDestination} />
+          </div>
+        </Notice>
+      )}
+
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <Label htmlFor={noteId} className="text-xs font-normal">
+            本文
+          </Label>
+          <span role="status">
+            {editor.isUnsaved ? "保存していない文章があります" : record && canEdit ? "保存しました" : ""}
+          </span>
+          {record && (
+            <Button variant="ghost" size="xs" className="ml-auto" onClick={() => setDialog("変更履歴")}>
+              変更履歴
+            </Button>
+          )}
+        </div>
+        <Textarea
+          id={noteId}
+          className="min-h-32 bg-paper px-4 py-3 leading-loose disabled:bg-paper disabled:opacity-100"
+          disabled={!canEdit}
+          value={editor.text}
+          onChange={(event) => editor.write(event.target.value)}
+          onBlur={editor.saveNow}
+        />
+        {aiConfirmedBy && (
+          <p className="text-xs text-muted-foreground">
+            AI の下書きから作った部分を、{aiConfirmedBy} さんが確かめました。
+          </p>
+        )}
+        <Refusal reasons={editor.error?.reasons ?? images.reasons} />
+        <RecordImages
+          patientId={patientId}
+          fileIds={editor.fileIds}
+          onRemove={canEdit ? (id) => images.submit(() => editor.removeImage(id)) : undefined}
+        />
+        <input
+          ref={photoInput}
+          type="file"
+          hidden
+          multiple
+          accept="image/*"
+          aria-label="写真を選ぶ"
+          onChange={(event) => {
+            const files = [...(event.target.files ?? [])];
+            event.target.value = "";
+            images.submit(() =>
+              editor.addImages(files.map((file) => ({ file, title: file.name.replace(/\.[^.]+$/, "") }))),
+            );
+          }}
+        />
+        {images.isSending && <p role="status">画像を保存しています。</p>}
+      </div>
+
+      <section aria-label="傷病名">
+        <h3 className="mb-1 text-[0.9375rem] font-bold">傷病名</h3>
+        {diseases.length === 0 && <p className="py-2 text-muted-foreground">まだありません。</p>}
+        <ul className="divide-y border-b">
+          {diseases.map((item) => (
+            <li key={item.disease.id} className="flex items-center gap-3 py-2">
+              <span className={item.disease.isMain ? "font-bold" : undefined}>{item.disease.displayName}</span>
+              {item.disease.isMain && <Badge variant="secondary">主病</Badge>}
+              {item.disease.status === "未承認" && <Badge variant="pending">未承認</Badge>}
+              <span className="ml-auto text-xs text-muted-foreground">
+                {item.master.icd10Code}　{formatShortDate(item.disease.startDate)} から
+                {item.disease.outcome && `　${item.disease.outcome} ${formatShortDate(item.disease.endDate!)}`}
+              </span>
+              <Button
+                variant="ghost"
+                size="xs"
+                className="text-info hover:text-info"
+                aria-label={`${item.disease.displayName}を直す`}
+                onClick={() => setEditingDisease(item)}
+              >
+                直す
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-label={`${day}のオーダー`} className="flex flex-col gap-2.5">
+        <h3 className="text-[0.9375rem] font-bold">{day}のオーダー</h3>
+        {orders.length === 0 && <p className="py-2 text-muted-foreground">まだありません。</p>}
+        {check && needsPregnancyAnswer(check) && <PregnancyCheck patientId={patientId} check={check} />}
+        {orders.map((item) => (
+          <OrderCard
+            key={item.order.id}
+            view={item}
+            check={isDoctor ? check : undefined}
+            actions={<OrderActions view={item} onIssue={setIssuing} onEdit={setOrderTarget} onCancel={setCancelling} />}
+          />
+        ))}
+      </section>
+
+      {(dialog === "傷病名" || editingDisease) && (
+        <DiseaseDialog
+          patientId={patientId}
+          record={editingDisease ?? undefined}
+          today={today}
+          isInpatient={false}
+          doctorId={doctorId}
+          onClose={() => {
+            closeDialog();
+            setEditingDisease(null);
+          }}
+        />
+      )}
+      {orderTarget && (
+        <OrderDialog
+          target={orderTarget}
+          patientId={patientId}
+          encounter={toStay && !orderTarget.previous ? { hospitalizationId: stay.id } : { sessionId: session.id }}
+          doctorId={doctorId}
+          now={`${on}T${formatTime(now).padStart(5, "0")}`}
+          onClose={() => setOrderTarget(null)}
+        />
+      )}
+      {dialog === "セット" && (
+        <SetDialog
+          kinds={toStay ? ["入院オーダー", "会計依頼"] : ["外来診療録", "会計依頼"]}
+          patientId={patientId}
+          encounter={toStay ? { hospitalizationId: stay.id } : { sessionId: session.id }}
+          doctorId={isDoctor ? null : doctorId}
+          today={on}
+          beforeApply={editor.flush}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog === "テンプレート" && (
+        <TemplateDialog sessionId={session.id} beforeInsert={editor.flush} onClose={closeDialog} />
+      )}
+      {dialog === "録音" && (
+        <RecordingDialog
+          patientId={patientId}
+          kinds={["診察SOAP", "IC"]}
+          target={{ sessionId: session.id }}
+          beforeConfirm={editor.flush}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog === "変更履歴" && record && <RevisionsDialog documentId={record.id} onClose={closeDialog} />}
+      <SchemaDialog
+        open={dialog === "シェーマ"}
+        onClose={closeDialog}
+        onSave={async ({ title, url }) => {
+          const blob = await (await fetch(url)).blob();
+          await editor.addImages([{ file: new File([blob], "schema.png", { type: blob.type }), title }]);
+          closeDialog();
+        }}
+      />
+      {cancelling && <CancelOrderDialog view={cancelling} onClose={() => setCancelling(null)} />}
+      {issuing && <IssueDialog view={issuing} today={today} onClose={() => setIssuing(null)} />}
+    </WorkLayout>
+  );
+}
+
+/** 特別の料金を、まだ選んでいない薬の数 */
+function countUnjudged(orders: OrderView[], check: OtcCheck | undefined) {
+  if (!check || check.automaticReason) return 0;
+  return orders
+    .flatMap(({ content }) => (content.__typename === "Prescription" ? content.rps.flatMap((rp) => rp.items) : []))
+    .filter(
+      ({ item, otcSimilarJudgement }) =>
+        !otcSimilarJudgement && check.medicines.some((m) => m.facilityMedicineId === item.facilityMedicineId),
+    ).length;
+}
+
+function OrderActions({
+  view,
+  onIssue,
+  onEdit,
+  onCancel,
+}: {
+  view: OrderView;
+  onIssue: (view: OrderView) => void;
+  onEdit: (target: OrderTarget) => void;
+  onCancel: (view: OrderView) => void;
+}) {
+  const { order, content } = view;
+  const isOutside = content.__typename === "Prescription" && content.rps[0]?.rp.dispensing === "院外";
+  return (
+    <>
+      {isOutside && order.status !== "未承認" && (
+        <Button variant="ghost" size="xs" className="text-info hover:text-info" onClick={() => onIssue(view)}>
+          処方箋
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        size="xs"
+        className="text-info hover:text-info"
+        aria-label={`${order.kind}を直す`}
+        onClick={() => onEdit({ kind: order.kind, previous: view })}
+      >
+        直す
+      </Button>
+      {order.status !== "取消未承認" && (
+        <Button
+          variant="ghost"
+          size="xs"
+          className="text-muted-foreground"
+          aria-label={`${order.kind}を取り消す`}
+          onClick={() => onCancel(view)}
+        >
+          取り消す
+        </Button>
+      )}
+    </>
+  );
+}
