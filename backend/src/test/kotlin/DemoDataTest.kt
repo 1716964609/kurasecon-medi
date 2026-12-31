@@ -198,6 +198,42 @@ class DemoDataTest : KuraseconTest() {
     }
 
     @Test
+    fun `UC-090 確認の例 1、4、5、7 の手がかりが、使い始めた医療機関の今日の診察だけに出る`() {
+        val demo = demo()
+        demo.load()
+        fun hintsOf(domain: String): List<Pair<String, String>> {
+            val doctor = demo.user("doctor2@$domain")
+            return doctor.query("sessions", "on" to TODAY, select = "session { id }").rows.map { it["session"].recordId }
+                .flatMap { doctor.query("calculationHints", "sessionId" to it, select = "hint { kind message status } patient { id }").rows }
+                .map { it["hint"] }.onEach { assertEquals("表示中", it.text("status")) }.map { it.text("kind")!! to it.text("message")!! }
+        }
+        assertEquals(
+            setOf(
+                "記録の不足" to "検査の結果と治療計画の要点が、診療録に見つかりません",
+                "請求できないおそれ" to "月 1 回までです。今月は算定済みです",
+                "算定漏れのおそれ" to "療養計画書の記載がありますが、架空の生活習慣病の管理料が入っていません",
+                "請求できないおそれ" to "この検査に対応する傷病名が登録されていません。診断したものがあれば登録してください",
+            ),
+            hintsOf("minato.example").also { assertEquals(4, it.size) }.toSet(),
+        )
+        assertEquals(emptyList(), hintsOf("yamanote.example"))
+        val started = listOf("minato.example", "yamanote.example").map { demo.user("admin@$it").query("hospitalSettings", select = "medicalInstitution { hintStartedOn }")["medicalInstitution"].text("hintStartedOn") }
+        assertEquals(listOf("2026-12-01", null), started)
+    }
+
+    @Test
+    fun `UC-090 月の初日に入れても、今月 2 回目の検査の手がかりが出る`() {
+        at("2026-12-01T09:00")
+        val demo = demo()
+        demo.load()
+        val doctor = demo.user("doctor2@minato.example")
+        val messages = doctor.query("sessions", "on" to "2026-12-01", select = "session { id }").rows
+            .flatMap { doctor.query("calculationHints", "sessionId" to it["session"].recordId, select = "hint { message }").rows }.map { it["hint"].text("message") }
+        assertEquals(1, messages.count { it == "月 1 回までです。今月は算定済みです" })
+        assertEquals(4, messages.size)
+    }
+
+    @Test
     fun `すでに医療機関があるときは、何もしない`() {
         val clinic = clinic()
         val demo = demo()

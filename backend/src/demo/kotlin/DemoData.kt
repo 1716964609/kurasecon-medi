@@ -55,11 +55,11 @@ class DemoData(
 
     private inner class Hospital(val name: String, code: String, val domain: String) {
         private val id: Long
+        private val institution = mapOf("institutionCode" to code, "name" to name, "address" to "東京都架空区1-1", "phoneNumber" to "03-0000-0000", "isTaxExempt" to false)
         val admin: DemoApi
 
         init {
             val email = "admin@$domain"
-            val institution = mapOf("institutionCode" to code, "name" to name, "address" to "東京都架空区1-1", "phoneNumber" to "03-0000-0000", "isTaxExempt" to false)
             val administrator = mapOf("name" to "架空 管理", "kana" to "カクウ カンリ", "email" to email, "role" to "職員", "occupation" to "システム管理者")
             id = DemoApi(transport).mutate("setUpMedicalInstitution", "setupKey" to setupKey, "medicalInstitution" to institution, "administrator" to administrator, select = "id").recordId
             activate(name, "システム管理者", "架空 管理", email)
@@ -82,7 +82,7 @@ class DemoData(
 
         private fun register(operation: String, vararg input: Pair<String, Any?>): Long = admin.mutate(operation, "input" to mapOf(*input), select = "id").recordId
 
-        /** [returning] は、前から通っている患者。今日の受付は作らない。[isMain] なら、交通事故と DPC の患者も作る */
+        /** [returning] は、前から通っている患者。今日の受付は作らない。[isMain] なら、交通事故と DPC の患者を作り、算定ナビを使い始める */
         fun fill(patients: List<DemoPatient>, returning: DemoPatient? = null, isMain: Boolean = false) {
             val doctorIds = listOf(staff("架空 一郎", "カクウ イチロウ", "医師", "doctor1"), staff("架空 桜", "カクウ サクラ", "医師", "doctor2"))
             for ((occupation, name, account) in STAFF) staff(name.first, name.second, occupation, account)
@@ -208,6 +208,17 @@ class DemoData(
                 drainQueue()
                 doctors[1].mutate("decideDpcCoding", "hospitalizationId" to stay, select = "periodStart")
                 clerk.mutate("importInpatientCosts", "hospitalizationId" to stay, "from" to admittedOn, "to" to today.minusDays(1), select = "id")
+                drainQueue()
+
+                // 算定ナビは、この医療機関だけで使う（NFR-056）
+                admin.mutate("updateMedicalInstitution", "input" to institution + ("hintStartedOn" to today.withDayOfMonth(1)), select = "id")
+                val hints = DemoHints(clerk, today, drainQueue)
+                fun target(i: Int) = HintVisit(doctors[i % 2], outpatients[i], visits[i])
+                hints.withoutDisease(target(2))
+                // 同じ月の 1 回目。1 日に入れたときは、今日の朝にする
+                val earlier = if (today.dayOfMonth == 1) today to "08:30" else today.minusDays(1) to "10:00"
+                hints.plan(target(3), visit(outpatients[3], 1, 0, earlier.first, earlier.second))
+                hints.omission(target(5))
                 drainQueue()
             }
         }

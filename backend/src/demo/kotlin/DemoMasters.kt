@@ -14,6 +14,15 @@ internal object DemoMasters {
     const val SURGERY = "52"
     const val STRONG_TREATMENT = "42"
 
+    /** 算定ナビを試す病名と検査（UC-090 の確認の例） */
+    const val HYPERTENSION = "201"
+    const val TUMOR = "207"
+    const val TUMOR_MARKER = "62"
+    const val MONTHLY_TEST = "63"
+    const val ANEMIA_TEST = "64"
+    private const val TUMOR_CARE = "31"
+    private const val LIFESTYLE_CARE = "32"
+
     /** 施設基準の略称。病棟ごとに届け出るものと、病院全体のもの */
     const val WARD_STANDARD = "架空入院"
     const val HOSPITAL_STANDARD = "架空連携"
@@ -26,6 +35,8 @@ internal object DemoMasters {
         procedure("60", "血液検査", 20, "600"), procedure("61", "心電図検査", 130, "600"), procedure("70", "写真診断", 90, "700"), procedure("71", "単純撮影", 70, "700"), procedure("72", "CT 撮影", 900, "700"), procedure("73", "CT の診断", 400, "700"),
         procedure("80", "運動器リハビリテーション料", 180, "800", "H002"), procedure("81", "早期リハビリテーション加算", 30, "800"),
         procedure(STRONG_TREATMENT, "強い処置", 1200, "400", "J999") + ("isDpcBundled" to false), procedure(SURGERY, "骨をつなぐ手術", 9000, "500", "K999"),
+        procedure(TUMOR_CARE, "腫瘍の管理料", 250, "130"), procedure(LIFESTYLE_CARE, "生活習慣病の管理料", 350, "130"),
+        procedure(TUMOR_MARKER, "腫瘍マーカー検査", 110, "600"), procedure(MONTHLY_TEST, "月 1 回までの検査", 75, "600"), procedure(ANEMIA_TEST, "貧血の検査", 40, "600"),
         procedure("90", "一般病棟入院基本料", 1500, "900"), procedure("91", "地域包括ケア入院料", 2500, "920"),
     )
 
@@ -36,7 +47,7 @@ internal object DemoMasters {
 
     data class Medicine(val code: String, val name: String, val unit: String, val price: String, val form: String)
 
-    private val DISEASES = listOf("201" to "架空の高血圧症", "202" to "架空の肺炎", "203" to "架空の大腿骨骨折", "204" to "架空のかぜ", "205" to "架空の打撲と捻挫", DPC_DISEASE to "架空の股関節の病気")
+    private val DISEASES = listOf(HYPERTENSION to "架空の高血圧症", "202" to "架空の肺炎", "203" to "架空の大腿骨骨折", "204" to "架空のかぜ", "205" to "架空の打撲と捻挫", DPC_DISEASE to "架空の股関節の病気", TUMOR to "架空の悪性腫瘍", "208" to "架空の貧血")
     private const val DPC_ICD10 = "X999"
     private const val DPC_MAJOR = "999999"
 
@@ -81,6 +92,20 @@ internal object DemoMasters {
         admin.mutate("importDpcMasters", "files" to files, select = "classifications")
     }
 
+    /** 算定ナビの手がかりが出るルールと、必要な記載。確定する前に登録する（UC-093） */
+    private fun registerHintRules(admin: DemoApi, revision: Long) {
+        fun rule(code: String, type: String, vararg more: Pair<String, Any?>) =
+            admin.mutate("registerCalculationRule", "input" to mapOf("scoreTableRevisionId" to revision, "procedureCode" to code, "ruleType" to type, "source" to SOURCE, *more), select = "id").recordId
+        fun require(rule: Long, role: String, name: String, vararg keywords: String) = admin.mutate(
+            "saveRecordRequirement",
+            "input" to mapOf("calculationRuleId" to rule, "role" to role, "name" to name, "keywords" to keywords.joinToString("\n"), "recordKind" to "診療録", "responsibleRole" to "医師", "source" to SOURCE), select = "id",
+        )
+        require(rule(TUMOR_CARE, "加算", "requirement" to "実施=$TUMOR_MARKER\n病名=架空の悪性腫瘍", "needsRecord" to true), "必要な記載", "検査の結果と治療計画の要点", "治療計画", "治療方針")
+        rule(MONTHLY_TEST, "算定回数", "unit" to "月", "maxCount" to 1)
+        require(rule(LIFESTYLE_CARE, "加算", "requirement" to "病名=架空の高血圧症\n記録=療養計画書\n許可病床数<=199"), "行ったことを示す語句", "療養計画書", "療養計画書")
+        rule(ANEMIA_TEST, "病名", "requirement" to "病名=架空の貧血")
+    }
+
     fun register(admin: DemoApi) {
         val files = mapOf(
             "name" to "架空の点数表", "effectiveFrom" to FROM, "procedures" to PROCEDURES,
@@ -93,6 +118,7 @@ internal object DemoMasters {
             val rule = mapOf("scoreTableRevisionId" to revision, "procedureCode" to code, "ruleType" to "加算", "requirement" to requirement, "source" to SOURCE)
             admin.mutate("registerCalculationRule", "input" to rule, select = "id")
         }
+        registerHintRules(admin, revision)
         importDpc(admin)
         fun orderCost(kind: String, code: String, role: String, basis: String, requirement: String) = admin.mutate(
             "registerOrderCostRule",
