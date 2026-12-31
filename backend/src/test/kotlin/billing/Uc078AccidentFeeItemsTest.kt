@@ -21,6 +21,7 @@ object AccidentFeeItems {
     ) + more
 
     val firstVisit = item("R01", "初診料（労災・自賠責）", 3850, more = arrayOf("replacesSectionCode" to "A000"))
+    val revisit = item("R02", "再診料（労災・自賠責）", 1430, category = "12", more = arrayOf("replacesSectionCode" to "A001"))
     val guidance = item("R03", "再診時療養指導管理料", 920, category = "13")
     val emergency = item("R05", "救急医療管理加算（入院）", 6900, category = "90", more = arrayOf("maxDays" to 7))
     val room = item("R06", "入院室料加算（個室）", 11000, "その他", "90", "isUpperLimit" to true)

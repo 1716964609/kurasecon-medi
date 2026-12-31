@@ -42,6 +42,20 @@ type AbolishedCodeInSet {
   orderSet: OrderSet!
 }
 
+"事故の組合せの、計算の内訳と、払う人（UC-082）"
+type AccidentCharge {
+  "自賠責の基準で計算した A～D と合計。健康保険と労災、計算基準がないときは空（BR-322、BR-323）"
+  amounts: StatementAmounts
+  medicinePoints: Int
+  "診療した日の支払方法。期間の外なら空"
+  method: AccidentPaymentRouteMethod
+  "払う人。保険会社の名称、「患者」、「労災保険」のどれか。決まっていなければ空（BR-325）"
+  payer: String
+  "自賠責の基準で計算した、技術と薬剤等の点数。健康保険と労災では空"
+  technicalPoints: Int
+  trafficAccidentId: Long!
+}
+
 "診療の情報を保険会社に渡すことへの同意。"
 type AccidentDisclosureConsent {
   "同意日"
@@ -550,6 +564,8 @@ type CalculationItem {
   id: Long!
   "持参薬かどうか"
   isBroughtIn: Boolean!
+  "職員が欄を選び直したか。選び直した欄は、計算し直しても変えない"
+  isColumnManual: Boolean
   "食事と生活療養の費用"
   mealFeeId: Long
   "診療行為"
@@ -566,6 +582,8 @@ type CalculationItem {
   ratePercent: Int
   "特別の料金の種類。あれば、保険の点数は残りの価格で計算する"
   specialCharge: CalculationItemSpecialCharge
+  "自賠責の明細書の欄。自賠責の分だけが持つ（BR-308）"
+  statementColumn: StatementColumn
   "取り込んだときの単価（税込）。室料差額、食事、労災と自賠責の金額の項目に使い、後で単価が変わっても変えない（BR-187）"
   unitPrice: Decimal
 }
@@ -644,6 +662,8 @@ type CalculationUnit {
   insuranceCombinationId: Long!
   "自動で算定したか（★）"
   isAutoCalculated: Boolean!
+  "自賠責の、薬剤等の欄に入る 1 回の点数。points に含む（BR-322）"
+  medicinePoints: Int!
   "1 回の点数。減算ではマイナスになる"
   points: Int!
   "外来会計"
@@ -1905,9 +1925,11 @@ type InpatientRecordView {
 
 "保険組合せごとの点数と自己負担額"
 type InsuranceCharge {
-  "窓口で受け取る額"
+  "事故の組合せのとき、A～D と払う人（UC-082）"
+  accident: AccidentCharge
+  "窓口で受け取る額。自賠責の分は 1 円単位（BR-326）"
   amount: Decimal!
-  "医療保険の負担割合（割）。医療保険がなければ 10、労災は 0"
+  "医療保険の負担割合（割）。医療保険がなければ 10、労災と、保険会社が払う自賠責は 0"
   burdenRate: Int!
   insuranceCombinationId: Long!
   insuranceName: String!
@@ -2809,6 +2831,8 @@ type Mutation {
   changeRegularPrescriptionDate(date: Date!, deadlineAt: DateTime, id: Long!): RegularPrescriptionDate!
   "UC-001：病室の病床数や差額を、適用日から変える。元の内容は適用日の前日で終わる"
   changeRoom(effectiveFrom: Date!, input: RoomInput!, roomId: Long!): Room!
+  "UC-082 A2：自賠責の項目の、明細書の欄を選び直す。計算し直しても、この欄のままになる。column を省くと、初期値に戻す。点数の項目は技術か薬剤等、金額の項目は診察、その他、食事から選ぶ。一つの算定単位の薬は、合わせて点数にするので、一緒に変わる"
+  changeStatementColumn(calculationItemId: Long!, column: StatementColumn): Boolean!
   "UC-080 A4、A5：事故の内容を直す。治療の終わりは変えない"
   changeTrafficAccident(id: Long!, input: TrafficAccidentInput!): TrafficAccidentView!
   "UC-047：輸血を変更する"

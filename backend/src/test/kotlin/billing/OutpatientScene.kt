@@ -13,11 +13,11 @@ import com.sunlightjetrans.henrypoc.text
 import tools.jackson.databind.JsonNode
 
 const val ACCOUNTING = "accounting { id status visitKind } units { unit { id times points claimType categoryCode isAutoCalculated insuranceCombinationId } insuranceName totalPoints orderId isCommentOnly " +
-    "items { name code isExcluded feeAmount item { id quantity bundledBy origin } } } unimportedOrders { orderId reason } conflicts { orderId isCanceled conflict { reason } } " +
-    "problems { id severity message isDismissed } charges { insuranceName points burdenRate isLimited amount subsidies { name hasBenefit burden } } totalPoints insuranceAmount privateAmount countsAsVisitDay canConfirm"
+    "items { name code isExcluded feeAmount item { id quantity bundledBy origin statementColumn isColumnManual } } } unimportedOrders { orderId reason } conflicts { orderId isCanceled conflict { reason } } " +
+    "problems { id severity message isDismissed } charges { insuranceName points burdenRate isLimited amount subsidies { name hasBenefit burden } accident { method payer technicalPoints medicinePoints amounts { technical medicine examination other total } } } totalPoints insuranceAmount privateAmount countsAsVisitDay canConfirm"
 
 /** [hasOrderCosts] なら、照射と輸血の対応も登録する。架空の点数表とルールを持つ医療機関で、外来の会計をする場面。点数と薬価は、すべて架空の値 */
-class OutpatientScene(private val test: HenryTest, hasOrderCosts: Boolean = false, extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) {
+class OutpatientScene(private val test: HenryTest, hasOrderCosts: Boolean = false, extraProcedures: List<Map<String, Any?>> = emptyList(), extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) {
     val clinic: Clinic = test.clinic()
     val clerk: User = clinic.admin
     val doctor: User = clinic.doctor()
@@ -25,10 +25,10 @@ class OutpatientScene(private val test: HenryTest, hasOrderCosts: Boolean = fals
     init {
         val revision = Masters.register(
             clerk, "2026-04-01",
-            "procedures" to listOf(
+            "procedures" to (listOf(
                 procedure("1", "架空の初診料", 100, "110") + ("sectionCode" to "A000"), procedure("2", "架空の再診料", 50, "120"), procedure("3", "架空の管理料", 200, "130"), procedure("4", "架空の乳幼児加算", 30, "110") + ("sectionCode" to "A000"),
                 procedure("5", "架空の多剤減算", 10, "210", "割合減算"), procedure("6", "架空の処置", 70, "400"), procedure("7", "架空の検査", 55, "600"), procedure("8", "架空の手術", 1000, "500"),
-            ) + if (hasOrderCosts) OrderCostMasters.procedures else emptyList(),
+            ) + if (hasOrderCosts) OrderCostMasters.procedures else emptyList()) + extraProcedures,
             "medicines" to (1..8).map { medicine("$it", price = "16.50") } +
                 listOf(medicine("9", price = "16.50", form = "注射"), medicine("10", price = "11.90", form = "外用", more = arrayOf("unit" to "g")), medicine("11", "架空の先発品", price = "100.00")),
             "diseases" to listOf(disease("1", "架空の特定疾患", "isSpecificDisease" to true), disease("2", "架空のかぜ")),

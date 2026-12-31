@@ -73,26 +73,22 @@ data class PointAdjustment(
 class PointCalculator(private val masters: ItemMasters, private val adjustments: Map<String, PointAdjustment>, private val specials: SpecialPrices = SpecialPrices.NONE, private val accident: AccidentRates = AccidentRates.NONE) {
     private val rates = setOf(MedicalProcedureMasterPointType.割合加算, MedicalProcedureMasterPointType.割合減算)
 
-    fun isCounted(unit: CalculationUnit, item: CalculationItem): Boolean = when (unit.claimType) {
-        CalculationUnitClaimType.算定しない, CalculationUnitClaimType.入院料に包括 -> false
-        CalculationUnitClaimType.常に出来高 -> !item.isBroughtIn
-        CalculationUnitClaimType.自動 -> !item.isBroughtIn && (item.bundledBy == null || item.bundledBy == CalculationItemBundledBy.なし)
-    }
+    fun isCounted(unit: CalculationUnit, item: CalculationItem): Boolean = Companion.isCounted(unit, item)
 
-    /** 算定単位ごとの、1 回の点数 */
-    fun pointsOf(units: List<UnitWithItems>): Map<Long, Int> {
+    /** 算定単位ごとの、1 回の点数。[includes] を渡すと、合計のうち、当てはまる項目の分だけを求める */
+    fun pointsOf(units: List<UnitWithItems>, includes: (CalculationItem) -> Boolean = { true }): Map<Long, Int> {
         val bases = units.associate { it.unit.id to baseOf(it, AccidentRates.NONE, isOriginal = true) }
         return units.associate { target ->
             val own = bases.getValue(target.unit.id)
             // 前提になる行為が同じ算定単位になければ、同じ診療識別と保険の算定単位の合計に掛ける（多剤投与の減算など）
             val base = if (own.signum() != 0) own else units.filter { it.unit.categoryCode == target.unit.categoryCode && it.unit.insuranceCombinationId == target.unit.insuranceCombinationId }
                 .fold(BigDecimal.ZERO) { sum, it -> sum + bases.getValue(it.unit.id) * BigDecimal(it.unit.times) }
-            val rated = target.items.filter { isCounted(target.unit, it) }.mapNotNull(masters::procedureOf).filter { it.pointType in rates }.fold(BigDecimal.ZERO) { sum, it ->
+            val rated = target.items.filter { isCounted(target.unit, it) && includes(it) }.mapNotNull(masters::procedureOf).filter { it.pointType in rates }.fold(BigDecimal.ZERO) { sum, it ->
                 // 割合は健保の点数に掛ける。労災の倍率は、時間外などの加算にだけ掛ける
                 val part = percentOf(base, it.points).let { part -> if (AccidentRates.isExtraHours(it)) accident.apply(target.unit, it, part) else part }
                 if (it.pointType == MedicalProcedureMasterPointType.割合加算) sum + part else sum - part
             }
-            target.unit.id to (baseOf(target, accident, isOriginal = false) + rated).intValueExact()
+            target.unit.id to (baseOf(target.copy(items = target.items.filter(includes)), accident, isOriginal = false) + rated).intValueExact()
         }
     }
 
@@ -128,4 +124,13 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
 
     /** 材料の価格を 10 円で割り、1 点未満を四捨五入する */
     private fun toPoints(yen: BigDecimal) = yen.divide(BigDecimal.TEN, 0, RoundingMode.HALF_UP)
+
+    companion object {
+        /** 包括されず、点数や金額に入れるか */
+        fun isCounted(unit: CalculationUnit, item: CalculationItem): Boolean = when (unit.claimType) {
+            CalculationUnitClaimType.算定しない, CalculationUnitClaimType.入院料に包括 -> false
+            CalculationUnitClaimType.常に出来高 -> !item.isBroughtIn
+            CalculationUnitClaimType.自動 -> !item.isBroughtIn && (item.bundledBy == null || item.bundledBy == CalculationItemBundledBy.なし)
+        }
+    }
 }

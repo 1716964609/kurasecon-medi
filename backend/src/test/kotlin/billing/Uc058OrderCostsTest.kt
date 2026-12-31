@@ -18,7 +18,7 @@ import tools.jackson.databind.JsonNode
 class Uc058OrderCostsTest : HenryTest() {
     private val xray = "架空の一般撮影装置"
 
-    private fun scene(extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) = OutpatientScene(this, hasOrderCosts = true, extraRules)
+    private fun scene(extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) = OutpatientScene(this, hasOrderCosts = true, extraRules = extraRules)
 
     private fun OutpatientScene.image(session: Long, part: String = "胸部", device: String = xray, vararg more: Pair<String, Any?>, performs: Boolean = true): Long {
         val order = doctor.mutate("orderImaging", "header" to mapOf("sessionId" to session), "input" to clinic.imagingInput(part, device, *more), select = "order { id }")["order"].recordId

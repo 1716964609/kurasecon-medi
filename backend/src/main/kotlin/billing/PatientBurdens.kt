@@ -52,10 +52,11 @@ data class InsuranceCharge(
     val insuranceName: String,
     val points: Int,
     @GraphQLDescription("医療費（10 割）") val medicalCost: BigDecimal,
-    @GraphQLDescription("医療保険の負担割合（割）。医療保険がなければ 10、労災は 0") val burdenRate: Int,
+    @GraphQLDescription("医療保険の負担割合（割）。医療保険がなければ 10、労災と、保険会社が払う自賠責は 0") val burdenRate: Int,
     @GraphQLDescription("外来の月の上限額で、自己負担を減らしたか") val isLimited: Boolean,
     val subsidies: List<SubsidyCharge>,
-    @GraphQLDescription("窓口で受け取る額") val amount: BigDecimal,
+    @GraphQLDescription("窓口で受け取る額。自賠責の分は 1 円単位（BR-326）") val amount: BigDecimal,
+    @GraphQLDescription("事故の組合せのとき、A～D と払う人（UC-082）") val accident: AccidentCharge? = null,
 )
 
 /** レセプトに書く負担額。[subsidies] は、給付のある公費ごとの患者の負担額 */
@@ -64,9 +65,13 @@ class ReceiptBurden(val combinationId: Long, val date: LocalDate, val insured: B
 /** 外来の自己負担額。月の上限があるので、その月の初めの受診から順に計算する */
 object PatientBurdens {
     /** 1 回の受診の、一つの保険組合せの分 */
-    private class Entry(val accountingId: Long, val at: OffsetDateTime, val combination: InsuranceCombination, val points: Int, feeAmount: BigDecimal, val isFirstVisit: Boolean, institution: MedicalInstitution) {
+    private class Entry(val accountingId: Long, val at: OffsetDateTime, val combination: InsuranceCombination, val points: Int, feeAmount: BigDecimal, val isFirstVisit: Boolean, institution: MedicalInstitution, liability: LiabilityCosts, items: List<UnitWithItems>) {
         val date: LocalDate = at.toJstDate()
-        val cost: BigDecimal = AccidentPrice.costOf(combination, BigDecimal(points), feeAmount, institution, date)
+        val accident: AccidentCharge? = liability.chargeOf(combination, items, date)
+
+        /** 自賠責の分は 1 円単位で請求する（BR-326） */
+        val isLiability = liability.isLiability(combination)
+        val cost: BigDecimal = if (isLiability) accident?.amounts?.total ?: BigDecimal.ZERO else AccidentPrice.costOf(combination, BigDecimal(points), feeAmount, institution, date)
         var rate = 10
         var burden: BigDecimal = BigDecimal.ZERO
         var counter: BigDecimal = BigDecimal.ZERO
@@ -107,6 +112,10 @@ object PatientBurdens {
             subsidies = held.map { UsedSubsidy(it.id, names.getValue(it.publicSubsidyId).name, SubsidyBurden.of(it, isInpatient = false), PatientSubsidies.paymentsElsewhere(it.id)) }
         }
 
+        /** 自賠責の分だけは、項目の金額も要る */
+        val itemsOf: Map<Long, UnitWithItems> = CalculationUnits.withItems(rows.map { it.unit }.filter { AccidentSystem.of(combinations.getValue(it.insuranceCombinationId)) == AccidentSystem.自賠責 }).associateBy { it.unit.id }
+        val liability = LiabilityCosts(combinations.values, itemsOf.values, from, until.toJstDate())
+
         fun limitsOn(date: LocalDate) = limits.filter { date in Period(it.effectiveFrom, it.effectiveTo) }
         fun uses(combination: InsuranceCombination, subsidyId: Long) = subsidyId in subsidyIds[combination.id].orEmpty()
     }
@@ -125,7 +134,7 @@ object PatientBurdens {
         val materials = Materials(patient, times.minBy { it.toInstant() }.toJstDate().withDayOfMonth(1), times.maxBy { it.toInstant() })
         return sessions.mapValues { (accountingId, session) ->
             calculate(materials, session.scheduledAt).filter { it.accountingId == accountingId }.map {
-                InsuranceCharge(it.combination.id, it.combination.name, it.points, it.cost, it.rate, it.isLimited, it.subsidies, it.counter)
+                InsuranceCharge(it.combination.id, it.combination.name, it.points, it.cost, it.rate, it.isLimited, it.subsidies, it.counter, it.accident)
             }
         }
     }
@@ -141,7 +150,7 @@ object PatientBurdens {
         applyLimits(materials, entries)
         entries.forEach {
             it.insured = it.burden
-            it.counter = Calculators.roundToTen(it.burden)
+            it.counter = if (it.isLiability) it.burden else Calculators.roundToTen(it.burden)
         }
         applySubsidies(materials, entries)
         return entries
@@ -160,15 +169,16 @@ object PatientBurdens {
         val from = until.toJstDate().withDayOfMonth(1).atJst()
         return materials.rows.filter { it.at >= from && it.at <= until }.groupBy { it.accountingId to it.unit.insuranceCombinationId }
             .map { (key, rows) ->
-                Entry(key.first, rows.first().at, materials.combinations.getValue(key.second), rows.sumOf { it.unit.points * it.unit.times }, rows.fold(BigDecimal.ZERO) { sum, it -> sum + it.unit.feeAmount * BigDecimal(it.unit.times) }, rows.any { it.unit.categoryCode == PastCalculations.FIRST_VISIT }, materials.institution)
+                Entry(key.first, rows.first().at, materials.combinations.getValue(key.second), rows.sumOf { it.unit.points * it.unit.times }, rows.fold(BigDecimal.ZERO) { sum, it -> sum + it.unit.feeAmount * BigDecimal(it.unit.times) }, rows.any { it.unit.categoryCode == PastCalculations.FIRST_VISIT }, materials.institution, materials.liability, rows.mapNotNull { materials.itemsOf[it.unit.id] })
             }.sortedWith(compareBy({ it.at.toInstant() }, { it.accountingId }, { it.combination.id }))
     }
 
     private fun applyInsurance(materials: Materials, entries: List<Entry>) {
         for (entry in entries) {
             val insurance = entry.combination.patientHealthInsuranceId?.let(materials.insurances::getValue)
+            val accidentRate = materials.liability.burdenRateOf(entry.combination, entry.date)
             entry.rate = when {
-                entry.combination.patientAccidentInsuranceId != null -> 0
+                accidentRate != null -> accidentRate
                 insurance == null -> 10
                 PatientLimitRules.isBurdenZeroOn(materials.exemptions, entry.date) -> 0
                 else -> HealthInsurances.burdenRateOn(insurance, materials.patient.birthDate, entry.date)

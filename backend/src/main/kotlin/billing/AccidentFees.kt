@@ -15,7 +15,9 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.innerJoin
 import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
 /** 健康保険の点数表のほかに、金額の項目を使う制度 */
@@ -25,15 +27,20 @@ enum class AccidentSystem(private val appliesTo: AccidentFeeItemAppliesTo) {
     fun uses(item: AccidentFeeItem) = item.appliesTo == appliesTo || item.appliesTo == AccidentFeeItemAppliesTo.両方
 
     companion object {
-        fun of(combination: InsuranceCombination): AccidentSystem? = 労災.takeIf { combination.patientAccidentInsuranceId != null }
+        /** 事故に医療保険があれば健康保険、労災があれば労災の決まりで計算する（6.1 の 1） */
+        fun of(combination: InsuranceCombination): AccidentSystem? = when {
+            combination.patientAccidentInsuranceId != null -> 労災
+            combination.patientTrafficAccidentId != null && combination.patientHealthInsuranceId == null -> 自賠責
+            else -> null
+        }
 
         /** SQL の条件：労災か自賠責の組合せ */
-        fun isAccident(): Op<Boolean> = InsuranceCombinationTable.patientAccidentInsuranceId.isNotNull()
+        fun isAccident(): Op<Boolean> = InsuranceCombinationTable.patientAccidentInsuranceId.isNotNull() or (InsuranceCombinationTable.patientTrafficAccidentId.isNotNull() and InsuranceCombinationTable.patientHealthInsuranceId.isNull())
     }
 }
 
 /** 労災と自賠責だけの項目を、会計に使う（BR-301～BR-303） */
-class AccidentFees private constructor(private val combinations: Map<Long, InsuranceCombination>, private val fees: List<AccidentFeeItem>) {
+class AccidentFees private constructor(val combinations: Map<Long, InsuranceCombination>, private val fees: List<AccidentFeeItem>) {
     private fun systemOf(unit: CalculationUnit) = combinations.getValue(unit.insuranceCombinationId).let(AccidentSystem::of)
 
     /** BR-302：健康保険の項目を、代わりに算定する項目に置き換える。労災でも自賠責でもなくなれば、元に戻す */
@@ -50,6 +57,25 @@ class AccidentFees private constructor(private val combinations: Map<Long, Insur
         val price = fee?.value?.takeIf { fee.valueType == AccidentFeeItemValueType.金額 } ?: item.mealFeeId?.let { masters.meals.getValue(it).amount }
         return item.copy(accidentFeeItemId = fee?.id, unitPrice = price)
     }
+
+    /** 自賠責の分に明細書の欄を付け、それ以外からは消す。職員が選び直した欄は変えない（BR-308） */
+    fun assignColumns(units: List<UnitWithItems>, masters: ItemMasters, date: LocalDate): List<UnitWithItems> {
+        val columns = if (units.any { systemOf(it.unit) == AccidentSystem.自賠責 }) StatementColumns.on(date) else null
+        return units.map { target ->
+            val isLiability = systemOf(target.unit) == AccidentSystem.自賠責
+            target.copy(items = target.items.map { item ->
+                val new = when {
+                    !isLiability -> item.copy(statementColumn = null, isColumnManual = null)
+                    item.isColumnManual == true && item.statementColumn in StatementColumns.allowedFor(item, masters) -> item
+                    else -> item.copy(statementColumn = columns!!.of(item, masters), isColumnManual = null)
+                }
+                if (new != item) CalculationItemTable.overwrite(new)
+                new
+            })
+        }
+    }
+
+    fun usesLiability(units: List<UnitWithItems>) = units.any { systemOf(it.unit) == AccidentSystem.自賠責 }
 
     /** 制度に合わない項目と、日数や回数の上限を超えた項目 */
     fun problems(units: List<UnitWithItems>, masters: ItemMasters, date: LocalDate): List<Problem> = buildList {
@@ -70,16 +96,23 @@ class AccidentFees private constructor(private val combinations: Map<Long, Insur
         }
     }
 
-    private class Counted(val accident: Long?, val code: String, val date: LocalDate, val times: Int)
+    private class Counted(val accident: Pair<AccidentSystem, Long>?, val code: String, val date: LocalDate, val times: Int)
 
-    private fun accidentOf(unit: CalculationUnit): Long? = accidentOf(combinations.getValue(unit.insuranceCombinationId))
-    private fun accidentOf(combination: InsuranceCombination): Long? = combination.patientAccidentInsuranceId
+    private fun accidentOf(unit: CalculationUnit): Pair<AccidentSystem, Long>? = accidentOf(combinations.getValue(unit.insuranceCombinationId))
+    private fun accidentOf(combination: InsuranceCombination): Pair<AccidentSystem, Long>? = when (AccidentSystem.of(combination)) {
+        AccidentSystem.労災 -> AccidentSystem.労災 to combination.patientAccidentInsuranceId!!
+        AccidentSystem.自賠責 -> AccidentSystem.自賠責 to combination.patientTrafficAccidentId!!
+        null -> null
+    }
 
     /** 同じ労災か事故で、この日までに算定した回数 */
-    private fun countsUntil(codes: Set<String>, accidents: Set<Long?>, date: LocalDate): List<Counted> {
+    private fun countsUntil(codes: Set<String>, accidents: Set<Pair<AccidentSystem, Long>?>, date: LocalDate): List<Counted> {
+        fun idsOf(system: AccidentSystem) = accidents.filterNotNull().filter { it.first == system }.map { it.second }
+        fun isSameAccident() = (InsuranceCombinationTable.patientAccidentInsuranceId inList idsOf(AccidentSystem.労災)) or
+            ((InsuranceCombinationTable.patientTrafficAccidentId inList idsOf(AccidentSystem.自賠責)) and AccidentSystem.isAccident())
         val units = CalculationItemTable.innerJoin(AccidentFeeItemTable, { accidentFeeItemId }, { id }).innerJoin(CalculationUnitTable, { CalculationItemTable.calculationUnitId }, { id })
             .innerJoin(InsuranceCombinationTable, { CalculationUnitTable.insuranceCombinationId }, { id })
-        fun isCounted() = (AccidentFeeItemTable.code inList codes) and (InsuranceCombinationTable.patientAccidentInsuranceId inList accidents.filterNotNull()) and (CalculationUnitTable.claimType neq CalculationUnitClaimType.算定しない)
+        fun isCounted() = (AccidentFeeItemTable.code inList codes) and isSameAccident() and (CalculationUnitTable.claimType neq CalculationUnitClaimType.算定しない)
         val outpatient = units.innerJoin(SessionAccountingTable, { CalculationUnitTable.sessionAccountingId }, { id }).innerJoin(SessionTable, { SessionAccountingTable.sessionId }, { id }).selectAll().where { isCounted() }
             .map { Counted(accidentOf(InsuranceCombinationTable.read(it)), it[AccidentFeeItemTable.code], it[SessionTable.scheduledAt].toJstDate(), it[CalculationItemTable.quantity].toInt() * it[CalculationUnitTable.times]) }
         val inpatient = units.innerJoin(CalculationDailyCountTable, { CalculationUnitTable.id }, { calculationUnitId }).selectAll().where { isCounted() }
@@ -91,7 +124,7 @@ class AccidentFees private constructor(private val combinations: Map<Long, Insur
         /** 労災と自賠責の算定単位があるか、置き換えた項目が残っているときだけ使う */
         fun of(units: List<UnitWithItems>, date: LocalDate): AccidentFees? {
             val combinations = InsuranceCombinationTable.listByIds(units.map { it.unit.insuranceCombinationId }.toSet())
-            if (combinations.values.none { AccidentSystem.of(it) != null } && units.flatMap { it.items }.none { it.accidentFeeItemId != null }) return null
+            if (combinations.values.none { AccidentSystem.of(it) != null } && units.flatMap { it.items }.none { it.accidentFeeItemId != null || it.statementColumn != null }) return null
             val fees = AccidentFeeItemTable.list { isValidOn(AccidentFeeItemTable.validFrom, AccidentFeeItemTable.validTo, date) and AccidentFeeItemTable.replacesSectionCode.isNotNull() }
             return AccidentFees(combinations, fees)
         }

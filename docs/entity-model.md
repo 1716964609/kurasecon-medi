@@ -2837,6 +2837,7 @@ Rp の中の薬品または器材。
 | points | 1 回の点数。減算ではマイナスになる ※ | Integer | 10 | Not Null |
 | accident_site | 労災の処置、手術、リハビリに倍率を掛ける部位（BR-214）。対象でなければ空 ※ | String | 10 | Optional, Values: 四肢, 手 |
 | fee_amount | 労災と自賠責の、金額の項目の 1 回の額。食事は含まない（BR-301、自賠責） ※ | Decimal | 12,2 | Not Null, Min: 0 |
+| medicine_points | 自賠責の、薬剤等の欄に入る 1 回の点数。points に含む（BR-322） ※ | Integer | 10 | Not Null, Min: 0 |
 
 #### Constraints
 

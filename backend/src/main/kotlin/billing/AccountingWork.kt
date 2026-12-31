@@ -3,14 +3,18 @@ package com.sunlightjetrans.henrypoc.billing
 import com.sunlightjetrans.henrypoc.billing.AccountingProblemReportSeverity.`赤（確定できない）` as RED
 import com.sunlightjetrans.henrypoc.billing.AccountingProblemReportSeverity.`青（要確認）` as BLUE
 import com.sunlightjetrans.henrypoc.billing.AccountingProblemReportSeverity.`黄（請求に問題のおそれ）` as YELLOW
+import com.sunlightjetrans.henrypoc.karte.AccidentPaymentRouteMethod
 import com.sunlightjetrans.henrypoc.karte.ClinicalDocumentTypeTable
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombinations
 import com.sunlightjetrans.henrypoc.karte.DiseaseMasterTable
 import com.sunlightjetrans.henrypoc.karte.Diseases
+import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
+import com.sunlightjetrans.henrypoc.karte.InsuranceCombinations
 import com.sunlightjetrans.henrypoc.karte.Patient
 import com.sunlightjetrans.henrypoc.karte.PatientDisease
 import com.sunlightjetrans.henrypoc.karte.PatientDiseaseScope
 import com.sunlightjetrans.henrypoc.karte.PatientDiseaseStatus
+import com.sunlightjetrans.henrypoc.karte.TrafficAccidents
+import com.sunlightjetrans.henrypoc.karte.period
 import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
 import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterPointType
 import com.sunlightjetrans.henrypoc.order.Order
@@ -160,7 +164,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         val masters = ItemMasters.of(before.flatMap { it.items })
         val present = presentIn(before, masters)
         val bundles = engine.bundles(present)
-        val bundled = before.map { target ->
+        val judged = before.map { target ->
             target.copy(
                 items = target.items.map { item ->
                     val bundle = if (target.unit.claimType == CalculationUnitClaimType.常に出来高) null else otherBundle(target, item, masters) ?: bundles[masters.procedureOf(item)?.code]
@@ -168,10 +172,13 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
                 },
             )
         }
+        val bundled = fees?.assignColumns(judged, masters, date) ?: judged
         val calculator = PointCalculator(masters, engine.adjustments(present), SpecialPrices.of(before.flatMap { it.items }, masters.medicines, date), AccidentRates.of(before.map { it.unit }, dayNumber))
         val points = calculator.pointsOf(bundled)
+        val medicinePoints = if (fees?.usesLiability(bundled) == true) calculator.pointsOf(bundled) { it.statementColumn == StatementColumn.薬剤等 } else emptyMap()
         val units = bundled.map { target ->
-            val unit = target.unit.copy(points = points.getValue(target.unit.id), isAutoCalculated = target.items.isNotEmpty() && target.items.all { it.origin == CalculationItemOrigin.自動 }, feeAmount = AccidentFees.yenOf(target.items.filter { calculator.isCounted(target.unit, it) }).setScale(2))
+            val unit = target.unit.copy(points = points.getValue(target.unit.id), isAutoCalculated = target.items.isNotEmpty() && target.items.all { it.origin == CalculationItemOrigin.自動 }, feeAmount = AccidentFees.yenOf(target.items.filter { calculator.isCounted(target.unit, it) }).setScale(2),
+                medicinePoints = medicinePoints[target.unit.id] ?: 0)
             if (unit != target.unit) CalculationUnitTable.overwrite(unit)
             target.copy(unit = unit)
         }
@@ -192,6 +199,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         val items = calculated.units.flatMap { it.items }
         addAll(masterProblems(items, masters))
         calculated.fees?.let { addAll(it.problems(calculated.units, masters, date)) }
+        addAll(accidentProblems(calculated))
         val unconsented = items.filter { it.unitPrice == null }.mapNotNull { it.nonInsuredServiceId }.map(masters.services::getValue).filter { it.needsConsent }.distinct()
         if (unconsented.isNotEmpty()) {
             val consented = UninsuredConsents.collectibleOn(patient.id, date).map { it.nonInsuredServiceId }
@@ -205,6 +213,31 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         val suggested = catalog.proceduresOn(calculated.engine.suggestions(calculated.present).map { it.code }, date).values
         suggested.filter(::allowsAutomatic).forEach { add(BLUE to "算定漏れのおそれ：「${it.name}」の条件を満たしています") }
         items.filter { it.origin == CalculationItemOrigin.手動 && it.commentMasterId == null }.map(masters::nameOf).distinct().forEach { add(BLUE to "「$it」は会計で追加した項目です。診療録に記載があるか確かめてください（BR-149）") }
+    }
+
+    /** 支払方法が未定、計算基準がない、事故の分か決められない（BR-320、UC-082 手順 2） */
+    private fun accidentProblems(calculated: Calculated): List<Problem> = buildList {
+        val masters = calculated.masters
+        val combinations = calculated.fees?.combinations.orEmpty()
+        val liability = combinations.values.filter { AccidentSystem.of(it) == AccidentSystem.自賠責 }
+        if (liability.isNotEmpty()) {
+            val routes = TrafficAccidents.routesOf(liability.map { it.patientTrafficAccidentId!! }.toSet())
+            for (combination in liability) {
+                val route = routes[combination.patientTrafficAccidentId!!].orEmpty().firstOrNull { date in it.period }
+                if (route?.method == AccidentPaymentRouteMethod.確認中) add(RED to "「${combination.name}」の支払方法が決まっていません。だれが払うかを決めてから確定してください（BR-320）")
+            }
+            if (AutoLiabilityStandards.on(date) == null) add(RED to "診療日に使う自賠責の計算基準が登録されていないので、金額を計算できません（BR-305）")
+        }
+        val treated = TrafficAccidents.of(patient.id).filter { it.firstVisitOn <= date && (it.endedOn == null || date <= it.endedOn) }
+        if (treated.isEmpty()) return@buildList
+        // 職員が手で足した項目と、オーダーで保険組合せを選んだものは、もう決まっている
+        val units = calculated.units.filter { target ->
+            target.unit.categoryCode != Categories.NON_INSURED && !target.isCommentOnly && target.items.any { it.origin != CalculationItemOrigin.手動 } && combinations[target.unit.insuranceCombinationId]?.patientTrafficAccidentId == null
+        }
+        val accidentCombinations = if (units.isEmpty()) emptySet() else InsuranceCombinationTable.listByIds(units.map { it.unit.insuranceCombinationId }.toSet()).values.filter { it.patientTrafficAccidentId != null }.map { it.id }.toSet()
+        val chosen = InpatientCostConflicts.combinationsOf(units.mapNotNull { it.unit.costInvocationId })
+        val names = units.filter { it.unit.insuranceCombinationId !in accidentCombinations && it.unit.costInvocationId !in chosen }.flatMap { it.items }.filter { it.commentMasterId == null }.map(masters::nameOf).distinct()
+        if (names.isNotEmpty()) add(BLUE to "交通事故（${treated.joinToString("、") { "${it.accidentDate}" }}）の治療中です。事故の分かを確かめてください：${names.joinToString("、")}")
     }
 
     private fun masterProblems(items: List<CalculationItem>, masters: ItemMasters): List<Problem> {

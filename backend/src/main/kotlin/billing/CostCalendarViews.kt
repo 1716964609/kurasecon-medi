@@ -29,7 +29,7 @@ data class InpatientCostConflict(
 
 object InpatientCostConflicts {
     /** 取り込みの記録から、入院のオーダーへ */
-    private fun ordersOf(invocations: List<CostInvocation>): Map<Long, Order> {
+    private fun ordersOf(invocations: List<CostInvocation>, includesOutpatient: Boolean = false): Map<Long, Order> {
         val records = invocations.filter { it.sourceKind == CostInvocationSourceKind.実施記録 }
         val orderOfRecord = AdministrationRecordTable.innerJoin(TaskTable, { taskId }, { id }).selectAll().where { AdministrationRecordTable.id inList records.map { it.sourceId } }
             .associate { it[AdministrationRecordTable.id] to it[TaskTable.orderId] }
@@ -41,8 +41,12 @@ object InpatientCostConflicts {
             }?.let { invocation.id to it }
         }.toMap()
         val orders = OrderTable.listByIds(ids.values)
-        return ids.mapValues { orders.getValue(it.value) }.filterValues { it.hospitalizationId != null }
+        return ids.mapValues { orders.getValue(it.value) }.filterValues { includesOutpatient || it.hospitalizationId != null }
     }
+
+    /** 取り込みの記録のうち、オーダーで保険組合せを選んでいるもの */
+    fun combinationsOf(invocationIds: Collection<Long>): Set<Long> =
+        ordersOf(CostInvocationTable.listByIds(invocationIds.toSet()).values.toList(), includesOutpatient = true).filterValues { it.insuranceCombinationId != null }.keys
 
     fun orderIdsOf(invocations: List<CostInvocation>): Map<Long, Long> = ordersOf(invocations).mapValues { it.value.id }
 
