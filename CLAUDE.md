@@ -7,6 +7,7 @@
 - 正は `docs/`。vision、requirements、entity-model、use-cases、traceability がある。
 - 自賠責（交通事故の診療費、UC-078～089、BR-301～368）は、`docs/kurasecon-medi-jibaiseki-v1.0.md` を正とする。UC の状態も、この文書の中で変える。
 - 算定ナビ（診察と病棟に出す算定の手がかり、UC-090～095、BR-401～433）は、`docs/kurasecon-medi-santei-navi-v1.0.md` を正とする。UC の状態も、この文書の中で変える。
+- 外国人患者の受入れ（氏名と言語、海外の薬、説明の記録、費用の見込み、UC-099～104、BR-454～484）は、`docs/kurasecon-medi-gaikokujin-v1.0.md` を正とする。UC の状態も、この文書の中で変える。
 - サーバーで動かすこと（AWS、リリース、バックアップ、計測）は、`docs/kurasecon-medi-infrastructure-plan-v1.0.md` を正とする。
 - 実装はユースケース（UC）単位で行う。着手前に、その UC と、対応する要求、使うエンティティを読む。
 - 仕様にないことは推測で実装せず、質問する。
