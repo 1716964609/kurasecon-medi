@@ -456,6 +456,8 @@ object OutpatientAccountings {
 
         private fun engine(views: List<OrderView>) = RuleEngine(catalog, date, patient.id, accounting.id, patient.birthDate?.let { Ages.yearsOn(it, date) }, factsOf(views), records)
 
+        override fun currentEngine() = engine(importedViews())
+
         /** 自動で付けた項目（★）を付け直す */
         fun refreshAutomatic() = refreshAutomatic { engine(importedViews()) }
 

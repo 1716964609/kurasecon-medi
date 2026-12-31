@@ -355,6 +355,8 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
 
     private fun engine(): RuleEngine = RuleEngine(catalog, date, patient.id, NO_ACCOUNTING, patient.birthDate?.let { Ages.yearsOn(it, date) }, facts(), records)
 
+    override fun currentEngine() = engine()
+
     private fun documents() = ClinicalDocumentTable.list {
         (ClinicalDocumentTable.hospitalizationId eq stay.id) and (ClinicalDocumentTable.status eq ClinicalDocumentStatus.承認済) and (ClinicalDocumentTable.performedAt greaterEq date.atJst()) and
             (ClinicalDocumentTable.performedAt less date.plusDays(1).atJst())

@@ -46,9 +46,12 @@ object CalculationHints {
     fun view(hints: List<CalculationHint>): List<CalculationHintView> {
         val patients = PatientTable.listByIds(hints.map { it.patientId })
         val names = ItemNames.of(hints.mapNotNull { it.procedureCode })
+        // 医薬品の自院の手がかりは、項目のコードを持たない
+        val medicines = InstitutionHintRuleTable.listByIds(hints.filter { it.procedureCode == null }.mapNotNull { it.institutionHintRuleId }.toSet()).mapNotNull { (id, rule) -> rule.medicineCode?.let { id to it } }.toMap()
+        val medicineNames = InstitutionHintRules.medicineNames(medicines.values)
         val staff = StaffTable.listByIds(hints.mapNotNull { it.answeredBy })
         val actor = actor()
-        return hints.sortedWith(ORDER).map { CalculationHintView(it, it.procedureCode?.let(names::get), patients.getValue(it.patientId), it.answeredBy?.let { id -> staff.getValue(id).name }, canAnswer(it, actor)) }
+        return hints.sortedWith(ORDER).map { CalculationHintView(it, it.procedureCode?.let(names::get) ?: it.institutionHintRuleId?.let(medicines::get)?.let(medicineNames::get), patients.getValue(it.patientId), it.answeredBy?.let { id -> staff.getValue(id).name }, canAnswer(it, actor)) }
     }
 
     /** いま足りないもの（[found]）に合わせて、[old] の状態を変え、新しいものを足す（BR-409、A6） */

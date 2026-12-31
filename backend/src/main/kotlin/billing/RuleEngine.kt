@@ -77,6 +77,12 @@ class RuleEngine(
     private fun diseaseFinding(rule: Rule, target: CountedProcedure) =
         finding(rule, target.code, DISEASE, "この${if (target.categoryCode.startsWith(EXAMINATION)) "検査" else "項目"}に対応する傷病名が登録されていません。診断したものがあれば登録してください")
 
+    /** 自院の手がかりの条件を、すべて満たすか（UC-094）。[code] は診療行為のコードで、医薬品なら null */
+    fun meets(requirement: RuleRequirement, code: String?, present: Collection<CountedProcedure>): Boolean {
+        val known = if (code == null) facts + mapOf("実施" to facts["実施"].orEmpty() + present.map { it.code }) else factsOf(code, present, PastCalculations.of(patientId, setOf(code), date, accountingId))
+        return requirement.unmet(known).isEmpty()
+    }
+
     /** 入院料を決める評価の不足（UC-091 手順 1）。根拠は、[lacking] だけが足りない入院料のルール。どの入院料になるかは決まっていないので、項目は示さない */
     fun evaluationFinding(lacking: List<String>): Finding? {
         if (records == null) return null

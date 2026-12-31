@@ -19,6 +19,7 @@ import com.sunlightjetrans.kurasecon.medi.billing.ClaimScene
 import com.sunlightjetrans.kurasecon.medi.billing.DPC
 import com.sunlightjetrans.kurasecon.medi.billing.DpcScene
 import com.sunlightjetrans.kurasecon.medi.billing.HINT
+import com.sunlightjetrans.kurasecon.medi.billing.HINT_RULE
 import com.sunlightjetrans.kurasecon.medi.billing.HintScene
 import com.sunlightjetrans.kurasecon.medi.billing.INQUIRY
 import com.sunlightjetrans.kurasecon.medi.billing.INSURER_CLAIM
@@ -26,6 +27,7 @@ import com.sunlightjetrans.kurasecon.medi.billing.INSURER_PAYMENT
 import com.sunlightjetrans.kurasecon.medi.billing.InpatientHintScene
 import com.sunlightjetrans.kurasecon.medi.billing.InpatientScene
 import com.sunlightjetrans.kurasecon.medi.billing.InquiryScene
+import com.sunlightjetrans.kurasecon.medi.billing.InstitutionHintScene
 import com.sunlightjetrans.kurasecon.medi.billing.LiabilityScene
 import com.sunlightjetrans.kurasecon.medi.billing.NOTICE
 import com.sunlightjetrans.kurasecon.medi.billing.NoticeScene
@@ -1322,6 +1324,14 @@ class QueryCountTest : KuraseconTest() {
         val receipts = claims.receipts().map { it["receipt"].recordId }
         assertConstant(clerk.reading("claimWithdrawals", select = "request { id } receipt { id } patient { name } claimMonth payer")) {
             clerk.mutate("createClaimWithdrawal", "receiptId" to receipts[it - 1], "reason" to "架空の理由", select = "id")
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-094 自院の手がかりの一覧の SQL は、件数が増えても増えない`(): Unit = with(InstitutionHintScene(this)) {
+        assertConstant(clerk.reading("institutionHintRules", select = HINT_RULE)) { i ->
+            activate(save("procedureCode" to "$i").ruleId())
+            activate(save("procedureCode" to null, "medicineCode" to "$i").ruleId())
         }
     }
 

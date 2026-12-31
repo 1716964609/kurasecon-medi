@@ -912,6 +912,8 @@ type CalculationHint {
   "入院"
   hospitalizationId: Long
   id: Long!
+  "根拠の自院の手がかり（UC-094）"
+  institutionHintRuleId: Long
   "種類（BR-402）"
   kind: CalculationHintKind!
   "続いているときの、最後の日（UC-091 A3）"
@@ -2089,6 +2091,14 @@ type HeardVitalView {
   value: String!
 }
 
+"手がかりが出る会計の例"
+type HintExample {
+  hospitalizationId: Long
+  patient: Patient!
+  serviceDate: Date!
+  sessionId: Long
+}
+
 type Home {
   medicalInstitution: MedicalInstitution!
   permissions: [StaffPermissionPermission!]!
@@ -2431,6 +2441,81 @@ type InpatientRecordView {
   author: Staff!
   record: ClinicalDocument!
   type: ClinicalDocumentType!
+}
+
+"減点または返戻から作った、自院だけの手がかり。知らせるだけで、算定には使わない（BR-425）。"
+type InstitutionHintRule {
+  "内容を確かめた医師"
+  checkedBy: Long
+  id: Long!
+  "医療機関"
+  medicalInstitutionId: Long!
+  "対象の医薬品のコード"
+  medicineCode: String
+  "知らせる文（BR-426）"
+  message: String!
+  "対象の診療行為のコード"
+  procedureCode: String
+  "登録した日時"
+  registeredAt: DateTime!
+  "登録した職員"
+  registeredBy: Long!
+  "知らせる条件。算定ルールと同じ「名前=値」で書き、すべてを満たすときに知らせる"
+  requirement: String!
+  "知らせる職種"
+  responsibleRole: ResponsibleRole!
+  "元になった返戻の理由"
+  returnReasonId: Long
+  "元になった減点"
+  reviewAdjustmentId: Long
+  "状態"
+  status: InstitutionHintRuleStatus!
+  "止めた理由"
+  stopReason: String
+  "止めた日。この日までは示す"
+  stoppedOn: Date
+  "知らせ始める日"
+  validFrom: Date
+}
+
+"減点または返戻から作った下書き（UC-094 手順 2）。保存はしていない。requirement は職員が書く"
+type InstitutionHintRuleDraft {
+  itemName: String
+  medicineCode: String
+  message: String!
+  "A1：同じ項目の算定ルール"
+  nationalRules: [CalculationRule!]!
+  origin: String!
+  "この 1 年に、同じ項目と理由で減点または返戻された件数"
+  pastCount: Int!
+  "この 1 年に減点された点数。返戻では 0"
+  pastPoints: Int!
+  procedureCode: String
+  requirement: String!
+  responsibleRole: ResponsibleRole!
+}
+
+"この 3 か月の会計に当てはめた結果（UC-094 手順 4）。外来は受診ごと、入院は 1 か月のカレンダーごとに 1 件とし、新しい順に 200 件までを調べる"
+type InstitutionHintRuleTrial {
+  examples: [HintExample!]!
+  "元の減点または返戻の会計にも当てはまるか（A3）"
+  includesOriginal: Boolean!
+  "半分以上に出る（A2）"
+  isTooMany: Boolean!
+  "手がかりが出る件数"
+  matched: Int!
+  "その項目を算定した会計のうち、調べた件数"
+  total: Int!
+}
+
+"自院の手がかりの 1 件を、画面に示す形にしたもの"
+type InstitutionHintRuleView {
+  checkedByName: String
+  itemName: String
+  "元になった減点または返戻"
+  origin: String!
+  registeredByName: String!
+  rule: InstitutionHintRule!
 }
 
 "保険組合せごとの点数と自己負担額"
@@ -3315,6 +3400,8 @@ type Mutation {
   acceptOrders(ids: [Long!]!): [OrderView!]!
   "UC-002：最初のワンタイムパスワードを確かめ、アカウントを有効にする"
   activateAccount(email: String!, otp: String!): Boolean!
+  "UC-094 手順 5：内容を確かめた医師と、知らせ始める日を入れて、「有効」にする（BR-426）"
+  activateInstitutionHintRule(checkedBy: Long!, id: Long!, validFrom: Date!): InstitutionHintRuleView!
   "UC-080 手順 5：事故に保険会社を足す。一つの事故に複数あってよい"
   addAccidentInsurer(accidentId: Long!, input: AccidentInsurerInput!): TrafficAccidentView!
   "UC-058 手順 5：算定単位に項目を足す"
@@ -3947,6 +4034,8 @@ type Mutation {
   saveCeilingAmount(id: Long, input: CeilingAmountInput!, patientId: Long!): PatientCeilingAmountApplication!
   "UC-056 BR-145：POST /files で送った届出書と添付資料の写しを、届出に付ける"
   saveFacilityFilingCopy(id: Long!, storageKey: String!): FacilityStandard!
+  "UC-094 手順 3：下書きを保存する。id を渡すと、下書きを直す"
+  saveInstitutionHintRule(id: Long, input: InstitutionHintRuleInput!): InstitutionHintRuleView!
   "UC-030：1 人の患者の数値と評価を記録する"
   saveMeasurement(input: MeasurementInput!, patientId: Long!): MeasurementView!
   "UC-027：今日の診療録を保存する。職員が保存したものは「未承認」になり、担当医に確認の依頼が届く（A4）"
@@ -4001,6 +4090,8 @@ type Mutation {
   startInpatientInvoiceBatch(costCalendarIds: [Long!]!): InvoiceBatchView!
   "UC-067 A2：選んだ請求の、残りの全額を領収する。支払方法を省けば、入院の初期値。進み具合は invoiceBatch で見る"
   startInpatientPaymentBatch(invoiceIds: [Long!]!, paidAt: DateTime, paymentMethodId: Long): InvoiceBatchView!
+  "UC-094 A4：「停止」にする。翌日から示さない"
+  stopInstitutionHintRule(id: Long!, reason: String!): InstitutionHintRuleView!
   "UC-066 A3：一括処理を中断する。処理が済んだ分は残る"
   stopInvoiceBatch(id: Long!): InvoiceBatchView!
   "UC-069 手順 4：請求ファイルを、オンライン請求システム（シミュレーター）に提出する"
@@ -5794,6 +5885,10 @@ type Query {
   inpatientRecords(clinicalDocumentTypeIds: [Long!], hospitalizationId: Long!, includesDeleted: Boolean): [InpatientRecordView!]!
   "UC-023：病棟の一覧。いま入院している患者"
   inpatients(wardId: Long): [HospitalizationView!]!
+  "UC-094 手順 1・2：減点または返戻の 1 件から、下書きを作る。保存はしない"
+  institutionHintRuleDraft(returnReasonId: Long, reviewAdjustmentId: Long): InstitutionHintRuleDraft!
+  "UC-094：自院の手がかり。有効、下書き、停止の順"
+  institutionHintRules: [InstitutionHintRuleView!]!
   "UC-019：その日（省けば今日）の会計で選べる保険組合せ"
   insuranceCombinations(on: Date, patientId: Long!): [InsuranceCombination!]!
   "UC-017 BR-033：保険証などを確認した記録。新しい順に、最大で 100 件"
@@ -6054,6 +6149,8 @@ type Query {
   trafficAccidentList(limit: Int, methods: [AccidentPaymentRouteMethod!], onlyWithTasks: Boolean, status: PatientTrafficAccidentStatus): TrafficAccidentList!
   "UC-044：血液型の確定と、同意書の保存を確かめる"
   transfusionReadiness(patientId: Long!): TransfusionReadiness!
+  "UC-094 手順 4：この 3 か月の会計に当てはめる。保存はしない"
+  tryInstitutionHintRule(input: InstitutionHintRuleInput!): InstitutionHintRuleTrial!
   "UC-093 手順 4・5：試すための文章の、どこに語句があるか。保存はしない"
   tryRecordKeywords(keywords: String!, text: String!): KeywordTrial!
   "UC-057 手順 2：患者から徴収できるかを検査し、説明する内容を返す"
@@ -8018,6 +8115,9 @@ scalar ImagingOrderDetailLaterality
 "次のどれか：未作成、退院請求の対象、定期請求の対象、作成済み、作成後に変更あり"
 scalar InpatientBillingState
 
+"次のどれか：下書き、有効、停止"
+scalar InstitutionHintRuleStatus
+
 "次のどれか：手動、マイナンバーカード、保険証番号、データ移行"
 scalar InsuranceConfirmationMethod
 
@@ -9118,6 +9218,19 @@ input InpatientRecordInput {
   format: ClinicalDocumentFormat
   "実施日時。空なら、いま"
   performedAt: DateTime
+}
+
+"自院の手がかりの内容。減点と返戻の理由は、どちらか一つ。診療行為と医薬品も、どちらか一つ"
+input InstitutionHintRuleInput {
+  medicineCode: String
+  "起きたことと理由だけを書く。患者の名前や番号は書かない（BR-426）"
+  message: String!
+  procedureCode: String
+  "知らせる条件。算定ルールと同じ「名前=値」を 1 行に一つ書き、すべてを満たすときに知らせる（例：病名!=架空の貧血）"
+  requirement: String!
+  responsibleRole: ResponsibleRole!
+  returnReasonId: Long
+  reviewAdjustmentId: Long
 }
 
 "新しい保険の内容。省いたものは、通知の候補と、請求したときの保険から補う"

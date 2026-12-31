@@ -233,13 +233,44 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             judgement.notes.forEach { add(BLUE to "「$name」：$it") }
             notDone[code]?.let { add(Problem(YELLOW, "「$name」：${answererOf(it)}が『行っていない』と答えました（BR-431）", hintKey = it.hintKey)) }
         }
+        if (usesHints) addAll(institutionProblems(calculated, InstitutionHintRules.effectiveOn(date, claimed + claimedMedicines(calculated))))
         addAll(omissionProblems(calculated))
         items.filter { it.origin == CalculationItemOrigin.手動 && it.commentMasterId == null }.map(masters::nameOf).distinct().forEach { add(BLUE to "「$it」は会計で追加した項目です。診療録に記載があるか確かめてください（BR-149）") }
     }
 
     /** 手がかりを出してよい項目。包括されるものと、労災と自賠責の分は出さない（BR-412） */
-    private fun claimedCodes(calculated: Calculated): Set<String> = calculated.units.filter { !isAccident(calculated, it.unit.insuranceCombinationId) }
-        .flatMap { target -> target.items.filter { PointCalculator.isCounted(target.unit, it) }.mapNotNull { calculated.masters.procedureOf(it)?.code } }.toSet()
+    private fun claimedItems(calculated: Calculated): List<CalculationItem> =
+        calculated.units.filter { !isAccident(calculated, it.unit.insuranceCombinationId) }.flatMap { target -> target.items.filter { PointCalculator.isCounted(target.unit, it) } }
+
+    private fun claimedCodes(calculated: Calculated): Set<String> = claimedItems(calculated).mapNotNull { calculated.masters.procedureOf(it)?.code }.toSet()
+    private fun claimedMedicines(calculated: Calculated): Set<String> = claimedItems(calculated).mapNotNull { it.medicineMasterId?.let(calculated.masters.medicines::getValue)?.code }.toSet()
+
+    /** 自院の手がかり（UC-094）。知らせるだけで、自動算定にも、赤の問題にも使わない（BR-425） */
+    private fun institutionProblems(calculated: Calculated, rules: List<InstitutionHintRule>): List<Problem> {
+        val told = toldRules(calculated, rules)
+        val sources = InstitutionHintRules.sourcesOf(told)
+        val medicines = calculated.masters.medicines.values.associate { it.code to it.name }
+        return told.map { rule ->
+            val name = calculated.present.firstOrNull { it.code == rule.procedureCode }?.name ?: medicines[rule.medicineCode]
+            Problem(YELLOW, "「$name」：${rule.message}（自院の手がかり）", Finding(CalculationHintKind.請求できないおそれ, rule.procedureCode, "自院:${rule.id}", rule.message, sources.getValue(rule.id), rule.responsibleRole, institutionRuleId = rule.id))
+        }
+    }
+
+    private fun toldRules(calculated: Calculated, rules: List<InstitutionHintRule>): List<InstitutionHintRule> {
+        if (rules.isEmpty()) return emptyList()
+        val (procedures, medicines) = claimedCodes(calculated) to claimedMedicines(calculated)
+        return rules.filter { rule -> (rule.procedureCode in procedures || rule.medicineCode in medicines) && calculated.engine.meets(RuleRequirement.parse(rule.requirement), rule.procedureCode, calculated.present) }
+    }
+
+    /** いまの会計に当てはめると、[rule] の手がかりが出るか。何も書き込まない（UC-094 手順 4） */
+    fun isTold(rule: InstitutionHintRule): Boolean {
+        val stored = units()
+        val masters = ItemMasters.of(stored.flatMap { it.items })
+        return toldRules(Calculated(stored, masters, presentIn(stored, masters), currentEngine(), AccidentFees.of(stored, date)), listOf(rule)).isNotEmpty()
+    }
+
+    /** いまの記録とオーダーから求めた事実で、ルールを調べる */
+    protected abstract fun currentEngine(): RuleEngine
 
     private fun isAccident(calculated: Calculated, combinationId: Long) = calculated.fees?.combinations?.get(combinationId)?.let(AccidentSystem::of) != null
 

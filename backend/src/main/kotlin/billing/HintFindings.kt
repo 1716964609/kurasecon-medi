@@ -20,7 +20,7 @@ object HintStart {
  */
 data class Finding(
     val kind: CalculationHintKind, val procedureCode: String?, val condition: String, val message: String, val source: String,
-    val role: ResponsibleRole = ResponsibleRole.医師, val ruleId: Long? = null, val requirementId: Long? = null,
+    val role: ResponsibleRole = ResponsibleRole.医師, val ruleId: Long? = null, val requirementId: Long? = null, val institutionRuleId: Long? = null,
 ) {
     /** 問題の報告と手がかりをつなぐ文字列（BR-409、6.1 の 5） */
     val key: String = "$kind|${procedureCode.orEmpty()}|$condition".let { if (it.length <= MAX_KEY) it else it.take(MAX_KEY - HASH) + digest(it) }

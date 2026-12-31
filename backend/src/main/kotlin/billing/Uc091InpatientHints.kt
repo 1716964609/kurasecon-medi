@@ -32,8 +32,8 @@ object InpatientHints {
     /** 退院してから、一覧に出す日数。前の月の締めまでを含む */
     private const val SHOWN_DAYS = 62L
 
-    /** 手順 1：病棟で補えるものだけ。回数や施設基準の問題は、会計の問題の報告にだけ示す */
-    private fun isForWard(finding: Finding) = finding.kind == CalculationHintKind.記録の不足 || finding.condition in setOf(RuleEngine.DISEASE, RuleEngine.EVALUATION)
+    /** 手順 1：病棟で補えるものと、自院の手がかりだけ。回数や施設基準の問題は、会計の問題の報告にだけ示す */
+    private fun isForWard(finding: Finding) = finding.kind == CalculationHintKind.記録の不足 || finding.condition in setOf(RuleEngine.DISEASE, RuleEngine.EVALUATION) || finding.institutionRuleId != null
 
     private fun of(stayId: Long) = CalculationHintTable.list { CalculationHintTable.hospitalizationId eq stayId }
     private val CalculationHint.lastDate get() = lastServiceDate ?: serviceDate
@@ -58,7 +58,7 @@ object InpatientHints {
                 val finding = problem.finding!!
                 CalculationHint(
                     0, stay.patientId, null, stay.id, date, null, finding.key, finding.kind, problem.severity, finding.procedureCode, finding.ruleId, finding.requirementId,
-                    finding.message.take(AccountingWork.MAX_MESSAGE), finding.source, finding.role, CalculationHintStatus.表示中, shownAt = AppClock.now(),
+                    finding.message.take(AccountingWork.MAX_MESSAGE), finding.source, finding.role, CalculationHintStatus.表示中, shownAt = AppClock.now(), institutionHintRuleId = finding.institutionRuleId,
                 )
             },
         )

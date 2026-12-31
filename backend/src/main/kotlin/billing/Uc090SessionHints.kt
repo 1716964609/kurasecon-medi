@@ -60,7 +60,7 @@ object SessionHintTrials {
             CalculationHints.sync(hintsOf(session.id), problems) { problem, finding ->
                 CalculationHint(
                     0, session.patientId, session.id, null, date, null, finding.key, finding.kind, problem.severity, finding.procedureCode, finding.ruleId, finding.requirementId,
-                    finding.message.take(AccountingWork.MAX_MESSAGE), finding.source, finding.role, CalculationHintStatus.表示中, shownAt = AppClock.now(),
+                    finding.message.take(AccountingWork.MAX_MESSAGE), finding.source, finding.role, CalculationHintStatus.表示中, shownAt = AppClock.now(), institutionHintRuleId = finding.institutionRuleId,
                 )
             }
         }

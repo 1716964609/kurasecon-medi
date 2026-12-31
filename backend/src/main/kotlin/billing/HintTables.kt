@@ -93,6 +93,7 @@ data class CalculationHint(
     @GraphQLDescription("答えた日時") val answeredAt: OffsetDateTime? = null,
     @GraphQLDescription("初めて示した日時") val shownAt: OffsetDateTime,
     @GraphQLDescription("解消した日時") val resolvedAt: OffsetDateTime? = null,
+    @GraphQLDescription("根拠の自院の手がかり（UC-094）") val institutionHintRuleId: Long? = null,
 )
 
 object CalculationHintTable : RecordTable<CalculationHint>("calculation_hint", "手がかり") {
@@ -116,6 +117,7 @@ object CalculationHintTable : RecordTable<CalculationHint>("calculation_hint", "
     val answeredAt = timestampWithTimeZone("answered_at").nullable()
     val shownAt = timestampWithTimeZone("shown_at")
     val resolvedAt = timestampWithTimeZone("resolved_at").nullable()
+    val institutionHintRuleId = long("institution_hint_rule_id").nullable()
 
     override fun idOf(record: CalculationHint) = record.id
     override fun read(row: ResultRow) = CalculationHint(
@@ -140,6 +142,7 @@ object CalculationHintTable : RecordTable<CalculationHint>("calculation_hint", "
         row[answeredAt],
         row[shownAt],
         row[resolvedAt],
+        row[institutionHintRuleId],
     )
     override fun write(to: UpdateBuilder<*>, record: CalculationHint) {
         to[patientId] = record.patientId
@@ -162,5 +165,6 @@ object CalculationHintTable : RecordTable<CalculationHint>("calculation_hint", "
         to[answeredAt] = record.answeredAt
         to[shownAt] = record.shownAt
         to[resolvedAt] = record.resolvedAt
+        to[institutionHintRuleId] = record.institutionHintRuleId
     }
 }
