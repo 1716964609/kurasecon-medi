@@ -2547,6 +2547,21 @@ type InvoiceView {
   specialCharges: [PartialUninsuredCharge!]!
 }
 
+"語句が見つかった位置。start と end は、渡した文章の中の位置（end は含まない）"
+type KeywordMatch {
+  end: Int!
+  keyword: String!
+  start: Int!
+}
+
+"文章で語句を試した結果（UC-093 手順 4・5）"
+type KeywordTrial {
+  found: [KeywordMatch!]!
+  missing: [String!]!
+  "広すぎるおそれのある語句（A2）"
+  warnings: [String!]!
+}
+
 type LabTestContent {
   "費用を計算する項目。親項目があるものは、親項目だけになる（BR-099）"
   billedTests: [LabTestMaster!]!
@@ -3349,7 +3364,7 @@ type Mutation {
   confirmStartDate(facts: StartDateFactsInput, hospitalizationId: Long!): HospitalizationView!
   "UC-053：様式9 を確定する"
   confirmWardStaffing(wardId: Long!, yearMonth: String!): WardStaffingView!
-  "UC-005 A1：前の版のルールと、オーダーと診療行為の対応を、「準備中」の版に一括で複製する"
+  "UC-005 A1：前の版のルールと、オーダーと診療行為の対応を、「準備中」の版に一括で複製する。必要な記載も一緒に複製する（UC-093 A1）"
   copyCalculationRules(fromRevisionId: Long!, toRevisionId: Long!): RuleCopyResult!
   "UC-065 A3：前月の算定単位を選んで、同じ日に複製する"
   copyFromPreviousMonth(calculationUnitIds: [Long!]!, calendarId: Long!): CostCalendarView!
@@ -3733,6 +3748,8 @@ type Mutation {
   removePriorHospitalization(id: Long!): Boolean!
   "UC-068 A1：摘要欄のコメントを削除する"
   removeReceiptRemark(id: Long!): Boolean!
+  "UC-093：「準備中」の版の、必要な記載を削除する"
+  removeRecordRequirement(id: Long!): Boolean!
   "UC-012：記録テンプレートを削除する"
   removeRecordTemplate(id: Long!): Boolean!
   "UC-013：処方日を削除する"
@@ -3789,6 +3806,8 @@ type Mutation {
   saveOutpatientRecord(input: RecordInput!, sessionId: Long!): ClinicalDocument!
   "UC-015：POST /files で送ったファイルを、患者のファイルとして保存する"
   savePatientFile(input: PatientFileInput!, patientId: Long!, storageKey: String!): PatientFile!
+  "UC-093 手順 3・6：「準備中」の版のルールに、必要な記載を登録する。id を渡すと直す"
+  saveRecordRequirement(id: Long, input: RecordRequirementInput!): RecordRequirement!
   "UC-089 手順 5：医師が、後遺障害診断書の下書きを保存する。id に下書きを渡すと直し、確定した診断書を渡すと、新しい版の下書きを作る（A4）"
   saveResidualCertificate(accidentId: Long!, id: Long, input: ResidualCertificateInput!): ResidualCertificateView!
   "UC-030 A1：何人分もまとめて記録する。一つでも誤りがあれば、何も登録しない"
@@ -5808,6 +5827,8 @@ type Query {
   receiptSpecialNotes(patientId: Long!): [ReceiptSpecialNote!]!
   "UC-068 手順 1・2・6：請求年月のレセプトの一覧と、誤りの可能性があるもの"
   receipts(claimMonth: String!, payer: UkeFilePayer, scope: ReceiptScope): ReceiptList!
+  "UC-093 手順 2：版に登録された、必要な記載と、行ったことを示す語句"
+  recordRequirements(scoreTableRevisionId: Long!): [RecordRequirement!]!
   "UC-012：記録テンプレート"
   recordTemplates(clinicalDocumentTypeId: Long): [RecordTemplate!]!
   "UC-013：定期処方の締切ルールと、展開した処方日"
@@ -5876,6 +5897,8 @@ type Query {
   trafficAccidentList(limit: Int, methods: [AccidentPaymentRouteMethod!], onlyWithTasks: Boolean, status: PatientTrafficAccidentStatus): TrafficAccidentList!
   "UC-044：血液型の確定と、同意書の保存を確かめる"
   transfusionReadiness(patientId: Long!): TransfusionReadiness!
+  "UC-093 手順 4・5：試すための文章の、どこに語句があるか。保存はしない"
+  tryRecordKeywords(keywords: String!, text: String!): KeywordTrial!
   "UC-057 手順 2：患者から徴収できるかを検査し、説明する内容を返す"
   uninsuredChargeCheck(input: UninsuredExplanationInput!): [UninsuredChargeCheck!]!
   "UC-057 手順 3：患者が署名する同意書の文面。複数の費用を一枚にできる（BR-147）"
@@ -6123,6 +6146,25 @@ type ReceiptView {
   receipt: Receipt!
   "特記事項。自動で付けたものを含む（BR-198）"
   specialNotes: [String!]!
+}
+
+"算定ルールごとの、必要な記載と、行ったことを示す語句。"
+type RecordRequirement {
+  "算定ルール"
+  calculationRuleId: Long!
+  id: Long!
+  "探す語句。1 行に一つ書き、どれか一つがあれば見つかったとする（BR-422）"
+  keywords: String!
+  "画面に示す名前（例：「治療計画の要点」）"
+  name: String!
+  "探す記録"
+  recordKind: RecordRequirementRecordKind!
+  "書く職種（BR-413）"
+  responsibleRole: ResponsibleRole!
+  "役割（BR-421）"
+  role: RecordRequirementRole!
+  "根拠（通知の項目、疑義解釈の問番号）"
+  source: String!
 }
 
 "記録用のテンプレート。"
@@ -8064,6 +8106,12 @@ scalar ReceiptScope
 "次のどれか：通常、請求保留、システム保留、保留解除"
 scalar ReceiptStatus
 
+"次のどれか：診療録、看護記録、リハビリ記録、手術記録、すべて"
+scalar RecordRequirementRecordKind
+
+"次のどれか：必要な記載、行ったことを示す語句"
+scalar RecordRequirementRole
+
 "次のどれか：月、火、水、木、金、土、日"
 scalar RegularPrescriptionSchedulePrescriptionWeekday
 
@@ -8093,6 +8141,9 @@ scalar ResidualDisabilityCertificateStatus
 
 "次のどれか：関節の可動域、短縮、変形、欠損、傷あと、神経と精神、視力、聴力、その他"
 scalar ResidualDisabilityFindingKind
+
+"次のどれか：医師、看護師、療法士"
+scalar ResponsibleRole
 
 "次のどれか：原審査（HEN）、再審査（SAH）"
 scalar ReturnFileKind
@@ -9601,6 +9652,20 @@ input RecordInput {
   "本文。図と写真は、患者のファイルとして保存し、本文の中に patient-file:番号 と書く"
   content: String!
   format: ClinicalDocumentFormat
+}
+
+input RecordRequirementInput {
+  calculationRuleId: Long!
+  "探す語句。1 行に一つ書き、どれか一つがあれば見つかったとする（BR-422）"
+  keywords: String!
+  "画面に示す名前（例：「治療計画の要点」）"
+  name: String!
+  recordKind: RecordRequirementRecordKind!
+  "書く職種（BR-413）"
+  responsibleRole: ResponsibleRole!
+  role: RecordRequirementRole!
+  "根拠（通知の項目、疑義解釈の問番号）。必ず入れる（BR-424）"
+  source: String!
 }
 
 input RecordTemplateInput {

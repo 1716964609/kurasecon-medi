@@ -263,18 +263,19 @@ class CalculationRuleMutation : Mutation {
     fun updateCalculationRule(ruleId: Long, input: CalculationRuleInput): CalculationRule {
         requirePermission(MASTER_EDIT)
         RuleBook.openRevision(CalculationRuleTable.get(ruleId).scoreTableRevisionId)
-        return CalculationRuleTable.save(checked(input, ruleId))
+        return CalculationRuleTable.save(checked(input, ruleId).also(RecordRequirements::checkRemaining))
     }
 
     @GraphQLDescription("UC-005：「準備中」の版のルールを削除する")
     fun deleteCalculationRule(ruleId: Long): Boolean {
         requirePermission(MASTER_EDIT)
         RuleBook.openRevision(CalculationRuleTable.get(ruleId).scoreTableRevisionId)
+        RecordRequirements.removeOf(ruleId)
         CalculationRuleTable.remove(ruleId)
         return true
     }
 
-    @GraphQLDescription("UC-005 A1：前の版のルールと、オーダーと診療行為の対応を、「準備中」の版に一括で複製する")
+    @GraphQLDescription("UC-005 A1：前の版のルールと、オーダーと診療行為の対応を、「準備中」の版に一括で複製する。必要な記載も一緒に複製する（UC-093 A1）")
     fun copyCalculationRules(fromRevisionId: Long, toRevisionId: Long): RuleCopyResult {
         requirePermission(MASTER_EDIT)
         val target = RuleBook.openRevision(toRevisionId)
@@ -284,17 +285,20 @@ class CalculationRuleMutation : Mutation {
         // 行為の番号は版ごとに違うので、同じコードの新しい番号に置き換える
         val codes = MedicalProcedureMasterTable.listByIds(source.flatMap { listOfNotNull(it.medicalProcedureMasterId, it.relatedProcedureId) }).mapValues { it.value.code }
         val successors = NationalMasterLookup.proceduresOn(codes.values, target.effectiveFrom)
-        val copies = source.mapNotNull { rule ->
+        val renewed = source.mapNotNull { rule ->
             val procedure = successors[codes.getValue(rule.medicalProcedureMasterId)]
             val related = rule.relatedProcedureId?.let { successors[codes.getValue(it)] }
             if (procedure == null || (rule.relatedProcedureId != null && related == null)) {
                 abolished += rule
                 null
             } else {
-                rule.copy(id = 0, scoreTableRevisionId = target.id, medicalProcedureMasterId = procedure.id, relatedProcedureId = related?.id)
+                rule.id to rule.copy(id = 0, scoreTableRevisionId = target.id, medicalProcedureMasterId = procedure.id, relatedProcedureId = related?.id)
             }
-        }.filter { copy -> present.none { it.copy(id = 0) == copy } }
+        }.toMap()
+        val copies = renewed.values.filter { copy -> present.none { it.copy(id = 0) == copy } }
         CalculationRuleTable.addAll(copies)
+        val saved = RuleBook.rulesOf(target.id).associate { it.copy(id = 0) to it.id }
+        RecordRequirements.copy(renewed.mapValues { saved.getValue(it.value) })
         val (orderCosts, abolishedOrderCosts) = OrderCostRules.copy(fromRevisionId, target)
         return RuleCopyResult(copies.size, abolished, orderCosts, abolishedOrderCosts)
     }
