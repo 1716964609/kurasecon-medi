@@ -18,6 +18,7 @@
 - `backend/`：Kotlin、Ktor、Koin、Exposed、PostgreSQL 18
 - パッケージは `com.sunlightjetrans.kurasecon.medi`。その下を `karte`、`order`、`billing`（レセコン）に分ける。
 - 表の作成と変更は Flyway で行う。`backend/src/main/resources/db/migration/` に新しい番号の SQL を追加し、実行済みのファイルは変えない。
+- リリースした後のマイグレーションは、足すだけにする。前の版のアプリが、新しい表のままで動くこと。列や表の削除、名前の変更、必須への変更は、使わなくなった次のリリースで行う。
 - 共通部分は `backend/src/main/kotlin/common/` にある。使い方は次のとおり。
   - 表は `XxxTables.kt` にあり、`RecordTable` の `add`、`save`、`get`、`lock`、`list` で読み書きする。
   - 操作は `UcNNN...kt` に `Query` または `Mutation` として書き、各モジュールの Koin のモジュールに登録する。ログインは既定で必須で、不要な操作にだけ `@PublicOperation` を付ける。
