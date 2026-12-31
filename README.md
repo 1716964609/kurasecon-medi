@@ -107,6 +107,7 @@ BACKEND_URL=http://localhost:8080
 | [ユースケース](docs/use-cases/README.md) | UC-001～077 の手順と業務ルール |
 | [自賠責 補足文書](docs/kurasecon-medi-jibaiseki-v1.0.md) | 交通事故の診療費（UC-078～089）。要求からエンティティまで |
 | [算定ナビ 補足文書](docs/kurasecon-medi-santei-navi-v1.0.md) | 診察と病棟に出す算定の手がかり（UC-090～095）。ビジョンからエンティティまで |
+| [インフラ計画](docs/kurasecon-medi-infrastructure-plan-v1.0.md) | AWS での公開、リリース、バックアップ、計測 |
 | [エンティティモデル](docs/entity-model.md) | 表と列、関係 |
 | [画面](docs/screens.md)、[画面の決まり](docs/ui-guidelines.md) | 画面の一覧と移動、見た目と言葉の決まり |
 | [トレーサビリティ表](docs/traceability.md) | 要求、ユースケース、エンティティの対応 |
