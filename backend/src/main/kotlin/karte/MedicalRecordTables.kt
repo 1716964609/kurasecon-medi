@@ -2,6 +2,7 @@
 package com.sunlightjetrans.henrypoc.karte
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.generator.annotations.GraphQLIgnore
 import com.sunlightjetrans.henrypoc.common.RecordTable
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -230,6 +231,8 @@ data class PatientDisease(
     @GraphQLDescription("特定の保険のレセプトだけに載せる") val insuranceCombinationId: Long? = null,
     @GraphQLDescription("状態") val status: PatientDiseaseStatus,
     @GraphQLDescription("原因となった事故。その事故を含むすべての保険組合せの文書に載る（BR-367）") val patientTrafficAccidentId: Long? = null,
+    /** 転帰を、事故の治療の終わりと一緒に付けたか（UC-089 A6） */
+    @get:GraphQLIgnore val isEndedWithAccident: Boolean = false,
 )
 
 object PatientDiseaseTable : RecordTable<PatientDisease>("patient_disease", "患者の傷病名") {
@@ -250,6 +253,7 @@ object PatientDiseaseTable : RecordTable<PatientDisease>("patient_disease", "患
     val insuranceCombinationId = long("insurance_combination_id").nullable()
     val status = enumerationByName("status", 20, PatientDiseaseStatus::class)
     val patientTrafficAccidentId = long("patient_traffic_accident_id").nullable()
+    val isEndedWithAccident = bool("is_ended_with_accident")
 
     override fun idOf(record: PatientDisease) = record.id
     override fun read(row: ResultRow) = PatientDisease(
@@ -271,6 +275,7 @@ object PatientDiseaseTable : RecordTable<PatientDisease>("patient_disease", "患
         row[insuranceCombinationId],
         row[status],
         row[patientTrafficAccidentId],
+        row[isEndedWithAccident],
     )
     override fun write(to: UpdateBuilder<*>, record: PatientDisease) {
         to[patientId] = record.patientId
@@ -290,6 +295,7 @@ object PatientDiseaseTable : RecordTable<PatientDisease>("patient_disease", "患
         to[insuranceCombinationId] = record.insuranceCombinationId
         to[status] = record.status
         to[patientTrafficAccidentId] = record.patientTrafficAccidentId
+        to[isEndedWithAccident] = record.isEndedWithAccident
     }
 }
 

@@ -3757,6 +3757,8 @@ type Mutation {
   resetPassword(code: String!, email: String!, password: String!): Boolean!
   "UC-064 A2：競合を、「会計に取り込む」か「取り込まない」で処理する"
   resolveInpatientCostConflict(conflictId: Long!, resolution: CostSyncConflictResolution!): CostCalendarView!
+  "UC-089 A6：医師が、終わりを登録した事故を「治療中」に戻す。reason は必須で、前の状態と日付と一緒に endChangedReason に残る（BR-360）。終わりと一緒に付けた病名の転帰は消し、別に付けた転帰は変えない。後遺障害診断書を確定していたら断る。下書きは残る"
+  resumeAccidentTreatment(accidentId: Long!, reason: String!): TrafficAccidentView!
   "UC-056 A3：補正、または不受理になった"
   returnFacilityFiling(id: Long!, reason: String!): FacilityStandard!
   "シミュレーター：審査支払機関が、受理したファイルの中のレセプトを返戻する"
@@ -5028,7 +5030,7 @@ type PatientTrafficAccident {
   accidentTime: String
   "相手の状況"
   counterpart: PatientTrafficAccidentCounterpart!
-  "終わりの日を直した理由"
+  "終わりを直したとき、または「治療中」に戻したときの、日、前の状態と日付、理由"
   endChangedReason: String
   "終わりを判断した医師"
   endedBy: Long

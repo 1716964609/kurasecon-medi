@@ -1,6 +1,7 @@
 package com.sunlightjetrans.henrypoc.billing
 
 import com.sunlightjetrans.henrypoc.HenryTest
+import com.sunlightjetrans.henrypoc.User
 import com.sunlightjetrans.henrypoc.karte.Accidents
 import com.sunlightjetrans.henrypoc.karte.TRAFFIC_ACCIDENT
 import com.sunlightjetrans.henrypoc.recordId
@@ -24,6 +25,8 @@ class EndScene(val scene: StatementScene) {
 
     fun end(status: String, on: String, reason: String? = null): JsonNode = doctor.mutate("endAccidentTreatment", "accidentId" to accident, "status" to status, "on" to on, "changedReason" to reason, select = ENDED)
     fun refuseEnd(status: String, on: String, reason: String? = null) = doctor.refused("endAccidentTreatment", "accidentId" to accident, "status" to status, "on" to on, "changedReason" to reason, select = ENDED)
+    fun resume(reason: String = "架空の理由"): JsonNode = doctor.mutate("resumeAccidentTreatment", "accidentId" to accident, "reason" to reason, select = ENDED)
+    fun refuseResume(reason: String = "架空の理由", user: User = doctor) = user.refused("resumeAccidentTreatment", "accidentId" to accident, "reason" to reason, select = ENDED)
     fun diseases() = clerk.query("patientDiseases", "patientId" to scene.base.patient, select = "disease { id outcome endDate }").rows.map { it["disease"].text("outcome") to it["disease"].text("endDate") }.toList()
 
     fun motion(vararg more: Pair<String, Any?>) = mapOf<String, Any?>("kind" to "関節の可動域", "site" to "架空の右肩", "movement" to "屈曲", "passiveRight" to 90, "passiveLeft" to 180) + more
@@ -178,12 +181,76 @@ class Uc089TreatmentEndTest : HenryTest() {
     }
 
     @Test
+    fun `UC-089 A6 BR-359 BR-360 医師が理由を書いて「治療中」に戻し、前の状態と日付が残る`(): Unit = with(scene()) {
+        refuseResume()
+        end("症状固定", "2026-06-28")
+        assertRule("BR-359", refuseResume(user = clerk))
+        assertRule("BR-360", refuseResume(" "))
+        refuseResume("あ".repeat(301))
+        val view = resume("架空の痛みが戻った")
+        assertEquals(listOf<String?>("治療中", null, "2026-07-06 2026-06-28 の「症状固定」を治療中に戻した：架空の痛みが戻った"), listOf("status", "endedOn", "endChangedReason").map { view["ended"].text(it) })
+        assertEquals(listOf<String?>("傷害"), view["deadlines"].rows.map { it.text("kind") }.toList())
+        // もう一度終えるときは、直すときの理由は要らず、前の記録も残る
+        assertContains(end("治癒", "2026-07-01")["ended"].text("endChangedReason")!!, "架空の痛みが戻った")
+    }
+
+    @Test
+    fun `UC-089 A6 終わりと一緒に付けた転帰だけを消し、別に付けた転帰は、同じ日と転帰でも変えない`(): Unit = with(scene()) {
+        fun input(vararg more: Pair<String, Any?>) = mapOf("diseaseCode" to "2", "scope" to "外来", "startDate" to "2026-06-15", "trafficAccidentId" to accident) + more
+        fun add(vararg more: Pair<String, Any?>) = doctor.mutate("registerPatientDisease", "patientId" to scene.base.patient, "input" to input(*more), select = "disease { id }")["disease"].recordId
+        val separate = add("outcome" to "治癒", "endDate" to "2026-06-28")
+        val edited = add()
+        fun outcomes() = clerk.query("patientDiseases", "patientId" to scene.base.patient, select = "disease { id outcome endDate }").rows.associate { it["disease"].recordId to it["disease"].text("outcome") }
+        end("治癒", "2026-06-28")
+        assertEquals(setOf<String?>("治癒"), outcomes().values.toSet())
+        // 一緒に付けた後で、医師が病名の転帰を直した
+        doctor.mutate("updatePatientDisease", "id" to edited, "input" to input("outcome" to "軽快", "endDate" to "2026-06-28"), select = "disease { id }")
+        resume()
+        assertEquals(mapOf<Long, String?>(separate to "治癒", edited to "軽快"), outcomes().filterValues { it != null })
+        assertEquals(3, outcomes().size)
+    }
+
+    @Test
+    fun `UC-089 A6 後遺障害診断書を確定していたら戻せず、下書きだけなら戻せる`(): Unit = with(scene()) {
+        end("症状固定", "2026-06-30")
+        val draft = save()
+        resume()
+        doctor.refused("confirmResidualCertificate", "id" to draft.id(), select = RESIDUAL)
+        end("症状固定", "2026-07-02")
+        // 下書きは残っていて、新しい症状固定日で保存し直すと確定できる
+        assertEquals(draft.id(), prepare()["existing"].id())
+        confirm(save(id = draft.id()))
+        assertRule("BR-360", refuseResume())
+    }
+
+    @Test
+    fun `UC-089 A5 A6 「治療中」に戻すと、症状固定の後の会計の確認を示し直す`(): Unit = with(scene()) {
+        fun messages(session: Long, color: String) = with(scene.base.scene) { accounting(session).messages(color) }
+        fun yellow(session: Long) = messages(session, "黄").any { "症状固定" in it }
+        fun blue(session: Long) = messages(session, "青").any { "治療中" in it }
+        end("症状固定", "2026-06-15")
+        drainQueue()
+        assertEquals(listOf(false, true), scene.sessions.map(::yellow))
+        // 事故の分を選んでいない、症状固定の後の受診。治療が終わっている間は、事故の分かを確かめなくてよい
+        val later = with(scene.base) { scene.visit(patient, "2026-07-02T10:00:00+09:00").also { scene.finish(it) } }
+        assertEquals(false, blue(later))
+        resume()
+        drainQueue()
+        assertEquals(listOf(false, false), scene.sessions.map(::yellow))
+        assertEquals(true, blue(later))
+        end("治癒", "2026-06-30")
+        drainQueue()
+        assertEquals(false, blue(later))
+    }
+
+    @Test
     fun `NFR-011 ほかの医療機関の事故は終えられず、診断書も見えない`(): Unit = with(scene()) {
         end("症状固定", "2026-06-30")
         val made = confirm(save()).id()
         val other = clinic("架空の別の病院")
         val stranger = other.doctor()
         assertEquals("NOT_FOUND", stranger.refused("endAccidentTreatment", "accidentId" to accident, "status" to "治癒", "on" to "2026-06-30", select = ENDED).code)
+        assertEquals("NOT_FOUND", stranger.refused("resumeAccidentTreatment", "accidentId" to accident, "reason" to "架空の理由", select = ENDED).code)
         assertEquals("NOT_FOUND", stranger.refused("saveResidualCertificate", "accidentId" to accident, "input" to input(), select = RESIDUAL).code)
         assertEquals("NOT_FOUND", stranger.refused("confirmResidualCertificate", "id" to made, select = RESIDUAL).code)
         assertEquals("NOT_FOUND", stranger.refused("recordResidualCertificateHandover", *handOver(made, "患者"), select = RESIDUAL).code)

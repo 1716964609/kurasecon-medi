@@ -1854,7 +1854,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 
 患者の傷病名。ドメイン図の PatientReceiptDisease。
 
-所管：カルテ。書き込み：UC-029、UC-045、UC-046、UC-063。読み取り：UC-035、UC-041、UC-042、UC-058、UC-068。
+所管：カルテ。書き込み：UC-029、UC-045、UC-046、UC-063、UC-089。読み取り：UC-035、UC-041、UC-042、UC-058、UC-068。
 
 | 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
 |---|---|---|---|---|
@@ -1876,6 +1876,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | insurance_combination_id | 特定の保険のレセプトだけに載せる | Long | 19 | Optional, Foreign Key (INSURANCE_COMBINATION.id) |
 | status | 状態 | String | 20 | Not Null, Values: 未承認, 承認済 |
 | patient_traffic_accident_id | 原因となった事故（自賠責、BR-367） ※ | Long | 19 | Optional, Foreign Key (PATIENT_TRAFFIC_ACCIDENT.id) |
+| is_ended_with_accident | 転帰を、事故の治療の終わりと一緒に付けたか（自賠責、UC-089 A6） ※ | Boolean | 1 | Not Null |
 
 #### Constraints
 

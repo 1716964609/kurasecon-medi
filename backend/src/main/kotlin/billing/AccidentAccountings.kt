@@ -1,14 +1,18 @@
 package com.sunlightjetrans.henrypoc.billing
 
 import com.sunlightjetrans.henrypoc.common.JobHandler
+import com.sunlightjetrans.henrypoc.common.atJst
 import com.sunlightjetrans.henrypoc.karte.HospitalizationTable
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
+import com.sunlightjetrans.henrypoc.karte.PatientTrafficAccident
 import com.sunlightjetrans.henrypoc.karte.PatientTrafficAccidentTable
+import com.sunlightjetrans.henrypoc.karte.SessionTable
 import com.sunlightjetrans.henrypoc.karte.TrafficAccidents
 import com.sunlightjetrans.henrypoc.karte.period
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNotNull
 
@@ -26,6 +30,12 @@ object AccidentAccountings {
     fun liabilityOf(combinationIds: Collection<Long>): Set<Long> =
         InsuranceCombinationTable.listByIds(combinationIds.toSet()).values.filter { AccidentSystem.of(it) == AccidentSystem.自賠責 }.map { it.id }.toSet()
 
+    /** まだ確定していない、初診日から後の外来会計。事故の分がなくても、「事故の分かを確かめる」の問題が、治療の終わりと再開で変わる（BR-151） */
+    private fun undecidedOf(accident: PatientTrafficAccident): List<Long> {
+        val sessions = SessionTable.list { (SessionTable.patientId eq accident.patientId) and (SessionTable.scheduledAt greaterEq accident.firstVisitOn.atJst()) }.map { it.id }
+        return SessionAccountingTable.list { (SessionAccountingTable.sessionId inList sessions) and (SessionAccountingTable.status eq SessionAccountingStatus.未確定) }.map { it.id }
+    }
+
     /**
      * 事故の分がある会計を、その日の支払方法の組合せに移して計算し直す。
      * 一括精算した会計と、ロックしたカレンダーは変えない。先に、職員が外す
@@ -34,7 +44,7 @@ object AccidentAccountings {
         val accident = PatientTrafficAccidentTable.find(accidentId) ?: return
         val combinations = InsuranceCombinationTable.list { InsuranceCombinationTable.patientTrafficAccidentId eq accidentId }.map { it.id }
         val units = CalculationUnitTable.list { CalculationUnitTable.insuranceCombinationId inList combinations }
-        units.mapNotNull { it.sessionAccountingId }.distinct().sorted().filterNot(BatchSettlements::isSettled).forEach { id ->
+        (units.mapNotNull { it.sessionAccountingId } + undecidedOf(accident)).distinct().sorted().filterNot(BatchSettlements::isSettled).forEach { id ->
             OutpatientAccountings.edit(id, AccountingRevisionTrigger.自動算定) { followPaymentRoute() }
         }
         val dates = InpatientAccountings.countsOf(units.filter { it.costCalendarId != null }.map { it.id })

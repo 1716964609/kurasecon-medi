@@ -98,7 +98,12 @@ object Diseases {
     fun update(id: Long, input: DiseaseInput, doctorId: Long?): PatientDisease {
         val old = PatientDiseaseTable.lock(id)
         val before = snapshot(old)
-        val saved = PatientDiseaseTable.save(checked(old.patientId, input, id))
+        val saved = PatientDiseaseTable.save(
+            checked(old.patientId, input, id).let {
+                // 転帰を自分で直したら、事故の治療の終わりとは切り離す
+                it.copy(isEndedWithAccident = old.isEndedWithAccident && it.outcome == old.outcome && it.endDate == old.endDate && it.patientTrafficAccidentId == old.patientTrafficAccidentId)
+            },
+        )
         replaceModifiers(id, input.modifiers)
         confirm(saved, doctorId, before)
         return saved

@@ -47,23 +47,42 @@ object TreatmentEnds {
         }
         if (isChange && old.status == status && old.endedOn == on) reject("登録されている内容と同じです", "BR-360")
         // 前の日付と理由を残す。長くなったら、新しいものを残す（BR-360）
-        val history = if (!isChange) old.endChangedReason else listOfNotNull(old.endChangedReason, "${AppClock.today()} ${old.endedOn} の「${old.status}」を直した：$reason").joinToString("\n").takeLast(MAX_HISTORY)
+        val history = if (!isChange) old.endChangedReason else historyOf(old, "直した", reason!!)
         val new = old.copy(status = status, endedOn = on, endedBy = actor().staffId, endChangedReason = history)
         PatientTrafficAccidentTable.overwrite(new)
-        followDiseases(old, new)
+        followDiseases(new)
         // 症状固定の後の会計に、確かめることを示し直す（A5）
         enqueue(Topic.事故の支払方法の変更, accidentId)
         return new
     }
 
-    /** A1：続いている事故の病名に、同じ日の転帰を付ける。日付を直したときは、前に付けたものも直す */
-    private fun followDiseases(old: PatientTrafficAccident, new: PatientTrafficAccident) {
-        val before = outcomeOf(old.status)
+    /** A6：終わりの登録を取り消し、「治療中」に戻す。前の状態と日付、理由を残す（BR-360） */
+    fun resume(accidentId: Long, reason: String): PatientTrafficAccident {
+        requireDoctor("事故の治療の再開", "BR-359")
+        val old = PatientTrafficAccidentTable.lock(accidentId)
+        if (old.status == PatientTrafficAccidentStatus.治療中) reject("この事故は「治療中」です")
+        validate {
+            check(reason.isNotBlank(), "BR-360") { "「治療中」に戻す理由を入力してください" }
+            check(reason.trim().length <= MAX_REASON) { "戻す理由は $MAX_REASON 文字までにしてください" }
+        }
+        if (ResidualCertificates.of(listOf(accidentId)).any { it.status == ResidualDisabilityCertificateStatus.確定 }) reject("後遺障害診断書を確定しているので、「治療中」に戻せません", "BR-360")
+        val new = old.copy(status = PatientTrafficAccidentStatus.治療中, endedOn = null, endedBy = null, endChangedReason = historyOf(old, "治療中に戻した", reason.trim()))
+        PatientTrafficAccidentTable.overwrite(new)
+        followDiseases(new)
+        enqueue(Topic.事故の支払方法の変更, accidentId)
+        return new
+    }
+
+    private fun historyOf(old: PatientTrafficAccident, what: String, reason: String): String =
+        listOfNotNull(old.endChangedReason, "${AppClock.today()} ${old.endedOn} の「${old.status}」を$what：$reason").joinToString("\n").takeLast(MAX_HISTORY)
+
+    /** A1：続いている事故の病名に、同じ日の転帰を付ける。日付を直したときは前に付けたものも直し、「治療中」に戻したときは消す。別に付けた転帰は変えない */
+    private fun followDiseases(new: PatientTrafficAccident) {
         val after = outcomeOf(new.status)
-        AccidentCertificates.diseasesOf(new).filter { (it.endDate == null || (before != null && it.outcome == before && it.endDate == old.endedOn)) }.forEach { disease ->
-            val ends = after != null && disease.startDate <= new.endedOn
+        AccidentCertificates.diseasesOf(new).filter { it.endDate == null || it.isEndedWithAccident }.forEach { disease ->
+            val ends = after != null && disease.startDate <= new.endedOn!!
             if (!ends && disease.endDate == null) return@forEach
-            Diseases.change(disease.id, null) { it.copy(outcome = after.takeIf { ends }, endDate = new.endedOn.takeIf { ends }) }
+            Diseases.change(disease.id, null) { it.copy(outcome = after.takeIf { ends }, endDate = new.endedOn.takeIf { ends }, isEndedWithAccident = ends) }
         }
     }
 }
@@ -289,6 +308,10 @@ class TreatmentEndMutation(private val storage: FileStorage) : Mutation {
         "登録した後に直すときは changedReason が要り、前の日付と理由が endChangedReason に残る（BR-360）。まだ請求していない診療月は accidentMonths、請求の期限は deadlines で分かる")
     fun endAccidentTreatment(accidentId: Long, status: PatientTrafficAccidentStatus, on: LocalDate, changedReason: String? = null): TrafficAccidentView =
         TrafficAccidents.view(listOf(TreatmentEnds.end(accidentId, status, on, changedReason))).single()
+
+    @GraphQLDescription("UC-089 A6：医師が、終わりを登録した事故を「治療中」に戻す。reason は必須で、前の状態と日付と一緒に endChangedReason に残る（BR-360）。終わりと一緒に付けた病名の転帰は消し、別に付けた転帰は変えない。" +
+        "後遺障害診断書を確定していたら断る。下書きは残る")
+    fun resumeAccidentTreatment(accidentId: Long, reason: String): TrafficAccidentView = TrafficAccidents.view(listOf(TreatmentEnds.resume(accidentId, reason))).single()
 
     @GraphQLDescription("UC-089 手順 5：医師が、後遺障害診断書の下書きを保存する。id に下書きを渡すと直し、確定した診断書を渡すと、新しい版の下書きを作る（A4）")
     fun saveResidualCertificate(accidentId: Long, input: ResidualCertificateInput, id: Long? = null): ResidualCertificateView = ResidualCertificates.view(ResidualCertificates.save(PatientTrafficAccidentTable.lock(accidentId), id, input))

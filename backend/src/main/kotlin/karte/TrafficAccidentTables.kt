@@ -83,7 +83,7 @@ data class PatientTrafficAccident(
     @GraphQLDescription("状態") val status: PatientTrafficAccidentStatus,
     @GraphQLDescription("治癒、症状固定、転医、中止、死亡の日。治療中は空") val endedOn: LocalDate? = null,
     @GraphQLDescription("終わりを判断した医師") val endedBy: Long? = null,
-    @GraphQLDescription("終わりの日を直した理由") val endChangedReason: String? = null,
+    @GraphQLDescription("終わりを直したとき、または「治療中」に戻したときの、日、前の状態と日付、理由") val endChangedReason: String? = null,
     @GraphQLDescription("備考。文書には載せない") val memo: String? = null,
 )
 
