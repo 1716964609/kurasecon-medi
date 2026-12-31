@@ -1,9 +1,9 @@
-package com.sunlightjetrans.henrypoc.demo
+package com.sunlightjetrans.kurasecon.medi.demo
 
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.FileStorage
-import com.sunlightjetrans.henrypoc.common.JST
-import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.FileStorage
+import com.sunlightjetrans.kurasecon.medi.common.JST
+import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.OffsetDateTime

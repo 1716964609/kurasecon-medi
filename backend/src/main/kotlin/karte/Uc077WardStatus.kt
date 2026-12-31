@@ -1,11 +1,11 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.atJst
-import com.sunlightjetrans.henrypoc.common.toJstDate
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.atJst
+import com.sunlightjetrans.kurasecon.medi.common.toJstDate
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate

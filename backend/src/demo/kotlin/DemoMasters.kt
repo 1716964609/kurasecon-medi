@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc.demo
+package com.sunlightjetrans.kurasecon.medi.demo
 
 /** 国のマスターの代わりに入れる、架空の点数表、薬、病名、ルール。コード、点数、薬価は、本物ではない */
 internal object DemoMasters {
@@ -43,7 +43,7 @@ internal object DemoMasters {
     /** 選択式コメント。最後の 1 件は、値（日付）の記入が要る */
     private val COMMENTS = listOf("901" to "架空の理由（症状が強いため）", "902" to "架空の理由（経過をみるため）", "903" to "架空の実施日")
 
-    private const val FEE_SOURCE = "docs/Henry-PoC-jibaiseki-v1.0.md の UC-078 の表"
+    private const val FEE_SOURCE = "docs/kurasecon-medi-jibaiseki-v1.0.md の UC-078 の表"
 
     private fun accidentFee(code: String, name: String, value: Int, column: String?, category: String, vararg more: Pair<String, Any?>) = mapOf<String, Any?>(
         "code" to code, "name" to name, "appliesTo" to "両方", "valueType" to "金額", "value" to "$value", "statementColumn" to column, "usesTechnicalRate" to true, "categoryCode" to category, "basis" to FEE_SOURCE, "validFrom" to FROM,

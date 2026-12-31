@@ -1,16 +1,16 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.common.Csv
-import com.sunlightjetrans.henrypoc.common.CsvImportResult
-import com.sunlightjetrans.henrypoc.common.CsvRow
-import com.sunlightjetrans.henrypoc.common.Period
-import com.sunlightjetrans.henrypoc.common.VersionedMaster
-import com.sunlightjetrans.henrypoc.common.institutionId
-import com.sunlightjetrans.henrypoc.common.requirePermission
-import com.sunlightjetrans.henrypoc.karte.MASTER_EDIT
+import com.sunlightjetrans.kurasecon.medi.common.Csv
+import com.sunlightjetrans.kurasecon.medi.common.CsvImportResult
+import com.sunlightjetrans.kurasecon.medi.common.CsvRow
+import com.sunlightjetrans.kurasecon.medi.common.Period
+import com.sunlightjetrans.kurasecon.medi.common.VersionedMaster
+import com.sunlightjetrans.kurasecon.medi.common.institutionId
+import com.sunlightjetrans.kurasecon.medi.common.requirePermission
+import com.sunlightjetrans.kurasecon.medi.karte.MASTER_EDIT
 import java.time.LocalDate
 
 data class PaymentMethodInput(

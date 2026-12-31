@@ -1,8 +1,8 @@
-package com.sunlightjetrans.henrypoc.order
+package com.sunlightjetrans.kurasecon.medi.order
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
-import com.sunlightjetrans.henrypoc.common.institutionId
+import com.sunlightjetrans.kurasecon.medi.common.institutionId
 import java.security.SecureRandom
 
 /** 医師の HPKI 認証（C-011） */

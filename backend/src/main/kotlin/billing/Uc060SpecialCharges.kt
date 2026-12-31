@@ -1,21 +1,21 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.Period
-import com.sunlightjetrans.henrypoc.common.reject
-import com.sunlightjetrans.henrypoc.karte.PatientTable
-import com.sunlightjetrans.henrypoc.order.MedicineMaster
-import com.sunlightjetrans.henrypoc.order.OrderKind
-import com.sunlightjetrans.henrypoc.order.OrderRpItemGenericSubstitution
-import com.sunlightjetrans.henrypoc.order.OrderScope
-import com.sunlightjetrans.henrypoc.order.OrderTable
-import com.sunlightjetrans.henrypoc.order.OrderViews
-import com.sunlightjetrans.henrypoc.order.OtcSimilarJudgementResult
-import com.sunlightjetrans.henrypoc.order.OtcSimilarMedicine
-import com.sunlightjetrans.henrypoc.order.OtcSimilars
-import com.sunlightjetrans.henrypoc.order.RpItemView
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.Period
+import com.sunlightjetrans.kurasecon.medi.common.reject
+import com.sunlightjetrans.kurasecon.medi.karte.PatientTable
+import com.sunlightjetrans.kurasecon.medi.order.MedicineMaster
+import com.sunlightjetrans.kurasecon.medi.order.OrderKind
+import com.sunlightjetrans.kurasecon.medi.order.OrderRpItemGenericSubstitution
+import com.sunlightjetrans.kurasecon.medi.order.OrderScope
+import com.sunlightjetrans.kurasecon.medi.order.OrderTable
+import com.sunlightjetrans.kurasecon.medi.order.OrderViews
+import com.sunlightjetrans.kurasecon.medi.order.OtcSimilarJudgementResult
+import com.sunlightjetrans.kurasecon.medi.order.OtcSimilarMedicine
+import com.sunlightjetrans.kurasecon.medi.order.OtcSimilars
+import com.sunlightjetrans.kurasecon.medi.order.RpItemView
 import java.math.BigDecimal
 import java.time.LocalDate
 

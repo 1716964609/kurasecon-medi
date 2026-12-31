@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc.common
+package com.sunlightjetrans.kurasecon.medi.common
 
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders

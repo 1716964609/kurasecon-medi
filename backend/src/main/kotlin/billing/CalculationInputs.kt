@@ -1,11 +1,11 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.common.Period
-import com.sunlightjetrans.henrypoc.common.Problems
-import com.sunlightjetrans.henrypoc.common.isValidOn
-import com.sunlightjetrans.henrypoc.common.reject
-import com.sunlightjetrans.henrypoc.common.validate
-import com.sunlightjetrans.henrypoc.order.NonInsuredServiceTable
+import com.sunlightjetrans.kurasecon.medi.common.Period
+import com.sunlightjetrans.kurasecon.medi.common.Problems
+import com.sunlightjetrans.kurasecon.medi.common.isValidOn
+import com.sunlightjetrans.kurasecon.medi.common.reject
+import com.sunlightjetrans.kurasecon.medi.common.validate
+import com.sunlightjetrans.kurasecon.medi.order.NonInsuredServiceTable
 import java.math.BigDecimal
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.inList

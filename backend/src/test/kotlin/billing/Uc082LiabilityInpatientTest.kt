@@ -1,12 +1,12 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.karte.Accidents
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.karte.Accidents
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,7 +27,7 @@ class AccidentPatient(val clinic: Clinic, private val clerk: User) {
 }
 
 /** 点数は架空で、金額の項目は補足文書の UC-078 の表の値 */
-class Uc082LiabilityInpatientTest : HenryTest() {
+class Uc082LiabilityInpatientTest : KuraseconTest() {
     @BeforeTest
     fun clock() = at("2026-06-01T10:00")
 

@@ -1,12 +1,12 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
-import com.sunlightjetrans.henrypoc.texts
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
+import com.sunlightjetrans.kurasecon.medi.texts
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 import tools.jackson.databind.JsonNode
 
 /** 物質名と感染症名は、すべて架空のもの */
-class Uc074PrecautionsTest : HenryTest() {
+class Uc074PrecautionsTest : KuraseconTest() {
     private val select = "allergies { id name endedOn } infections { id name isSuspected isDisclosed } " +
         "statuses { category active { name } isNone isUnconfirmed lastRecord { id kind recordedAt } lastRecordedBy }"
     private val alerts = "alerts { allergyNames hasInfection }"

@@ -1,16 +1,16 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
-import com.sunlightjetrans.henrypoc.common.Period
-import com.sunlightjetrans.henrypoc.common.isValidOn
-import com.sunlightjetrans.henrypoc.karte.AccidentPaymentRoute
-import com.sunlightjetrans.henrypoc.karte.AccidentPaymentRouteCopaymentPayer
-import com.sunlightjetrans.henrypoc.karte.AccidentPaymentRouteMethod
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombination
-import com.sunlightjetrans.henrypoc.karte.TrafficAccidents
-import com.sunlightjetrans.henrypoc.karte.period
-import com.sunlightjetrans.henrypoc.order.EquipmentMasterTable
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
+import com.sunlightjetrans.kurasecon.medi.common.Period
+import com.sunlightjetrans.kurasecon.medi.common.isValidOn
+import com.sunlightjetrans.kurasecon.medi.karte.AccidentPaymentRoute
+import com.sunlightjetrans.kurasecon.medi.karte.AccidentPaymentRouteCopaymentPayer
+import com.sunlightjetrans.kurasecon.medi.karte.AccidentPaymentRouteMethod
+import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombination
+import com.sunlightjetrans.kurasecon.medi.karte.TrafficAccidents
+import com.sunlightjetrans.kurasecon.medi.karte.period
+import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterTable
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterTable
 import java.math.BigDecimal
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and

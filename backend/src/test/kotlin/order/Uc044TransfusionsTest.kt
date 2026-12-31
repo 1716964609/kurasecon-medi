@@ -1,19 +1,19 @@
-package com.sunlightjetrans.henrypoc.order
+package com.sunlightjetrans.kurasecon.medi.order
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.Masters
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
-import com.sunlightjetrans.henrypoc.texts
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.Masters
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
+import com.sunlightjetrans.kurasecon.medi.texts
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
 /** 血液製剤は、すべて架空のもの */
-class Uc044TransfusionsTest : HenryTest() {
+class Uc044TransfusionsTest : KuraseconTest() {
     private val select = "order { id status startDate } content { ... on TransfusionContent { detail { product units scheduledTime bloodTypeConfirmed isEmergency emergencyReason consentFileId } medicine { name } bags arrangements } }"
 
     private inner class Scene(val clinic: Clinic, val doctor: User) {

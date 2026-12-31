@@ -1,16 +1,16 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
-import com.sunlightjetrans.henrypoc.texts
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
+import com.sunlightjetrans.kurasecon.medi.texts
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class Uc028InpatientRecordsTest : HenryTest() {
+class Uc028InpatientRecordsTest : KuraseconTest() {
     private val select = "record { id content status performedAt } type { name } author { id }"
 
     private fun Clinic.type(name: String) = admin.query("clinicalDocumentTypes", select = "id name").rows.first { it.text("name") == name }.recordId

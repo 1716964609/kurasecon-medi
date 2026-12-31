@@ -1,14 +1,14 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
-class Uc007PublicSubsidiesTest : HenryTest() {
+class Uc007PublicSubsidiesTest : KuraseconTest() {
     private fun rule(type: String, vararg more: Pair<String, Any?>) = mapOf<String, Any?>(
         "scope" to "外来", "calculationType" to type, "counterRounding" to "10円未満四捨五入", "claimRounding" to "1円未満四捨五入",
     ) + more

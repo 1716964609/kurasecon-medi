@@ -1,7 +1,7 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
-import com.sunlightjetrans.henrypoc.common.RecordTable
+import com.sunlightjetrans.kurasecon.medi.common.RecordTable
 import java.math.BigDecimal
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.ResultRow

@@ -1,19 +1,19 @@
-package com.sunlightjetrans.henrypoc.order
+package com.sunlightjetrans.kurasecon.medi.order
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.Masters
-import com.sunlightjetrans.henrypoc.Masters.medicine
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.Masters
+import com.sunlightjetrans.kurasecon.medi.Masters.medicine
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import tools.jackson.databind.JsonNode
 
 /** 薬は、すべて架空のもの */
-class Uc047PatientOrdersTest : HenryTest() {
+class Uc047PatientOrdersTest : KuraseconTest() {
     private val select = "activeOrders { order { id scope } } endedOrders { order { id scope status } content { ... on Prescription { rps { items { name } } } } } hasMoreEnded"
 
     /** 6 月 15 日にオーダーを出し、7 月 10 日に見る */

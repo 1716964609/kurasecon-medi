@@ -1,22 +1,22 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.Masters
-import com.sunlightjetrans.henrypoc.Masters.disease
-import com.sunlightjetrans.henrypoc.Masters.medicine
-import com.sunlightjetrans.henrypoc.Masters.procedure
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.Masters
+import com.sunlightjetrans.kurasecon.medi.Masters.disease
+import com.sunlightjetrans.kurasecon.medi.Masters.medicine
+import com.sunlightjetrans.kurasecon.medi.Masters.procedure
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import tools.jackson.databind.JsonNode
 
 const val DPC = "coding { status periodStart isSameSeries feeForServiceReason } classification { code } feeForServiceReason candidates { classification { code points1 } branches { label value names } judgements } " +
     "obstacles doubts stage { dayNumber period points } periodStart isSameSeries monthlyAmounts { yearMonth days1 days2 days3 points adjustmentPoints } bundledTreatments feeForServiceTreatments diseases { disease { dpcRole } }"
 
 /** 架空の分類と定義表を持つ病院の、DPC の対象病棟。疾病、区分番号、点数、係数は、すべて架空の値 */
-class DpcScene(private val test: HenryTest) {
+class DpcScene(private val test: KuraseconTest) {
     val clinic: Clinic = test.clinic()
     val clerk: User = clinic.admin
     val doctor: User = clinic.doctor()

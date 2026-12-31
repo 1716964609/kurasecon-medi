@@ -1,7 +1,7 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.Base32
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.Base32
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.Path

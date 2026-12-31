@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc
+package com.sunlightjetrans.kurasecon.medi
 
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource

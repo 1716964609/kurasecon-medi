@@ -1,12 +1,12 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.karte.Accidents
-import com.sunlightjetrans.henrypoc.karte.TRAFFIC_ACCIDENT
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.karte.Accidents
+import com.sunlightjetrans.kurasecon.medi.karte.TRAFFIC_ACCIDENT
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -40,7 +40,7 @@ class EndScene(val scene: StatementScene) {
     fun handOver(id: Long, to: String, on: String = "2026-07-06", insurer: Long? = null) = arrayOf<Pair<String, Any?>>("id" to id, "to" to to, "on" to on, "accidentInsurerId" to insurer)
 }
 
-class Uc089TreatmentEndTest : HenryTest() {
+class Uc089TreatmentEndTest : KuraseconTest() {
     @BeforeTest
     fun clock() = at("2026-06-30T10:00")
 

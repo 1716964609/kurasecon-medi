@@ -1,15 +1,15 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.TestApp
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.texts
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.TestApp
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.texts
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class Uc001HospitalSettingsTest : HenryTest() {
+class Uc001HospitalSettingsTest : KuraseconTest() {
     private fun User.ward(name: String = "3階病棟", from: String? = null, to: String? = null) = mutate(
         "registerWard",
         "input" to mapOf("name" to name, "wardType" to "一般", "isCommunityCare" to false, "validFrom" to from, "validTo" to to),

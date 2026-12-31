@@ -1,9 +1,9 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -15,7 +15,7 @@ const val NOTICE = "notice { id kind claimMonth payer paidAmount } isProcessed r
     "adjustments { adjustment { id pointDifference reasonCode reason itemName decision medicalProcedureMasterId } doctorName insurer { insurerNumber number validFrom currentInsurerNumber isConfirmed } request { id kind status submittedOn result } } }"
 
 /** 通知が届く場面。患者、点数、理由、ファイルの形は、すべて架空 */
-class NoticeScene(private val test: HenryTest) {
+class NoticeScene(private val test: KuraseconTest) {
     val claims = ClaimScene(test)
     val scene = claims.scene
     val clerk = claims.clerk
@@ -48,7 +48,7 @@ class NoticeScene(private val test: HenryTest) {
     fun show(view: JsonNode) = clerk.query("reviewNotice", "id" to view["notice"].recordId, select = NOTICE)
 }
 
-class Uc073ReviewNoticesTest : HenryTest() {
+class Uc073ReviewNoticesTest : KuraseconTest() {
     @Test
     fun `UC-073 通知を取り込み、患者ごとの減点を見て、再審査を申し出る`(): Unit = with(NoticeScene(this)) {
         val view = received()

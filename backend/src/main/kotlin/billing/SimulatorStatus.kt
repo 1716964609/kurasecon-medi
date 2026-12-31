@@ -1,9 +1,9 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.karte.SimulatedQualificationVerifier
-import com.sunlightjetrans.henrypoc.order.SimulatedElectronicPrescriptionService
+import com.sunlightjetrans.kurasecon.medi.karte.SimulatedQualificationVerifier
+import com.sunlightjetrans.kurasecon.medi.order.SimulatedElectronicPrescriptionService
 
 @GraphQLDescription("相手側システムのシミュレーターの、今の状態。医療機関ごとに持つ（C-003）")
 data class SimulatorStatus(

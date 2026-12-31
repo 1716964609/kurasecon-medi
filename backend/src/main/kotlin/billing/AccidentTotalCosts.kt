@@ -1,11 +1,11 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.common.institutionId
-import com.sunlightjetrans.henrypoc.common.toJstDate
-import com.sunlightjetrans.henrypoc.karte.AccidentTotals
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
-import com.sunlightjetrans.henrypoc.karte.MedicalInstitutionTable
-import com.sunlightjetrans.henrypoc.karte.SessionTable
+import com.sunlightjetrans.kurasecon.medi.common.institutionId
+import com.sunlightjetrans.kurasecon.medi.common.toJstDate
+import com.sunlightjetrans.kurasecon.medi.karte.AccidentTotals
+import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinationTable
+import com.sunlightjetrans.kurasecon.medi.karte.MedicalInstitutionTable
+import com.sunlightjetrans.kurasecon.medi.karte.SessionTable
 import java.math.BigDecimal
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and

@@ -1,14 +1,14 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.order.EquipmentMaster
-import com.sunlightjetrans.henrypoc.order.EquipmentMasterTable
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterPointType
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
-import com.sunlightjetrans.henrypoc.order.MedicineMaster
-import com.sunlightjetrans.henrypoc.order.MedicineMasterTable
-import com.sunlightjetrans.henrypoc.order.NonInsuredService
-import com.sunlightjetrans.henrypoc.order.NonInsuredServiceTable
+import com.sunlightjetrans.kurasecon.medi.order.EquipmentMaster
+import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterTable
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterPointType
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterTable
+import com.sunlightjetrans.kurasecon.medi.order.MedicineMaster
+import com.sunlightjetrans.kurasecon.medi.order.MedicineMasterTable
+import com.sunlightjetrans.kurasecon.medi.order.NonInsuredService
+import com.sunlightjetrans.kurasecon.medi.order.NonInsuredServiceTable
 import java.math.BigDecimal
 import java.math.RoundingMode
 import org.jetbrains.exposed.v1.core.inList

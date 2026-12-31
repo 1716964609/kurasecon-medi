@@ -1,6 +1,6 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.common.reject
+import com.sunlightjetrans.kurasecon.medi.common.reject
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.inList
 

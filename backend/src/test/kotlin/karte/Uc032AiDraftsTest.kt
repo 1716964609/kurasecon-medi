@@ -1,13 +1,13 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.TestApp
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
-import com.sunlightjetrans.henrypoc.texts
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.TestApp
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
+import com.sunlightjetrans.kurasecon.medi.texts
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 import tools.jackson.databind.JsonNode
 
 /** 話した内容は、すべて架空のもの */
-class Uc032AiDraftsTest : HenryTest() {
+class Uc032AiDraftsTest : KuraseconTest() {
     private val select = "draft { id kind transcript draft status clinicalDocumentId } vitals { name value measurementItemId } confirmedBy notice"
     private val conversation = "のどが痛いです。体温は38.2、血圧は120の80です。架空のかぜと考えます。薬を処方します。"
 

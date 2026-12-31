@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc
+package com.sunlightjetrans.kurasecon.medi
 
 import java.sql.Connection
 import java.sql.DriverManager
@@ -13,10 +13,10 @@ import org.flywaydb.core.Flyway
  * テスト用のデータベースの別のスキーマに古い版の表を作り、データを入れてから、続きの版を流す。患者と病名は、すべて架空
  */
 class DataMigrationTest {
-    private val url = "jdbc:postgresql://localhost:5432/henrypoc_test"
+    private val url = "jdbc:postgresql://localhost:5432/kurasecon_medi_test"
     private val schema = "data_migration_test"
 
-    private fun <T> connect(use: (Connection) -> T): T = DriverManager.getConnection("$url?currentSchema=$schema,public", "henrypoc", "").use(use)
+    private fun <T> connect(use: (Connection) -> T): T = DriverManager.getConnection("$url?currentSchema=$schema,public", "kurasecon_medi", "").use(use)
     private fun run(vararg statements: String) = connect { connection -> connection.createStatement().use { sql -> statements.forEach { sql.execute(it) } } }
 
     @BeforeTest
@@ -24,7 +24,7 @@ class DataMigrationTest {
     fun drop() = run("DROP SCHEMA IF EXISTS $schema CASCADE")
 
     private fun migrate(target: String) {
-        Flyway.configure().dataSource("$url?currentSchema=$schema,public", "henrypoc", "").schemas(schema).target(target).load().migrate()
+        Flyway.configure().dataSource("$url?currentSchema=$schema,public", "kurasecon_medi", "").schemas(schema).target(target).load().migrate()
     }
 
     /** 一つの医療機関から見える行を、列を「|」でつないで返す */

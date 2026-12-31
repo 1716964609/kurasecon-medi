@@ -1,9 +1,9 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.actorOrNull
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
-import com.sunlightjetrans.henrypoc.karte.StaffTable
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.actorOrNull
+import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinationTable
+import com.sunlightjetrans.kurasecon.medi.karte.StaffTable
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
 /** 会計のある時点の内容。前後を比べ、変更履歴に残す（BR-158） */

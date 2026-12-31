@@ -1,13 +1,13 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class Uc008DpcMastersTest : HenryTest() {
+class Uc008DpcMastersTest : KuraseconTest() {
     private val code = "999999xx99xxxx" // 架空の分類
 
     private fun classification(points: Int = 3000, code: String = this.code, day1: Int = 5) = mapOf(

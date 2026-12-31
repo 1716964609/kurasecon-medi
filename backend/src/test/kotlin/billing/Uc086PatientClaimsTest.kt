@@ -1,11 +1,11 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.karte.Accidents
-import com.sunlightjetrans.henrypoc.karte.TRAFFIC_ACCIDENT
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.karte.Accidents
+import com.sunlightjetrans.kurasecon.medi.karte.TRAFFIC_ACCIDENT
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -18,7 +18,7 @@ private const val FEE = "feeInvoice { amount balance invoice { id } }"
 private const val UNPAID = "scope session { id } accidentStatement { id } invoice { amount paidAmount insurerPaidAmount balance balanceKind invoice { id } }"
 
 /** 窓口で全額の場面。受診は 1 回 1,716 円。内容はすべて架空 */
-class PatientClaimScene(private val test: HenryTest) {
+class PatientClaimScene(private val test: KuraseconTest) {
     val scene = StatementScene(test, "窓口で全額")
     val clerk = scene.clerk
     val base = scene.base
@@ -55,7 +55,7 @@ class PatientClaimScene(private val test: HenryTest) {
     }
 }
 
-class Uc086PatientClaimsTest : HenryTest() {
+class Uc086PatientClaimsTest : KuraseconTest() {
     @BeforeTest
     fun clock() = at("2026-06-30T10:00")
 

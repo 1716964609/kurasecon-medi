@@ -1,12 +1,12 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.Masters
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
-import com.sunlightjetrans.henrypoc.texts
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.Masters
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
+import com.sunlightjetrans.kurasecon.medi.texts
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -17,7 +17,7 @@ import tools.jackson.databind.JsonNode
  * https://kouseikyoku.mhlw.go.jp/kyushu/000456074.pdf
  * 施設基準と基準値は、すべて架空のもの
  */
-class Uc055FacilityCriteriaChecksTest : HenryTest() {
+class Uc055FacilityCriteriaChecksTest : KuraseconTest() {
     private val select = "standard { id } mark tasks { kind dueOn graceUntil } " +
         "criteria { criterion { id name } mark isUnconfirmed isAutomatic margin unmetMonths toleratedMonths changeDueOn changeEffectiveFrom result { yearMonth numerator denominator value judgement decision } }"
 

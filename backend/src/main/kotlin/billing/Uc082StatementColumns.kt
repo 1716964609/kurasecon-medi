@@ -1,9 +1,9 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
-import com.sunlightjetrans.henrypoc.common.reject
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
+import com.sunlightjetrans.kurasecon.medi.common.reject
+import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinationTable
 
 class StatementColumnMutation : Mutation {
     @GraphQLDescription("UC-082 A2：自賠責の項目の、明細書の欄を選び直す。計算し直しても、この欄のままになる。column を省くと、初期値に戻す。点数の項目は技術か薬剤等、金額の項目は診察、その他、食事から選ぶ。一つの算定単位の薬は、合わせて点数にするので、一緒に変わる")

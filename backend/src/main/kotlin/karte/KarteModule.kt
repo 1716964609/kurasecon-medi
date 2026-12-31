@@ -1,8 +1,8 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.common.Authenticator
+import com.sunlightjetrans.kurasecon.medi.common.Authenticator
 import org.koin.core.qualifier.named
 import org.koin.dsl.bind
 import org.koin.dsl.module

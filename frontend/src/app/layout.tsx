@@ -4,9 +4,10 @@ import "@fontsource/shippori-mincho/600.css";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { FakeStoreProvider } from "@/fake/store";
+import { PRODUCT_NAME } from "@/lib/product";
 
 export const metadata: Metadata = {
-  title: { default: "Henry-PoC", template: "%s｜Henry-PoC" },
+  title: { default: PRODUCT_NAME, template: `%s｜${PRODUCT_NAME}` },
   description: "病院向け電子カルテ・オーダー・レセコンの個人 POC。患者はすべて架空です。",
   icons: { icon: "/logo-small.svg" },
 };

@@ -1,16 +1,16 @@
-package com.sunlightjetrans.henrypoc.order
+package com.sunlightjetrans.kurasecon.medi.order
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.common.Problems
-import com.sunlightjetrans.henrypoc.common.contains
-import com.sunlightjetrans.henrypoc.common.isTimeOfDay
-import com.sunlightjetrans.henrypoc.common.reject
-import com.sunlightjetrans.henrypoc.karte.PatientFile
-import com.sunlightjetrans.henrypoc.karte.PatientFileTable
-import com.sunlightjetrans.henrypoc.karte.PatientTable
-import com.sunlightjetrans.henrypoc.karte.SessionStatus
+import com.sunlightjetrans.kurasecon.medi.common.Problems
+import com.sunlightjetrans.kurasecon.medi.common.contains
+import com.sunlightjetrans.kurasecon.medi.common.isTimeOfDay
+import com.sunlightjetrans.kurasecon.medi.common.reject
+import com.sunlightjetrans.kurasecon.medi.karte.PatientFile
+import com.sunlightjetrans.kurasecon.medi.karte.PatientFileTable
+import com.sunlightjetrans.kurasecon.medi.karte.PatientTable
+import com.sunlightjetrans.kurasecon.medi.karte.SessionStatus
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.and

@@ -1,17 +1,17 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.billing.OutpatientScene.Companion.rule
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.billing.OutpatientScene.Companion.rule
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import tools.jackson.databind.JsonNode
 
 /** 点数とルールは、すべて架空のもの */
-class Uc059AccountingConfirmationTest : HenryTest() {
+class Uc059AccountingConfirmationTest : KuraseconTest() {
     private val invoiceSelect = "invoice { invoice { id totalPoints insuranceAmount privateAmount overriddenAmount status issuedOn } amount paidAmount balance balanceKind }"
     private val select = "difference sessionAccounting { accounting { id status confirmedAt } session { status } totalPoints insuranceAmount charges { insuranceName points } $invoiceSelect }"
 

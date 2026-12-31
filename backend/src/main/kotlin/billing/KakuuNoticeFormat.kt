@@ -1,6 +1,6 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.common.reject
+import com.sunlightjetrans.kurasecon.medi.common.reject
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth

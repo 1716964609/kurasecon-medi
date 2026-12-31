@@ -1,6 +1,6 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.common.institutionId
+import com.sunlightjetrans.kurasecon.medi.common.institutionId
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.MonthDay

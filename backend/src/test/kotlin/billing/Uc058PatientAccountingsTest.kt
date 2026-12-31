@@ -1,17 +1,17 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import tools.jackson.databind.JsonNode
 
 /** 点数と金額は、すべて架空のもの */
-class Uc058PatientAccountingsTest : HenryTest() {
+class Uc058PatientAccountingsTest : KuraseconTest() {
     private val select = "accountings { session { id scheduledAt } accounting { id status } state totalPoints patientAmount redProblems invoice { amount } } hasMore"
 
     private fun User.accountings(patient: Long, vararg more: Pair<String, Any?>): JsonNode = query("patientAccountings", "patientId" to patient, *more, select = select)

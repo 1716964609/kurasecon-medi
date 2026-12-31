@@ -1,9 +1,9 @@
-package com.sunlightjetrans.henrypoc.order
+package com.sunlightjetrans.kurasecon.medi.order
 
-import com.sunlightjetrans.henrypoc.common.Period
-import com.sunlightjetrans.henrypoc.karte.DiseaseMasterTable
-import com.sunlightjetrans.henrypoc.karte.DiseaseModifierInput
-import com.sunlightjetrans.henrypoc.karte.Diseases
+import com.sunlightjetrans.kurasecon.medi.common.Period
+import com.sunlightjetrans.kurasecon.medi.karte.DiseaseMasterTable
+import com.sunlightjetrans.kurasecon.medi.karte.DiseaseModifierInput
+import com.sunlightjetrans.kurasecon.medi.karte.Diseases
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.inList
 import tools.jackson.databind.DeserializationFeature

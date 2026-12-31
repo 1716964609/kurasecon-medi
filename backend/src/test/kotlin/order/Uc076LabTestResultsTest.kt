@@ -1,11 +1,11 @@
-package com.sunlightjetrans.henrypoc.order
+package com.sunlightjetrans.kurasecon.medi.order
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
-import com.sunlightjetrans.henrypoc.texts
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
+import com.sunlightjetrans.kurasecon.medi.texts
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 import tools.jackson.databind.JsonNode
 
 /** 検査項目、基準値、結果は、すべて架空のもの */
-class Uc076LabTestResultsTest : HenryTest() {
+class Uc076LabTestResultsTest : KuraseconTest() {
     private val sheet = "order { id } entries { category isWaiting enteredByName labTest { id name unit } range { lowerLimit upperLimit } result { value abnormalFlag comment source enteredAt } }"
     private val table = "name rows { labTest { name } range { upperLimit } cells { orderId testedOn isWaiting result { value abnormalFlag } } }"
 

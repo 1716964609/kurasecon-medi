@@ -1,10 +1,10 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.common.institutionId
-import com.sunlightjetrans.henrypoc.common.validate
+import com.sunlightjetrans.kurasecon.medi.common.institutionId
+import com.sunlightjetrans.kurasecon.medi.common.validate
 import org.jetbrains.exposed.v1.core.eq
 
 /** 記録の分類（記録タブ）。四つは固定で、医療機関を登録したときに作る */

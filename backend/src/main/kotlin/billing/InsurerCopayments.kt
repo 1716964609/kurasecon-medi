@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import java.math.BigDecimal
 import org.jetbrains.exposed.v1.core.eq

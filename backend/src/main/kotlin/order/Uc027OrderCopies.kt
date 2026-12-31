@@ -1,9 +1,9 @@
-package com.sunlightjetrans.henrypoc.order
+package com.sunlightjetrans.kurasecon.medi.order
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
-import com.sunlightjetrans.henrypoc.common.reject
-import com.sunlightjetrans.henrypoc.karte.SessionTable
+import com.sunlightjetrans.kurasecon.medi.common.reject
+import com.sunlightjetrans.kurasecon.medi.karte.SessionTable
 
 /** UC-027 A2：過去のオーダーを、今日の分に複製する。今日のマスターと規則で、初めから確かめ直す */
 object OrderCopies {

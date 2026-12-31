@@ -1,9 +1,9 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import java.nio.charset.Charset
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -20,7 +20,7 @@ private const val OFFER = "id fileName kind payer processedOn downloadableUntil"
  * https://shinryohoshu.mhlw.go.jp/shinryohoshu/file/spec/R08bta_kiroku.pdf
  * 患者、点数、理由の文は、すべて架空のもの。
  */
-class Uc071ReturnsTest : HenryTest() {
+class Uc071ReturnsTest : KuraseconTest() {
     private fun reason(category: Int = 1, text: String = "記号・番号の誤り", supplement: String? = null) = mapOf("category" to category, "code" to "S1011", "text" to text, "supplement" to supplement)
 
     /** 受理された後に、シミュレーターが返戻する */

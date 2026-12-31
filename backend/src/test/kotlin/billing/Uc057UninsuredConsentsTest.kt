@@ -1,15 +1,15 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
 /** 費用と金額は、すべて架空のもの */
-class Uc057UninsuredConsentsTest : HenryTest() {
+class Uc057UninsuredConsentsTest : KuraseconTest() {
     private val select = "consent { id amount consentedOn consentFileId notCollectedReason revokedOn } serviceName roomName explainedByName state"
 
     private inner class Scene {

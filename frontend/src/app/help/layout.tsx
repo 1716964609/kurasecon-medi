@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { HelpSearch } from "@/features/guide/help-search";
+import { PRODUCT_NAME } from "@/lib/product";
 
 /** ヘルプセンターの枠。ログインしなくても読める。患者や医療機関の情報は、何も出さない */
 export default function HelpLayout({ children }: LayoutProps<"/help">) {
@@ -13,7 +14,7 @@ export default function HelpLayout({ children }: LayoutProps<"/help">) {
             className="flex items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Image src="/logo-small.svg" alt="" width={36} height={36} loading="eager" unoptimized />
-            <span className="font-heading text-lg font-semibold">Henry-PoC ヘルプセンター</span>
+            <span className="font-heading text-lg font-semibold">{PRODUCT_NAME} ヘルプセンター</span>
           </Link>
           <div className="ml-auto w-full max-w-sm">
             <HelpSearch />

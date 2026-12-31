@@ -1,10 +1,10 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.Masters
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.Masters
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -16,7 +16,7 @@ import tools.jackson.databind.JsonNode
  * https://www.mhlw.go.jp/content/12400000/001671032.pdf
  * 患者、マスター、A・C 項目とコードの対応は、すべて架空のもの
  */
-class Uc054NursingNeedsTest : HenryTest() {
+class Uc054NursingNeedsTest : KuraseconTest() {
     private val select = "hospitalizationId date dayNumber isAssessmentDay state excludedReason aPoints bPoints cPoints items bDetail bAssessedOn meetsStandard"
     private val summarySelect = "nursingNeedType matchingDays assessedDays unassessedDays ratio ambulanceCoefficient index"
 

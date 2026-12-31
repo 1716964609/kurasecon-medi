@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc.common
+package com.sunlightjetrans.kurasecon.medi.common
 
 /**
  * 文字だけの A4 の PDF。発行したときの内容を残すために使う（NFR-048）。

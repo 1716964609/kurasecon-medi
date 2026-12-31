@@ -1,14 +1,14 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
 /** 時計は、初めは 2026-06-15 の 9 時 */
-class Uc023BedOccupancyTest : HenryTest() {
+class Uc023BedOccupancyTest : KuraseconTest() {
     private val view = "hospitalization { id status dischargedOn dischargedAt }"
 
     private inner class Scene {

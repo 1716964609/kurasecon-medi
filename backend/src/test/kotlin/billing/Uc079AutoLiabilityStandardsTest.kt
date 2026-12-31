@@ -1,11 +1,11 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.Masters
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.Masters
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -28,7 +28,7 @@ object LiabilityStandards {
     fun register(user: User, input: Map<String, Any?> = input(user), from: String = "2026-04-01"): JsonNode = user.mutate("registerAutoLiabilityStandard", "effectiveFrom" to from, "input" to input, select = STANDARD)
 }
 
-class Uc079AutoLiabilityStandardsTest : HenryTest() {
+class Uc079AutoLiabilityStandardsTest : KuraseconTest() {
     private fun User.standards() = query("autoLiabilityStandards", select = STANDARD).rows.toList()
     private fun User.refuse(input: Map<String, Any?>, from: String = "2026-04-01") = refused("registerAutoLiabilityStandard", "effectiveFrom" to from, "input" to input, select = STANDARD)
 

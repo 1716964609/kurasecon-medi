@@ -1,15 +1,15 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.Masters
-import com.sunlightjetrans.henrypoc.Masters.disease
-import com.sunlightjetrans.henrypoc.Masters.medicine
-import com.sunlightjetrans.henrypoc.Masters.procedure
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.Masters
+import com.sunlightjetrans.kurasecon.medi.Masters.disease
+import com.sunlightjetrans.kurasecon.medi.Masters.medicine
+import com.sunlightjetrans.kurasecon.medi.Masters.procedure
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import tools.jackson.databind.JsonNode
 
 const val ACCOUNTING = "accounting { id status visitKind } units { unit { id times points claimType categoryCode isAutoCalculated insuranceCombinationId } insuranceName totalPoints orderId isCommentOnly " +
@@ -17,7 +17,7 @@ const val ACCOUNTING = "accounting { id status visitKind } units { unit { id tim
     "problems { id severity message isDismissed } charges { insuranceName points burdenRate isLimited amount subsidies { name hasBenefit burden } accident { method payer technicalPoints medicinePoints amounts { technical medicine examination other total } } } totalPoints insuranceAmount privateAmount countsAsVisitDay canConfirm"
 
 /** [hasOrderCosts] なら、照射と輸血の対応も登録する。架空の点数表とルールを持つ医療機関で、外来の会計をする場面。点数と薬価は、すべて架空の値 */
-class OutpatientScene(private val test: HenryTest, hasOrderCosts: Boolean = false, extraProcedures: List<Map<String, Any?>> = emptyList(), extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) {
+class OutpatientScene(private val test: KuraseconTest, hasOrderCosts: Boolean = false, extraProcedures: List<Map<String, Any?>> = emptyList(), extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) {
     val clinic: Clinic = test.clinic()
     val clerk: User = clinic.admin
     val doctor: User = clinic.doctor()
@@ -86,7 +86,7 @@ class OutpatientScene(private val test: HenryTest, hasOrderCosts: Boolean = fals
         nurse.query("scheduledTasks", "from" to date, select = "task { id } order { id }").rows.filter { it["order"].recordId == order }.map { it["task"].recordId }
 
     fun administer(task: Long, patientNumber: String = "P1") {
-        nurse.mutate("verifyPerformer", "password" to HenryTest.PASSWORD)
+        nurse.mutate("verifyPerformer", "password" to KuraseconTest.PASSWORD)
         nurse.mutate("administerManually", "taskId" to task, "input" to mapOf("patientNumber" to patientNumber, "rpNumber" to 1, "reason" to "架空の読取機の故障"), select = "status")
         test.drainQueue()
     }

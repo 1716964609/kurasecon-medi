@@ -1,14 +1,14 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class Uc016SessionsTest : HenryTest() {
+class Uc016SessionsTest : KuraseconTest() {
     private val select = "session { id status patientMemo } patient { name } visitPurpose { name } doctor { id }"
 
     private fun Clinic.input(doctor: User, purpose: String = "内科", at: String = "2026-06-15T10:00:00+09:00", memo: String? = null) =

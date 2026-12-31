@@ -1,38 +1,38 @@
-package com.sunlightjetrans.henrypoc
+package com.sunlightjetrans.kurasecon.medi
 
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.AppenderBase
-import com.sunlightjetrans.henrypoc.Masters.disease
-import com.sunlightjetrans.henrypoc.Masters.medicine
-import com.sunlightjetrans.henrypoc.Masters.procedure
-import com.sunlightjetrans.henrypoc.billing.ACCIDENT_LIST
-import com.sunlightjetrans.henrypoc.billing.ACCIDENT_MONTH
-import com.sunlightjetrans.henrypoc.billing.ACCIDENT_MONTH_ROW
-import com.sunlightjetrans.henrypoc.billing.ACCOUNTING
-import com.sunlightjetrans.henrypoc.billing.AccidentScene
-import com.sunlightjetrans.henrypoc.billing.CALENDAR
-import com.sunlightjetrans.henrypoc.billing.CERTIFICATE
-import com.sunlightjetrans.henrypoc.billing.Certificates
-import com.sunlightjetrans.henrypoc.billing.ClaimScene
-import com.sunlightjetrans.henrypoc.billing.DPC
-import com.sunlightjetrans.henrypoc.billing.DpcScene
-import com.sunlightjetrans.henrypoc.billing.INSURER_CLAIM
-import com.sunlightjetrans.henrypoc.billing.INSURER_PAYMENT
-import com.sunlightjetrans.henrypoc.billing.InpatientScene
-import com.sunlightjetrans.henrypoc.billing.LiabilityScene
-import com.sunlightjetrans.henrypoc.billing.NOTICE
-import com.sunlightjetrans.henrypoc.billing.NoticeScene
-import com.sunlightjetrans.henrypoc.billing.OutpatientScene
-import com.sunlightjetrans.henrypoc.billing.PatientClaimScene
-import com.sunlightjetrans.henrypoc.billing.PaymentScene
-import com.sunlightjetrans.henrypoc.billing.RESIDUAL
-import com.sunlightjetrans.henrypoc.billing.ROUTE_SWITCH
-import com.sunlightjetrans.henrypoc.billing.StatementScene
-import com.sunlightjetrans.henrypoc.billing.ThirdPartyScene
-import com.sunlightjetrans.henrypoc.karte.Accidents
-import com.sunlightjetrans.henrypoc.karte.TRAFFIC_ACCIDENT
+import com.sunlightjetrans.kurasecon.medi.Masters.disease
+import com.sunlightjetrans.kurasecon.medi.Masters.medicine
+import com.sunlightjetrans.kurasecon.medi.Masters.procedure
+import com.sunlightjetrans.kurasecon.medi.billing.ACCIDENT_LIST
+import com.sunlightjetrans.kurasecon.medi.billing.ACCIDENT_MONTH
+import com.sunlightjetrans.kurasecon.medi.billing.ACCIDENT_MONTH_ROW
+import com.sunlightjetrans.kurasecon.medi.billing.ACCOUNTING
+import com.sunlightjetrans.kurasecon.medi.billing.AccidentScene
+import com.sunlightjetrans.kurasecon.medi.billing.CALENDAR
+import com.sunlightjetrans.kurasecon.medi.billing.CERTIFICATE
+import com.sunlightjetrans.kurasecon.medi.billing.Certificates
+import com.sunlightjetrans.kurasecon.medi.billing.ClaimScene
+import com.sunlightjetrans.kurasecon.medi.billing.DPC
+import com.sunlightjetrans.kurasecon.medi.billing.DpcScene
+import com.sunlightjetrans.kurasecon.medi.billing.INSURER_CLAIM
+import com.sunlightjetrans.kurasecon.medi.billing.INSURER_PAYMENT
+import com.sunlightjetrans.kurasecon.medi.billing.InpatientScene
+import com.sunlightjetrans.kurasecon.medi.billing.LiabilityScene
+import com.sunlightjetrans.kurasecon.medi.billing.NOTICE
+import com.sunlightjetrans.kurasecon.medi.billing.NoticeScene
+import com.sunlightjetrans.kurasecon.medi.billing.OutpatientScene
+import com.sunlightjetrans.kurasecon.medi.billing.PatientClaimScene
+import com.sunlightjetrans.kurasecon.medi.billing.PaymentScene
+import com.sunlightjetrans.kurasecon.medi.billing.RESIDUAL
+import com.sunlightjetrans.kurasecon.medi.billing.ROUTE_SWITCH
+import com.sunlightjetrans.kurasecon.medi.billing.StatementScene
+import com.sunlightjetrans.kurasecon.medi.billing.ThirdPartyScene
+import com.sunlightjetrans.kurasecon.medi.karte.Accidents
+import com.sunlightjetrans.kurasecon.medi.karte.TRAFFIC_ACCIDENT
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -43,7 +43,7 @@ import org.slf4j.LoggerFactory
 import tools.jackson.databind.JsonNode
 
 /** NFR-005：データが増えても、一覧と詳細で発行する SQL の本数は増えない */
-class QueryCountTest : HenryTest() {
+class QueryCountTest : KuraseconTest() {
     private val statements = CopyOnWriteArrayList<String>()
     private val logger = LoggerFactory.getLogger("Exposed") as Logger
     private val counter = object : AppenderBase<ILoggingEvent>() {

@@ -1,14 +1,14 @@
-package com.sunlightjetrans.henrypoc.order
+package com.sunlightjetrans.kurasecon.medi.order
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
-import com.sunlightjetrans.henrypoc.karte.Hospitalizations
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombination
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationSubsidyTable
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombinations
-import com.sunlightjetrans.henrypoc.karte.PatientHealthInsurance
-import com.sunlightjetrans.henrypoc.karte.PatientHealthInsuranceTable
-import com.sunlightjetrans.henrypoc.karte.PatientPublicSubsidyTable
+import com.sunlightjetrans.kurasecon.medi.karte.Hospitalizations
+import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombination
+import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinationSubsidyTable
+import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinationTable
+import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinations
+import com.sunlightjetrans.kurasecon.medi.karte.PatientHealthInsurance
+import com.sunlightjetrans.kurasecon.medi.karte.PatientHealthInsuranceTable
+import com.sunlightjetrans.kurasecon.medi.karte.PatientPublicSubsidyTable
 import org.jetbrains.exposed.v1.core.inList
 
 /** 受付ごとに、会計で使った保険組合せ。会計は後ろのモジュールにあるので、billing が実装する（C-002） */

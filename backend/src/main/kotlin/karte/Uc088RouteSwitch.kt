@@ -1,10 +1,10 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
-import com.sunlightjetrans.henrypoc.common.BusinessException
-import com.sunlightjetrans.henrypoc.common.ErrorCode
-import com.sunlightjetrans.henrypoc.common.reject
+import com.sunlightjetrans.kurasecon.medi.common.BusinessException
+import com.sunlightjetrans.kurasecon.medi.common.ErrorCode
+import com.sunlightjetrans.kurasecon.medi.common.reject
 import java.time.LocalDate
 
 class RouteSwitchMutation(private val check: RouteSwitchCheck) : Mutation {

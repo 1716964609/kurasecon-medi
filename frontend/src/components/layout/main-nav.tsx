@@ -15,6 +15,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
+import { PRODUCT_NAME } from "@/lib/product";
 import { cn } from "@/lib/utils";
 
 type NavItem = {
@@ -66,7 +67,7 @@ function NavBar({ pathname, guide, account }: { pathname: string } & Slots) {
     >
       <Image
         src="/logo-small.svg"
-        alt="Henry-PoC"
+        alt={PRODUCT_NAME}
         width={48}
         height={48}
         className="mb-3"

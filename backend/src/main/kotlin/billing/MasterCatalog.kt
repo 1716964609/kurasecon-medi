@@ -1,13 +1,13 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.common.Period
-import com.sunlightjetrans.henrypoc.common.Timeline
-import com.sunlightjetrans.henrypoc.order.EquipmentMaster
-import com.sunlightjetrans.henrypoc.order.EquipmentMasterTable
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
-import com.sunlightjetrans.henrypoc.order.MedicineMaster
-import com.sunlightjetrans.henrypoc.order.MedicineMasterTable
+import com.sunlightjetrans.kurasecon.medi.common.Period
+import com.sunlightjetrans.kurasecon.medi.common.Timeline
+import com.sunlightjetrans.kurasecon.medi.order.EquipmentMaster
+import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterTable
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterTable
+import com.sunlightjetrans.kurasecon.medi.order.MedicineMaster
+import com.sunlightjetrans.kurasecon.medi.order.MedicineMasterTable
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.inList
 

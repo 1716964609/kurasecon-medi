@@ -8,7 +8,7 @@ UC-001 から UC-077 までのバックエンドを、続けて実装するた�
 - ライブラリは `com.expediagroup:graphql-kotlin-ktor-server` を使う（2026-12 時点で 11.1.0）。いまの Ktor と一緒に動かないときは graphql-java を直接使い、理由を `docs/open-questions.md` に書く。
 - この二つの決定を `docs/requirements.md` の C-001 と `docs/traceability.md` の第 6 節に書き足す。
 - リクエストごとに、ログイン中の職員の医療機関を `app.medical_institution_id` に設定してから、同じトランザクションの中で処理する。設定は `SET LOCAL` と同じ範囲に限り、接続プールの中に残さない。
-- テストは `henrypoc_test` という別のデータベースで動かし、`henrypoc` に書き込まない。
+- テストは `kurasecon_medi_test` という別のデータベースで動かし、`kurasecon_medi` に書き込まない。
 - 作った共通部分の使い方を、`CLAUDE.md` の「構成」に短く書き足す。
 
 ## 2. ユースケースごとの手順
@@ -49,7 +49,7 @@ UC-001 から UC-077 までのバックエンドを、続けて実装するた�
 ## 6. してはいけないこと
 
 - テストを通すために、テストを消す、無効にする、期待値をコードに合わせる。
-- `git push`、履歴の書き換え、`henrypoc` データベースの削除。
+- `git push`、履歴の書き換え、`kurasecon_medi` データベースの削除。
 
 ## 7. 中断した後の再開
 

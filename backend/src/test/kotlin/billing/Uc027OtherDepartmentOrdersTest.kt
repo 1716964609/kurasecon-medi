@@ -1,16 +1,16 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import tools.jackson.databind.JsonNode
 
 /** 同じ日に、二つの診療科を受診する。点数と薬は、すべて架空のもの */
-class Uc027OtherDepartmentOrdersTest : HenryTest() {
+class Uc027OtherDepartmentOrdersTest : KuraseconTest() {
     private val select = "orderId reason isOtherDepartment"
 
     private inner class Scene(val base: OutpatientScene) {

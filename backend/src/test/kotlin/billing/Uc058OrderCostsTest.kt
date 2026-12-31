@@ -1,11 +1,11 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterPointType
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterPointType
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 import tools.jackson.databind.JsonNode
 
 /** 照射と輸血の費用。点数と計算例は docs/score-references.md の第 2、4、5 節。薬価と容量は架空の値 */
-class Uc058OrderCostsTest : HenryTest() {
+class Uc058OrderCostsTest : KuraseconTest() {
     private val xray = "架空の一般撮影装置"
 
     private fun scene(extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) = OutpatientScene(this, hasOrderCosts = true, extraRules = extraRules)

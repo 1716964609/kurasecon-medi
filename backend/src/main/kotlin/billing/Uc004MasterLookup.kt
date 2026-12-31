@@ -1,18 +1,18 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.RecordTable
-import com.sunlightjetrans.henrypoc.common.contains
-import com.sunlightjetrans.henrypoc.common.isValidOn
-import com.sunlightjetrans.henrypoc.common.reject
-import com.sunlightjetrans.henrypoc.karte.DiseaseMaster
-import com.sunlightjetrans.henrypoc.karte.DiseaseMasterTable
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
-import com.sunlightjetrans.henrypoc.order.MedicineMaster
-import com.sunlightjetrans.henrypoc.order.MedicineMasterTable
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.RecordTable
+import com.sunlightjetrans.kurasecon.medi.common.contains
+import com.sunlightjetrans.kurasecon.medi.common.isValidOn
+import com.sunlightjetrans.kurasecon.medi.common.reject
+import com.sunlightjetrans.kurasecon.medi.karte.DiseaseMaster
+import com.sunlightjetrans.kurasecon.medi.karte.DiseaseMasterTable
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterTable
+import com.sunlightjetrans.kurasecon.medi.order.MedicineMaster
+import com.sunlightjetrans.kurasecon.medi.order.MedicineMasterTable
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and
 

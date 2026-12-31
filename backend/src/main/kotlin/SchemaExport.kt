@@ -1,9 +1,9 @@
-package com.sunlightjetrans.henrypoc
+package com.sunlightjetrans.kurasecon.medi
 
 import com.expediagroup.graphql.generator.extensions.print
 import com.expediagroup.graphql.server.ktor.GraphQL
 import com.expediagroup.graphql.server.ktor.GraphQLConfiguration
-import com.sunlightjetrans.henrypoc.common.useOperationsOf
+import com.sunlightjetrans.kurasecon.medi.common.useOperationsOf
 import io.ktor.server.config.MapApplicationConfig
 import java.nio.file.Files
 import java.nio.file.Path

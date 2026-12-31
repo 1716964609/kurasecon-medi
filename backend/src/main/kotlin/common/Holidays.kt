@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc.common
+package com.sunlightjetrans.kurasecon.medi.common
 
 import java.time.DayOfWeek
 import java.time.LocalDate

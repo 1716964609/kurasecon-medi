@@ -1,23 +1,23 @@
-package com.sunlightjetrans.henrypoc.order
+package com.sunlightjetrans.kurasecon.medi.order
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.Masters
-import com.sunlightjetrans.henrypoc.Masters.disease
-import com.sunlightjetrans.henrypoc.Masters.medicine
-import com.sunlightjetrans.henrypoc.Refusal
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
-import com.sunlightjetrans.henrypoc.texts
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.Masters
+import com.sunlightjetrans.kurasecon.medi.Masters.disease
+import com.sunlightjetrans.kurasecon.medi.Masters.medicine
+import com.sunlightjetrans.kurasecon.medi.Refusal
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
+import com.sunlightjetrans.kurasecon.medi.texts
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import tools.jackson.databind.JsonNode
 
 /** 薬、薬価、対象薬の一覧は、すべて架空のもの */
-class Uc035OtcSimilarsTest : HenryTest() {
+class Uc035OtcSimilarsTest : KuraseconTest() {
     private val select = "order { id status } content { ... on Prescription { rps { items { name item { id } otcSimilarJudgement { result exemptReason evidence useStartedOn judgedBy } } } } }"
 
     private inner class Scene(val clinic: Clinic, val doctor: User) {

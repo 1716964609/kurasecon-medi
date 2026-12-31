@@ -1,17 +1,17 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.Period
-import com.sunlightjetrans.henrypoc.common.Problems
-import com.sunlightjetrans.henrypoc.common.RecordTable
-import com.sunlightjetrans.henrypoc.common.Topic
-import com.sunlightjetrans.henrypoc.common.enqueue
-import com.sunlightjetrans.henrypoc.common.notFound
-import com.sunlightjetrans.henrypoc.common.validate
-import com.sunlightjetrans.henrypoc.karte.HealthInsurances.checkPeriod
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.Period
+import com.sunlightjetrans.kurasecon.medi.common.Problems
+import com.sunlightjetrans.kurasecon.medi.common.RecordTable
+import com.sunlightjetrans.kurasecon.medi.common.Topic
+import com.sunlightjetrans.kurasecon.medi.common.enqueue
+import com.sunlightjetrans.kurasecon.medi.common.notFound
+import com.sunlightjetrans.kurasecon.medi.common.validate
+import com.sunlightjetrans.kurasecon.medi.karte.HealthInsurances.checkPeriod
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.eq
 

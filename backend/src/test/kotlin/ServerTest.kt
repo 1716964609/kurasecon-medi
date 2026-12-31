@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc
+package com.sunlightjetrans.kurasecon.medi
 
 import io.ktor.client.request.get
 import io.ktor.http.HttpStatusCode

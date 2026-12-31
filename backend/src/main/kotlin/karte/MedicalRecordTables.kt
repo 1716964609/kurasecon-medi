@@ -1,9 +1,9 @@
 // 電子カルテの表（docs/entity-model.md）
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.generator.annotations.GraphQLIgnore
-import com.sunlightjetrans.henrypoc.common.RecordTable
+import com.sunlightjetrans.kurasecon.medi.common.RecordTable
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -773,13 +773,13 @@ object NursingPlanTable : RecordTable<NursingPlan>("nursing_plan", "患者の看
     }
 }
 
-/** Henry AI が音声または記録から作った下書き：種類 */
+/** AI が音声または記録から作った下書き：種類 */
 enum class AiDraftKind { 診察SOAP, 看護記録, リハビリ記録, IC, 退院サマリー, 看護サマリー, リハビリサマリー }
 
-/** Henry AI が音声または記録から作った下書き：状態 */
+/** AI が音声または記録から作った下書き：状態 */
 enum class AiDraftStatus { 下書き, 確認済, 破棄済 }
 
-@GraphQLDescription("Henry AI が音声または記録から作った下書き。")
+@GraphQLDescription("AI が音声または記録から作った下書き。")
 data class AiDraft(
     val id: Long = 0,
     @GraphQLDescription("患者") val patientId: Long,
@@ -794,7 +794,7 @@ data class AiDraft(
     @GraphQLDescription("録音の保存場所。区切りごとに 1 行") val recordingKeys: String? = null,
 )
 
-object AiDraftTable : RecordTable<AiDraft>("ai_draft", "Henry AI が音声または記録から作った下書き") {
+object AiDraftTable : RecordTable<AiDraft>("ai_draft", "AI が音声または記録から作った下書き") {
     val patientId = long("patient_id")
     val clinicalDocumentId = long("clinical_document_id").nullable()
     val kind = enumerationByName("kind", 30, AiDraftKind::class)

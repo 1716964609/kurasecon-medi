@@ -1,10 +1,10 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.institutionId
-import com.sunlightjetrans.henrypoc.common.reject
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.institutionId
+import com.sunlightjetrans.kurasecon.medi.common.reject
 import java.math.BigDecimal
 import java.time.OffsetDateTime
 import java.util.concurrent.ConcurrentHashMap

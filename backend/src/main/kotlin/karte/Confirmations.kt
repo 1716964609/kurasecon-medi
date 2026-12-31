@@ -1,11 +1,11 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.generator.annotations.GraphQLName
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.actor
-import com.sunlightjetrans.henrypoc.common.reject
-import com.sunlightjetrans.henrypoc.common.requireDoctor
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.actor
+import com.sunlightjetrans.kurasecon.medi.common.reject
+import com.sunlightjetrans.kurasecon.medi.common.requireDoctor
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.Op

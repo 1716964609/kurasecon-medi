@@ -1,11 +1,11 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -42,7 +42,7 @@ object Accidents {
     fun link(company: Long, vararg more: Pair<String, Any?>) = mapOf<String, Any?>("autoInsurerId" to company, "role" to "相手の任意保険", "claimNumber" to "架空-1", "contactPerson" to "架空 担当") + more
 }
 
-class Uc080TrafficAccidentsTest : HenryTest() {
+class Uc080TrafficAccidentsTest : KuraseconTest() {
     private fun Clinic.combinations(patient: Long, on: String = "2026-06-15") = admin.query("insuranceCombinations", "patientId" to patient, "on" to on, select = "name").rows.map { it.text("name") }
 
     @Test
@@ -127,7 +127,7 @@ class Uc080TrafficAccidentsTest : HenryTest() {
         val doctor = clinic.doctor()
         val patient = clinic.patient()
         clinic.insurance(patient)
-        com.sunlightjetrans.henrypoc.Masters.register(clinic.admin, "2026-04-01", "diseases" to listOf(com.sunlightjetrans.henrypoc.Masters.disease("1", "架空の捻挫")))
+        com.sunlightjetrans.kurasecon.medi.Masters.register(clinic.admin, "2026-04-01", "diseases" to listOf(com.sunlightjetrans.kurasecon.medi.Masters.disease("1", "架空の捻挫")))
         val view = Accidents.register(clinic.admin, patient)
         val accident = view["accident"].recordId
         val input = mapOf("diseaseCode" to "1", "scope" to "外来", "startDate" to "2026-06-10", "trafficAccidentId" to accident)

@@ -1,7 +1,7 @@
-package com.sunlightjetrans.henrypoc
+package com.sunlightjetrans.kurasecon.medi
 
-import com.sunlightjetrans.henrypoc.common.fileRoutes
-import com.sunlightjetrans.henrypoc.common.graphQlRoute
+import com.sunlightjetrans.kurasecon.medi.common.fileRoutes
+import com.sunlightjetrans.kurasecon.medi.common.graphQlRoute
 import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*

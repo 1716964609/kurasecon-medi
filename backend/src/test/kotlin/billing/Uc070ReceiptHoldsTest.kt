@@ -1,9 +1,9 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -12,7 +12,7 @@ import tools.jackson.databind.JsonNode
 
 private const val HELD = "receipt { id status claimMonth totalPoints treatmentMonth } patient { patientNumber } insuranceName claimMonth"
 
-class Uc070ReceiptHoldsTest : HenryTest() {
+class Uc070ReceiptHoldsTest : KuraseconTest() {
     private fun ClaimScene.hold(id: Long) = clerk.mutate("holdReceipt", "id" to id, select = HELD)
     private fun ClaimScene.release(id: Long, month: String, vararg more: Pair<String, Any?>) = clerk.mutate("releaseReceipt", "id" to id, "claimMonth" to month, *more, select = HELD)
     private fun ClaimScene.held(): List<JsonNode> = clerk.query("heldReceipts", select = HELD).rows.toList()

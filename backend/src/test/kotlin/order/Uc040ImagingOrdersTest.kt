@@ -1,20 +1,20 @@
-package com.sunlightjetrans.henrypoc.order
+package com.sunlightjetrans.kurasecon.medi.order
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.Masters
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.common.institutionTransaction
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.Masters
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.common.institutionTransaction
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import org.jetbrains.exposed.v1.core.eq
 import tools.jackson.databind.JsonNode
 
-class Uc040ImagingOrdersTest : HenryTest() {
+class Uc040ImagingOrdersTest : KuraseconTest() {
     private val fields = listOf("modality", "bodyPart", "laterality", "directions", "imageCount", "condition", "contrastMethod", "contrastQuantity", "supplement")
     private val select = "order { id status kind } content { ... on ImagingContent { detail { ${fields.joinToString(" ")} } contrastMedicine { name } } }"
     private val requests = arrayOf("kinds" to listOf("照射"), "statuses" to listOf("未受諾"))

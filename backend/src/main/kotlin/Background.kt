@@ -1,7 +1,7 @@
-package com.sunlightjetrans.henrypoc
+package com.sunlightjetrans.kurasecon.medi
 
-import com.sunlightjetrans.henrypoc.common.QueueWorker
-import com.sunlightjetrans.henrypoc.common.Scheduler
+import com.sunlightjetrans.kurasecon.medi.common.QueueWorker
+import com.sunlightjetrans.kurasecon.medi.common.Scheduler
 import io.ktor.server.application.*
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes

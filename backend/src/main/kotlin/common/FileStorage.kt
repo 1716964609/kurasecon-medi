@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc.common
+package com.sunlightjetrans.kurasecon.medi.common
 
 import java.io.InputStream
 import java.nio.file.Files

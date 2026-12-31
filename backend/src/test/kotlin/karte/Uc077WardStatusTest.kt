@@ -1,15 +1,15 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import tools.jackson.databind.JsonNode
 
-class Uc077WardStatusTest : HenryTest() {
+class Uc077WardStatusTest : KuraseconTest() {
     private val movement = "kind plannedOn patient { id } fromWard { name } fromRoom { name } toWard { name } toRoom { name }"
     private val select = "date wards { occupancy { ward { name } bedCount occupiedBeds vacantBeds } rooms { occupiedBeds sex room { id name bedCount roomCharge memo } " +
         "patients { patient { id } department { name } doctor { name } dayNumber plannedDischargeOn daysUntilDischarge } } } " +

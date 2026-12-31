@@ -1,12 +1,12 @@
-package com.sunlightjetrans.henrypoc
+package com.sunlightjetrans.kurasecon.medi
 
-import com.sunlightjetrans.henrypoc.common.JobQueueTable
-import com.sunlightjetrans.henrypoc.common.OperationLogTable
-import com.sunlightjetrans.henrypoc.common.Topic
-import com.sunlightjetrans.henrypoc.common.enqueue
-import com.sunlightjetrans.henrypoc.common.institutionTransaction
-import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
-import com.sunlightjetrans.henrypoc.karte.WardTable
+import com.sunlightjetrans.kurasecon.medi.common.JobQueueTable
+import com.sunlightjetrans.kurasecon.medi.common.OperationLogTable
+import com.sunlightjetrans.kurasecon.medi.common.Topic
+import com.sunlightjetrans.kurasecon.medi.common.enqueue
+import com.sunlightjetrans.kurasecon.medi.common.institutionTransaction
+import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
+import com.sunlightjetrans.kurasecon.medi.karte.WardTable
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import org.jetbrains.exposed.v1.core.eq
@@ -14,7 +14,7 @@ import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
-class SharedInfrastructureTest : HenryTest() {
+class SharedInfrastructureTest : KuraseconTest() {
     private val ward = mapOf("name" to "3階", "wardType" to "一般", "isCommunityCare" to false)
 
     @Test

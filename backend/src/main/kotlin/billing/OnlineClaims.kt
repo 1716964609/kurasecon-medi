@@ -1,14 +1,14 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.FileStorage
-import com.sunlightjetrans.henrypoc.common.get
-import com.sunlightjetrans.henrypoc.common.institutionId
-import com.sunlightjetrans.henrypoc.common.notFound
-import com.sunlightjetrans.henrypoc.common.reject
-import com.sunlightjetrans.henrypoc.karte.CheckDigit
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.FileStorage
+import com.sunlightjetrans.kurasecon.medi.common.get
+import com.sunlightjetrans.kurasecon.medi.common.institutionId
+import com.sunlightjetrans.kurasecon.medi.common.notFound
+import com.sunlightjetrans.kurasecon.medi.common.reject
+import com.sunlightjetrans.kurasecon.medi.karte.CheckDigit
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth

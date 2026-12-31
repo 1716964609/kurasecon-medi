@@ -1,12 +1,12 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.Masters.procedure
-import com.sunlightjetrans.henrypoc.karte.Accidents
-import com.sunlightjetrans.henrypoc.karte.TRAFFIC_ACCIDENT
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.Masters.procedure
+import com.sunlightjetrans.kurasecon.medi.karte.Accidents
+import com.sunlightjetrans.kurasecon.medi.karte.TRAFFIC_ACCIDENT
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 import tools.jackson.databind.JsonNode
 
 /** 事故を健康保険（3 割）で診療する場面。[isCovered] なら、保険会社が一部負担金を払う。点数は架空 */
-class ThirdPartyScene(private val test: HenryTest, isCovered: Boolean = false, vararg more: Pair<String, Any?>) {
+class ThirdPartyScene(private val test: KuraseconTest, isCovered: Boolean = false, vararg more: Pair<String, Any?>) {
     val base = LiabilityScene(test, extraProcedures = listOf(procedure("60", "架空の大きな処置", 2000, "400")))
     val clerk = base.clerk
     val insurer = clerk.mutate("addAccidentInsurer", "accidentId" to base.accident, "input" to Accidents.link(Accidents.insurer(clerk)), select = TRAFFIC_ACCIDENT)["insurers"].rows.last()["accidentInsurer"].recordId
@@ -49,7 +49,7 @@ class ThirdPartyScene(private val test: HenryTest, isCovered: Boolean = false, v
     fun JsonNode.yen(name: String) = text(name)!!.toBigDecimal().toInt()
 }
 
-class Uc087ThirdPartyTreatmentTest : HenryTest() {
+class Uc087ThirdPartyTreatmentTest : KuraseconTest() {
     @BeforeTest
     fun clock() = at("2026-06-30T10:00")
 

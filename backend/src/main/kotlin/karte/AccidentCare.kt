@@ -1,7 +1,7 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
-import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.inList
 

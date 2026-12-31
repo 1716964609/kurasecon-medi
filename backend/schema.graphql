@@ -718,7 +718,7 @@ type AdministrationRecord {
   verifiedByBarcode: Boolean!
 }
 
-"Henry AI が音声または記録から作った下書き。"
+"AI が音声または記録から作った下書き。"
 type AiDraft {
   "採用後に作られた記録"
   clinicalDocumentId: Long
@@ -6863,7 +6863,7 @@ type SpecialNoteCode {
   shortName: String!
 }
 
-"Henry を使う職員（ユーザー）。"
+"このシステムを使う職員（ユーザー）。"
 type Staff {
   "医師が所属する診療科"
   departmentId: Long

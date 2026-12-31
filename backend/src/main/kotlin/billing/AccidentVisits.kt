@@ -1,10 +1,10 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.common.atJst
-import com.sunlightjetrans.henrypoc.common.toJstDate
-import com.sunlightjetrans.henrypoc.karte.AccidentVisitDates
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
-import com.sunlightjetrans.henrypoc.karte.SessionTable
+import com.sunlightjetrans.kurasecon.medi.common.atJst
+import com.sunlightjetrans.kurasecon.medi.common.toJstDate
+import com.sunlightjetrans.kurasecon.medi.karte.AccidentVisitDates
+import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinationTable
+import com.sunlightjetrans.kurasecon.medi.karte.SessionTable
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq

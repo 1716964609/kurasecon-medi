@@ -1,13 +1,13 @@
-package com.sunlightjetrans.henrypoc.order
+package com.sunlightjetrans.kurasecon.medi.order
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.Masters
-import com.sunlightjetrans.henrypoc.Masters.disease
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.Masters
+import com.sunlightjetrans.kurasecon.medi.Masters.disease
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -15,7 +15,7 @@ import kotlin.test.assertEquals
 import tools.jackson.databind.JsonNode
 
 /** 病名は、すべて架空のもの */
-class Uc041RehabilitationsTest : HenryTest() {
+class Uc041RehabilitationsTest : KuraseconTest() {
     private val select = "order { id status kind startDate endDate note } content { ... on RehabilitationContent { " +
         "detail { diseaseCategory startReason startDateForLimit hasPt hasOt hasSt additionTarget additionStartDate earlyAdditionAdmissionDate } disease { displayName } earlyPeriods { label from to } } }"
 

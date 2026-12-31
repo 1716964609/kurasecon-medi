@@ -1,15 +1,15 @@
-package com.sunlightjetrans.henrypoc.order
+package com.sunlightjetrans.kurasecon.medi.order
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.actor
-import com.sunlightjetrans.henrypoc.common.reject
-import com.sunlightjetrans.henrypoc.common.requireDoctor
-import com.sunlightjetrans.henrypoc.common.toJstDate
-import com.sunlightjetrans.henrypoc.karte.Staff
-import com.sunlightjetrans.henrypoc.karte.StaffTable
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.actor
+import com.sunlightjetrans.kurasecon.medi.common.reject
+import com.sunlightjetrans.kurasecon.medi.common.requireDoctor
+import com.sunlightjetrans.kurasecon.medi.common.toJstDate
+import com.sunlightjetrans.kurasecon.medi.karte.Staff
+import com.sunlightjetrans.kurasecon.medi.karte.StaffTable
 import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq

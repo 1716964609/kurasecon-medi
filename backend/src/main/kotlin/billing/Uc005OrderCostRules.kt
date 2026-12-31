@@ -1,21 +1,21 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.common.Problems
-import com.sunlightjetrans.henrypoc.common.requirePermission
-import com.sunlightjetrans.henrypoc.karte.MASTER_EDIT
-import com.sunlightjetrans.henrypoc.order.FacilityMedicineBloodKind
-import com.sunlightjetrans.henrypoc.order.ImagingDeviceMethod
-import com.sunlightjetrans.henrypoc.order.ImagingOptionDiagnosisClass
-import com.sunlightjetrans.henrypoc.order.ImagingOrderDetailContrastMethod
-import com.sunlightjetrans.henrypoc.order.ImagingPerformances
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
-import com.sunlightjetrans.henrypoc.order.NationalMasterLookup
-import com.sunlightjetrans.henrypoc.order.RehabilitationAcutePeriodState
-import com.sunlightjetrans.henrypoc.order.RehabilitationOrderDetailDiseaseCategory
-import com.sunlightjetrans.henrypoc.order.RehabilitationOrderDetailStartReason
+import com.sunlightjetrans.kurasecon.medi.common.Problems
+import com.sunlightjetrans.kurasecon.medi.common.requirePermission
+import com.sunlightjetrans.kurasecon.medi.karte.MASTER_EDIT
+import com.sunlightjetrans.kurasecon.medi.order.FacilityMedicineBloodKind
+import com.sunlightjetrans.kurasecon.medi.order.ImagingDeviceMethod
+import com.sunlightjetrans.kurasecon.medi.order.ImagingOptionDiagnosisClass
+import com.sunlightjetrans.kurasecon.medi.order.ImagingOrderDetailContrastMethod
+import com.sunlightjetrans.kurasecon.medi.order.ImagingPerformances
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterTable
+import com.sunlightjetrans.kurasecon.medi.order.NationalMasterLookup
+import com.sunlightjetrans.kurasecon.medi.order.RehabilitationAcutePeriodState
+import com.sunlightjetrans.kurasecon.medi.order.RehabilitationOrderDetailDiseaseCategory
+import com.sunlightjetrans.kurasecon.medi.order.RehabilitationOrderDetailStartReason
 import org.jetbrains.exposed.v1.core.eq
 
 data class OrderCostRuleInput(

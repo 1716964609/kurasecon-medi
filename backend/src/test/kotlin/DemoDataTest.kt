@@ -1,9 +1,9 @@
-package com.sunlightjetrans.henrypoc
+package com.sunlightjetrans.kurasecon.medi
 
-import com.sunlightjetrans.henrypoc.common.FileStorage
-import com.sunlightjetrans.henrypoc.demo.DemoData
-import com.sunlightjetrans.henrypoc.demo.Transport
-import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
+import com.sunlightjetrans.kurasecon.medi.common.FileStorage
+import com.sunlightjetrans.kurasecon.medi.demo.DemoData
+import com.sunlightjetrans.kurasecon.medi.demo.Transport
+import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,7 +11,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** 画面を試すための架空のデータ（loadDemoData）を、テストのデータベースに入れて確かめる */
-class DemoDataTest : HenryTest() {
+class DemoDataTest : KuraseconTest() {
     /** 見本の点数表は 2026-06-01 から使えるので、2 か月前の外来も作れる日にする */
     @BeforeTest
     fun setClock() = at("${TODAY}T09:00")

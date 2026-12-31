@@ -1,8 +1,8 @@
 // 医療機関・アカウントの表（docs/entity-model.md）
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
-import com.sunlightjetrans.henrypoc.common.RecordTable
+import com.sunlightjetrans.kurasecon.medi.common.RecordTable
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -179,10 +179,10 @@ object RoomTable : RecordTable<Room>("room", "病室") {
     }
 }
 
-/** Henry を使う職員（ユーザー）：ロール */
+/** このシステムを使う職員（ユーザー）：ロール */
 enum class StaffRole { 医師, 職員 }
 
-@GraphQLDescription("Henry を使う職員（ユーザー）。")
+@GraphQLDescription("このシステムを使う職員（ユーザー）。")
 data class Staff(
     val id: Long = 0,
     @GraphQLDescription("医療機関") val medicalInstitutionId: Long,
@@ -199,7 +199,7 @@ data class Staff(
     @GraphQLDescription("退職日") val retiredOn: LocalDate? = null,
 )
 
-object StaffTable : RecordTable<Staff>("staff", "Henry を使う職員") {
+object StaffTable : RecordTable<Staff>("staff", "このシステムを使う職員") {
     val medicalInstitutionId = long("medical_institution_id")
     val departmentId = long("department_id").nullable()
     val name = varchar("name", 100)

@@ -3,19 +3,19 @@ ktor:
     port: 8080
   application:
     modules:
-      - com.sunlightjetrans.henrypoc.KoinKt.configureKoin
-      - com.sunlightjetrans.henrypoc.DatabaseKt.configureDatabase
-      - com.sunlightjetrans.henrypoc.common.GraphQlServerKt.configureGraphQl
-      - com.sunlightjetrans.henrypoc.RoutingKt.configureRouting
-      - com.sunlightjetrans.henrypoc.BackgroundKt.configureBackground
+      - com.sunlightjetrans.kurasecon.medi.KoinKt.configureKoin
+      - com.sunlightjetrans.kurasecon.medi.DatabaseKt.configureDatabase
+      - com.sunlightjetrans.kurasecon.medi.common.GraphQlServerKt.configureGraphQl
+      - com.sunlightjetrans.kurasecon.medi.RoutingKt.configureRouting
+      - com.sunlightjetrans.kurasecon.medi.BackgroundKt.configureBackground
 
 database:
-  url: "jdbc:postgresql://localhost:5432/henrypoc"
-  user: "henrypoc"
+  url: "jdbc:postgresql://localhost:5432/kurasecon_medi"
+  user: "kurasecon_medi"
 
 # 最初の医療機関とシステム管理者を登録するときだけ、環境変数で渡す。空のときは登録できない
 setup:
-  key: "$HENRY_SETUP_KEY:"
+  key: "$KURASECON_SETUP_KEY:"
 
 # 外部のサービスの代わりに、アプリの中で動くもの
 simulator:

@@ -1,9 +1,9 @@
 // 国のマスター・算定ルールの表（docs/entity-model.md）
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.generator.annotations.GraphQLIgnore
-import com.sunlightjetrans.henrypoc.common.RecordTable
+import com.sunlightjetrans.kurasecon.medi.common.RecordTable
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime

@@ -24,7 +24,7 @@ BACKEND_URL=http://localhost:8080
 ログインの画面に「パスワードなしで試す」を出すと、職種の一覧から選ぶだけでログインできる。サーバーが、準備した職員のパスワードとワンタイムパスワードを使って、ふつうのログインと同じ確認を受ける。バックエンドの確認は省かない。
 
 ```bash
-read -rs HENRY_DEMO_PASSWORD && export HENRY_DEMO_PASSWORD   # loadDemoData で使ったパスワード
+read -rs KURASECON_DEMO_PASSWORD && export KURASECON_DEMO_PASSWORD   # loadDemoData で使ったパスワード
 npm run demo:staff
 echo 'DEMO_STAFF_FILE=../backend/local-data/demo-staff.json' >> .env.local
 ```

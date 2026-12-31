@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc.common
+package com.sunlightjetrans.kurasecon.medi.common
 
 import com.expediagroup.graphql.generator.hooks.SchemaGeneratorHooks
 import graphql.GraphQLContext
@@ -68,7 +68,7 @@ private fun enumScalar(type: KClass<*>): GraphQLScalarType {
     }
 }
 
-class HenrySchemaHooks : SchemaGeneratorHooks {
+class KuraseconSchemaHooks : SchemaGeneratorHooks {
     private val enums = ConcurrentHashMap<KClass<*>, GraphQLScalarType>()
     private val inputs = ConcurrentHashMap<String, GraphQLInputObjectType>()
 

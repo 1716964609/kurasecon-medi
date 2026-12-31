@@ -1,10 +1,10 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.karte.Accidents
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.karte.Accidents
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -18,7 +18,7 @@ const val ACCIDENT_MONTH_ROW = "treatmentMonth scope route { id method } insurer
 const val INSURER_CLAIM = "patient { patientNumber } accident { id } insurer { id name } claimNumber isLate month { $ACCIDENT_MONTH_ROW }"
 
 /** 明細書の場面。6 月に一括対応で受診し、7 月に請求する。内容はすべて架空 */
-class StatementScene(private val test: HenryTest, method: String? = "一括対応") {
+class StatementScene(private val test: KuraseconTest, method: String? = "一括対応") {
     val certificates = Certificates(LiabilityScene(test))
     val base = certificates.base
     val clerk = base.clerk
@@ -59,7 +59,7 @@ class StatementScene(private val test: HenryTest, method: String? = "一括対�
     fun JsonNode.kinds() = this["missing"].rows.map { it.text("kind") }
 }
 
-class Uc084AccidentStatementsTest : HenryTest() {
+class Uc084AccidentStatementsTest : KuraseconTest() {
     @BeforeTest
     fun clock() = at("2026-06-30T10:00")
 

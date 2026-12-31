@@ -1,16 +1,16 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.common.Period
-import com.sunlightjetrans.henrypoc.common.RecordTable
-import com.sunlightjetrans.henrypoc.common.duplicatesBy
-import com.sunlightjetrans.henrypoc.common.institutionId
-import com.sunlightjetrans.henrypoc.common.isValidOn
-import com.sunlightjetrans.henrypoc.common.requirePermission
-import com.sunlightjetrans.henrypoc.common.validate
-import com.sunlightjetrans.henrypoc.karte.MASTER_EDIT
+import com.sunlightjetrans.kurasecon.medi.common.Period
+import com.sunlightjetrans.kurasecon.medi.common.RecordTable
+import com.sunlightjetrans.kurasecon.medi.common.duplicatesBy
+import com.sunlightjetrans.kurasecon.medi.common.institutionId
+import com.sunlightjetrans.kurasecon.medi.common.isValidOn
+import com.sunlightjetrans.kurasecon.medi.common.requirePermission
+import com.sunlightjetrans.kurasecon.medi.common.validate
+import com.sunlightjetrans.kurasecon.medi.karte.MASTER_EDIT
 import java.math.BigDecimal
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.Column

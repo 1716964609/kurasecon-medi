@@ -1,4 +1,4 @@
-# Henry-PoC
+# 暮らせこん・メディ
 
 中小病院向けの電子カルテ、オーダー、レセコンを一つにした Web システム。
 
@@ -75,15 +75,15 @@ http://localhost:3000 を開く。
 PostgreSQL 18 と JDK 21 を使う。まず、空のデータベースを作る。
 
 ```bash
-createuser henrypoc
-createdb -O henrypoc henrypoc
+createuser kurasecon_medi
+createdb -O kurasecon_medi kurasecon_medi
 ```
 
 次に、架空のデータを入れて、サーバーを起動する。パスワードは 8 文字以上で、英大文字、英小文字、数字、記号を含める。
 
 ```bash
 cd backend
-read -rs HENRY_DEMO_PASSWORD && export HENRY_DEMO_PASSWORD
+read -rs KURASECON_DEMO_PASSWORD && export KURASECON_DEMO_PASSWORD
 ./gradlew loadDemoData
 ./gradlew run
 ```
@@ -96,7 +96,7 @@ read -rs HENRY_DEMO_PASSWORD && export HENRY_DEMO_PASSWORD
 BACKEND_URL=http://localhost:8080
 ```
 
-テストは、`henrypoc_test` という空のデータベースを同じように作り、`backend/` で `./gradlew test` を実行する。
+テストは、`kurasecon_medi_test` という空のデータベースを同じように作り、`backend/` で `./gradlew test` を実行する。
 
 ## 文書
 
@@ -105,7 +105,7 @@ BACKEND_URL=http://localhost:8080
 | [ビジョン](docs/vision.md) | だれの、どんな問題を解くのか。参考にした資料 |
 | [要求カタログ](docs/requirements.md) | 機能要求、非機能要求、制約 |
 | [ユースケース](docs/use-cases/README.md) | UC-001～077 の手順と業務ルール |
-| [自賠責 補足文書](docs/Henry-PoC-jibaiseki-v1.0.md) | 交通事故の診療費（UC-078～089）。要求からエンティティまで |
+| [自賠責 補足文書](docs/kurasecon-medi-jibaiseki-v1.0.md) | 交通事故の診療費（UC-078～089）。要求からエンティティまで |
 | [エンティティモデル](docs/entity-model.md) | 表と列、関係 |
 | [画面](docs/screens.md)、[画面の決まり](docs/ui-guidelines.md) | 画面の一覧と移動、見た目と言葉の決まり |
 | [トレーサビリティ表](docs/traceability.md) | 要求、ユースケース、エンティティの対応 |

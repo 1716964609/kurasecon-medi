@@ -1,11 +1,11 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.karte.Accidents
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.karte.Accidents
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -19,7 +19,7 @@ private const val PREVIEW = "purpose canBeClaimed problems { kind message } outs
     "specialNotes diseases { disease { displayName } } lines { categoryCode section items { name code quantity commentValue } points times totalPoints days { date count } } dpcPoints totalPoints meals { name count amount } remarks { text } symptomDescriptions { category text } }"
 
 /** 点数は、すべて架空のもの。外来の初診は 100 点 */
-class Uc068ReceiptReviewTest : HenryTest() {
+class Uc068ReceiptReviewTest : KuraseconTest() {
     private fun User.receipts(month: String = "2026-07", vararg more: Pair<String, Any?>): JsonNode = mutate("openReceipts", "claimMonth" to month, *more, select = RECEIPTS)
     private fun User.preview(id: Long, purpose: String = "請求用"): JsonNode = query("receiptPreview", "id" to id, "purpose" to purpose, select = PREVIEW)
     private fun JsonNode.ids() = this["receipts"].rows.map { it["receipt"].recordId }

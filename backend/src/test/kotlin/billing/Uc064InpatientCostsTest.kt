@@ -1,17 +1,17 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.TestApp
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.TestApp
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** 点数と薬価は、すべて架空の値。食事の 1 食の金額は、C-035 の値（2026-06-01 から） */
-class Uc064InpatientCostsTest : HenryTest() {
+class Uc064InpatientCostsTest : KuraseconTest() {
     @Test
     fun `UC-064 毎日 3 時に、前の日のオーダー、実施、病棟の設定から費用を求めて、カレンダーに書き込む`(): Unit = with(InpatientScene(this)) {
         fees()

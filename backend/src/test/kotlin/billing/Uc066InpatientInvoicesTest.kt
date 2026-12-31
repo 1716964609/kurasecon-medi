@@ -1,11 +1,11 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.TestApp
-import com.sunlightjetrans.henrypoc.common.QueueWorker
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.TestApp
+import com.sunlightjetrans.kurasecon.medi.common.QueueWorker
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlin.test.Test
@@ -14,7 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** 点数、食事の標準負担額、公費は、すべて架空の値。高額療養費の上限額は、BR-192 と BR-193（C-026）の値 */
-class Uc066InpatientInvoicesTest : HenryTest() {
+class Uc066InpatientInvoicesTest : KuraseconTest() {
     private val batch = "batch { id status finishedAt } succeeded failed remaining lines { patient { patientNumber } yearMonth item { result errorMessage } }"
 
     private fun InpatientScene.pay(invoice: Long, amount: Int) {

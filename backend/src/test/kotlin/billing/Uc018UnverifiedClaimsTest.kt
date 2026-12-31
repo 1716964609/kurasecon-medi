@@ -1,14 +1,14 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.recordId
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.recordId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import tools.jackson.databind.JsonNode
 
 /** 番号と文言の出典は docs/score-references.md の第 8 節。患者と保険は、すべて架空 */
-class Uc018UnverifiedClaimsTest : HenryTest() {
+class Uc018UnverifiedClaimsTest : KuraseconTest() {
     private val declaration = mapOf("insurerName" to "架空健康保険組合", "content" to "架空の申立て", "insuranceKind" to "社保", "employerName" to "架空商事", "address" to "架空県架空市1-1\n架空県架空町2-2", "phone" to "03-0000-0000", "contactedOn" to "2026-06-20")
 
     private fun ClaimScene.declare(patient: Long) = clerk.mutate("declareQualification", "patientId" to patient, "input" to declaration, select = "id")

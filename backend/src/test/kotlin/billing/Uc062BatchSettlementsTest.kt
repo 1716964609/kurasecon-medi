@@ -1,16 +1,16 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import tools.jackson.databind.JsonNode
 
 /** 点数は、すべて架空のもの */
-class Uc062BatchSettlementsTest : HenryTest() {
+class Uc062BatchSettlementsTest : KuraseconTest() {
     private val receipt = "patientName methodName settlement { id periodFrom periodTo totalAmount canceledAt } lines { sessionId visitedOn invoice { amount paidAmount } }"
     private fun JsonNode.yen(name: String) = text(name)?.toBigDecimal()?.stripTrailingZeros()?.toPlainString()
 

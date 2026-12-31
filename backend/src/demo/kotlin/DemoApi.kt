@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc.demo
+package com.sunlightjetrans.kurasecon.medi.demo
 
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper

@@ -1,18 +1,18 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.AppenderBase
-import com.sunlightjetrans.henrypoc.Api
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.TestApp
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.Base32
-import com.sunlightjetrans.henrypoc.text
-import com.sunlightjetrans.henrypoc.texts
+import com.sunlightjetrans.kurasecon.medi.Api
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.TestApp
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.Base32
+import com.sunlightjetrans.kurasecon.medi.text
+import com.sunlightjetrans.kurasecon.medi.texts
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
@@ -21,7 +21,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.slf4j.LoggerFactory
 
-class Uc003LoginTest : HenryTest() {
+class Uc003LoginTest : KuraseconTest() {
     private fun credentials(user: User, password: String = user.password, otp: String = SimulatedIdentityProvider.currentOtp(user.otpSecret)) =
         arrayOf("email" to user.email, "password" to password, "otp" to otp)
 

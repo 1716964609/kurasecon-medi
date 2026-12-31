@@ -1,12 +1,12 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterTable
-import com.sunlightjetrans.henrypoc.order.RehabilitationAddition
-import com.sunlightjetrans.henrypoc.order.RehabilitationAdditions
-import com.sunlightjetrans.henrypoc.order.RehabilitationContent
-import com.sunlightjetrans.henrypoc.order.RehabilitationOrderDetailDiseaseCategory
-import com.sunlightjetrans.henrypoc.order.RehabilitationOrderDetailStartReason
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterTable
+import com.sunlightjetrans.kurasecon.medi.order.RehabilitationAddition
+import com.sunlightjetrans.kurasecon.medi.order.RehabilitationAdditions
+import com.sunlightjetrans.kurasecon.medi.order.RehabilitationContent
+import com.sunlightjetrans.kurasecon.medi.order.RehabilitationOrderDetailDiseaseCategory
+import com.sunlightjetrans.kurasecon.medi.order.RehabilitationOrderDetailStartReason
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.chrono.JapaneseDate

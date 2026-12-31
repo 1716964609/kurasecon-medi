@@ -1,10 +1,10 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 import tools.jackson.databind.JsonNode
 
 /** 点数と金額は、すべて架空のもの。1 日の入院は 1,000 点で、3 割の負担は 3,000 円 */
-class Uc067InpatientPaymentsTest : HenryTest() {
+class Uc067InpatientPaymentsTest : KuraseconTest() {
     private val screen = "invoice { amount paidAmount balance balanceKind invoice { excludedFromCollection } } insuranceAmount mealAmount privateAmount " +
         "allocation { insurancePaid insuranceUnpaid privatePaid privateUnpaid } payments { payment { id amount paidAt receivedBy } methodName } pastUnpaid defaultPaymentMethodId"
     private val batch = "batch { id status } succeeded failed remaining lines { item { result errorMessage } }"

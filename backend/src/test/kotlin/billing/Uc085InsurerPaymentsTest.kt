@@ -1,11 +1,11 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.karte.Accidents
-import com.sunlightjetrans.henrypoc.karte.TRAFFIC_ACCIDENT
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.karte.Accidents
+import com.sunlightjetrans.kurasecon.medi.karte.TRAFFIC_ACCIDENT
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -18,7 +18,7 @@ const val COLLECTION = "month { statement { id status shortfallHandling } collec
 private const val PATIENT_INVOICE = "scope state session { id } calendar { id } accidentStatement { id } invoice { amount paidAmount invoice { id status } }"
 
 /** 送った明細書（11,432 円、入金予定日 2026-08-31）を持つ場面 */
-class PaymentScene(test: HenryTest) {
+class PaymentScene(test: KuraseconTest) {
     val scene = StatementScene(test).ready()
     val clerk = scene.clerk
     val insurer = scene.claims().single()["insurer"].recordId
@@ -57,7 +57,7 @@ class PaymentScene(test: HenryTest) {
     }
 }
 
-class Uc085InsurerPaymentsTest : HenryTest() {
+class Uc085InsurerPaymentsTest : KuraseconTest() {
     @BeforeTest
     fun clock() = at("2026-06-30T10:00")
 

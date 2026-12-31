@@ -1,4 +1,4 @@
-export const SESSION_COOKIE = "henry-session";
+export const SESSION_COOKIE = "kurasecon-session";
 
 export type Institution = { id: number; name: string };
 

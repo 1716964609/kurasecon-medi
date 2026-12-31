@@ -1,8 +1,8 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.Masters.procedure
-import com.sunlightjetrans.henrypoc.Masters.steps
-import com.sunlightjetrans.henrypoc.User
+import com.sunlightjetrans.kurasecon.medi.Masters.procedure
+import com.sunlightjetrans.kurasecon.medi.Masters.steps
+import com.sunlightjetrans.kurasecon.medi.User
 
 /**
  * 照射と輸血の行為、リハビリの加算とコメントと、オーダーとの対応。コードはすべて架空のもの。

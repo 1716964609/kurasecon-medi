@@ -1,12 +1,12 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.institutionId
-import com.sunlightjetrans.henrypoc.common.isValidOn
-import com.sunlightjetrans.henrypoc.common.parseYearMonth
-import com.sunlightjetrans.henrypoc.karte.Ward
-import com.sunlightjetrans.henrypoc.karte.WardCensus
-import com.sunlightjetrans.henrypoc.karte.WardTable
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.institutionId
+import com.sunlightjetrans.kurasecon.medi.common.isValidOn
+import com.sunlightjetrans.kurasecon.medi.common.parseYearMonth
+import com.sunlightjetrans.kurasecon.medi.karte.Ward
+import com.sunlightjetrans.kurasecon.medi.karte.WardCensus
+import com.sunlightjetrans.kurasecon.medi.karte.WardTable
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate

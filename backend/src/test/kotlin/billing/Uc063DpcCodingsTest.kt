@@ -1,9 +1,9 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
  * 疾病、区分番号、点数、係数（1.2550）は、すべて架空のもの。規則は、保医発0318第4号（令和8年3月18日）に基づく。
  * https://kouseikyoku.mhlw.go.jp/tokaihokuriku/000456063.pdf
  */
-class Uc063DpcCodingsTest : HenryTest() {
+class Uc063DpcCodingsTest : KuraseconTest() {
     private val main = "医療資源を最も投入"
 
     @Test

@@ -1,16 +1,16 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.Csv
-import com.sunlightjetrans.henrypoc.common.parseYearMonth
-import com.sunlightjetrans.henrypoc.common.reject
-import com.sunlightjetrans.henrypoc.common.toJstDate
-import com.sunlightjetrans.henrypoc.karte.Patient
-import com.sunlightjetrans.henrypoc.karte.PatientTable
-import com.sunlightjetrans.henrypoc.karte.SessionTable
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.Csv
+import com.sunlightjetrans.kurasecon.medi.common.parseYearMonth
+import com.sunlightjetrans.kurasecon.medi.common.reject
+import com.sunlightjetrans.kurasecon.medi.common.toJstDate
+import com.sunlightjetrans.kurasecon.medi.karte.Patient
+import com.sunlightjetrans.kurasecon.medi.karte.PatientTable
+import com.sunlightjetrans.kurasecon.medi.karte.SessionTable
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime

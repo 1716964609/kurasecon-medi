@@ -1,8 +1,8 @@
 // 院内マスターの表（docs/entity-model.md）
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
-import com.sunlightjetrans.henrypoc.common.RecordTable
+import com.sunlightjetrans.kurasecon.medi.common.RecordTable
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder

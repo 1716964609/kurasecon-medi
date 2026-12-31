@@ -1,6 +1,6 @@
-package com.sunlightjetrans.henrypoc.demo
+package com.sunlightjetrans.kurasecon.medi.demo
 
-import com.sunlightjetrans.henrypoc.common.SimplePdf
+import com.sunlightjetrans.kurasecon.medi.common.SimplePdf
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
@@ -15,7 +15,7 @@ internal class AccidentDesk(
 
 /**
  * 画面を一通り試すための、架空の交通事故。人も保険会社も、文書料も架空である。
- * 項目の金額は、docs/Henry-PoC-jibaiseki-v1.0.md の UC-078 の表の値だけを使う。
+ * 項目の金額は、docs/kurasecon-medi-jibaiseki-v1.0.md の UC-078 の表の値だけを使う。
  */
 internal class DemoAccidents(private val desk: AccidentDesk) {
     private val clerk = desk.clerk

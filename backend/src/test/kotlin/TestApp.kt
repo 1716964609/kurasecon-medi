@@ -1,15 +1,15 @@
-package com.sunlightjetrans.henrypoc
+package com.sunlightjetrans.kurasecon.medi
 
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.JST
-import com.sunlightjetrans.henrypoc.common.QueueWorker
-import com.sunlightjetrans.henrypoc.common.Scheduler
-import com.sunlightjetrans.henrypoc.billing.SimulatedOnlineClaims
-import com.sunlightjetrans.henrypoc.billing.SimulatedPaymentMachine
-import com.sunlightjetrans.henrypoc.karte.SimulatedAiAssistant
-import com.sunlightjetrans.henrypoc.order.SimulatedElectronicPrescriptionService
-import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
-import com.sunlightjetrans.henrypoc.karte.SimulatedQualificationVerifier
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.JST
+import com.sunlightjetrans.kurasecon.medi.common.QueueWorker
+import com.sunlightjetrans.kurasecon.medi.common.Scheduler
+import com.sunlightjetrans.kurasecon.medi.billing.SimulatedOnlineClaims
+import com.sunlightjetrans.kurasecon.medi.billing.SimulatedPaymentMachine
+import com.sunlightjetrans.kurasecon.medi.karte.SimulatedAiAssistant
+import com.sunlightjetrans.kurasecon.medi.order.SimulatedElectronicPrescriptionService
+import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
+import com.sunlightjetrans.kurasecon.medi.karte.SimulatedQualificationVerifier
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -32,10 +32,10 @@ import org.koin.ktor.ext.getKoin
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
-/** すべてのテストで共有するアプリ。データベースは henrypoc_test だけを使う */
+/** すべてのテストで共有するアプリ。データベースは kurasecon_medi_test だけを使う */
 object TestApp {
     const val SETUP_KEY = "test-setup-key"
-    private const val DATABASE = "jdbc:postgresql://localhost:5432/henrypoc_test"
+    private const val DATABASE = "jdbc:postgresql://localhost:5432/kurasecon_medi_test"
     val json = jacksonObjectMapper()
 
     private class Running(val app: TestApplication, val koin: Koin)
@@ -56,8 +56,8 @@ object TestApp {
     val koin get() = running.koin
 
     private fun connect(block: (java.sql.Statement) -> Unit) =
-        DriverManager.getConnection(DATABASE, "henrypoc", "").use { c ->
-            check(c.catalog == "henrypoc_test")
+        DriverManager.getConnection(DATABASE, "kurasecon_medi", "").use { c ->
+            check(c.catalog == "kurasecon_medi_test")
             c.createStatement().use(block)
         }
 
@@ -201,7 +201,7 @@ class Clinic(val id: Long, val admin: User) {
             select = "id",
         )["id"].asLong()
         permissions.forEach { admin.mutate("grantPermission", "staffId" to staffId, "permission" to it, select = "permissions") }
-        return HenryTest.activate(staffId, email, id)
+        return KuraseconTest.activate(staffId, email, id)
     }
 
     private var patients = 0
@@ -324,7 +324,7 @@ class Clinic(val id: Long, val admin: User) {
         staff("医師", "医師", *permissions, input = input)
 }
 
-abstract class HenryTest {
+abstract class KuraseconTest {
     /** ログインしていない人 */
     val guest = Api({ null }, null)
 

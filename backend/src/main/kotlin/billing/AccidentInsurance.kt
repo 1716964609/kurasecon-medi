@@ -1,10 +1,10 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.common.reject
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombination
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
-import com.sunlightjetrans.henrypoc.karte.MedicalInstitution
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
+import com.sunlightjetrans.kurasecon.medi.common.reject
+import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombination
+import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinationTable
+import com.sunlightjetrans.kurasecon.medi.karte.MedicalInstitution
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate

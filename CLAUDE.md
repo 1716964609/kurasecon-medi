@@ -1,11 +1,11 @@
-# Henry-PoC
+# 暮らせこん・メディ
 
 病院向け電子カルテ・オーダー・レセコンの個人 POC。AI Unified Process（AIUP）で進める。
 
 ## 仕様
 
 - 正は `docs/`。vision、requirements、entity-model、use-cases、traceability がある。
-- 自賠責（交通事故の診療費、UC-078～089、BR-301～368）は、`docs/Henry-PoC-jibaiseki-v1.0.md` を正とする。UC の状態も、この文書の中で変える。
+- 自賠責（交通事故の診療費、UC-078～089、BR-301～368）は、`docs/kurasecon-medi-jibaiseki-v1.0.md` を正とする。UC の状態も、この文書の中で変える。
 - 実装はユースケース（UC）単位で行う。着手前に、その UC と、対応する要求、使うエンティティを読む。
 - 仕様にないことは推測で実装せず、質問する。
 - 仕様を変えるときは、先に `docs/` を直して承認を得てから、コードを直す。
@@ -14,7 +14,7 @@
 ## 構成
 
 - `backend/`：Kotlin、Ktor、Koin、Exposed、PostgreSQL 18
-- パッケージは `com.sunlightjetrans.henrypoc`。その下を `karte`、`order`、`billing`（レセコン）に分ける。
+- パッケージは `com.sunlightjetrans.kurasecon.medi`。その下を `karte`、`order`、`billing`（レセコン）に分ける。
 - 表の作成と変更は Flyway で行う。`backend/src/main/resources/db/migration/` に新しい番号の SQL を追加し、実行済みのファイルは変えない。
 - 共通部分は `backend/src/main/kotlin/common/` にある。使い方は次のとおり。
   - 表は `XxxTables.kt` にあり、`RecordTable` の `add`、`save`、`get`、`lock`、`list` で読み書きする。
@@ -23,7 +23,7 @@
   - 操作や型を変えたら、`./gradlew exportGraphqlSchema` で `backend/schema.graphql` を書き出し、同じコミットに入れる。古いままだと `build` が失敗する。
   - 業務上の理由で断るときは `reject` または `validate` を使い、BR の番号を渡す。
   - 前のモジュールから後ろのモジュールへは `enqueue` で知らせ、`JobHandlers` に受け取る処理を登録する。
-  - テストは `HenryTest` を継承する。`clinic()` で架空の医療機関を作り、`at()` で時計を合わせる。データベースは `henrypoc_test` を使い、テストごとに空にする。
+  - テストは `KuraseconTest` を継承する。`clinic()` で架空の医療機関を作り、`at()` で時計を合わせる。データベースは `kurasecon_medi_test` を使い、テストごとに空にする。
 - `backend/src/demo/` は、画面を試すための架空のデータ（`./gradlew loadDemoData`）。サーバーには入らない。
 - 依存は billing → order → karte の一方向だけ。逆方向は PostgreSQL のキューで通知する（C-002）。
 

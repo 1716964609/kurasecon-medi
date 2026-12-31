@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc.common
+package com.sunlightjetrans.kurasecon.medi.common
 
 import com.expediagroup.graphql.dataloader.KotlinDataLoaderRegistryFactory
 import com.expediagroup.graphql.generator.execution.FunctionDataFetcher
@@ -52,7 +52,7 @@ import org.slf4j.LoggerFactory
 import tools.jackson.databind.DeserializationFeature
 import tools.jackson.module.kotlin.jacksonMapperBuilder
 
-private val log = LoggerFactory.getLogger("com.sunlightjetrans.henrypoc.graphql")
+private val log = LoggerFactory.getLogger("com.sunlightjetrans.kurasecon.medi.graphql")
 
 /** ログインしていなくても使える操作に付ける。付いていない操作は、必ずログインを求める。この操作だけのリクエストでは、認証情報を見ない */
 @Target(AnnotationTarget.FUNCTION)
@@ -91,7 +91,7 @@ private class LoginRequired(target: Any?, function: KFunction<*>) : Operation(ta
     }
 }
 
-private class HenryDataFetchers : SimpleKotlinDataFetcherFactoryProvider() {
+private class KuraseconDataFetchers : SimpleKotlinDataFetcherFactoryProvider() {
     override fun functionDataFetcherFactory(target: Any?, kClass: KClass<*>, kFunction: KFunction<*>): DataFetcherFactory<Any?> {
         val isOperation = target is Query || target is Mutation
         if (!isOperation) return super.functionDataFetcherFactory(target, kClass, kFunction)
@@ -100,7 +100,7 @@ private class HenryDataFetchers : SimpleKotlinDataFetcherFactoryProvider() {
 }
 
 /** 業務上の理由はそのまま返す。それ以外は中身を見せず、ログにも値を出さない（NFR-022） */
-private class HenryExceptionHandler : DataFetcherExceptionHandler {
+private class KuraseconExceptionHandler : DataFetcherExceptionHandler {
     override fun handleException(parameters: DataFetcherExceptionHandlerParameters): CompletableFuture<DataFetcherExceptionHandlerResult> {
         val business = generateSequence(parameters.exception) { it.cause }.take(10).firstNotNullOfOrNull(::toBusinessException)
         if (business == null) {
@@ -133,14 +133,14 @@ fun Application.configureGraphQl() {
 /** Koin に登録したすべての操作から、スキーマを作る。サーバーと、スキーマの書き出しの両方で使う */
 internal fun GraphQLConfiguration.useOperationsOf(koin: Koin) {
     schema {
-        packages = listOf("com.sunlightjetrans.henrypoc")
+        packages = listOf("com.sunlightjetrans.kurasecon.medi")
         queries = koin.getAll<Query>()
         mutations = koin.getAll<Mutation>()
-        hooks = HenrySchemaHooks()
+        hooks = KuraseconSchemaHooks()
     }
     engine {
-        dataFetcherFactoryProvider = HenryDataFetchers()
-        exceptionHandler = HenryExceptionHandler()
+        dataFetcherFactoryProvider = KuraseconDataFetchers()
+        exceptionHandler = KuraseconExceptionHandler()
     }
 }
 

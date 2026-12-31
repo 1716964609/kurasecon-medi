@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc
+package com.sunlightjetrans.kurasecon.medi
 
 import tools.jackson.databind.JsonNode
 

@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
 import java.math.BigDecimal
 

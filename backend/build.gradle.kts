@@ -4,7 +4,7 @@ plugins {
     alias(ktorLibs.plugins.ktor)
 }
 
-group = "com.sunlightjetrans.henrypoc"
+group = "com.sunlightjetrans.kurasecon.medi"
 version = "1.0.0-SNAPSHOT"
 
 application {
@@ -51,7 +51,7 @@ dependencies {
 /** GraphQL のスキーマを書き出す。データベースもサーバーも要らない */
 fun JavaExec.exportsSchemaTo(file: Provider<RegularFile>) {
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass = "com.sunlightjetrans.henrypoc.SchemaExportKt"
+    mainClass = "com.sunlightjetrans.kurasecon.medi.SchemaExportKt"
     outputs.file(file)
     argumentProviders.add(CommandLineArgumentProvider { listOf(file.get().asFile.absolutePath) })
 }
@@ -89,13 +89,13 @@ tasks.check { dependsOn(checkGraphqlSchema) }
 
 tasks.register<JavaExec>("loadDemoData") {
     group = "application"
-    description = "画面を試すための架空のデータを、データベース henrypoc に入れる。職員のパスワードは環境変数 HENRY_DEMO_PASSWORD で渡す"
+    description = "画面を試すための架空のデータを、データベース kurasecon_medi に入れる。職員のパスワードは環境変数 KURASECON_DEMO_PASSWORD で渡す"
     classpath = demo.runtimeClasspath
-    mainClass = "com.sunlightjetrans.henrypoc.demo.MainKt"
+    mainClass = "com.sunlightjetrans.kurasecon.medi.demo.MainKt"
 }
 
 tasks.test {
-    // データベース henrypoc_test を共有するので、一つの JVM で順番に実行する
+    // データベース kurasecon_medi_test を共有するので、一つの JVM で順番に実行する
     maxParallelForks = 1
     systemProperty("user.timezone", "Asia/Tokyo")
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }

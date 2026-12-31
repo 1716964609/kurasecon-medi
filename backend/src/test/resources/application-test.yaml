@@ -1,14 +1,14 @@
 ktor:
   application:
     modules:
-      - com.sunlightjetrans.henrypoc.KoinKt.configureKoin
-      - com.sunlightjetrans.henrypoc.DatabaseKt.configureDatabase
-      - com.sunlightjetrans.henrypoc.common.GraphQlServerKt.configureGraphQl
-      - com.sunlightjetrans.henrypoc.RoutingKt.configureRouting
+      - com.sunlightjetrans.kurasecon.medi.KoinKt.configureKoin
+      - com.sunlightjetrans.kurasecon.medi.DatabaseKt.configureDatabase
+      - com.sunlightjetrans.kurasecon.medi.common.GraphQlServerKt.configureGraphQl
+      - com.sunlightjetrans.kurasecon.medi.RoutingKt.configureRouting
 
 database:
-  url: "jdbc:postgresql://localhost:5432/henrypoc_test"
-  user: "henrypoc"
+  url: "jdbc:postgresql://localhost:5432/kurasecon_medi_test"
+  user: "kurasecon_medi"
 
 setup:
   key: "test-setup-key"

@@ -1,17 +1,17 @@
-package com.sunlightjetrans.henrypoc.order
+package com.sunlightjetrans.kurasecon.medi.order
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.Masters
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
-import com.sunlightjetrans.henrypoc.texts
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.Masters
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
+import com.sunlightjetrans.kurasecon.medi.texts
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /** 最初の一覧の内容は docs/score-references.md の第 3 節と第 7 節 */
-class Uc010MealAndImagingMastersTest : HenryTest() {
+class Uc010MealAndImagingMastersTest : KuraseconTest() {
     private val ct = mapOf("name" to "架空の CT", "method" to "CT", "performance" to "16 列以上 64 列未満", "isDigital" to true, "facilityNotation" to "架空の届出", "displayOrder" to 20)
 
     @Test

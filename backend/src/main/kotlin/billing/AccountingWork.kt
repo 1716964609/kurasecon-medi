@@ -1,30 +1,30 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.billing.AccountingProblemReportSeverity.`赤（確定できない）` as RED
-import com.sunlightjetrans.henrypoc.billing.AccountingProblemReportSeverity.`青（要確認）` as BLUE
-import com.sunlightjetrans.henrypoc.billing.AccountingProblemReportSeverity.`黄（請求に問題のおそれ）` as YELLOW
-import com.sunlightjetrans.henrypoc.karte.AccidentPaymentRouteMethod
-import com.sunlightjetrans.henrypoc.karte.ClinicalDocumentTypeTable
-import com.sunlightjetrans.henrypoc.karte.DiseaseMasterTable
-import com.sunlightjetrans.henrypoc.karte.Diseases
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombinations
-import com.sunlightjetrans.henrypoc.karte.Patient
-import com.sunlightjetrans.henrypoc.karte.PatientDisease
-import com.sunlightjetrans.henrypoc.karte.PatientDiseaseScope
-import com.sunlightjetrans.henrypoc.karte.PatientDiseaseStatus
-import com.sunlightjetrans.henrypoc.karte.PatientTrafficAccidentStatus
-import com.sunlightjetrans.henrypoc.karte.TrafficAccidents
-import com.sunlightjetrans.henrypoc.karte.period
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMaster
-import com.sunlightjetrans.henrypoc.order.MedicalProcedureMasterPointType
-import com.sunlightjetrans.henrypoc.order.Order
-import com.sunlightjetrans.henrypoc.order.OrderKind
-import com.sunlightjetrans.henrypoc.order.OrderRpDispensing
-import com.sunlightjetrans.henrypoc.order.OrderRpDosageForm
-import com.sunlightjetrans.henrypoc.order.OrderView
-import com.sunlightjetrans.henrypoc.order.Prescription
-import com.sunlightjetrans.henrypoc.order.RpView
+import com.sunlightjetrans.kurasecon.medi.billing.AccountingProblemReportSeverity.`赤（確定できない）` as RED
+import com.sunlightjetrans.kurasecon.medi.billing.AccountingProblemReportSeverity.`青（要確認）` as BLUE
+import com.sunlightjetrans.kurasecon.medi.billing.AccountingProblemReportSeverity.`黄（請求に問題のおそれ）` as YELLOW
+import com.sunlightjetrans.kurasecon.medi.karte.AccidentPaymentRouteMethod
+import com.sunlightjetrans.kurasecon.medi.karte.ClinicalDocumentTypeTable
+import com.sunlightjetrans.kurasecon.medi.karte.DiseaseMasterTable
+import com.sunlightjetrans.kurasecon.medi.karte.Diseases
+import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinationTable
+import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinations
+import com.sunlightjetrans.kurasecon.medi.karte.Patient
+import com.sunlightjetrans.kurasecon.medi.karte.PatientDisease
+import com.sunlightjetrans.kurasecon.medi.karte.PatientDiseaseScope
+import com.sunlightjetrans.kurasecon.medi.karte.PatientDiseaseStatus
+import com.sunlightjetrans.kurasecon.medi.karte.PatientTrafficAccidentStatus
+import com.sunlightjetrans.kurasecon.medi.karte.TrafficAccidents
+import com.sunlightjetrans.kurasecon.medi.karte.period
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterPointType
+import com.sunlightjetrans.kurasecon.medi.order.Order
+import com.sunlightjetrans.kurasecon.medi.order.OrderKind
+import com.sunlightjetrans.kurasecon.medi.order.OrderRpDispensing
+import com.sunlightjetrans.kurasecon.medi.order.OrderRpDosageForm
+import com.sunlightjetrans.kurasecon.medi.order.OrderView
+import com.sunlightjetrans.kurasecon.medi.order.Prescription
+import com.sunlightjetrans.kurasecon.medi.order.RpView
 import java.math.BigDecimal
 import java.time.LocalDate
 

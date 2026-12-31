@@ -1,14 +1,14 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.text
-import com.sunlightjetrans.henrypoc.texts
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.text
+import com.sunlightjetrans.kurasecon.medi.texts
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
-class Uc022PriorHospitalizationsTest : HenryTest() {
+class Uc022PriorHospitalizationsTest : KuraseconTest() {
     private val proposal = "feeStartDate reason priorDays basis"
     private val view = "hospitalization { feeStartDate startDateReason priorDays } isStartDateUnverified dayNumber"
 

@@ -1,15 +1,15 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.common.institutionTransaction
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.common.institutionTransaction
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
-class Uc018DeclarationsTest : HenryTest() {
+class Uc018DeclarationsTest : KuraseconTest() {
     private val select = "registeredInsurances { number } itemsToConfirm canConfirmOrally openDeclarations { insurerName }"
     private val declaration = mapOf("insurerName" to "架空健康保険組合", "content" to "先月から変わっていない")
 

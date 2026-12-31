@@ -1,15 +1,15 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.JobHandler
-import com.sunlightjetrans.henrypoc.common.reject
-import com.sunlightjetrans.henrypoc.karte.Hospitalization
-import com.sunlightjetrans.henrypoc.karte.HospitalizationStatus
-import com.sunlightjetrans.henrypoc.karte.HospitalizationTable
-import com.sunlightjetrans.henrypoc.karte.HospitalizationUsage
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.JobHandler
+import com.sunlightjetrans.kurasecon.medi.common.reject
+import com.sunlightjetrans.kurasecon.medi.karte.Hospitalization
+import com.sunlightjetrans.kurasecon.medi.karte.HospitalizationStatus
+import com.sunlightjetrans.kurasecon.medi.karte.HospitalizationTable
+import com.sunlightjetrans.kurasecon.medi.karte.HospitalizationUsage
 import java.time.YearMonth
 import org.jetbrains.exposed.v1.core.eq
 

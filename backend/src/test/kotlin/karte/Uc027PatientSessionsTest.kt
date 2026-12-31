@@ -1,14 +1,14 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import tools.jackson.databind.JsonNode
 
-class Uc027PatientSessionsTest : HenryTest() {
+class Uc027PatientSessionsTest : KuraseconTest() {
     private val select = "sessions { session { id scheduledAt status } visitPurpose { name } doctor { name } hasRecord } hasMore"
     private fun ids(page: JsonNode) = page["sessions"].rows.map { it["session"].recordId }
 

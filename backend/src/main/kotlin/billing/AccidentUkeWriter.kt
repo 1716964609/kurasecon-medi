@@ -1,13 +1,13 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.karte.DiseaseView
-import com.sunlightjetrans.henrypoc.karte.MedicalInstitution
-import com.sunlightjetrans.henrypoc.karte.PatientAccidentInsurance
-import com.sunlightjetrans.henrypoc.karte.PatientAccidentInsuranceAccidentType
-import com.sunlightjetrans.henrypoc.karte.PatientAccidentInsuranceKind
-import com.sunlightjetrans.henrypoc.karte.PatientRules
-import com.sunlightjetrans.henrypoc.karte.PatientSex
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.karte.DiseaseView
+import com.sunlightjetrans.kurasecon.medi.karte.MedicalInstitution
+import com.sunlightjetrans.kurasecon.medi.karte.PatientAccidentInsurance
+import com.sunlightjetrans.kurasecon.medi.karte.PatientAccidentInsuranceAccidentType
+import com.sunlightjetrans.kurasecon.medi.karte.PatientAccidentInsuranceKind
+import com.sunlightjetrans.kurasecon.medi.karte.PatientRules
+import com.sunlightjetrans.kurasecon.medi.karte.PatientSex
 import java.math.BigDecimal
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter

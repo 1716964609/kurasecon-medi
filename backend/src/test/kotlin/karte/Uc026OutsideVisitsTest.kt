@@ -1,17 +1,17 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.text
-import com.sunlightjetrans.henrypoc.texts
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.text
+import com.sunlightjetrans.kurasecon.medi.texts
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import tools.jackson.databind.JsonNode
 
 /** 減算の割合の出典：docs/use-cases/UC-026 の BR-055 */
-class Uc026OutsideVisitsTest : HenryTest() {
+class Uc026OutsideVisitsTest : KuraseconTest() {
     private val select = "outsideVisit { id deductionPercent settlement } explanation"
 
     private fun input(vararg claim: Pair<String, Any?>, date: String = "2026-06-15") = mapOf(

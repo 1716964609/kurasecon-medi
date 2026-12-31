@@ -4,6 +4,7 @@ import Image from "next/image";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import type { LoginInput } from "@/lib/api";
+import { PRODUCT_NAME } from "@/lib/product";
 
 export const NO_INPUT: LoginInput = { email: "", password: "", otp: "" };
 
@@ -24,7 +25,7 @@ export function LoginForm({
   onSubmit: () => void;
 }) {
   return (
-    <EntranceCard title="Henry-PoC" onSubmit={onSubmit}>
+    <EntranceCard title={PRODUCT_NAME} onSubmit={onSubmit}>
       <TextField
         label="メールアドレス"
         type="email"

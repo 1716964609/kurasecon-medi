@@ -1,10 +1,10 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,7 +12,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import tools.jackson.databind.JsonNode
 
-class Uc014PatientsTest : HenryTest() {
+class Uc014PatientsTest : KuraseconTest() {
     private val select = "patient { id name birthDate } age hasSameName isExcludedFromClaim claimName canBeAccounted"
 
     private fun input(number: String, name: String = "架空 太郎", kana: String = "カクウ タロウ", vararg more: Pair<String, Any?>) = mapOf<String, Any?>(

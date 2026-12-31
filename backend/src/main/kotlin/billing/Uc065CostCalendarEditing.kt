@@ -1,11 +1,11 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.common.reject
-import com.sunlightjetrans.henrypoc.common.serialize
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
+import com.sunlightjetrans.kurasecon.medi.common.reject
+import com.sunlightjetrans.kurasecon.medi.common.serialize
+import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinationTable
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth

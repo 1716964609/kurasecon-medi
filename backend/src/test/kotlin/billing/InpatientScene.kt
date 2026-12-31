@@ -1,15 +1,15 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.Masters
-import com.sunlightjetrans.henrypoc.Masters.disease
-import com.sunlightjetrans.henrypoc.Masters.medicine
-import com.sunlightjetrans.henrypoc.Masters.procedure
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.Masters
+import com.sunlightjetrans.kurasecon.medi.Masters.disease
+import com.sunlightjetrans.kurasecon.medi.Masters.medicine
+import com.sunlightjetrans.kurasecon.medi.Masters.procedure
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import tools.jackson.databind.JsonNode
 
 const val CALENDAR = "calendar { id yearMonth isLocked } rows { unit { id points times claimType categoryCode isAutoCalculated } insuranceName departmentName items { name isExcluded item { id quantity bundledBy origin unitPrice } } " +
@@ -18,7 +18,7 @@ const val CALENDAR = "calendar { id yearMonth isLocked } rows { unit { id points
 const val INPATIENT_INVOICE = "invoice { amount balance invoice { id status issuedOn totalPoints insuranceAmount mealAmount privateAmount overriddenAmount } } burdens { totalPoints insuranceBurden mealBurden privateBurden }"
 
 /** [hasOrderCosts] なら、照射、輸血、リハビリの対応も登録する。架空の点数表とルールを持つ病院の入院。点数と薬価は、すべて架空の値。食事の金額だけは C-035 の値 */
-class InpatientScene(private val test: HenryTest, hasOrderCosts: Boolean = false, extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) {
+class InpatientScene(private val test: KuraseconTest, hasOrderCosts: Boolean = false, extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) {
     val clinic: Clinic = test.clinic()
     val clerk: User = clinic.admin
     val doctor: User = clinic.doctor()
@@ -94,7 +94,7 @@ class InpatientScene(private val test: HenryTest, hasOrderCosts: Boolean = false
     private val injectable by lazy { clinic.medicine("9", "架空の注射薬", form = "注射", unit = "mL") }
     fun inject(stay: Long, vararg times: String, days: Int = 1) = clinic.inject(doctor, stay, injectable, *times, days = days)
     fun administer(order: Long, patientNumber: String = "P1", date: String = "2026-06-15"): Long {
-        nurse.mutate("verifyPerformer", "password" to HenryTest.PASSWORD)
+        nurse.mutate("verifyPerformer", "password" to KuraseconTest.PASSWORD)
         val task = nurse.query("scheduledTasks", "from" to date, select = "task { id scheduledDate status } order { id }").rows.first { it["order"].recordId == order && it["task"].text("scheduledDate") == date && it["task"].text("status") != "実施済" }["task"].recordId
         nurse.mutate("administerManually", "taskId" to task, "input" to mapOf("patientNumber" to patientNumber, "rpNumber" to 1, "reason" to "架空の読取機の故障"), select = "status")
         return task

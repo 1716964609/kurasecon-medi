@@ -1,15 +1,15 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.Clinic
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.Clinic
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** 看護問題と計画は、すべて架空のもの */
-class Uc031NursingPlansTest : HenryTest() {
+class Uc031NursingPlansTest : KuraseconTest() {
     private val select = "plan { id plan startedAt endedAt endReason } problem { largeItem middleItem smallItem }"
 
     private fun Clinic.problem(): Long = admin.mutate(

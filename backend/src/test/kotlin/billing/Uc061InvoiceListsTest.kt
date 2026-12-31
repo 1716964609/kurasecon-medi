@@ -1,10 +1,10 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.User
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.rows
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 import tools.jackson.databind.JsonNode
 
 /** 点数と金額は、すべて架空のもの */
-class Uc061InvoiceListsTest : HenryTest() {
+class Uc061InvoiceListsTest : KuraseconTest() {
     private val billing = "session { id } patient { patientNumber } accounting { id status } state redProblems invoice { amount paidAmount balance invoice { id } }"
     private val invoices = "scope state invoice { balance invoice { id status } } session { id } calendar { yearMonth }"
 

@@ -1,13 +1,13 @@
-package com.sunlightjetrans.henrypoc.billing
+package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.karte.Patient
-import com.sunlightjetrans.henrypoc.karte.PatientTable
-import com.sunlightjetrans.henrypoc.karte.Session
-import com.sunlightjetrans.henrypoc.karte.SessionHistory
-import com.sunlightjetrans.henrypoc.karte.SessionPositionInput
-import com.sunlightjetrans.henrypoc.karte.SessionStatus
+import com.sunlightjetrans.kurasecon.medi.karte.Patient
+import com.sunlightjetrans.kurasecon.medi.karte.PatientTable
+import com.sunlightjetrans.kurasecon.medi.karte.Session
+import com.sunlightjetrans.kurasecon.medi.karte.SessionHistory
+import com.sunlightjetrans.kurasecon.medi.karte.SessionPositionInput
+import com.sunlightjetrans.kurasecon.medi.karte.SessionStatus
 import java.math.BigDecimal
 import org.jetbrains.exposed.v1.core.inList
 

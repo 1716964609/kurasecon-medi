@@ -1,16 +1,16 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
-import com.sunlightjetrans.henrypoc.common.Actor
-import com.sunlightjetrans.henrypoc.common.AppClock
-import com.sunlightjetrans.henrypoc.common.Authenticator
-import com.sunlightjetrans.henrypoc.common.ErrorCode
-import com.sunlightjetrans.henrypoc.common.PublicOperation
-import com.sunlightjetrans.henrypoc.common.actor
-import com.sunlightjetrans.henrypoc.common.reject
-import com.sunlightjetrans.henrypoc.common.withInstitution
+import com.sunlightjetrans.kurasecon.medi.common.Actor
+import com.sunlightjetrans.kurasecon.medi.common.AppClock
+import com.sunlightjetrans.kurasecon.medi.common.Authenticator
+import com.sunlightjetrans.kurasecon.medi.common.ErrorCode
+import com.sunlightjetrans.kurasecon.medi.common.PublicOperation
+import com.sunlightjetrans.kurasecon.medi.common.actor
+import com.sunlightjetrans.kurasecon.medi.common.reject
+import com.sunlightjetrans.kurasecon.medi.common.withInstitution
 import org.jetbrains.exposed.v1.core.eq
 
 data class LoginResult(

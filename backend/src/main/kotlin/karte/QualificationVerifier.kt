@@ -1,8 +1,8 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
-import com.sunlightjetrans.henrypoc.common.institutionId
+import com.sunlightjetrans.kurasecon.medi.common.institutionId
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 

@@ -1,12 +1,12 @@
-package com.sunlightjetrans.henrypoc.karte
+package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.henrypoc.HenryTest
-import com.sunlightjetrans.henrypoc.recordId
-import com.sunlightjetrans.henrypoc.text
+import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class Uc024TransfersTest : HenryTest() {
+class Uc024TransfersTest : KuraseconTest() {
     private val view = "ward { name } room { name } location { roomCharge } department { name } doctor { id }"
 
     @Test

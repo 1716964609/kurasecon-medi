@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc.order
+package com.sunlightjetrans.kurasecon.medi.order
 
 /** 撮影の装置と照射オーダーで使う言葉（docs/score-references.md の第 2 節と第 4 節）。点数は、ここではなくマスターにある */
 enum class ImagingDeviceMethod {

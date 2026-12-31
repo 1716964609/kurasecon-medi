@@ -1,4 +1,4 @@
-package com.sunlightjetrans.henrypoc.common
+package com.sunlightjetrans.kurasecon.medi.common
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import java.math.BigDecimal

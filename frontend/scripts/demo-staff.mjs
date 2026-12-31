@@ -1,6 +1,6 @@
 /**
  * ログイン画面の「パスワードなしで試す」に出す職員を、架空のデータの職員から作る。
- * 先に、loadDemoData で使ったパスワードを環境変数 HENRY_DEMO_PASSWORD に入れておく。
+ * 先に、loadDemoData で使ったパスワードを環境変数 KURASECON_DEMO_PASSWORD に入れておく。
  */
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -17,9 +17,9 @@ const STAFF = [
   ["システム管理者", "admin"],
 ];
 
-const password = process.env.HENRY_DEMO_PASSWORD;
+const password = process.env.KURASECON_DEMO_PASSWORD;
 if (!password) {
-  console.error("loadDemoData で使ったパスワードを、環境変数 HENRY_DEMO_PASSWORD で渡してください");
+  console.error("loadDemoData で使ったパスワードを、環境変数 KURASECON_DEMO_PASSWORD で渡してください");
   process.exit(1);
 }
 const accounts = JSON.parse(readFileSync(new URL("identity.json", FOLDER), "utf8"));

@@ -1,14 +1,14 @@
-package com.sunlightjetrans.henrypoc.demo
+package com.sunlightjetrans.kurasecon.medi.demo
 
-import com.sunlightjetrans.henrypoc.common.BusinessException
-import com.sunlightjetrans.henrypoc.common.FileStorage
-import com.sunlightjetrans.henrypoc.common.QueueWorker
-import com.sunlightjetrans.henrypoc.common.configureGraphQl
-import com.sunlightjetrans.henrypoc.configureDatabase
-import com.sunlightjetrans.henrypoc.configureKoin
-import com.sunlightjetrans.henrypoc.configureRouting
-import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
-import com.sunlightjetrans.henrypoc.karte.requireStrong
+import com.sunlightjetrans.kurasecon.medi.common.BusinessException
+import com.sunlightjetrans.kurasecon.medi.common.FileStorage
+import com.sunlightjetrans.kurasecon.medi.common.QueueWorker
+import com.sunlightjetrans.kurasecon.medi.common.configureGraphQl
+import com.sunlightjetrans.kurasecon.medi.configureDatabase
+import com.sunlightjetrans.kurasecon.medi.configureKoin
+import com.sunlightjetrans.kurasecon.medi.configureRouting
+import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
+import com.sunlightjetrans.kurasecon.medi.karte.requireStrong
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -27,7 +27,7 @@ import org.koin.core.Koin
 import org.koin.ktor.ext.getKoin
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
-private const val PASSWORD = "HENRY_DEMO_PASSWORD"
+private const val PASSWORD = "KURASECON_DEMO_PASSWORD"
 
 /** 画面を試すための架空のデータを入れる。サーバーと同じアプリを、通信の口を開かずに動かす */
 fun main() {
