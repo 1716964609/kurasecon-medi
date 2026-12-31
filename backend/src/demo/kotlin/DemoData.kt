@@ -121,20 +121,20 @@ class DemoData(
             val visits = outpatients.mapIndexed { i, patient -> visit(patient, i % 2, i % 2, today, "%02d:%02d".format(9 + i / 2, i % 2 * 30)) }
             visit(outpatients.first(), 0, 1, today.plusDays(7), "10:00")
 
-            fun admission(patient: Long, doctor: Int, department: Int, on: LocalDate, ward: Long, room: Long) = clerk.mutate(
+            fun admission(patient: Long, doctor: Int, department: Int, on: LocalDate, ward: Long, room: Long, bed: Int) = clerk.mutate(
                 "planHospitalization", "patientId" to patient,
-                "input" to mapOf("admittedOn" to "$on", "wardId" to ward, "roomId" to room, "departmentId" to departments[department], "doctorId" to doctorIds[doctor]),
+                "input" to mapOf("admittedOn" to "$on", "wardId" to ward, "roomId" to room, "bedPosition" to bed, "departmentId" to departments[department], "doctorId" to doctorIds[doctor]),
                 select = "hospitalization { id }",
             )["hospitalization"].recordId
-            fun admit(patient: Long, doctor: Int, department: Int, daysAgo: Long, ward: Long, room: Long): Long {
+            fun admit(patient: Long, doctor: Int, department: Int, daysAgo: Long, ward: Long, room: Long, bed: Int): Long {
                 val on = today.minusDays(daysAgo)
                 val time = if (daysAgo == 0L) AppClock.now() else at(on, "10:00")
-                return admission(patient, doctor, department, on, ward, room).also { clerk.mutate("completeAdmission", "id" to it, "admittedAt" to time, select = "hospitalization { id }") }
+                return admission(patient, doctor, department, on, ward, room, bed).also { clerk.mutate("completeAdmission", "id" to it, "admittedAt" to time, select = "hospitalization { id }") }
             }
-            val pneumonia = admit(inpatients[0], 0, 0, 3, general, shared)
-            val fracture = admit(inpatients[1], 1, 1, 5, general, single)
-            val recovering = admit(inpatients[2], 0, 0, 12, care, careRoom)
-            admission(inpatients[3], 1, 1, today.plusDays(3), general, shared)
+            val pneumonia = admit(inpatients[0], 0, 0, 3, general, shared, 1)
+            val fracture = admit(inpatients[1], 1, 1, 5, general, single, 1)
+            val recovering = admit(inpatients[2], 0, 0, 12, care, careRoom, 1)
+            admission(inpatients[3], 1, 1, today.plusDays(3), general, shared, 2)
             drainQueue()
 
             // 外来のオーダー。受諾していないものも残し、受諾の画面を試せるようにする

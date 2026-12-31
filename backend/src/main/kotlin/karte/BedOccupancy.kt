@@ -82,15 +82,16 @@ object BedOccupancy {
     }
 
     private fun usesOf(stays: List<Hospitalization>, locations: List<HospitalizationLocation>): List<BedUse> {
+        val rooms = RoomTable.listByIds(locations.filter { it.bedPosition == null }.mapNotNull { it.roomId }.toSet())
         val moves = locations.filter { it.movedAt != null }.groupBy { it.hospitalizationId }
         val now = Moment.of(AppClock.now())
         return stays.flatMap { stay ->
             val own = moves[stay.id].orEmpty().sortedWith(compareBy({ it.movedAt }, { it.id }))
             val discharge = stay.dischargedAt?.let(Moment::of) ?: stay.dischargedOn?.let { Moment(it, null) }
             own.mapIndexedNotNull { i, location ->
-                // 病室か位置が決まっていなければ、どの病床か分からない
+                // 病室か位置が決まっていなければ、どの病床か分からない。病床が一つの病室では、位置がなくても決まる
                 val roomId = location.roomId ?: return@mapIndexedNotNull null
-                val position = location.bedPosition ?: return@mapIndexedNotNull null
+                val position = location.bedPosition ?: 1.takeIf { rooms.getValue(roomId).bedCount == 1 } ?: return@mapIndexedNotNull null
                 val next = own.getOrNull(i + 1)
                 val hasLeft = if (next != null) next.isCompleted else stay.status == HospitalizationStatus.退院済
                 val end = next?.movedAt?.let(Moment::of) ?: discharge

@@ -353,8 +353,8 @@ class Uc064InpatientCostsTest : HenryTest() {
 
     @Test
     fun `FR-106 患者ごとに変えた室料差額を使い、同意した額を超えるときは計上しない`(): Unit = with(InpatientScene(this)) {
-        val room = privateRoom()
         val (lower, higher) = listOf("3000", "8000").map { charge ->
+            val room = clinic.room(ward, "個室 $charge", "bedCount" to 1, "areaPerBed" to "12.5", "roomCharge" to "5000")
             val patient = clinic.patient()
             admit(patient, room = room, more = arrayOf("roomCharge" to charge)).also { consent(patient, it, room) }
         }

@@ -113,6 +113,20 @@ class Uc023BedOccupancyTest : HenryTest() {
     }
 
     @Test
+    fun `BR-280 病床が一つの病室では、位置がなくても重なりを断り、二つ以上の病室では断らない`(): Unit = with(Scene()) {
+        val single = clinic.room(ward, "201", "bedCount" to 1)
+        val first = admit("2026-06-10", null, single)
+        val refusal = refusePlan("2026-06-20", null, single)
+        assertRule("BR-280", refusal)
+        assertContains(refusal.reasons.single(), "病室「201」の 1 番")
+        assertRule("BR-280", refusePlan("2026-06-20", 1, single))
+        planDischarge(first, "2026-06-20")
+        plan("2026-06-21", null, single)
+        val double = clinic.room(ward, "202", "bedCount" to 2)
+        repeat(2) { admit("2026-06-10", null, double) }
+    }
+
+    @Test
     fun `BR-280 BR-277 病室の内容を変えた後も、同じ病床とみなす`(): Unit = with(Scene()) {
         val single = clinic.room(ward, "201", "bedCount" to 1)
         admit("2026-06-10", 1, single)
