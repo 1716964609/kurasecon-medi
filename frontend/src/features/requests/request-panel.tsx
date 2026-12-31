@@ -6,6 +6,11 @@ import { FormDialog } from "@/components/form-dialog";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
+import { HINT_TONES } from "@/features/hints/hint";
+import { HintDialog } from "@/features/hints/hint-dialog";
+import { FINISH_INQUIRY } from "@/features/hints/inquiry";
+import { AskAgainDialog, ReplyDialog } from "@/features/hints/inquiry-dialogs";
+import { InquiryContent } from "@/features/hints/inquiry-content";
 import { LabResultDialog } from "@/features/lab-results/result-dialog";
 import { CONFIRM_CANCELLATION } from "@/features/orders/order-actions";
 import { OrderCard } from "@/features/orders/order-card";
@@ -69,6 +74,8 @@ const SOURCE = {
   診療録: { tab: "records", label: "診療録" },
   傷病名: { tab: "diseases", label: "傷病名" },
   診断書: { tab: "accidents", label: "交通事故" },
+  手がかり: { tab: "records", label: "診療録" },
+  医師への確認: { tab: "records", label: "診療録" },
 } as const;
 
 /** 選んだ依頼の内容と、その依頼にできる操作 */
@@ -95,7 +102,9 @@ export function RequestPanel({
 }) {
   const act = useAction();
   const router = useRouter();
-  const [dialog, setDialog] = useState<"修正" | "結果" | "日付" | "実施の取消" | null>(null);
+  const [dialog, setDialog] = useState<
+    "修正" | "結果" | "日付" | "実施の取消" | "手がかり" | "答える" | "聞き直す" | null
+  >(null);
   const close = () => setDialog(null);
   const { patient, view } = row;
   const order = row.type === "オーダー" ? row.request.request : row.type === "部門" ? row.order.order : undefined;
@@ -126,7 +135,29 @@ export function RequestPanel({
         </Button>
       )}
 
+      {row.type === "手がかり" && (
+        <Button size="lg" onClick={() => setDialog("手がかり")}>
+          根拠を見て答える
+        </Button>
+      )}
+      {row.type === "医師への確認" && isDoctor && (
+        <Button size="lg" onClick={() => setDialog("答える")}>
+          答える
+        </Button>
+      )}
+
       <ActionGroup>
+        {row.type === "医師への確認" && !isDoctor && (
+          <>
+            <ActionItem
+              disabled={isSending}
+              onClick={() => submit(() => act(FINISH_INQUIRY, { id: row.inquiry.inquiry.id }))}
+            >
+              会計を直したので、完了にする
+            </ActionItem>
+            <ActionItem onClick={() => setDialog("聞き直す")}>もう一度聞く</ActionItem>
+          </>
+        )}
         {(row.type === "診療録" || row.type === "傷病名") && isDoctor && (
           <ActionItem
             disabled={isSending}
@@ -225,6 +256,9 @@ export function RequestPanel({
           }}
         />
       )}
+      {dialog === "手がかり" && row.type === "手がかり" && <HintDialog view={row.hint} canReassign onClose={close} />}
+      {dialog === "答える" && row.type === "医師への確認" && <ReplyDialog view={row.inquiry} onClose={close} />}
+      {dialog === "聞き直す" && row.type === "医師への確認" && <AskAgainDialog view={row.inquiry} onClose={close} />}
       {dialog === "結果" && order && <LabResultDialog order={order.order} onClose={close} />}
       {dialog === "日付" && order && <DecideDateDialog view={order} today={today} onClose={close} />}
     </>
@@ -300,6 +334,14 @@ function RequestContent({ row }: { row: RequestRow }) {
           <Notice tone="info">交通事故の画面で「続き」を開き、直してから確定してください。</Notice>
         </>
       );
+    case "手がかり":
+      return (
+        <Notice tone={HINT_TONES[row.hint.hint.severity]} title={row.hint.itemName ?? row.hint.hint.kind}>
+          {row.hint.hint.message}
+        </Notice>
+      );
+    case "医師への確認":
+      return <InquiryContent view={row.inquiry} />;
     case "傷病名":
       return (
         <div className="rounded-lg bg-background px-3.5 py-2.5">

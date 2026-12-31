@@ -33,6 +33,7 @@ const HOSPITAL_SETTINGS = graphql(`
         outpatientDocuments
         overdueAfterMinutes
         skipsZeroInvoice
+        hintStartedOn
       }
       wards {
         ward {
@@ -146,6 +147,11 @@ const INSTITUTION_FIELDS: FormField[] = [
     width: "half",
     when: (v) => isYes(v.isTaxExempt),
   },
+  {
+    name: "hintStartedOn",
+    label: "算定ナビを使い始める日（空なら使いません）",
+    type: "date",
+  },
   { name: "outpatientDocuments", label: "外来の会計で最初に印刷する帳票", type: "multi", options: DOCUMENTS },
   { name: "isTaxExempt", label: "非課税の医療機関", type: "check", width: "half" },
   { name: "isRefillEnabled", label: "リフィル処方を使う", type: "check", width: "half" },
@@ -191,6 +197,7 @@ function InstitutionSection() {
                 annualAmbulanceCount: numberText(institution.annualAmbulanceCount),
                 overdueAfterMinutes: numberText(institution.overdueAfterMinutes),
                 taxExemptFrom: institution.taxExemptFrom ?? "",
+                hintStartedOn: institution.hintStartedOn ?? "",
                 outpatientDocuments: institution.outpatientDocuments,
                 isTaxExempt: flag(institution.isTaxExempt),
                 isRefillEnabled: flag(institution.isRefillEnabled),
@@ -222,6 +229,7 @@ const institutionRows = (institution: Settings["medicalInstitution"]): [string, 
       : "いいえ",
   ],
   ["リフィル処方", institution.isRefillEnabled ? "使う" : "使わない"],
+  ["算定ナビ", institution.hintStartedOn ? `${formatDate(institution.hintStartedOn)}から使う` : "使わない"],
   ["外来の会計で最初に印刷する帳票", institution.outpatientDocuments],
   ["0 円の入院の請求書", institution.skipsZeroInvoice ? "印刷しない" : "印刷する"],
   [
@@ -244,6 +252,7 @@ const toInstitutionInput = (v: FormValues): MedicalInstitutionInput => ({
   annualAmbulanceCount: numberOrNull(v.annualAmbulanceCount),
   overdueAfterMinutes: numberOrNull(v.overdueAfterMinutes),
   taxExemptFrom: textOrNull(v.taxExemptFrom),
+  hintStartedOn: textOrNull(v.hintStartedOn),
   outpatientDocuments: (v.outpatientDocuments
     ? v.outpatientDocuments.split(SEPARATOR)
     : []) as MedicalInstitutionInput["outpatientDocuments"],

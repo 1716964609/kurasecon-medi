@@ -34,6 +34,8 @@ import { AddUnit } from "./add-unit";
 import { PendingOrders } from "./order-costs";
 import { PaymentDialog } from "./payment-dialog";
 import { isBlocking, ProblemList } from "./problem-list";
+import { useHints, useHintsStarted } from "@/features/hints/hint";
+import { useAccountingInquiries } from "@/features/hints/inquiry";
 import { RevisionList } from "./revision-list";
 import { UnitDialog } from "./unit-dialog";
 import { UnitTable } from "./unit-table";
@@ -269,6 +271,9 @@ function Billing({ accounting, note, now }: { accounting: Accounting; note: stri
   const orders = useSessionOrders(session.id).data?.orders ?? [];
   const combinations = useCombinations(patientId, on);
   const revisions = useData(REVISIONS, { accountingId }).data?.accountingRevisions ?? [];
+  const isStarted = useHintsStarted(on);
+  const hints = useHints({ sessionId: session.id }, isStarted);
+  const inquiries = useAccountingInquiries({ sessionAccountingId: accountingId }, isStarted);
 
   const calculated = Number(accounting.insuranceAmount);
   const insured = override === null ? calculated : Number(override);
@@ -438,7 +443,7 @@ function Billing({ accounting, note, now }: { accounting: Accounting; note: stri
       {(hasPending || problems.some(({ isDismissed }) => !isDismissed)) && (
         <div className="flex flex-col gap-2.5">
           <PendingOrders accounting={accounting} orders={orders} />
-          <ProblemList problems={problems} />
+          <ProblemList problems={problems} hints={hints} inquiries={inquiries} canAsk={isStarted} />
         </div>
       )}
 

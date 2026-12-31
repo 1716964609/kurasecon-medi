@@ -1,7 +1,7 @@
 // 手引き（src/guide）が、画面と食い違っていないかを調べる。`npm run check:guide`
 // - 「」で囲んだボタンや欄の名前が、画面のコードにあるか
 // - 職種の手引きが指す説明があるか
-// - UC-001～UC-089 と S01～S43 のすべてに、説明があるか
+// - UC-001～UC-095 と S01～S44 のすべてに、説明があるか
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,7 +25,7 @@ for (const { role, flow, first } of ROLE_GUIDES) {
 const covered = new Set(articles.flatMap((article) => [...article.covers, ...article.screens]));
 const ids = (prefix, digits, last) =>
   Array.from({ length: last }, (_, index) => prefix + String(index + 1).padStart(digits, "0"));
-for (const id of [...ids("UC-", 3, 89), ...ids("S", 2, 43)]) {
+for (const id of [...ids("UC-", 3, 95), ...ids("S", 2, 44)]) {
   if (!covered.has(id)) problems.push(`説明がない：${id}`);
 }
 

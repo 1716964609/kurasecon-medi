@@ -12,6 +12,7 @@ import { graphql } from "@/gql";
 import { formatDateTime, formatMonth, toLocal } from "@/lib/format";
 import { formatNumber, formatYen } from "@/lib/money";
 import { useAction, useData } from "@/lib/query";
+import { useHintsStarted } from "@/features/hints/hint";
 import { useNow } from "@/lib/use-now";
 import { useUrlFilters } from "@/lib/use-url-filters";
 import { AdjustmentPanel } from "./adjustment-panel";
@@ -132,12 +133,13 @@ const WAITING = "結果を待っているもの";
 /** S25 審査支払機関の通知（UC-073） */
 export function NoticesScreen() {
   const now = useNow();
-  return now && <Notices thisMonth={now.slice(0, 7)} />;
+  return now && <Notices today={now.slice(0, 10)} />;
 }
 
-function Notices({ thisMonth }: { thisMonth: string }) {
+function Notices({ today }: { today: string }) {
   const { params, setParam } = useUrlFilters();
-  const range = useMonthRange(thisMonth);
+  const range = useMonthRange(today.slice(0, 7));
+  const usesHints = useHintsStarted(today);
   const query = useData(NOTICES, { from: range.from, to: range.to });
   const [isImporting, setIsImporting] = useState(false);
 
@@ -193,7 +195,7 @@ function Notices({ thisMonth }: { thisMonth: string }) {
             <p className="px-1 text-muted-foreground">一覧から取下げを選ぶと、ここに操作が出ます。</p>
           )
         ) : selected ? (
-          <AdjustmentPanel key={selected.id} row={selected} />
+          <AdjustmentPanel key={selected.id} row={selected} usesHints={usesHints} />
         ) : (
           <p className="px-1 text-muted-foreground">一覧から通知を選ぶと、ここに操作が出ます。</p>
         )

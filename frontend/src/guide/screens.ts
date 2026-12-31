@@ -26,6 +26,7 @@ export const SCREENS: { id: string; name: string; path: string }[] = [
   { id: "S24", name: "返戻", path: "/claims/returns" },
   { id: "S25", name: "審査支払機関の通知", path: "/claims/notices" },
   { id: "S42", name: "保険会社への請求", path: "/claims/insurers" },
+  { id: "S44", name: "算定ナビ", path: "/claims/hints" },
   { id: "S26", name: "施設基準", path: "/facility-standards" },
   { id: "S27", name: "様式9", path: "/facility-standards/form-9" },
   { id: "S28", name: "施設", path: "/settings/facility" },

@@ -209,6 +209,18 @@ export type BurdenRuleInput = {
   timeCondition?: "常に" | "時間内のみ" | "時間外のみ" | null | undefined;
 };
 
+export type CalculationInquiryInput = {
+  doctorId: number;
+  dueOn: string;
+  /** もう一度聞くときの、前の依頼。返事待ちなら取消、返事ありなら完了にする */
+  previousInquiryId?: number | null | undefined;
+  /** 問題の報告。もう一度聞くときは空 */
+  problemReportId?: number | null | undefined;
+  /** 質問の文。「その他」では必須 */
+  question?: string | null | undefined;
+  questionType: "行ったかどうか" | "診断したものがあるか" | "記録のどこにあるか" | "その他";
+};
+
 /** 会計に足す項目。診療行為、医薬品、器材、コメント、保険外診療、労災と自賠責だけの項目のうち、一つだけを入れる */
 export type CalculationItemInput = {
   /** 労災と自賠責だけの項目の番号（UC-078） */
@@ -567,6 +579,17 @@ export type HeardVitalInput = {
   value: string;
 };
 
+export type HintSettingInput = {
+  /** 国のルールの語句に足す語句。1 行に一つ（BR-430）。「請求できないおそれ」には使えない */
+  extraKeywords?: string | null | undefined;
+  isEnabled: boolean;
+  kind: "記録の不足" | "請求できないおそれ" | "算定漏れのおそれ";
+  procedureCode: string;
+  reason: string;
+  /** 知らせる職種を変えるときだけ入れる */
+  responsibleRole?: "医師" | "看護師" | "療法士" | null | undefined;
+};
+
 export type HospitalizationInput = {
   /** 入院元 */
   admissionSource?: string | null | undefined;
@@ -687,6 +710,19 @@ export type InpatientRecordInput = {
   format?: "フリー" | "SOAP" | "フォーカス" | null | undefined;
   /** 実施日時。空なら、いま */
   performedAt?: string | null | undefined;
+};
+
+/** 自院の手がかりの内容。減点と返戻の理由は、どちらか一つ。診療行為と医薬品も、どちらか一つ */
+export type InstitutionHintRuleInput = {
+  medicineCode?: string | null | undefined;
+  /** 起きたことと理由だけを書く。患者の名前や番号は書かない（BR-426） */
+  message: string;
+  procedureCode?: string | null | undefined;
+  /** 知らせる条件。算定ルールと同じ「名前=値」を 1 行に一つ書き、すべてを満たすときに知らせる（例：病名!=架空の貧血） */
+  requirement: string;
+  responsibleRole: "医師" | "看護師" | "療法士";
+  returnReasonId?: number | null | undefined;
+  reviewAdjustmentId?: number | null | undefined;
 };
 
 /** 新しい保険の内容。省いたものは、通知の候補と、請求したときの保険から補う */
@@ -1420,6 +1456,20 @@ export type RecordInput = {
   /** 本文。図と写真は、患者のファイルとして保存し、本文の中に patient-file:番号 と書く */
   content: string;
   format?: "フリー" | "SOAP" | "フォーカス" | null | undefined;
+};
+
+export type RecordRequirementInput = {
+  calculationRuleId: number;
+  /** 探す語句。1 行に一つ書き、どれか一つがあれば見つかったとする（BR-422） */
+  keywords: string;
+  /** 画面に示す名前（例：「治療計画の要点」） */
+  name: string;
+  recordKind: "診療録" | "看護記録" | "リハビリ記録" | "手術記録" | "すべて";
+  /** 書く職種（BR-413） */
+  responsibleRole: "医師" | "看護師" | "療法士";
+  role: "必要な記載" | "行ったことを示す語句";
+  /** 根拠（通知の項目、疑義解釈の問番号）。必ず入れる（BR-424） */
+  source: string;
 };
 
 export type RecordTemplateInput = {
@@ -2272,7 +2322,7 @@ export type ItemFieldsFragment = { code: string | null, name: string, feeAmount:
 
 export type UnitFieldsFragment = { insuranceName: string, isCommentOnly: boolean, orderId: number | null, totalPoints: number, unit: { id: number, categoryCode: string, claimType: "自動" | "常に出来高" | "入院料に包括" | "算定しない", insuranceCombinationId: number, departmentId: number | null, isAutoCalculated: boolean, accidentSite: "四肢" | "手" | null, points: number, feeAmount: string, times: number }, items: Array<{ code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } }> };
 
-export type ProblemFieldsFragment = { id: number, severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, isDismissed: boolean, serviceDate: string | null };
+export type ProblemFieldsFragment = { id: number, severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, isDismissed: boolean, serviceDate: string | null, hintKey: string | null };
 
 export type InvoiceFieldsFragment = { amount: string, paidAmount: string, insurerPaidAmount: string, balance: string, balanceKind: "なし" | "未収" | "過入", invoice: { id: number, patientId: number, status: "作成済（未確定）" | "確定済" | "請求後変更" | "取消済", issuedOn: string, excludedFromCollection: boolean, sessionAccountingId: number | null, costCalendarId: number | null, accidentStatementId: number | null, overriddenAmount: string | null, overriddenMealAmount: string | null, discountAmount: string } };
 
@@ -2456,7 +2506,7 @@ export type SessionAccountingQueryVariables = Exact<{
 }>;
 
 
-export type SessionAccountingQuery = { sessionAccounting: { canConfirm: boolean, totalPoints: number, insuranceAmount: string, privateAmount: string, patientAmount: string, accounting: { id: number, status: "未確定" | "確定" | "要再確定", visitKind: "初診" | "再診" | "なし" }, session: { id: number, status: "受付" | "診察中" | "会計待" | "会計済", scheduledAt: string, doctorId: number, patientId: number }, charges: Array<{ insuranceCombinationId: number, insuranceName: string, points: number, amount: string, isLimited: boolean, accident: { method: "確認中" | "一括対応" | "窓口で全額" | "健康保険" | "労災" | null, payer: string | null, copayment: string | null, amounts: { technical: string, medicine: string, examination: string, other: string, total: string } | null } | null }>, specialCharges: Array<{ kind: "一部保険外療養" | "長期収載品", medicineNames: Array<string>, total: string }>, units: Array<{ insuranceName: string, isCommentOnly: boolean, orderId: number | null, totalPoints: number, unit: { id: number, categoryCode: string, claimType: "自動" | "常に出来高" | "入院料に包括" | "算定しない", insuranceCombinationId: number, departmentId: number | null, isAutoCalculated: boolean, accidentSite: "四肢" | "手" | null, points: number, feeAmount: string, times: number }, items: Array<{ code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } }> }>, unimportedOrders: Array<{ orderId: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", reason: string | null, isOtherDepartment: boolean }>, conflicts: Array<{ orderId: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", isCanceled: boolean, conflict: { reason: "入院の重複" | "手動入力との重複" | "取り込み後のオーダー変更" } }>, problems: Array<{ id: number, severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, isDismissed: boolean, serviceDate: string | null }>, invoice: { amount: string, paidAmount: string, insurerPaidAmount: string, balance: string, balanceKind: "なし" | "未収" | "過入", invoice: { id: number, patientId: number, status: "作成済（未確定）" | "確定済" | "請求後変更" | "取消済", issuedOn: string, excludedFromCollection: boolean, sessionAccountingId: number | null, costCalendarId: number | null, accidentStatementId: number | null, overriddenAmount: string | null, overriddenMealAmount: string | null, discountAmount: string } } | null } | null, outpatientRecord: { record: { id: number, content: string } | null } };
+export type SessionAccountingQuery = { sessionAccounting: { canConfirm: boolean, totalPoints: number, insuranceAmount: string, privateAmount: string, patientAmount: string, accounting: { id: number, status: "未確定" | "確定" | "要再確定", visitKind: "初診" | "再診" | "なし" }, session: { id: number, status: "受付" | "診察中" | "会計待" | "会計済", scheduledAt: string, doctorId: number, patientId: number }, charges: Array<{ insuranceCombinationId: number, insuranceName: string, points: number, amount: string, isLimited: boolean, accident: { method: "確認中" | "一括対応" | "窓口で全額" | "健康保険" | "労災" | null, payer: string | null, copayment: string | null, amounts: { technical: string, medicine: string, examination: string, other: string, total: string } | null } | null }>, specialCharges: Array<{ kind: "一部保険外療養" | "長期収載品", medicineNames: Array<string>, total: string }>, units: Array<{ insuranceName: string, isCommentOnly: boolean, orderId: number | null, totalPoints: number, unit: { id: number, categoryCode: string, claimType: "自動" | "常に出来高" | "入院料に包括" | "算定しない", insuranceCombinationId: number, departmentId: number | null, isAutoCalculated: boolean, accidentSite: "四肢" | "手" | null, points: number, feeAmount: string, times: number }, items: Array<{ code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } }> }>, unimportedOrders: Array<{ orderId: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", reason: string | null, isOtherDepartment: boolean }>, conflicts: Array<{ orderId: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", isCanceled: boolean, conflict: { reason: "入院の重複" | "手動入力との重複" | "取り込み後のオーダー変更" } }>, problems: Array<{ id: number, severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, isDismissed: boolean, serviceDate: string | null, hintKey: string | null }>, invoice: { amount: string, paidAmount: string, insurerPaidAmount: string, balance: string, balanceKind: "なし" | "未収" | "過入", invoice: { id: number, patientId: number, status: "作成済（未確定）" | "確定済" | "請求後変更" | "取消済", issuedOn: string, excludedFromCollection: boolean, sessionAccountingId: number | null, costCalendarId: number | null, accidentStatementId: number | null, overriddenAmount: string | null, overriddenMealAmount: string | null, discountAmount: string } } | null } | null, outpatientRecord: { record: { id: number, content: string } | null } };
 
 export type AccountingRevisionsQueryVariables = Exact<{
   accountingId: number;
@@ -3409,6 +3459,207 @@ export type SavePatientFileMutationVariables = Exact<{
 
 export type SavePatientFileMutation = { savePatientFile: { id: number } };
 
+export type InstitutionHintRulesQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type InstitutionHintRulesQuery = { institutionHintRules: Array<{ itemName: string | null, checkedByName: string | null, registeredByName: string, origin: string, rule: { id: number, reviewAdjustmentId: number | null, returnReasonId: number | null, procedureCode: string | null, medicineCode: string | null, requirement: string, message: string, responsibleRole: "医師" | "看護師" | "療法士", status: "下書き" | "有効" | "停止", validFrom: string | null, stoppedOn: string | null, stopReason: string | null, registeredAt: string } }> };
+
+export type HintRuleDraftQueryVariables = Exact<{
+  reviewAdjustmentId?: number | null | undefined;
+  returnReasonId?: number | null | undefined;
+}>;
+
+
+export type HintRuleDraftQuery = { institutionHintRuleDraft: { procedureCode: string | null, medicineCode: string | null, itemName: string | null, origin: string, requirement: string, message: string, responsibleRole: "医師" | "看護師" | "療法士", pastCount: number, pastPoints: number, nationalRules: Array<{ id: number, ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数", source: string | null }> } };
+
+export type TryHintRuleQueryVariables = Exact<{
+  input: InstitutionHintRuleInput;
+}>;
+
+
+export type TryHintRuleQuery = { tryInstitutionHintRule: { matched: number, total: number, isTooMany: boolean, includesOriginal: boolean, examples: Array<{ serviceDate: string, sessionId: number | null, hospitalizationId: number | null, patient: { name: string, patientNumber: string } }> } };
+
+export type SaveHintRuleMutationVariables = Exact<{
+  id?: number | null | undefined;
+  input: InstitutionHintRuleInput;
+}>;
+
+
+export type SaveHintRuleMutation = { saveInstitutionHintRule: { origin: string } };
+
+export type ActivateHintRuleMutationVariables = Exact<{
+  id: number;
+  checkedBy: number;
+  validFrom: string;
+}>;
+
+
+export type ActivateHintRuleMutation = { activateInstitutionHintRule: { origin: string } };
+
+export type StopHintRuleMutationVariables = Exact<{
+  id: number;
+  reason: string;
+}>;
+
+
+export type StopHintRuleMutation = { stopInstitutionHintRule: { origin: string } };
+
+export type HintStatisticsQueryVariables = Exact<{
+  from: string;
+  to: string;
+  departmentId?: number | null | undefined;
+  isInpatient?: boolean | null | undefined;
+}>;
+
+
+export type HintStatisticsQuery = { calculationHintStatistics: Array<{ procedureCode: string, itemName: string, kind: "記録の不足" | "請求できないおそれ" | "算定漏れのおそれ", shown: number, resolved: number, notDone: number, notApplicable: number, alreadyWritten: number, proceeded: number, confirmedPoints: number, needsReview: boolean, setting: { isEnabled: boolean, extraKeywords: string | null, responsibleRole: "医師" | "看護師" | "療法士" | null, reason: string } | null }> };
+
+export type HintExcerptsQueryVariables = Exact<{
+  procedureCode: string;
+  kind: "記録の不足" | "請求できないおそれ" | "算定漏れのおそれ";
+  from: string;
+  to: string;
+}>;
+
+
+export type HintExcerptsQuery = { hintExcerpts: Array<{ serviceDate: string, text: string }> };
+
+export type TryHintSettingQueryVariables = Exact<{
+  input: HintSettingInput;
+}>;
+
+
+export type TryHintSettingQuery = { tryHintSetting: { shownBefore: number, shownAfter: number } };
+
+export type SaveHintSettingMutationVariables = Exact<{
+  input: HintSettingInput;
+}>;
+
+
+export type SaveHintSettingMutation = { saveHintSetting: { id: number } };
+
+export type HintSettingsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type HintSettingsQuery = { hintSettings: Array<{ itemName: string, changedByName: string, isAbolished: boolean, setting: { id: number, procedureCode: string, kind: "記録の不足" | "請求できないおそれ" | "算定漏れのおそれ", isEnabled: boolean, extraKeywords: string | null, responsibleRole: "医師" | "看護師" | "療法士" | null, reason: string, validFrom: string } }> };
+
+export type HintFieldsFragment = { itemName: string | null, answeredByName: string | null, canAnswer: boolean, patient: { id: number, patientNumber: string, name: string }, hint: { id: number, sessionId: number | null, hospitalizationId: number | null, serviceDate: string, lastServiceDate: string | null, hintKey: string, kind: "記録の不足" | "請求できないおそれ" | "算定漏れのおそれ", severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, source: string, responsibleRole: "医師" | "看護師" | "療法士", status: "表示中" | "解消" | "見送り", answer: "行っていない" | "当てはまらない" | "書いてある" | "このまま進める" | null, answeredAt: string | null } };
+
+export type RefreshHintsMutationVariables = Exact<{
+  sessionId: number;
+}>;
+
+
+export type RefreshHintsMutation = { refreshCalculationHints: { isEnabled: boolean, isAvailable: boolean, hints: Array<{ itemName: string | null, answeredByName: string | null, canAnswer: boolean, patient: { id: number, patientNumber: string, name: string }, hint: { id: number, sessionId: number | null, hospitalizationId: number | null, serviceDate: string, lastServiceDate: string | null, hintKey: string, kind: "記録の不足" | "請求できないおそれ" | "算定漏れのおそれ", severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, source: string, responsibleRole: "医師" | "看護師" | "療法士", status: "表示中" | "解消" | "見送り", answer: "行っていない" | "当てはまらない" | "書いてある" | "このまま進める" | null, answeredAt: string | null } }> } };
+
+export type HintsQueryVariables = Exact<{
+  sessionId?: number | null | undefined;
+  hospitalizationId?: number | null | undefined;
+}>;
+
+
+export type HintsQuery = { calculationHints: Array<{ itemName: string | null, answeredByName: string | null, canAnswer: boolean, patient: { id: number, patientNumber: string, name: string }, hint: { id: number, sessionId: number | null, hospitalizationId: number | null, serviceDate: string, lastServiceDate: string | null, hintKey: string, kind: "記録の不足" | "請求できないおそれ" | "算定漏れのおそれ", severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, source: string, responsibleRole: "医師" | "看護師" | "療法士", status: "表示中" | "解消" | "見送り", answer: "行っていない" | "当てはまらない" | "書いてある" | "このまま進める" | null, answeredAt: string | null } }> };
+
+export type OpenHintsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type OpenHintsQuery = { openCalculationHints: Array<{ itemName: string | null, answeredByName: string | null, canAnswer: boolean, patient: { id: number, patientNumber: string, name: string }, hint: { id: number, sessionId: number | null, hospitalizationId: number | null, serviceDate: string, lastServiceDate: string | null, hintKey: string, kind: "記録の不足" | "請求できないおそれ" | "算定漏れのおそれ", severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, source: string, responsibleRole: "医師" | "看護師" | "療法士", status: "表示中" | "解消" | "見送り", answer: "行っていない" | "当てはまらない" | "書いてある" | "このまま進める" | null, answeredAt: string | null } }> };
+
+export type AnswerHintMutationVariables = Exact<{
+  id: number;
+  answer: "行っていない" | "当てはまらない" | "書いてある" | "このまま進める";
+}>;
+
+
+export type AnswerHintMutation = { answerCalculationHint: { itemName: string | null, answeredByName: string | null, canAnswer: boolean, patient: { id: number, patientNumber: string, name: string }, hint: { id: number, sessionId: number | null, hospitalizationId: number | null, serviceDate: string, lastServiceDate: string | null, hintKey: string, kind: "記録の不足" | "請求できないおそれ" | "算定漏れのおそれ", severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, source: string, responsibleRole: "医師" | "看護師" | "療法士", status: "表示中" | "解消" | "見送り", answer: "行っていない" | "当てはまらない" | "書いてある" | "このまま進める" | null, answeredAt: string | null } } };
+
+export type ReassignHintMutationVariables = Exact<{
+  id: number;
+  responsibleRole: "医師" | "看護師" | "療法士";
+}>;
+
+
+export type ReassignHintMutation = { reassignCalculationHint: { itemName: string | null, answeredByName: string | null, canAnswer: boolean, patient: { id: number, patientNumber: string, name: string }, hint: { id: number, sessionId: number | null, hospitalizationId: number | null, serviceDate: string, lastServiceDate: string | null, hintKey: string, kind: "記録の不足" | "請求できないおそれ" | "算定漏れのおそれ", severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, source: string, responsibleRole: "医師" | "看護師" | "療法士", status: "表示中" | "解消" | "見送り", answer: "行っていない" | "当てはまらない" | "書いてある" | "このまま進める" | null, answeredAt: string | null } } };
+
+export type InquiryFieldsFragment = { doctorName: string, requestedByName: string, repliedByName: string | null, sessionId: number | null, hospitalizationId: number | null, source: string | null, overdueDays: number, patient: { id: number, patientNumber: string, name: string }, inquiry: { id: number, sessionAccountingId: number | null, costCalendarId: number | null, serviceDate: string, subject: string, questionType: "行ったかどうか" | "診断したものがあるか" | "記録のどこにあるか" | "その他", question: string | null, requestedAt: string, doctorId: number, dueOn: string, status: "返事待ち" | "返事あり" | "完了" | "取消", answer: "記録を直した" | "行っていない" | "当てはまらない" | "書いてある" | null, reply: string | null, repliedAt: string | null } };
+
+export type InquiriesQueryVariables = Exact<{
+  statuses?: Array<"返事待ち" | "返事あり" | "完了" | "取消"> | "返事待ち" | "返事あり" | "完了" | "取消" | null | undefined;
+  doctorId?: number | null | undefined;
+  sessionAccountingId?: number | null | undefined;
+  costCalendarId?: number | null | undefined;
+}>;
+
+
+export type InquiriesQuery = { calculationInquiries: Array<{ doctorName: string, requestedByName: string, repliedByName: string | null, sessionId: number | null, hospitalizationId: number | null, source: string | null, overdueDays: number, patient: { id: number, patientNumber: string, name: string }, inquiry: { id: number, sessionAccountingId: number | null, costCalendarId: number | null, serviceDate: string, subject: string, questionType: "行ったかどうか" | "診断したものがあるか" | "記録のどこにあるか" | "その他", question: string | null, requestedAt: string, doctorId: number, dueOn: string, status: "返事待ち" | "返事あり" | "完了" | "取消", answer: "記録を直した" | "行っていない" | "当てはまらない" | "書いてある" | null, reply: string | null, repliedAt: string | null } }> };
+
+export type InquiryDraftQueryVariables = Exact<{
+  problemReportId: number;
+}>;
+
+
+export type InquiryDraftQuery = { calculationInquiryDraft: { serviceDate: string, subject: string, source: string | null, doctorId: number, dueOn: string, latestDueOn: string | null, sentCount: number, patient: { name: string, patientNumber: string } } };
+
+export type SendInquiryMutationVariables = Exact<{
+  input: CalculationInquiryInput;
+}>;
+
+
+export type SendInquiryMutation = { sendCalculationInquiry: { doctorName: string, requestedByName: string, repliedByName: string | null, sessionId: number | null, hospitalizationId: number | null, source: string | null, overdueDays: number, patient: { id: number, patientNumber: string, name: string }, inquiry: { id: number, sessionAccountingId: number | null, costCalendarId: number | null, serviceDate: string, subject: string, questionType: "行ったかどうか" | "診断したものがあるか" | "記録のどこにあるか" | "その他", question: string | null, requestedAt: string, doctorId: number, dueOn: string, status: "返事待ち" | "返事あり" | "完了" | "取消", answer: "記録を直した" | "行っていない" | "当てはまらない" | "書いてある" | null, reply: string | null, repliedAt: string | null } } };
+
+export type ReplyInquiryMutationVariables = Exact<{
+  id: number;
+  answer: "記録を直した" | "行っていない" | "当てはまらない" | "書いてある";
+  reply?: string | null | undefined;
+}>;
+
+
+export type ReplyInquiryMutation = { replyCalculationInquiry: { doctorName: string, requestedByName: string, repliedByName: string | null, sessionId: number | null, hospitalizationId: number | null, source: string | null, overdueDays: number, patient: { id: number, patientNumber: string, name: string }, inquiry: { id: number, sessionAccountingId: number | null, costCalendarId: number | null, serviceDate: string, subject: string, questionType: "行ったかどうか" | "診断したものがあるか" | "記録のどこにあるか" | "その他", question: string | null, requestedAt: string, doctorId: number, dueOn: string, status: "返事待ち" | "返事あり" | "完了" | "取消", answer: "記録を直した" | "行っていない" | "当てはまらない" | "書いてある" | null, reply: string | null, repliedAt: string | null } } };
+
+export type FinishInquiryMutationVariables = Exact<{
+  id: number;
+}>;
+
+
+export type FinishInquiryMutation = { finishCalculationInquiry: { doctorName: string, requestedByName: string, repliedByName: string | null, sessionId: number | null, hospitalizationId: number | null, source: string | null, overdueDays: number, patient: { id: number, patientNumber: string, name: string }, inquiry: { id: number, sessionAccountingId: number | null, costCalendarId: number | null, serviceDate: string, subject: string, questionType: "行ったかどうか" | "診断したものがあるか" | "記録のどこにあるか" | "その他", question: string | null, requestedAt: string, doctorId: number, dueOn: string, status: "返事待ち" | "返事あり" | "完了" | "取消", answer: "記録を直した" | "行っていない" | "当てはまらない" | "書いてある" | null, reply: string | null, repliedAt: string | null } } };
+
+export type CancelInquiryMutationVariables = Exact<{
+  id: number;
+}>;
+
+
+export type CancelInquiryMutation = { cancelCalculationInquiry: { doctorName: string, requestedByName: string, repliedByName: string | null, sessionId: number | null, hospitalizationId: number | null, source: string | null, overdueDays: number, patient: { id: number, patientNumber: string, name: string }, inquiry: { id: number, sessionAccountingId: number | null, costCalendarId: number | null, serviceDate: string, subject: string, questionType: "行ったかどうか" | "診断したものがあるか" | "記録のどこにあるか" | "その他", question: string | null, requestedAt: string, doctorId: number, dueOn: string, status: "返事待ち" | "返事あり" | "完了" | "取消", answer: "記録を直した" | "行っていない" | "当てはまらない" | "書いてある" | null, reply: string | null, repliedAt: string | null } } };
+
+export type RecordRequirementsQueryVariables = Exact<{
+  revisionId: number;
+}>;
+
+
+export type RecordRequirementsQuery = { recordRequirements: Array<{ id: number, calculationRuleId: number, role: "必要な記載" | "行ったことを示す語句", name: string, keywords: string, recordKind: "診療録" | "看護記録" | "リハビリ記録" | "手術記録" | "すべて", responsibleRole: "医師" | "看護師" | "療法士", source: string }>, calculationRules: Array<{ id: number, ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数", medicalProcedureMasterId: number, needsRecord: boolean, needsDocument: boolean, source: string | null }> };
+
+export type SaveRecordRequirementMutationVariables = Exact<{
+  id?: number | null | undefined;
+  input: RecordRequirementInput;
+}>;
+
+
+export type SaveRecordRequirementMutation = { saveRecordRequirement: { id: number } };
+
+export type RemoveRecordRequirementMutationVariables = Exact<{
+  id: number;
+}>;
+
+
+export type RemoveRecordRequirementMutation = { removeRecordRequirement: boolean };
+
+export type TryRecordKeywordsQueryVariables = Exact<{
+  keywords: string;
+  text: string;
+}>;
+
+
+export type TryRecordKeywordsQuery = { tryRecordKeywords: { missing: Array<string>, warnings: Array<string>, found: Array<{ keyword: string, start: number, end: number }> } };
+
 export type ImportInpatientCostsMutationVariables = Exact<{
   hospitalizationId: number;
   from?: string | null | undefined;
@@ -3497,7 +3748,7 @@ export type CostCalendarQueryVariables = Exact<{
 }>;
 
 
-export type CostCalendarQuery = { costCalendar: { totalPoints: number, dpcPoints: number, patientAmount: string, privateAmount: string, burdenProblems: Array<string>, missingDates: Array<string>, calendar: { id: number, yearMonth: string, isLocked: boolean, hospitalizationId: number }, patient: { id: number, name: string }, charges: Array<{ insuranceCombinationId: number, insuranceName: string, insuranceAmount: string, mealAmount: string, isLimited: boolean, accident: { method: "確認中" | "一括対応" | "窓口で全額" | "健康保険" | "労災" | null, payer: string | null, copayment: string | null, amounts: { technical: string, medicine: string, examination: string, other: string, total: string } | null } | null }>, rows: Array<{ departmentName: string | null, insuranceName: string, totalPoints: number, unit: { id: number, categoryCode: string, claimType: "自動" | "常に出来高" | "入院料に包括" | "算定しない", insuranceCombinationId: number, departmentId: number | null, isAutoCalculated: boolean, accidentSite: "四肢" | "手" | null, points: number, feeAmount: string, times: number }, items: Array<{ code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } }>, days: Array<{ date: string, count: number }> }>, conflicts: Array<{ serviceDate: string, orderKind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血" | null, conflict: { id: number, reason: "入院の重複" | "手動入力との重複" | "取り込み後のオーダー変更" } }>, problems: Array<{ id: number, severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, isDismissed: boolean, serviceDate: string | null }> } };
+export type CostCalendarQuery = { costCalendar: { totalPoints: number, dpcPoints: number, patientAmount: string, privateAmount: string, burdenProblems: Array<string>, missingDates: Array<string>, calendar: { id: number, yearMonth: string, isLocked: boolean, hospitalizationId: number }, patient: { id: number, name: string }, charges: Array<{ insuranceCombinationId: number, insuranceName: string, insuranceAmount: string, mealAmount: string, isLimited: boolean, accident: { method: "確認中" | "一括対応" | "窓口で全額" | "健康保険" | "労災" | null, payer: string | null, copayment: string | null, amounts: { technical: string, medicine: string, examination: string, other: string, total: string } | null } | null }>, rows: Array<{ departmentName: string | null, insuranceName: string, totalPoints: number, unit: { id: number, categoryCode: string, claimType: "自動" | "常に出来高" | "入院料に包括" | "算定しない", insuranceCombinationId: number, departmentId: number | null, isAutoCalculated: boolean, accidentSite: "四肢" | "手" | null, points: number, feeAmount: string, times: number }, items: Array<{ code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } }>, days: Array<{ date: string, count: number }> }>, conflicts: Array<{ serviceDate: string, orderKind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血" | null, conflict: { id: number, reason: "入院の重複" | "手動入力との重複" | "取り込み後のオーダー変更" } }>, problems: Array<{ id: number, severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, isDismissed: boolean, serviceDate: string | null, hintKey: string | null }> } };
 
 export type CopyFromPreviousMonthMutationVariables = Exact<{
   calendarId: number;
@@ -3513,7 +3764,7 @@ export type CostCalendarDayQueryVariables = Exact<{
 }>;
 
 
-export type CostCalendarDayQuery = { costCalendarDay: { totalPoints: number, units: Array<{ insuranceName: string, isCommentOnly: boolean, orderId: number | null, totalPoints: number, unit: { id: number, categoryCode: string, claimType: "自動" | "常に出来高" | "入院料に包括" | "算定しない", insuranceCombinationId: number, departmentId: number | null, isAutoCalculated: boolean, accidentSite: "四肢" | "手" | null, points: number, feeAmount: string, times: number }, items: Array<{ code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } }> }>, bundledItems: Array<{ calculationItemId: number, name: string, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | null, containers: Array<string> }>, problems: Array<{ id: number, severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, isDismissed: boolean, serviceDate: string | null }> } };
+export type CostCalendarDayQuery = { costCalendarDay: { totalPoints: number, units: Array<{ insuranceName: string, isCommentOnly: boolean, orderId: number | null, totalPoints: number, unit: { id: number, categoryCode: string, claimType: "自動" | "常に出来高" | "入院料に包括" | "算定しない", insuranceCombinationId: number, departmentId: number | null, isAutoCalculated: boolean, accidentSite: "四肢" | "手" | null, points: number, feeAmount: string, times: number }, items: Array<{ code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } }> }>, bundledItems: Array<{ calculationItemId: number, name: string, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | null, containers: Array<string> }>, problems: Array<{ id: number, severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, isDismissed: boolean, serviceDate: string | null, hintKey: string | null }> } };
 
 export type EditCalendarDayMutationVariables = Exact<{
   calendarId: number;
@@ -5178,7 +5429,7 @@ export type UpdateMealFeesMutation = { updateMealFees: Array<{ id: number }> };
 export type HospitalSettingsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type HospitalSettingsQuery = { hospitalSettings: { medicalInstitution: { name: string, institutionCode: string, address: string, phoneNumber: string, accidentInsuranceCode: string | null, administratorName: string | null, annualAmbulanceCount: number | null, isRefillEnabled: boolean, isTaxExempt: boolean, taxExemptFrom: string | null, outpatientDocuments: string, overdueAfterMinutes: number | null, skipsZeroInvoice: boolean }, wards: Array<{ ward: { id: number, name: string, wardType: "一般" | "療養" | "地域包括ケア" | "回復期リハ" | "障害者施設等" | "緩和ケア" | "精神" | "その他", isCommunityCare: boolean, isDpc: boolean, validFrom: string | null, validTo: string | null }, rooms: Array<{ id: number, name: string, bedCount: number, areaPerBed: string | null, roomCharge: string | null, memo: string | null, validFrom: string | null, validTo: string | null }> }> } };
+export type HospitalSettingsQuery = { hospitalSettings: { medicalInstitution: { name: string, institutionCode: string, address: string, phoneNumber: string, accidentInsuranceCode: string | null, administratorName: string | null, annualAmbulanceCount: number | null, isRefillEnabled: boolean, isTaxExempt: boolean, taxExemptFrom: string | null, outpatientDocuments: string, overdueAfterMinutes: number | null, skipsZeroInvoice: boolean, hintStartedOn: string | null }, wards: Array<{ ward: { id: number, name: string, wardType: "一般" | "療養" | "地域包括ケア" | "回復期リハ" | "障害者施設等" | "緩和ケア" | "精神" | "その他", isCommunityCare: boolean, isDpc: boolean, validFrom: string | null, validTo: string | null }, rooms: Array<{ id: number, name: string, bedCount: number, areaPerBed: string | null, roomCharge: string | null, memo: string | null, validFrom: string | null, validTo: string | null }> }> } };
 
 export type UpdateMedicalInstitutionMutationVariables = Exact<{
   input: MedicalInstitutionInput;
@@ -6445,7 +6696,7 @@ export type DepartmentsQuery = { departments: Array<{ id: number, name: string }
 export type MeQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type MeQuery = { home: { permissions: Array<"職員の招待" | "定期処方締切の設定" | "マスター編集">, medicalInstitution: { name: string }, staff: { id: number, name: string, role: "医師" | "職員", hpkiVerifiedAt: string | null } } };
+export type MeQuery = { home: { permissions: Array<"職員の招待" | "定期処方締切の設定" | "マスター編集">, medicalInstitution: { name: string, hintStartedOn: string | null }, staff: { id: number, name: string, role: "医師" | "職員", hpkiVerifiedAt: string | null } } };
 
 export type StaffNamesQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -7115,6 +7366,7 @@ export const ProblemFieldsFragmentDoc = new TypedDocumentString(`
   message
   isDismissed
   serviceDate
+  hintKey
 }
     `, {"fragmentName":"ProblemFields"}) as unknown as TypedDocumentString<ProblemFieldsFragment, unknown>;
 export const RevisionFieldsFragmentDoc = new TypedDocumentString(`
@@ -7434,6 +7686,66 @@ export const FacilityTaskFieldsFragmentDoc = new TypedDocumentString(`
   completedOn
 }
     `, {"fragmentName":"FacilityTaskFields"}) as unknown as TypedDocumentString<FacilityTaskFieldsFragment, unknown>;
+export const HintFieldsFragmentDoc = new TypedDocumentString(`
+    fragment HintFields on CalculationHintView {
+  itemName
+  answeredByName
+  canAnswer
+  patient {
+    id
+    patientNumber
+    name
+  }
+  hint {
+    id
+    sessionId
+    hospitalizationId
+    serviceDate
+    lastServiceDate
+    hintKey
+    kind
+    severity
+    message
+    source
+    responsibleRole
+    status
+    answer
+    answeredAt
+  }
+}
+    `, {"fragmentName":"HintFields"}) as unknown as TypedDocumentString<HintFieldsFragment, unknown>;
+export const InquiryFieldsFragmentDoc = new TypedDocumentString(`
+    fragment InquiryFields on CalculationInquiryView {
+  doctorName
+  requestedByName
+  repliedByName
+  sessionId
+  hospitalizationId
+  source
+  overdueDays
+  patient {
+    id
+    patientNumber
+    name
+  }
+  inquiry {
+    id
+    sessionAccountingId
+    costCalendarId
+    serviceDate
+    subject
+    questionType
+    question
+    requestedAt
+    doctorId
+    dueOn
+    status
+    answer
+    reply
+    repliedAt
+  }
+}
+    `, {"fragmentName":"InquiryFields"}) as unknown as TypedDocumentString<InquiryFieldsFragment, unknown>;
 export const DpcClassFragmentDoc = new TypedDocumentString(`
     fragment DpcClass on DpcClassification {
   code
@@ -10545,6 +10857,7 @@ fragment ProblemFields on AccountingProblemReport {
   message
   isDismissed
   serviceDate
+  hintKey
 }
 fragment InvoiceFields on InvoiceView {
   amount
@@ -12544,6 +12857,581 @@ export const SavePatientFileDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<SavePatientFileMutation, SavePatientFileMutationVariables>;
+export const InstitutionHintRulesDocument = new TypedDocumentString(`
+    query InstitutionHintRules {
+  institutionHintRules {
+    itemName
+    checkedByName
+    registeredByName
+    origin
+    rule {
+      id
+      reviewAdjustmentId
+      returnReasonId
+      procedureCode
+      medicineCode
+      requirement
+      message
+      responsibleRole
+      status
+      validFrom
+      stoppedOn
+      stopReason
+      registeredAt
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<InstitutionHintRulesQuery, InstitutionHintRulesQueryVariables>;
+export const HintRuleDraftDocument = new TypedDocumentString(`
+    query HintRuleDraft($reviewAdjustmentId: Long, $returnReasonId: Long) {
+  institutionHintRuleDraft(
+    reviewAdjustmentId: $reviewAdjustmentId
+    returnReasonId: $returnReasonId
+  ) {
+    procedureCode
+    medicineCode
+    itemName
+    origin
+    requirement
+    message
+    responsibleRole
+    pastCount
+    pastPoints
+    nationalRules {
+      id
+      ruleType
+      source
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<HintRuleDraftQuery, HintRuleDraftQueryVariables>;
+export const TryHintRuleDocument = new TypedDocumentString(`
+    query TryHintRule($input: InstitutionHintRuleInput!) {
+  tryInstitutionHintRule(input: $input) {
+    matched
+    total
+    isTooMany
+    includesOriginal
+    examples {
+      serviceDate
+      sessionId
+      hospitalizationId
+      patient {
+        name
+        patientNumber
+      }
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<TryHintRuleQuery, TryHintRuleQueryVariables>;
+export const SaveHintRuleDocument = new TypedDocumentString(`
+    mutation SaveHintRule($id: Long, $input: InstitutionHintRuleInput!) {
+  saveInstitutionHintRule(id: $id, input: $input) {
+    origin
+  }
+}
+    `) as unknown as TypedDocumentString<SaveHintRuleMutation, SaveHintRuleMutationVariables>;
+export const ActivateHintRuleDocument = new TypedDocumentString(`
+    mutation ActivateHintRule($id: Long!, $checkedBy: Long!, $validFrom: Date!) {
+  activateInstitutionHintRule(
+    id: $id
+    checkedBy: $checkedBy
+    validFrom: $validFrom
+  ) {
+    origin
+  }
+}
+    `) as unknown as TypedDocumentString<ActivateHintRuleMutation, ActivateHintRuleMutationVariables>;
+export const StopHintRuleDocument = new TypedDocumentString(`
+    mutation StopHintRule($id: Long!, $reason: String!) {
+  stopInstitutionHintRule(id: $id, reason: $reason) {
+    origin
+  }
+}
+    `) as unknown as TypedDocumentString<StopHintRuleMutation, StopHintRuleMutationVariables>;
+export const HintStatisticsDocument = new TypedDocumentString(`
+    query HintStatistics($from: Date!, $to: Date!, $departmentId: Long, $isInpatient: Boolean) {
+  calculationHintStatistics(
+    from: $from
+    to: $to
+    departmentId: $departmentId
+    isInpatient: $isInpatient
+  ) {
+    procedureCode
+    itemName
+    kind
+    shown
+    resolved
+    notDone
+    notApplicable
+    alreadyWritten
+    proceeded
+    confirmedPoints
+    needsReview
+    setting {
+      isEnabled
+      extraKeywords
+      responsibleRole
+      reason
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<HintStatisticsQuery, HintStatisticsQueryVariables>;
+export const HintExcerptsDocument = new TypedDocumentString(`
+    query HintExcerpts($procedureCode: String!, $kind: CalculationHintKind!, $from: Date!, $to: Date!) {
+  hintExcerpts(procedureCode: $procedureCode, kind: $kind, from: $from, to: $to) {
+    serviceDate
+    text
+  }
+}
+    `) as unknown as TypedDocumentString<HintExcerptsQuery, HintExcerptsQueryVariables>;
+export const TryHintSettingDocument = new TypedDocumentString(`
+    query TryHintSetting($input: HintSettingInput!) {
+  tryHintSetting(input: $input) {
+    shownBefore
+    shownAfter
+  }
+}
+    `) as unknown as TypedDocumentString<TryHintSettingQuery, TryHintSettingQueryVariables>;
+export const SaveHintSettingDocument = new TypedDocumentString(`
+    mutation SaveHintSetting($input: HintSettingInput!) {
+  saveHintSetting(input: $input) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<SaveHintSettingMutation, SaveHintSettingMutationVariables>;
+export const HintSettingsDocument = new TypedDocumentString(`
+    query HintSettings {
+  hintSettings {
+    itemName
+    changedByName
+    isAbolished
+    setting {
+      id
+      procedureCode
+      kind
+      isEnabled
+      extraKeywords
+      responsibleRole
+      reason
+      validFrom
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<HintSettingsQuery, HintSettingsQueryVariables>;
+export const RefreshHintsDocument = new TypedDocumentString(`
+    mutation RefreshHints($sessionId: Long!) {
+  refreshCalculationHints(sessionId: $sessionId) {
+    isEnabled
+    isAvailable
+    hints {
+      ...HintFields
+    }
+  }
+}
+    fragment HintFields on CalculationHintView {
+  itemName
+  answeredByName
+  canAnswer
+  patient {
+    id
+    patientNumber
+    name
+  }
+  hint {
+    id
+    sessionId
+    hospitalizationId
+    serviceDate
+    lastServiceDate
+    hintKey
+    kind
+    severity
+    message
+    source
+    responsibleRole
+    status
+    answer
+    answeredAt
+  }
+}`) as unknown as TypedDocumentString<RefreshHintsMutation, RefreshHintsMutationVariables>;
+export const HintsDocument = new TypedDocumentString(`
+    query Hints($sessionId: Long, $hospitalizationId: Long) {
+  calculationHints(sessionId: $sessionId, hospitalizationId: $hospitalizationId) {
+    ...HintFields
+  }
+}
+    fragment HintFields on CalculationHintView {
+  itemName
+  answeredByName
+  canAnswer
+  patient {
+    id
+    patientNumber
+    name
+  }
+  hint {
+    id
+    sessionId
+    hospitalizationId
+    serviceDate
+    lastServiceDate
+    hintKey
+    kind
+    severity
+    message
+    source
+    responsibleRole
+    status
+    answer
+    answeredAt
+  }
+}`) as unknown as TypedDocumentString<HintsQuery, HintsQueryVariables>;
+export const OpenHintsDocument = new TypedDocumentString(`
+    query OpenHints {
+  openCalculationHints {
+    ...HintFields
+  }
+}
+    fragment HintFields on CalculationHintView {
+  itemName
+  answeredByName
+  canAnswer
+  patient {
+    id
+    patientNumber
+    name
+  }
+  hint {
+    id
+    sessionId
+    hospitalizationId
+    serviceDate
+    lastServiceDate
+    hintKey
+    kind
+    severity
+    message
+    source
+    responsibleRole
+    status
+    answer
+    answeredAt
+  }
+}`) as unknown as TypedDocumentString<OpenHintsQuery, OpenHintsQueryVariables>;
+export const AnswerHintDocument = new TypedDocumentString(`
+    mutation AnswerHint($id: Long!, $answer: CalculationHintAnswer!) {
+  answerCalculationHint(id: $id, answer: $answer) {
+    ...HintFields
+  }
+}
+    fragment HintFields on CalculationHintView {
+  itemName
+  answeredByName
+  canAnswer
+  patient {
+    id
+    patientNumber
+    name
+  }
+  hint {
+    id
+    sessionId
+    hospitalizationId
+    serviceDate
+    lastServiceDate
+    hintKey
+    kind
+    severity
+    message
+    source
+    responsibleRole
+    status
+    answer
+    answeredAt
+  }
+}`) as unknown as TypedDocumentString<AnswerHintMutation, AnswerHintMutationVariables>;
+export const ReassignHintDocument = new TypedDocumentString(`
+    mutation ReassignHint($id: Long!, $responsibleRole: ResponsibleRole!) {
+  reassignCalculationHint(id: $id, responsibleRole: $responsibleRole) {
+    ...HintFields
+  }
+}
+    fragment HintFields on CalculationHintView {
+  itemName
+  answeredByName
+  canAnswer
+  patient {
+    id
+    patientNumber
+    name
+  }
+  hint {
+    id
+    sessionId
+    hospitalizationId
+    serviceDate
+    lastServiceDate
+    hintKey
+    kind
+    severity
+    message
+    source
+    responsibleRole
+    status
+    answer
+    answeredAt
+  }
+}`) as unknown as TypedDocumentString<ReassignHintMutation, ReassignHintMutationVariables>;
+export const InquiriesDocument = new TypedDocumentString(`
+    query Inquiries($statuses: [CalculationInquiryStatus!], $doctorId: Long, $sessionAccountingId: Long, $costCalendarId: Long) {
+  calculationInquiries(
+    statuses: $statuses
+    doctorId: $doctorId
+    sessionAccountingId: $sessionAccountingId
+    costCalendarId: $costCalendarId
+  ) {
+    ...InquiryFields
+  }
+}
+    fragment InquiryFields on CalculationInquiryView {
+  doctorName
+  requestedByName
+  repliedByName
+  sessionId
+  hospitalizationId
+  source
+  overdueDays
+  patient {
+    id
+    patientNumber
+    name
+  }
+  inquiry {
+    id
+    sessionAccountingId
+    costCalendarId
+    serviceDate
+    subject
+    questionType
+    question
+    requestedAt
+    doctorId
+    dueOn
+    status
+    answer
+    reply
+    repliedAt
+  }
+}`) as unknown as TypedDocumentString<InquiriesQuery, InquiriesQueryVariables>;
+export const InquiryDraftDocument = new TypedDocumentString(`
+    query InquiryDraft($problemReportId: Long!) {
+  calculationInquiryDraft(problemReportId: $problemReportId) {
+    serviceDate
+    subject
+    source
+    doctorId
+    dueOn
+    latestDueOn
+    sentCount
+    patient {
+      name
+      patientNumber
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<InquiryDraftQuery, InquiryDraftQueryVariables>;
+export const SendInquiryDocument = new TypedDocumentString(`
+    mutation SendInquiry($input: CalculationInquiryInput!) {
+  sendCalculationInquiry(input: $input) {
+    ...InquiryFields
+  }
+}
+    fragment InquiryFields on CalculationInquiryView {
+  doctorName
+  requestedByName
+  repliedByName
+  sessionId
+  hospitalizationId
+  source
+  overdueDays
+  patient {
+    id
+    patientNumber
+    name
+  }
+  inquiry {
+    id
+    sessionAccountingId
+    costCalendarId
+    serviceDate
+    subject
+    questionType
+    question
+    requestedAt
+    doctorId
+    dueOn
+    status
+    answer
+    reply
+    repliedAt
+  }
+}`) as unknown as TypedDocumentString<SendInquiryMutation, SendInquiryMutationVariables>;
+export const ReplyInquiryDocument = new TypedDocumentString(`
+    mutation ReplyInquiry($id: Long!, $answer: CalculationInquiryAnswer!, $reply: String) {
+  replyCalculationInquiry(id: $id, answer: $answer, reply: $reply) {
+    ...InquiryFields
+  }
+}
+    fragment InquiryFields on CalculationInquiryView {
+  doctorName
+  requestedByName
+  repliedByName
+  sessionId
+  hospitalizationId
+  source
+  overdueDays
+  patient {
+    id
+    patientNumber
+    name
+  }
+  inquiry {
+    id
+    sessionAccountingId
+    costCalendarId
+    serviceDate
+    subject
+    questionType
+    question
+    requestedAt
+    doctorId
+    dueOn
+    status
+    answer
+    reply
+    repliedAt
+  }
+}`) as unknown as TypedDocumentString<ReplyInquiryMutation, ReplyInquiryMutationVariables>;
+export const FinishInquiryDocument = new TypedDocumentString(`
+    mutation FinishInquiry($id: Long!) {
+  finishCalculationInquiry(id: $id) {
+    ...InquiryFields
+  }
+}
+    fragment InquiryFields on CalculationInquiryView {
+  doctorName
+  requestedByName
+  repliedByName
+  sessionId
+  hospitalizationId
+  source
+  overdueDays
+  patient {
+    id
+    patientNumber
+    name
+  }
+  inquiry {
+    id
+    sessionAccountingId
+    costCalendarId
+    serviceDate
+    subject
+    questionType
+    question
+    requestedAt
+    doctorId
+    dueOn
+    status
+    answer
+    reply
+    repliedAt
+  }
+}`) as unknown as TypedDocumentString<FinishInquiryMutation, FinishInquiryMutationVariables>;
+export const CancelInquiryDocument = new TypedDocumentString(`
+    mutation CancelInquiry($id: Long!) {
+  cancelCalculationInquiry(id: $id) {
+    ...InquiryFields
+  }
+}
+    fragment InquiryFields on CalculationInquiryView {
+  doctorName
+  requestedByName
+  repliedByName
+  sessionId
+  hospitalizationId
+  source
+  overdueDays
+  patient {
+    id
+    patientNumber
+    name
+  }
+  inquiry {
+    id
+    sessionAccountingId
+    costCalendarId
+    serviceDate
+    subject
+    questionType
+    question
+    requestedAt
+    doctorId
+    dueOn
+    status
+    answer
+    reply
+    repliedAt
+  }
+}`) as unknown as TypedDocumentString<CancelInquiryMutation, CancelInquiryMutationVariables>;
+export const RecordRequirementsDocument = new TypedDocumentString(`
+    query RecordRequirements($revisionId: Long!) {
+  recordRequirements(scoreTableRevisionId: $revisionId) {
+    id
+    calculationRuleId
+    role
+    name
+    keywords
+    recordKind
+    responsibleRole
+    source
+  }
+  calculationRules(scoreTableRevisionId: $revisionId) {
+    id
+    ruleType
+    medicalProcedureMasterId
+    needsRecord
+    needsDocument
+    source
+  }
+}
+    `) as unknown as TypedDocumentString<RecordRequirementsQuery, RecordRequirementsQueryVariables>;
+export const SaveRecordRequirementDocument = new TypedDocumentString(`
+    mutation SaveRecordRequirement($id: Long, $input: RecordRequirementInput!) {
+  saveRecordRequirement(id: $id, input: $input) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<SaveRecordRequirementMutation, SaveRecordRequirementMutationVariables>;
+export const RemoveRecordRequirementDocument = new TypedDocumentString(`
+    mutation RemoveRecordRequirement($id: Long!) {
+  removeRecordRequirement(id: $id)
+}
+    `) as unknown as TypedDocumentString<RemoveRecordRequirementMutation, RemoveRecordRequirementMutationVariables>;
+export const TryRecordKeywordsDocument = new TypedDocumentString(`
+    query TryRecordKeywords($keywords: String!, $text: String!) {
+  tryRecordKeywords(keywords: $keywords, text: $text) {
+    missing
+    warnings
+    found {
+      keyword
+      start
+      end
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<TryRecordKeywordsQuery, TryRecordKeywordsQueryVariables>;
 export const ImportInpatientCostsDocument = new TypedDocumentString(`
     mutation ImportInpatientCosts($hospitalizationId: Long!, $from: Date, $to: Date) {
   importInpatientCosts(
@@ -12808,6 +13696,7 @@ fragment ProblemFields on AccountingProblemReport {
   message
   isDismissed
   serviceDate
+  hintKey
 }`) as unknown as TypedDocumentString<CostCalendarQuery, CostCalendarQueryVariables>;
 export const CopyFromPreviousMonthDocument = new TypedDocumentString(`
     mutation CopyFromPreviousMonth($calendarId: Long!, $unitIds: [Long!]!) {
@@ -12882,6 +13771,7 @@ fragment ProblemFields on AccountingProblemReport {
   message
   isDismissed
   serviceDate
+  hintKey
 }`) as unknown as TypedDocumentString<CostCalendarDayQuery, CostCalendarDayQueryVariables>;
 export const EditCalendarDayDocument = new TypedDocumentString(`
     mutation EditCalendarDay($calendarId: Long!, $date: Date!, $changes: [CalendarUnitChangeInput!], $additions: [CalculationUnitInput!]) {
@@ -16434,6 +17324,7 @@ export const HospitalSettingsDocument = new TypedDocumentString(`
       outpatientDocuments
       overdueAfterMinutes
       skipsZeroInvoice
+      hintStartedOn
     }
     wards {
       ward {
@@ -18442,6 +19333,7 @@ export const MeDocument = new TypedDocumentString(`
     permissions
     medicalInstitution {
       name
+      hintStartedOn
     }
     staff {
       id

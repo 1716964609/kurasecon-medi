@@ -7,6 +7,7 @@ const ME = graphql(`
       permissions
       medicalInstitution {
         name
+        hintStartedOn
       }
       staff {
         id

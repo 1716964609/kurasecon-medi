@@ -27,6 +27,7 @@ import { needsPregnancyAnswer, useOtcCheck, type OtcCheck } from "@/features/ord
 import { PregnancyCheck } from "@/features/orders/pregnancy-check";
 import { useSessionOrders } from "@/features/orders/session-orders";
 import { SetDialog } from "@/features/orders/set-dialog";
+import { SessionHints } from "@/features/hints/session-hints";
 import { useEncounters } from "@/features/patient/encounters";
 import { RecordImages } from "@/features/records/record-images";
 import { RecordingDialog } from "@/features/records/recording-dialog";
@@ -216,6 +217,9 @@ function Consultation({ view, now }: { view: OutpatientRecordQuery["outpatientRe
             </ActionItem>
           </ActionGroup>
           <div className="mt-auto flex flex-col gap-2.5 pt-6">
+            {session.status === "診察中" && (
+              <SessionHints sessionId={session.id} content={savedContentOf(record, orders, diseases)} />
+            )}
             {unjudged > 0 && <p className="px-1 text-xs text-pending">特別の料金 {unjudged} 件が未選択</p>}
             <Refusal reasons={finishing.reasons} />
             {isDoctor && session.status === "診察中" && (canEdit || isOpening) ? (
@@ -480,6 +484,14 @@ function Consultation({ view, now }: { view: OutpatientRecordQuery["outpatientRe
     </WorkLayout>
   );
 }
+
+/** 保存してある診療録、オーダー、傷病名を表す文字列。変わったら、手がかりを調べ直す */
+const savedContentOf = (record: { content: string } | null, orders: OrderView[], diseases: DiseaseView[]) =>
+  JSON.stringify([
+    record?.content,
+    orders.map(({ order, content }) => [order.id, order.status, content]),
+    diseases.map(({ disease }) => [disease.id, disease.status, disease.isMain, disease.startDate, disease.endDate]),
+  ]);
 
 /** 特別の料金を、まだ選んでいない薬の数 */
 function countUnjudged(orders: OrderView[], check: OtcCheck | undefined) {

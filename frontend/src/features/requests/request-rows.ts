@@ -1,5 +1,7 @@
 import { scheduledTimeOf } from "@/features/administration/administration";
 import { describeMedicines, orderPeriod, summarizeOrder } from "@/features/orders/order-summary";
+import { useOpenHints, type HintView } from "@/features/hints/hint";
+import { questionOf, useOpenInquiries, type InquiryView } from "@/features/hints/inquiry";
 import { parseRecord } from "@/features/records/record-content";
 import { graphql } from "@/gql";
 import type { PatientAlertsFragment, RequestPatientFragment, RequestsQuery } from "@/gql/graphql";
@@ -130,6 +132,7 @@ export const VIEWS = [
   "注射ラベル",
   "取消の確認",
   "診断書の確定",
+  "算定の確認",
 ] as const;
 export type View = (typeof VIEWS)[number];
 
@@ -159,6 +162,8 @@ export type RequestRow = {
   | { type: "診療録"; confirmation: Confirmation; content: string }
   | { type: "傷病名"; confirmation: Confirmation }
   | { type: "診断書"; accidentId: number; course: string }
+  | { type: "手がかり"; hint: HintView }
+  | { type: "医師への確認"; inquiry: InquiryView }
 );
 
 const VIEW_OF_STATUS: Record<string, View> = {
@@ -169,15 +174,20 @@ const VIEW_OF_STATUS: Record<string, View> = {
   取消済: "取消の確認",
 };
 
-/** 未処理の依頼。date は、検査と照射、注射ラベルを見る日 */
-export function useRequestRows(date: string) {
+/** 未処理の依頼。date は、検査と照射、注射ラベルを見る日。算定ナビは、使い始めた医療機関だけで読む */
+export function useRequestRows(date: string, { usesHints, isDoctor }: { usesHints: boolean; isDoctor: boolean }) {
   const { data, ...query } = useData(REQUESTS, { date }, { pollSeconds: 30 });
+  const hints = useOpenHints(usesHints).data?.openCalculationHints ?? [];
+  const inquiries = useOpenInquiries(usesHints).data?.calculationInquiries ?? [];
   const rows = data && [
     ...data.orderRequests.map(toOrderRow),
     ...data.confirmationRequests.flatMap(toConfirmationRow),
     ...[...data.laboratory, ...data.radiology].map(toDepartmentRow),
     ...data.scheduledTasks.flatMap(toTaskRow),
     ...data.accidentCertificatesToConfirm.map(toCertificateRow),
+    ...hints.map(toHintRow),
+    // 医師には答えを待っているものを、医事課には返事があったものを出す（UC-092）
+    ...inquiries.filter(({ inquiry }) => inquiry.status === (isDoctor ? "返事待ち" : "返事あり")).map(toInquiryRow),
   ];
   return { ...query, data: rows };
 }
@@ -237,7 +247,7 @@ function toCertificateRow({
     id: `certificate-${certificate.id}`,
     view: "診断書の確定",
     patient,
-    alerts: { allergyNames: [], hasInfection: false },
+    alerts: NO_ALERTS,
     doctorId: certificate.doctorId,
     place: null,
     roomName: null,
@@ -247,6 +257,49 @@ function toCertificateRow({
     status: "下書き",
     accidentId: accident.id,
     course: certificate.course,
+  };
+}
+
+const NO_ALERTS = { allergyNames: [], hasInfection: false };
+
+/** 自分の職種が書くべき、入院の記録の不足（UC-091） */
+function toHintRow(view: HintView): RequestRow {
+  const { hint, patient, itemName } = view;
+  return {
+    type: "手がかり",
+    id: `hint-${hint.id}`,
+    view: "算定の確認",
+    patient,
+    alerts: NO_ALERTS,
+    doctorId: 0,
+    place: hint.hospitalizationId === null ? OUTPATIENT : "入院",
+    roomName: null,
+    kind: "手がかり",
+    text: [itemName, hint.message].filter(Boolean).join("　"),
+    date: hint.lastServiceDate
+      ? formatPeriod(hint.serviceDate, hint.lastServiceDate)
+      : formatShortDate(hint.serviceDate),
+    status: hint.status,
+    hint: view,
+  };
+}
+
+function toInquiryRow(view: InquiryView): RequestRow {
+  const { inquiry, patient, hospitalizationId, overdueDays } = view;
+  return {
+    type: "医師への確認",
+    id: `inquiry-${inquiry.id}`,
+    view: "算定の確認",
+    patient,
+    alerts: NO_ALERTS,
+    doctorId: inquiry.doctorId,
+    place: hospitalizationId === null ? OUTPATIENT : "入院",
+    roomName: null,
+    kind: "確認",
+    text: `${inquiry.subject}　${questionOf(inquiry)}`,
+    date: overdueDays > 0 ? `期限を ${overdueDays} 日過ぎています` : `${formatShortDate(inquiry.dueOn)} まで`,
+    status: inquiry.status,
+    inquiry: view,
   };
 }
 

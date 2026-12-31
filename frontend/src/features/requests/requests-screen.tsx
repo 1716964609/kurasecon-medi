@@ -10,6 +10,7 @@ import { Refusal } from "@/components/refusal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useHintsStarted } from "@/features/hints/hint";
 import { ResultImportDialog } from "@/features/lab-results/import-dialog";
 import type { OrderKind } from "@/features/orders/order-view";
 import { graphql } from "@/gql";
@@ -43,6 +44,7 @@ const ORDER_KINDS: OrderKind[] = [
   "会計依頼",
   "輸血",
 ];
+const HINT_VIEW = "算定の確認" satisfies View;
 const KINDS = [...ORDER_KINDS, ...CONFIRMED_KINDS];
 
 /** 日を選んで見るもの。ほかは、日によらず未処理のものをすべて見せる */
@@ -59,9 +61,12 @@ const STATUS_VARIANT: Record<string, React.ComponentProps<typeof Badge>["variant
   印刷済: "done",
   予定日超過: "problem",
   下書き: "pending",
+  表示中: "pending",
+  返事待ち: "pending",
+  返事あり: "accent",
 };
 
-/** S17 依頼（UC-046、UC-047、UC-048、UC-051、UC-076、UC-083） */
+/** S17 依頼（UC-046、UC-047、UC-048、UC-051、UC-076、UC-083、UC-091、UC-092） */
 export function RequestsScreen() {
   const now = useNow();
   return now && <Requests today={now.slice(0, 10)} />;
@@ -79,12 +84,14 @@ function Requests({ today }: { today: string }) {
   const doctors = useDoctors(today);
   const wards = useWards(today);
 
-  const view = VIEWS.find((v) => v === params.get("view")) ?? VIEWS[0];
+  const usesHints = useHintsStarted(today);
+  const views = VIEWS.filter((v) => v !== HINT_VIEW || usesHints);
+  const view = views.find((v) => v === params.get("view")) ?? VIEWS[0];
   const date = params.get("date") ?? today;
   const kind = params.get("kind") ?? ALL;
   const doctorId = params.get("doctor") ?? ALL;
   const place = params.get("ward") ?? ALL;
-  const query = useRequestRows(date);
+  const query = useRequestRows(date, { usesHints, isDoctor });
 
   const candidates = (query.data ?? [])
     .filter((row) => kind === ALL || row.kind === kind)
@@ -128,7 +135,7 @@ function Requests({ today }: { today: string }) {
     <ListLayout
       title="依頼"
       panelLabel="選んだ依頼"
-      menu={VIEWS.map((label) => (
+      menu={views.map((label) => (
         <ListMenuItem
           key={label}
           label={label}

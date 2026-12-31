@@ -14,6 +14,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { useCombinations } from "@/features/billing/accounting";
 import { PaymentDialog } from "@/features/billing/payment-dialog";
 import { isBlocking, ProblemList } from "@/features/billing/problem-list";
+import { useHints, useHintsStarted } from "@/features/hints/hint";
+import { useAccountingInquiries } from "@/features/hints/inquiry";
 import { RevisionList } from "@/features/billing/revision-list";
 import { AccidentPayer } from "@/features/billing/accident-charge";
 import { UnitDialog } from "@/features/billing/unit-dialog";
@@ -218,6 +220,9 @@ function Calendar({ view, stay, now }: { view: CalendarView; stay: CostCalendars
     stay.movementHistory.departments.findLast(({ isCompleted, startDate }) => isCompleted && (startDate ?? "") <= date)
       ?.departmentId;
   const problems = view.problems.filter(({ isDismissed }) => !isDismissed);
+  const isStarted = useHintsStarted(daysOf(yearMonth).at(-1)!);
+  const hints = useHints({ hospitalizationId: hospitalization.id }, isStarted);
+  const inquiries = useAccountingInquiries({ costCalendarId: calendarId }, isStarted);
   const sum = (key: "insuranceAmount" | "mealAmount") =>
     view.charges.reduce((total, charge) => total + Number(charge[key]), 0);
   const blocked =
@@ -378,7 +383,13 @@ function Calendar({ view, stay, now }: { view: CalendarView; stay: CostCalendars
                 </section>
               ),
           )}
-          <ProblemList problems={problems} isReadOnly={isLocked} />
+          <ProblemList
+            problems={problems}
+            isReadOnly={isLocked}
+            hints={hints}
+            inquiries={inquiries}
+            canAsk={isStarted}
+          />
         </div>
       </div>
 

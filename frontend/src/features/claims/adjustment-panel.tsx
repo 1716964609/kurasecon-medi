@@ -5,6 +5,7 @@ import { FormDialog } from "@/components/form-dialog";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
 import { Notice } from "@/components/notice";
 import { Refusal } from "@/components/refusal";
+import { NewHintRuleDialog } from "@/features/hints/hint-rule-dialog";
 import { graphql } from "@/gql";
 import type { DecideAdjustmentMutationVariables } from "@/gql/graphql";
 import { formatMonth, formatShortDate } from "@/lib/format";
@@ -54,10 +55,10 @@ const MATCH = graphql(`
   }
 `);
 
-type Dialog = "再審査" | "再請求" | "対応づけ" | "保険";
+type Dialog = "再審査" | "再請求" | "対応づけ" | "保険" | "知らせる";
 
 /** 選んだ変更箇所への対応（UC-073 の手順 3～6） */
-export function AdjustmentPanel({ row }: { row: AdjustmentRow }) {
+export function AdjustmentPanel({ row, usesHints }: { row: AdjustmentRow; usesHints: boolean }) {
   const act = useAction();
   const { isSending, reasons, submit } = useSubmit();
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -124,6 +125,9 @@ export function AdjustmentPanel({ row }: { row: AdjustmentRow }) {
         <ActionItem disabled={isApplied || !receipt.receipt} onClick={() => setDialog("再請求")}>
           取り下げて、直して再請求する
         </ActionItem>
+        {usesHints && adjustment.itemName && (
+          <ActionItem onClick={() => setDialog("知らせる")}>次から知らせる</ActionItem>
+        )}
       </ActionGroup>
       {request && <RequestActions request={request} />}
 
@@ -150,6 +154,7 @@ export function AdjustmentPanel({ row }: { row: AdjustmentRow }) {
           }}
         />
       )}
+      {dialog === "知らせる" && <NewHintRuleDialog origin={{ reviewAdjustmentId: adjustment.id }} onClose={close} />}
       {dialog === "対応づけ" && <MatchDialog row={row} onClose={close} />}
       {dialog === "保険" && insurer && (
         <FormDialog

@@ -33,7 +33,7 @@ echo 'DEMO_STAFF_FILE=../backend/local-data/demo-staff.json' >> .env.local
 - `DEMO_STAFF_FILE` がなければ、このボタンは出ない。架空のデータのほかでは、設定しない。
 - データベースを作り直したら、`npm run demo:staff` をもう一度実行する。
 
-つなぐと、S01～S43 のすべての画面がバックエンドのデータで動く。画面の一覧は [docs/screens.md](../docs/screens.md) にある。
+つなぐと、S01～S44 のすべての画面がバックエンドのデータで動く。画面の一覧は [docs/screens.md](../docs/screens.md) にある。
 
 ### 手引きの AI に聞く
 

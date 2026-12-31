@@ -61,6 +61,7 @@ graphql(`
     message
     isDismissed
     serviceDate
+    hintKey
   }
 `);
 

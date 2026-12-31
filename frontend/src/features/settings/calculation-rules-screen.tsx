@@ -5,6 +5,7 @@ import { FormDialog, type FormField, type FormValues } from "@/components/form-d
 import { Notice } from "@/components/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { RecordRequirementSection } from "@/features/hints/record-requirements";
 import { graphql } from "@/gql";
 import type { AllCalculationRulesQuery, CalculationRuleInput, CopyCalculationRulesMutation } from "@/gql/graphql";
 import { useAction, useData, useDataList } from "@/lib/query";
@@ -100,6 +101,9 @@ const TABS = {
       {(revision, others) => <RuleSection key={revision.id} revision={revision} others={others} />}
     </RevisionPicker>
   ),
+  必要な記載: () => (
+    <RevisionPicker>{(revision) => <RecordRequirementSection key={revision.id} revision={revision} />}</RevisionPicker>
+  ),
   オーダーとの対応: () => (
     <RevisionPicker>{(revision) => <OrderCostRuleSection key={revision.id} revision={revision} />}</RevisionPicker>
   ),
@@ -107,7 +111,7 @@ const TABS = {
   看護必要度の項目: NursingNeedItemSection,
 };
 
-/** S31 算定ルール（UC-005） */
+/** S31 算定ルール（UC-005、UC-093） */
 export function CalculationRulesScreen() {
   return <MasterTabs current="算定ルール" label="ルールの種類" tabs={TABS} />;
 }

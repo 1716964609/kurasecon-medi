@@ -18,6 +18,11 @@ export const ROLE_GUIDES: RoleGuide[] = [
       { when: "処方するとき", article: "order-prescription", tip: "院外なら、続けて処方箋を発行します。" },
       { when: "診断したとき", article: "disease-register", tip: "その場で入れておくと、月末に聞かれません。" },
       {
+        when: "診察を終える前",
+        article: "calculation-hint",
+        tip: "「算定の確認」に出たものを、覚えているうちに直します。",
+      },
+      {
         when: "回診のあと",
         article: "inpatient-record",
         tip: "入院中の患者の記録とオーダーを、その日のうちに入れます。",
@@ -209,6 +214,7 @@ export const ROLE_GUIDES: RoleGuide[] = [
       { when: "窓口", article: "reception-add", tip: "受け付けたら、その日の保険も確かめます。" },
       { when: "初めての患者", article: "patient-register", tip: "先に探してから登録します。" },
       { when: "診察のあと", article: "outpatient-billing", tip: "「会計待」になった順に開きます。" },
+      { when: "足りないものがあるとき", article: "claim-inquiry", tip: "会計の画面から、医師に聞けます。" },
       { when: "お金を受け取るとき", article: "payment", tip: "領収書と明細書を渡して終わりです。" },
       { when: "毎朝", article: "inpatient-calendar", tip: "3 時に取り込まれた、昨日の費用を見ます。" },
       { when: "月末", article: "inpatient-invoice", tip: "入院の請求書をまとめて作ります。" },

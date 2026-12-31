@@ -87,7 +87,7 @@ type Documents = {
     "\n  query AccountingItemsOfSet($id: Long!, $on: Date!) {\n    accountingItemsOfSet(orderSetId: $id, on: $on) {\n      procedureCode\n      medicineCode\n      equipmentCode\n      nonInsuredServiceId\n      quantity\n    }\n  }\n": typeof types.AccountingItemsOfSetDocument,
     "\n  fragment ItemFields on CalculationItemView {\n    code\n    name\n    feeAmount\n    isExcluded\n    item {\n      id\n      quantity\n      commentMasterId\n      commentValue\n      medicalProcedureMasterId\n      bundledBy\n      ratePercent\n      specialCharge\n      origin\n      mealFeeId\n      accidentFeeItemId\n      statementColumn\n      isColumnManual\n    }\n  }\n": typeof types.ItemFieldsFragmentDoc,
     "\n  fragment UnitFields on CalculationUnitView {\n    insuranceName\n    isCommentOnly\n    orderId\n    totalPoints\n    unit {\n      id\n      categoryCode\n      claimType\n      insuranceCombinationId\n      departmentId\n      isAutoCalculated\n      accidentSite\n      points\n      feeAmount\n      times\n    }\n    items {\n      ...ItemFields\n    }\n  }\n": typeof types.UnitFieldsFragmentDoc,
-    "\n  fragment ProblemFields on AccountingProblemReport {\n    id\n    severity\n    message\n    isDismissed\n    serviceDate\n  }\n": typeof types.ProblemFieldsFragmentDoc,
+    "\n  fragment ProblemFields on AccountingProblemReport {\n    id\n    severity\n    message\n    isDismissed\n    serviceDate\n    hintKey\n  }\n": typeof types.ProblemFieldsFragmentDoc,
     "\n  fragment InvoiceFields on InvoiceView {\n    amount\n    paidAmount\n    insurerPaidAmount\n    balance\n    balanceKind\n    invoice {\n      id\n      patientId\n      status\n      issuedOn\n      excludedFromCollection\n      sessionAccountingId\n      costCalendarId\n      accidentStatementId\n      overriddenAmount\n      overriddenMealAmount\n      discountAmount\n    }\n  }\n": typeof types.InvoiceFieldsFragmentDoc,
     "\n  fragment RevisionFields on AccountingRevisionView {\n    staffName\n    revision {\n      id\n      editedAt\n      trigger\n      pointDifference\n    }\n  }\n": typeof types.RevisionFieldsFragmentDoc,
     "\n  query BillingCombinations($patientId: Long!, $on: Date) {\n    insuranceCombinations(patientId: $patientId, on: $on) {\n      id\n      name\n      patientHealthInsuranceId\n      patientAccidentInsuranceId\n      patientTrafficAccidentId\n    }\n  }\n": typeof types.BillingCombinationsDocument,
@@ -248,6 +248,34 @@ type Documents = {
     "\n  mutation DeletePatientFile($id: Long!) {\n    deletePatientFile(id: $id, acceptsWarnings: true)\n  }\n": typeof types.DeletePatientFileDocument,
     "\n  query PatientFiles($patientId: Long!) {\n    patientFiles(patientId: $patientId) {\n      id\n      title\n      memo\n      mimeType\n      storageKey\n      uploadedAt\n      patientFileFolderId\n    }\n  }\n": typeof types.PatientFilesDocument,
     "\n  mutation SavePatientFile($patientId: Long!, $storageKey: String!, $input: PatientFileInput!) {\n    savePatientFile(patientId: $patientId, storageKey: $storageKey, input: $input) {\n      id\n    }\n  }\n": typeof types.SavePatientFileDocument,
+    "\n  query InstitutionHintRules {\n    institutionHintRules {\n      itemName\n      checkedByName\n      registeredByName\n      origin\n      rule {\n        id\n        reviewAdjustmentId\n        returnReasonId\n        procedureCode\n        medicineCode\n        requirement\n        message\n        responsibleRole\n        status\n        validFrom\n        stoppedOn\n        stopReason\n        registeredAt\n      }\n    }\n  }\n": typeof types.InstitutionHintRulesDocument,
+    "\n  query HintRuleDraft($reviewAdjustmentId: Long, $returnReasonId: Long) {\n    institutionHintRuleDraft(reviewAdjustmentId: $reviewAdjustmentId, returnReasonId: $returnReasonId) {\n      procedureCode\n      medicineCode\n      itemName\n      origin\n      requirement\n      message\n      responsibleRole\n      pastCount\n      pastPoints\n      nationalRules {\n        id\n        ruleType\n        source\n      }\n    }\n  }\n": typeof types.HintRuleDraftDocument,
+    "\n  query TryHintRule($input: InstitutionHintRuleInput!) {\n    tryInstitutionHintRule(input: $input) {\n      matched\n      total\n      isTooMany\n      includesOriginal\n      examples {\n        serviceDate\n        sessionId\n        hospitalizationId\n        patient {\n          name\n          patientNumber\n        }\n      }\n    }\n  }\n": typeof types.TryHintRuleDocument,
+    "\n  mutation SaveHintRule($id: Long, $input: InstitutionHintRuleInput!) {\n    saveInstitutionHintRule(id: $id, input: $input) {\n      origin\n    }\n  }\n": typeof types.SaveHintRuleDocument,
+    "\n  mutation ActivateHintRule($id: Long!, $checkedBy: Long!, $validFrom: Date!) {\n    activateInstitutionHintRule(id: $id, checkedBy: $checkedBy, validFrom: $validFrom) {\n      origin\n    }\n  }\n": typeof types.ActivateHintRuleDocument,
+    "\n  mutation StopHintRule($id: Long!, $reason: String!) {\n    stopInstitutionHintRule(id: $id, reason: $reason) {\n      origin\n    }\n  }\n": typeof types.StopHintRuleDocument,
+    "\n  query HintStatistics($from: Date!, $to: Date!, $departmentId: Long, $isInpatient: Boolean) {\n    calculationHintStatistics(from: $from, to: $to, departmentId: $departmentId, isInpatient: $isInpatient) {\n      procedureCode\n      itemName\n      kind\n      shown\n      resolved\n      notDone\n      notApplicable\n      alreadyWritten\n      proceeded\n      confirmedPoints\n      needsReview\n      setting {\n        isEnabled\n        extraKeywords\n        responsibleRole\n        reason\n      }\n    }\n  }\n": typeof types.HintStatisticsDocument,
+    "\n  query HintExcerpts($procedureCode: String!, $kind: CalculationHintKind!, $from: Date!, $to: Date!) {\n    hintExcerpts(procedureCode: $procedureCode, kind: $kind, from: $from, to: $to) {\n      serviceDate\n      text\n    }\n  }\n": typeof types.HintExcerptsDocument,
+    "\n  query TryHintSetting($input: HintSettingInput!) {\n    tryHintSetting(input: $input) {\n      shownBefore\n      shownAfter\n    }\n  }\n": typeof types.TryHintSettingDocument,
+    "\n  mutation SaveHintSetting($input: HintSettingInput!) {\n    saveHintSetting(input: $input) {\n      id\n    }\n  }\n": typeof types.SaveHintSettingDocument,
+    "\n  query HintSettings {\n    hintSettings {\n      itemName\n      changedByName\n      isAbolished\n      setting {\n        id\n        procedureCode\n        kind\n        isEnabled\n        extraKeywords\n        responsibleRole\n        reason\n        validFrom\n      }\n    }\n  }\n": typeof types.HintSettingsDocument,
+    "\n  fragment HintFields on CalculationHintView {\n    itemName\n    answeredByName\n    canAnswer\n    patient {\n      id\n      patientNumber\n      name\n    }\n    hint {\n      id\n      sessionId\n      hospitalizationId\n      serviceDate\n      lastServiceDate\n      hintKey\n      kind\n      severity\n      message\n      source\n      responsibleRole\n      status\n      answer\n      answeredAt\n    }\n  }\n": typeof types.HintFieldsFragmentDoc,
+    "\n  mutation RefreshHints($sessionId: Long!) {\n    refreshCalculationHints(sessionId: $sessionId) {\n      isEnabled\n      isAvailable\n      hints {\n        ...HintFields\n      }\n    }\n  }\n": typeof types.RefreshHintsDocument,
+    "\n  query Hints($sessionId: Long, $hospitalizationId: Long) {\n    calculationHints(sessionId: $sessionId, hospitalizationId: $hospitalizationId) {\n      ...HintFields\n    }\n  }\n": typeof types.HintsDocument,
+    "\n  query OpenHints {\n    openCalculationHints {\n      ...HintFields\n    }\n  }\n": typeof types.OpenHintsDocument,
+    "\n  mutation AnswerHint($id: Long!, $answer: CalculationHintAnswer!) {\n    answerCalculationHint(id: $id, answer: $answer) {\n      ...HintFields\n    }\n  }\n": typeof types.AnswerHintDocument,
+    "\n  mutation ReassignHint($id: Long!, $responsibleRole: ResponsibleRole!) {\n    reassignCalculationHint(id: $id, responsibleRole: $responsibleRole) {\n      ...HintFields\n    }\n  }\n": typeof types.ReassignHintDocument,
+    "\n  fragment InquiryFields on CalculationInquiryView {\n    doctorName\n    requestedByName\n    repliedByName\n    sessionId\n    hospitalizationId\n    source\n    overdueDays\n    patient {\n      id\n      patientNumber\n      name\n    }\n    inquiry {\n      id\n      sessionAccountingId\n      costCalendarId\n      serviceDate\n      subject\n      questionType\n      question\n      requestedAt\n      doctorId\n      dueOn\n      status\n      answer\n      reply\n      repliedAt\n    }\n  }\n": typeof types.InquiryFieldsFragmentDoc,
+    "\n  query Inquiries(\n    $statuses: [CalculationInquiryStatus!]\n    $doctorId: Long\n    $sessionAccountingId: Long\n    $costCalendarId: Long\n  ) {\n    calculationInquiries(\n      statuses: $statuses\n      doctorId: $doctorId\n      sessionAccountingId: $sessionAccountingId\n      costCalendarId: $costCalendarId\n    ) {\n      ...InquiryFields\n    }\n  }\n": typeof types.InquiriesDocument,
+    "\n  query InquiryDraft($problemReportId: Long!) {\n    calculationInquiryDraft(problemReportId: $problemReportId) {\n      serviceDate\n      subject\n      source\n      doctorId\n      dueOn\n      latestDueOn\n      sentCount\n      patient {\n        name\n        patientNumber\n      }\n    }\n  }\n": typeof types.InquiryDraftDocument,
+    "\n  mutation SendInquiry($input: CalculationInquiryInput!) {\n    sendCalculationInquiry(input: $input) {\n      ...InquiryFields\n    }\n  }\n": typeof types.SendInquiryDocument,
+    "\n  mutation ReplyInquiry($id: Long!, $answer: CalculationInquiryAnswer!, $reply: String) {\n    replyCalculationInquiry(id: $id, answer: $answer, reply: $reply) {\n      ...InquiryFields\n    }\n  }\n": typeof types.ReplyInquiryDocument,
+    "\n  mutation FinishInquiry($id: Long!) {\n    finishCalculationInquiry(id: $id) {\n      ...InquiryFields\n    }\n  }\n": typeof types.FinishInquiryDocument,
+    "\n  mutation CancelInquiry($id: Long!) {\n    cancelCalculationInquiry(id: $id) {\n      ...InquiryFields\n    }\n  }\n": typeof types.CancelInquiryDocument,
+    "\n  query RecordRequirements($revisionId: Long!) {\n    recordRequirements(scoreTableRevisionId: $revisionId) {\n      id\n      calculationRuleId\n      role\n      name\n      keywords\n      recordKind\n      responsibleRole\n      source\n    }\n    calculationRules(scoreTableRevisionId: $revisionId) {\n      id\n      ruleType\n      medicalProcedureMasterId\n      needsRecord\n      needsDocument\n      source\n    }\n  }\n": typeof types.RecordRequirementsDocument,
+    "\n  mutation SaveRecordRequirement($id: Long, $input: RecordRequirementInput!) {\n    saveRecordRequirement(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.SaveRecordRequirementDocument,
+    "\n  mutation RemoveRecordRequirement($id: Long!) {\n    removeRecordRequirement(id: $id)\n  }\n": typeof types.RemoveRecordRequirementDocument,
+    "\n  query TryRecordKeywords($keywords: String!, $text: String!) {\n    tryRecordKeywords(keywords: $keywords, text: $text) {\n      missing\n      warnings\n      found {\n        keyword\n        start\n        end\n      }\n    }\n  }\n": typeof types.TryRecordKeywordsDocument,
     "\n  mutation ImportInpatientCosts($hospitalizationId: Long!, $from: Date, $to: Date) {\n    importInpatientCosts(hospitalizationId: $hospitalizationId, from: $from, to: $to) {\n      id\n    }\n  }\n": typeof types.ImportInpatientCostsDocument,
     "\n  mutation ChangeCalendarCounts($unitId: Long!, $counts: [DailyCountInput!]!) {\n    changeCalendarCounts(calculationUnitId: $unitId, counts: $counts) {\n      totalPoints\n    }\n  }\n": typeof types.ChangeCalendarCountsDocument,
     "\n  mutation ChangeCalendarRow($change: CalendarUnitChangeInput!) {\n    changeCalendarRow(change: $change) {\n      totalPoints\n    }\n  }\n": typeof types.ChangeCalendarRowDocument,
@@ -466,7 +494,7 @@ type Documents = {
     "\n  query ChargeStandards($on: Date!) {\n    chargeStandards(on: $on) {\n      copaymentLimits {\n        id\n        ageGroup\n        incomeCategory\n        baseAmount\n        baseMedicalCost\n        multipleAmount\n        outpatientAmount\n        outpatientAnnualAmount\n        annualAmount\n        effectiveFrom\n        effectiveTo\n      }\n      mealFees {\n        id\n        kind\n        incomeCategory\n        amount\n        effectiveFrom\n        effectiveTo\n      }\n    }\n  }\n": typeof types.ChargeStandardsDocument,
     "\n  mutation UpdateCopaymentLimits($effectiveFrom: Date!, $rows: [CopaymentLimitInput!]!, $abolished: [String!]!) {\n    updateCopaymentLimits(effectiveFrom: $effectiveFrom, rows: $rows, abolishedCategories: $abolished) {\n      id\n    }\n  }\n": typeof types.UpdateCopaymentLimitsDocument,
     "\n  mutation UpdateMealFees($effectiveFrom: Date!, $rows: [MealFeeInput!]!, $abolished: [String!]!) {\n    updateMealFees(effectiveFrom: $effectiveFrom, rows: $rows, abolishedCategories: $abolished) {\n      id\n    }\n  }\n": typeof types.UpdateMealFeesDocument,
-    "\n  query HospitalSettings {\n    hospitalSettings {\n      medicalInstitution {\n        name\n        institutionCode\n        address\n        phoneNumber\n        accidentInsuranceCode\n        administratorName\n        annualAmbulanceCount\n        isRefillEnabled\n        isTaxExempt\n        taxExemptFrom\n        outpatientDocuments\n        overdueAfterMinutes\n        skipsZeroInvoice\n      }\n      wards {\n        ward {\n          id\n          name\n          wardType\n          isCommunityCare\n          isDpc\n          validFrom\n          validTo\n        }\n        rooms {\n          id\n          name\n          bedCount\n          areaPerBed\n          roomCharge\n          memo\n          validFrom\n          validTo\n        }\n      }\n    }\n  }\n": typeof types.HospitalSettingsDocument,
+    "\n  query HospitalSettings {\n    hospitalSettings {\n      medicalInstitution {\n        name\n        institutionCode\n        address\n        phoneNumber\n        accidentInsuranceCode\n        administratorName\n        annualAmbulanceCount\n        isRefillEnabled\n        isTaxExempt\n        taxExemptFrom\n        outpatientDocuments\n        overdueAfterMinutes\n        skipsZeroInvoice\n        hintStartedOn\n      }\n      wards {\n        ward {\n          id\n          name\n          wardType\n          isCommunityCare\n          isDpc\n          validFrom\n          validTo\n        }\n        rooms {\n          id\n          name\n          bedCount\n          areaPerBed\n          roomCharge\n          memo\n          validFrom\n          validTo\n        }\n      }\n    }\n  }\n": typeof types.HospitalSettingsDocument,
     "\n  mutation UpdateMedicalInstitution($input: MedicalInstitutionInput!) {\n    updateMedicalInstitution(input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateMedicalInstitutionDocument,
     "\n  mutation RegisterWard($input: WardInput!) {\n    registerWard(input: $input) {\n      id\n    }\n  }\n": typeof types.RegisterWardDocument,
     "\n  mutation ChangeWard($id: Long!, $effectiveFrom: Date!, $input: WardInput!) {\n    changeWard(wardId: $id, effectiveFrom: $effectiveFrom, input: $input) {\n      id\n    }\n  }\n": typeof types.ChangeWardDocument,
@@ -640,7 +668,7 @@ type Documents = {
     "\n  query Wards {\n    hospitalSettings {\n      wards {\n        ward {\n          id\n          name\n          validTo\n          isDpc\n        }\n        rooms {\n          id\n          name\n          bedCount\n          validTo\n        }\n      }\n    }\n  }\n": typeof types.WardsDocument,
     "\n  query VisitPurposes($on: Date) {\n    visitPurposes(on: $on) {\n      id\n      name\n    }\n  }\n": typeof types.VisitPurposesDocument,
     "\n  query Departments($on: Date) {\n    departments(on: $on) {\n      id\n      name\n    }\n  }\n": typeof types.DepartmentsDocument,
-    "\n  query Me {\n    home {\n      permissions\n      medicalInstitution {\n        name\n      }\n      staff {\n        id\n        name\n        role\n        hpkiVerifiedAt\n      }\n    }\n  }\n": typeof types.MeDocument,
+    "\n  query Me {\n    home {\n      permissions\n      medicalInstitution {\n        name\n        hintStartedOn\n      }\n      staff {\n        id\n        name\n        role\n        hpkiVerifiedAt\n      }\n    }\n  }\n": typeof types.MeDocument,
     "\n  query StaffNames {\n    staffMembers {\n      staff {\n        id\n        name\n      }\n    }\n  }\n": typeof types.StaffNamesDocument,
 };
 const documents: Documents = {
@@ -716,7 +744,7 @@ const documents: Documents = {
     "\n  query AccountingItemsOfSet($id: Long!, $on: Date!) {\n    accountingItemsOfSet(orderSetId: $id, on: $on) {\n      procedureCode\n      medicineCode\n      equipmentCode\n      nonInsuredServiceId\n      quantity\n    }\n  }\n": types.AccountingItemsOfSetDocument,
     "\n  fragment ItemFields on CalculationItemView {\n    code\n    name\n    feeAmount\n    isExcluded\n    item {\n      id\n      quantity\n      commentMasterId\n      commentValue\n      medicalProcedureMasterId\n      bundledBy\n      ratePercent\n      specialCharge\n      origin\n      mealFeeId\n      accidentFeeItemId\n      statementColumn\n      isColumnManual\n    }\n  }\n": types.ItemFieldsFragmentDoc,
     "\n  fragment UnitFields on CalculationUnitView {\n    insuranceName\n    isCommentOnly\n    orderId\n    totalPoints\n    unit {\n      id\n      categoryCode\n      claimType\n      insuranceCombinationId\n      departmentId\n      isAutoCalculated\n      accidentSite\n      points\n      feeAmount\n      times\n    }\n    items {\n      ...ItemFields\n    }\n  }\n": types.UnitFieldsFragmentDoc,
-    "\n  fragment ProblemFields on AccountingProblemReport {\n    id\n    severity\n    message\n    isDismissed\n    serviceDate\n  }\n": types.ProblemFieldsFragmentDoc,
+    "\n  fragment ProblemFields on AccountingProblemReport {\n    id\n    severity\n    message\n    isDismissed\n    serviceDate\n    hintKey\n  }\n": types.ProblemFieldsFragmentDoc,
     "\n  fragment InvoiceFields on InvoiceView {\n    amount\n    paidAmount\n    insurerPaidAmount\n    balance\n    balanceKind\n    invoice {\n      id\n      patientId\n      status\n      issuedOn\n      excludedFromCollection\n      sessionAccountingId\n      costCalendarId\n      accidentStatementId\n      overriddenAmount\n      overriddenMealAmount\n      discountAmount\n    }\n  }\n": types.InvoiceFieldsFragmentDoc,
     "\n  fragment RevisionFields on AccountingRevisionView {\n    staffName\n    revision {\n      id\n      editedAt\n      trigger\n      pointDifference\n    }\n  }\n": types.RevisionFieldsFragmentDoc,
     "\n  query BillingCombinations($patientId: Long!, $on: Date) {\n    insuranceCombinations(patientId: $patientId, on: $on) {\n      id\n      name\n      patientHealthInsuranceId\n      patientAccidentInsuranceId\n      patientTrafficAccidentId\n    }\n  }\n": types.BillingCombinationsDocument,
@@ -877,6 +905,34 @@ const documents: Documents = {
     "\n  mutation DeletePatientFile($id: Long!) {\n    deletePatientFile(id: $id, acceptsWarnings: true)\n  }\n": types.DeletePatientFileDocument,
     "\n  query PatientFiles($patientId: Long!) {\n    patientFiles(patientId: $patientId) {\n      id\n      title\n      memo\n      mimeType\n      storageKey\n      uploadedAt\n      patientFileFolderId\n    }\n  }\n": types.PatientFilesDocument,
     "\n  mutation SavePatientFile($patientId: Long!, $storageKey: String!, $input: PatientFileInput!) {\n    savePatientFile(patientId: $patientId, storageKey: $storageKey, input: $input) {\n      id\n    }\n  }\n": types.SavePatientFileDocument,
+    "\n  query InstitutionHintRules {\n    institutionHintRules {\n      itemName\n      checkedByName\n      registeredByName\n      origin\n      rule {\n        id\n        reviewAdjustmentId\n        returnReasonId\n        procedureCode\n        medicineCode\n        requirement\n        message\n        responsibleRole\n        status\n        validFrom\n        stoppedOn\n        stopReason\n        registeredAt\n      }\n    }\n  }\n": types.InstitutionHintRulesDocument,
+    "\n  query HintRuleDraft($reviewAdjustmentId: Long, $returnReasonId: Long) {\n    institutionHintRuleDraft(reviewAdjustmentId: $reviewAdjustmentId, returnReasonId: $returnReasonId) {\n      procedureCode\n      medicineCode\n      itemName\n      origin\n      requirement\n      message\n      responsibleRole\n      pastCount\n      pastPoints\n      nationalRules {\n        id\n        ruleType\n        source\n      }\n    }\n  }\n": types.HintRuleDraftDocument,
+    "\n  query TryHintRule($input: InstitutionHintRuleInput!) {\n    tryInstitutionHintRule(input: $input) {\n      matched\n      total\n      isTooMany\n      includesOriginal\n      examples {\n        serviceDate\n        sessionId\n        hospitalizationId\n        patient {\n          name\n          patientNumber\n        }\n      }\n    }\n  }\n": types.TryHintRuleDocument,
+    "\n  mutation SaveHintRule($id: Long, $input: InstitutionHintRuleInput!) {\n    saveInstitutionHintRule(id: $id, input: $input) {\n      origin\n    }\n  }\n": types.SaveHintRuleDocument,
+    "\n  mutation ActivateHintRule($id: Long!, $checkedBy: Long!, $validFrom: Date!) {\n    activateInstitutionHintRule(id: $id, checkedBy: $checkedBy, validFrom: $validFrom) {\n      origin\n    }\n  }\n": types.ActivateHintRuleDocument,
+    "\n  mutation StopHintRule($id: Long!, $reason: String!) {\n    stopInstitutionHintRule(id: $id, reason: $reason) {\n      origin\n    }\n  }\n": types.StopHintRuleDocument,
+    "\n  query HintStatistics($from: Date!, $to: Date!, $departmentId: Long, $isInpatient: Boolean) {\n    calculationHintStatistics(from: $from, to: $to, departmentId: $departmentId, isInpatient: $isInpatient) {\n      procedureCode\n      itemName\n      kind\n      shown\n      resolved\n      notDone\n      notApplicable\n      alreadyWritten\n      proceeded\n      confirmedPoints\n      needsReview\n      setting {\n        isEnabled\n        extraKeywords\n        responsibleRole\n        reason\n      }\n    }\n  }\n": types.HintStatisticsDocument,
+    "\n  query HintExcerpts($procedureCode: String!, $kind: CalculationHintKind!, $from: Date!, $to: Date!) {\n    hintExcerpts(procedureCode: $procedureCode, kind: $kind, from: $from, to: $to) {\n      serviceDate\n      text\n    }\n  }\n": types.HintExcerptsDocument,
+    "\n  query TryHintSetting($input: HintSettingInput!) {\n    tryHintSetting(input: $input) {\n      shownBefore\n      shownAfter\n    }\n  }\n": types.TryHintSettingDocument,
+    "\n  mutation SaveHintSetting($input: HintSettingInput!) {\n    saveHintSetting(input: $input) {\n      id\n    }\n  }\n": types.SaveHintSettingDocument,
+    "\n  query HintSettings {\n    hintSettings {\n      itemName\n      changedByName\n      isAbolished\n      setting {\n        id\n        procedureCode\n        kind\n        isEnabled\n        extraKeywords\n        responsibleRole\n        reason\n        validFrom\n      }\n    }\n  }\n": types.HintSettingsDocument,
+    "\n  fragment HintFields on CalculationHintView {\n    itemName\n    answeredByName\n    canAnswer\n    patient {\n      id\n      patientNumber\n      name\n    }\n    hint {\n      id\n      sessionId\n      hospitalizationId\n      serviceDate\n      lastServiceDate\n      hintKey\n      kind\n      severity\n      message\n      source\n      responsibleRole\n      status\n      answer\n      answeredAt\n    }\n  }\n": types.HintFieldsFragmentDoc,
+    "\n  mutation RefreshHints($sessionId: Long!) {\n    refreshCalculationHints(sessionId: $sessionId) {\n      isEnabled\n      isAvailable\n      hints {\n        ...HintFields\n      }\n    }\n  }\n": types.RefreshHintsDocument,
+    "\n  query Hints($sessionId: Long, $hospitalizationId: Long) {\n    calculationHints(sessionId: $sessionId, hospitalizationId: $hospitalizationId) {\n      ...HintFields\n    }\n  }\n": types.HintsDocument,
+    "\n  query OpenHints {\n    openCalculationHints {\n      ...HintFields\n    }\n  }\n": types.OpenHintsDocument,
+    "\n  mutation AnswerHint($id: Long!, $answer: CalculationHintAnswer!) {\n    answerCalculationHint(id: $id, answer: $answer) {\n      ...HintFields\n    }\n  }\n": types.AnswerHintDocument,
+    "\n  mutation ReassignHint($id: Long!, $responsibleRole: ResponsibleRole!) {\n    reassignCalculationHint(id: $id, responsibleRole: $responsibleRole) {\n      ...HintFields\n    }\n  }\n": types.ReassignHintDocument,
+    "\n  fragment InquiryFields on CalculationInquiryView {\n    doctorName\n    requestedByName\n    repliedByName\n    sessionId\n    hospitalizationId\n    source\n    overdueDays\n    patient {\n      id\n      patientNumber\n      name\n    }\n    inquiry {\n      id\n      sessionAccountingId\n      costCalendarId\n      serviceDate\n      subject\n      questionType\n      question\n      requestedAt\n      doctorId\n      dueOn\n      status\n      answer\n      reply\n      repliedAt\n    }\n  }\n": types.InquiryFieldsFragmentDoc,
+    "\n  query Inquiries(\n    $statuses: [CalculationInquiryStatus!]\n    $doctorId: Long\n    $sessionAccountingId: Long\n    $costCalendarId: Long\n  ) {\n    calculationInquiries(\n      statuses: $statuses\n      doctorId: $doctorId\n      sessionAccountingId: $sessionAccountingId\n      costCalendarId: $costCalendarId\n    ) {\n      ...InquiryFields\n    }\n  }\n": types.InquiriesDocument,
+    "\n  query InquiryDraft($problemReportId: Long!) {\n    calculationInquiryDraft(problemReportId: $problemReportId) {\n      serviceDate\n      subject\n      source\n      doctorId\n      dueOn\n      latestDueOn\n      sentCount\n      patient {\n        name\n        patientNumber\n      }\n    }\n  }\n": types.InquiryDraftDocument,
+    "\n  mutation SendInquiry($input: CalculationInquiryInput!) {\n    sendCalculationInquiry(input: $input) {\n      ...InquiryFields\n    }\n  }\n": types.SendInquiryDocument,
+    "\n  mutation ReplyInquiry($id: Long!, $answer: CalculationInquiryAnswer!, $reply: String) {\n    replyCalculationInquiry(id: $id, answer: $answer, reply: $reply) {\n      ...InquiryFields\n    }\n  }\n": types.ReplyInquiryDocument,
+    "\n  mutation FinishInquiry($id: Long!) {\n    finishCalculationInquiry(id: $id) {\n      ...InquiryFields\n    }\n  }\n": types.FinishInquiryDocument,
+    "\n  mutation CancelInquiry($id: Long!) {\n    cancelCalculationInquiry(id: $id) {\n      ...InquiryFields\n    }\n  }\n": types.CancelInquiryDocument,
+    "\n  query RecordRequirements($revisionId: Long!) {\n    recordRequirements(scoreTableRevisionId: $revisionId) {\n      id\n      calculationRuleId\n      role\n      name\n      keywords\n      recordKind\n      responsibleRole\n      source\n    }\n    calculationRules(scoreTableRevisionId: $revisionId) {\n      id\n      ruleType\n      medicalProcedureMasterId\n      needsRecord\n      needsDocument\n      source\n    }\n  }\n": types.RecordRequirementsDocument,
+    "\n  mutation SaveRecordRequirement($id: Long, $input: RecordRequirementInput!) {\n    saveRecordRequirement(id: $id, input: $input) {\n      id\n    }\n  }\n": types.SaveRecordRequirementDocument,
+    "\n  mutation RemoveRecordRequirement($id: Long!) {\n    removeRecordRequirement(id: $id)\n  }\n": types.RemoveRecordRequirementDocument,
+    "\n  query TryRecordKeywords($keywords: String!, $text: String!) {\n    tryRecordKeywords(keywords: $keywords, text: $text) {\n      missing\n      warnings\n      found {\n        keyword\n        start\n        end\n      }\n    }\n  }\n": types.TryRecordKeywordsDocument,
     "\n  mutation ImportInpatientCosts($hospitalizationId: Long!, $from: Date, $to: Date) {\n    importInpatientCosts(hospitalizationId: $hospitalizationId, from: $from, to: $to) {\n      id\n    }\n  }\n": types.ImportInpatientCostsDocument,
     "\n  mutation ChangeCalendarCounts($unitId: Long!, $counts: [DailyCountInput!]!) {\n    changeCalendarCounts(calculationUnitId: $unitId, counts: $counts) {\n      totalPoints\n    }\n  }\n": types.ChangeCalendarCountsDocument,
     "\n  mutation ChangeCalendarRow($change: CalendarUnitChangeInput!) {\n    changeCalendarRow(change: $change) {\n      totalPoints\n    }\n  }\n": types.ChangeCalendarRowDocument,
@@ -1095,7 +1151,7 @@ const documents: Documents = {
     "\n  query ChargeStandards($on: Date!) {\n    chargeStandards(on: $on) {\n      copaymentLimits {\n        id\n        ageGroup\n        incomeCategory\n        baseAmount\n        baseMedicalCost\n        multipleAmount\n        outpatientAmount\n        outpatientAnnualAmount\n        annualAmount\n        effectiveFrom\n        effectiveTo\n      }\n      mealFees {\n        id\n        kind\n        incomeCategory\n        amount\n        effectiveFrom\n        effectiveTo\n      }\n    }\n  }\n": types.ChargeStandardsDocument,
     "\n  mutation UpdateCopaymentLimits($effectiveFrom: Date!, $rows: [CopaymentLimitInput!]!, $abolished: [String!]!) {\n    updateCopaymentLimits(effectiveFrom: $effectiveFrom, rows: $rows, abolishedCategories: $abolished) {\n      id\n    }\n  }\n": types.UpdateCopaymentLimitsDocument,
     "\n  mutation UpdateMealFees($effectiveFrom: Date!, $rows: [MealFeeInput!]!, $abolished: [String!]!) {\n    updateMealFees(effectiveFrom: $effectiveFrom, rows: $rows, abolishedCategories: $abolished) {\n      id\n    }\n  }\n": types.UpdateMealFeesDocument,
-    "\n  query HospitalSettings {\n    hospitalSettings {\n      medicalInstitution {\n        name\n        institutionCode\n        address\n        phoneNumber\n        accidentInsuranceCode\n        administratorName\n        annualAmbulanceCount\n        isRefillEnabled\n        isTaxExempt\n        taxExemptFrom\n        outpatientDocuments\n        overdueAfterMinutes\n        skipsZeroInvoice\n      }\n      wards {\n        ward {\n          id\n          name\n          wardType\n          isCommunityCare\n          isDpc\n          validFrom\n          validTo\n        }\n        rooms {\n          id\n          name\n          bedCount\n          areaPerBed\n          roomCharge\n          memo\n          validFrom\n          validTo\n        }\n      }\n    }\n  }\n": types.HospitalSettingsDocument,
+    "\n  query HospitalSettings {\n    hospitalSettings {\n      medicalInstitution {\n        name\n        institutionCode\n        address\n        phoneNumber\n        accidentInsuranceCode\n        administratorName\n        annualAmbulanceCount\n        isRefillEnabled\n        isTaxExempt\n        taxExemptFrom\n        outpatientDocuments\n        overdueAfterMinutes\n        skipsZeroInvoice\n        hintStartedOn\n      }\n      wards {\n        ward {\n          id\n          name\n          wardType\n          isCommunityCare\n          isDpc\n          validFrom\n          validTo\n        }\n        rooms {\n          id\n          name\n          bedCount\n          areaPerBed\n          roomCharge\n          memo\n          validFrom\n          validTo\n        }\n      }\n    }\n  }\n": types.HospitalSettingsDocument,
     "\n  mutation UpdateMedicalInstitution($input: MedicalInstitutionInput!) {\n    updateMedicalInstitution(input: $input) {\n      id\n    }\n  }\n": types.UpdateMedicalInstitutionDocument,
     "\n  mutation RegisterWard($input: WardInput!) {\n    registerWard(input: $input) {\n      id\n    }\n  }\n": types.RegisterWardDocument,
     "\n  mutation ChangeWard($id: Long!, $effectiveFrom: Date!, $input: WardInput!) {\n    changeWard(wardId: $id, effectiveFrom: $effectiveFrom, input: $input) {\n      id\n    }\n  }\n": types.ChangeWardDocument,
@@ -1269,7 +1325,7 @@ const documents: Documents = {
     "\n  query Wards {\n    hospitalSettings {\n      wards {\n        ward {\n          id\n          name\n          validTo\n          isDpc\n        }\n        rooms {\n          id\n          name\n          bedCount\n          validTo\n        }\n      }\n    }\n  }\n": types.WardsDocument,
     "\n  query VisitPurposes($on: Date) {\n    visitPurposes(on: $on) {\n      id\n      name\n    }\n  }\n": types.VisitPurposesDocument,
     "\n  query Departments($on: Date) {\n    departments(on: $on) {\n      id\n      name\n    }\n  }\n": types.DepartmentsDocument,
-    "\n  query Me {\n    home {\n      permissions\n      medicalInstitution {\n        name\n      }\n      staff {\n        id\n        name\n        role\n        hpkiVerifiedAt\n      }\n    }\n  }\n": types.MeDocument,
+    "\n  query Me {\n    home {\n      permissions\n      medicalInstitution {\n        name\n        hintStartedOn\n      }\n      staff {\n        id\n        name\n        role\n        hpkiVerifiedAt\n      }\n    }\n  }\n": types.MeDocument,
     "\n  query StaffNames {\n    staffMembers {\n      staff {\n        id\n        name\n      }\n    }\n  }\n": types.StaffNamesDocument,
 };
 
@@ -1564,7 +1620,7 @@ export function graphql(source: "\n  fragment UnitFields on CalculationUnitView 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment ProblemFields on AccountingProblemReport {\n    id\n    severity\n    message\n    isDismissed\n    serviceDate\n  }\n"): typeof import('./graphql').ProblemFieldsFragmentDoc;
+export function graphql(source: "\n  fragment ProblemFields on AccountingProblemReport {\n    id\n    severity\n    message\n    isDismissed\n    serviceDate\n    hintKey\n  }\n"): typeof import('./graphql').ProblemFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2205,6 +2261,118 @@ export function graphql(source: "\n  query PatientFiles($patientId: Long!) {\n  
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation SavePatientFile($patientId: Long!, $storageKey: String!, $input: PatientFileInput!) {\n    savePatientFile(patientId: $patientId, storageKey: $storageKey, input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').SavePatientFileDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query InstitutionHintRules {\n    institutionHintRules {\n      itemName\n      checkedByName\n      registeredByName\n      origin\n      rule {\n        id\n        reviewAdjustmentId\n        returnReasonId\n        procedureCode\n        medicineCode\n        requirement\n        message\n        responsibleRole\n        status\n        validFrom\n        stoppedOn\n        stopReason\n        registeredAt\n      }\n    }\n  }\n"): typeof import('./graphql').InstitutionHintRulesDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query HintRuleDraft($reviewAdjustmentId: Long, $returnReasonId: Long) {\n    institutionHintRuleDraft(reviewAdjustmentId: $reviewAdjustmentId, returnReasonId: $returnReasonId) {\n      procedureCode\n      medicineCode\n      itemName\n      origin\n      requirement\n      message\n      responsibleRole\n      pastCount\n      pastPoints\n      nationalRules {\n        id\n        ruleType\n        source\n      }\n    }\n  }\n"): typeof import('./graphql').HintRuleDraftDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query TryHintRule($input: InstitutionHintRuleInput!) {\n    tryInstitutionHintRule(input: $input) {\n      matched\n      total\n      isTooMany\n      includesOriginal\n      examples {\n        serviceDate\n        sessionId\n        hospitalizationId\n        patient {\n          name\n          patientNumber\n        }\n      }\n    }\n  }\n"): typeof import('./graphql').TryHintRuleDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SaveHintRule($id: Long, $input: InstitutionHintRuleInput!) {\n    saveInstitutionHintRule(id: $id, input: $input) {\n      origin\n    }\n  }\n"): typeof import('./graphql').SaveHintRuleDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ActivateHintRule($id: Long!, $checkedBy: Long!, $validFrom: Date!) {\n    activateInstitutionHintRule(id: $id, checkedBy: $checkedBy, validFrom: $validFrom) {\n      origin\n    }\n  }\n"): typeof import('./graphql').ActivateHintRuleDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation StopHintRule($id: Long!, $reason: String!) {\n    stopInstitutionHintRule(id: $id, reason: $reason) {\n      origin\n    }\n  }\n"): typeof import('./graphql').StopHintRuleDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query HintStatistics($from: Date!, $to: Date!, $departmentId: Long, $isInpatient: Boolean) {\n    calculationHintStatistics(from: $from, to: $to, departmentId: $departmentId, isInpatient: $isInpatient) {\n      procedureCode\n      itemName\n      kind\n      shown\n      resolved\n      notDone\n      notApplicable\n      alreadyWritten\n      proceeded\n      confirmedPoints\n      needsReview\n      setting {\n        isEnabled\n        extraKeywords\n        responsibleRole\n        reason\n      }\n    }\n  }\n"): typeof import('./graphql').HintStatisticsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query HintExcerpts($procedureCode: String!, $kind: CalculationHintKind!, $from: Date!, $to: Date!) {\n    hintExcerpts(procedureCode: $procedureCode, kind: $kind, from: $from, to: $to) {\n      serviceDate\n      text\n    }\n  }\n"): typeof import('./graphql').HintExcerptsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query TryHintSetting($input: HintSettingInput!) {\n    tryHintSetting(input: $input) {\n      shownBefore\n      shownAfter\n    }\n  }\n"): typeof import('./graphql').TryHintSettingDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SaveHintSetting($input: HintSettingInput!) {\n    saveHintSetting(input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').SaveHintSettingDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query HintSettings {\n    hintSettings {\n      itemName\n      changedByName\n      isAbolished\n      setting {\n        id\n        procedureCode\n        kind\n        isEnabled\n        extraKeywords\n        responsibleRole\n        reason\n        validFrom\n      }\n    }\n  }\n"): typeof import('./graphql').HintSettingsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  fragment HintFields on CalculationHintView {\n    itemName\n    answeredByName\n    canAnswer\n    patient {\n      id\n      patientNumber\n      name\n    }\n    hint {\n      id\n      sessionId\n      hospitalizationId\n      serviceDate\n      lastServiceDate\n      hintKey\n      kind\n      severity\n      message\n      source\n      responsibleRole\n      status\n      answer\n      answeredAt\n    }\n  }\n"): typeof import('./graphql').HintFieldsFragmentDoc;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation RefreshHints($sessionId: Long!) {\n    refreshCalculationHints(sessionId: $sessionId) {\n      isEnabled\n      isAvailable\n      hints {\n        ...HintFields\n      }\n    }\n  }\n"): typeof import('./graphql').RefreshHintsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query Hints($sessionId: Long, $hospitalizationId: Long) {\n    calculationHints(sessionId: $sessionId, hospitalizationId: $hospitalizationId) {\n      ...HintFields\n    }\n  }\n"): typeof import('./graphql').HintsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query OpenHints {\n    openCalculationHints {\n      ...HintFields\n    }\n  }\n"): typeof import('./graphql').OpenHintsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation AnswerHint($id: Long!, $answer: CalculationHintAnswer!) {\n    answerCalculationHint(id: $id, answer: $answer) {\n      ...HintFields\n    }\n  }\n"): typeof import('./graphql').AnswerHintDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ReassignHint($id: Long!, $responsibleRole: ResponsibleRole!) {\n    reassignCalculationHint(id: $id, responsibleRole: $responsibleRole) {\n      ...HintFields\n    }\n  }\n"): typeof import('./graphql').ReassignHintDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  fragment InquiryFields on CalculationInquiryView {\n    doctorName\n    requestedByName\n    repliedByName\n    sessionId\n    hospitalizationId\n    source\n    overdueDays\n    patient {\n      id\n      patientNumber\n      name\n    }\n    inquiry {\n      id\n      sessionAccountingId\n      costCalendarId\n      serviceDate\n      subject\n      questionType\n      question\n      requestedAt\n      doctorId\n      dueOn\n      status\n      answer\n      reply\n      repliedAt\n    }\n  }\n"): typeof import('./graphql').InquiryFieldsFragmentDoc;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query Inquiries(\n    $statuses: [CalculationInquiryStatus!]\n    $doctorId: Long\n    $sessionAccountingId: Long\n    $costCalendarId: Long\n  ) {\n    calculationInquiries(\n      statuses: $statuses\n      doctorId: $doctorId\n      sessionAccountingId: $sessionAccountingId\n      costCalendarId: $costCalendarId\n    ) {\n      ...InquiryFields\n    }\n  }\n"): typeof import('./graphql').InquiriesDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query InquiryDraft($problemReportId: Long!) {\n    calculationInquiryDraft(problemReportId: $problemReportId) {\n      serviceDate\n      subject\n      source\n      doctorId\n      dueOn\n      latestDueOn\n      sentCount\n      patient {\n        name\n        patientNumber\n      }\n    }\n  }\n"): typeof import('./graphql').InquiryDraftDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SendInquiry($input: CalculationInquiryInput!) {\n    sendCalculationInquiry(input: $input) {\n      ...InquiryFields\n    }\n  }\n"): typeof import('./graphql').SendInquiryDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ReplyInquiry($id: Long!, $answer: CalculationInquiryAnswer!, $reply: String) {\n    replyCalculationInquiry(id: $id, answer: $answer, reply: $reply) {\n      ...InquiryFields\n    }\n  }\n"): typeof import('./graphql').ReplyInquiryDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation FinishInquiry($id: Long!) {\n    finishCalculationInquiry(id: $id) {\n      ...InquiryFields\n    }\n  }\n"): typeof import('./graphql').FinishInquiryDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation CancelInquiry($id: Long!) {\n    cancelCalculationInquiry(id: $id) {\n      ...InquiryFields\n    }\n  }\n"): typeof import('./graphql').CancelInquiryDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query RecordRequirements($revisionId: Long!) {\n    recordRequirements(scoreTableRevisionId: $revisionId) {\n      id\n      calculationRuleId\n      role\n      name\n      keywords\n      recordKind\n      responsibleRole\n      source\n    }\n    calculationRules(scoreTableRevisionId: $revisionId) {\n      id\n      ruleType\n      medicalProcedureMasterId\n      needsRecord\n      needsDocument\n      source\n    }\n  }\n"): typeof import('./graphql').RecordRequirementsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SaveRecordRequirement($id: Long, $input: RecordRequirementInput!) {\n    saveRecordRequirement(id: $id, input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').SaveRecordRequirementDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation RemoveRecordRequirement($id: Long!) {\n    removeRecordRequirement(id: $id)\n  }\n"): typeof import('./graphql').RemoveRecordRequirementDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query TryRecordKeywords($keywords: String!, $text: String!) {\n    tryRecordKeywords(keywords: $keywords, text: $text) {\n      missing\n      warnings\n      found {\n        keyword\n        start\n        end\n      }\n    }\n  }\n"): typeof import('./graphql').TryRecordKeywordsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3080,7 +3248,7 @@ export function graphql(source: "\n  mutation UpdateMealFees($effectiveFrom: Dat
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query HospitalSettings {\n    hospitalSettings {\n      medicalInstitution {\n        name\n        institutionCode\n        address\n        phoneNumber\n        accidentInsuranceCode\n        administratorName\n        annualAmbulanceCount\n        isRefillEnabled\n        isTaxExempt\n        taxExemptFrom\n        outpatientDocuments\n        overdueAfterMinutes\n        skipsZeroInvoice\n      }\n      wards {\n        ward {\n          id\n          name\n          wardType\n          isCommunityCare\n          isDpc\n          validFrom\n          validTo\n        }\n        rooms {\n          id\n          name\n          bedCount\n          areaPerBed\n          roomCharge\n          memo\n          validFrom\n          validTo\n        }\n      }\n    }\n  }\n"): typeof import('./graphql').HospitalSettingsDocument;
+export function graphql(source: "\n  query HospitalSettings {\n    hospitalSettings {\n      medicalInstitution {\n        name\n        institutionCode\n        address\n        phoneNumber\n        accidentInsuranceCode\n        administratorName\n        annualAmbulanceCount\n        isRefillEnabled\n        isTaxExempt\n        taxExemptFrom\n        outpatientDocuments\n        overdueAfterMinutes\n        skipsZeroInvoice\n        hintStartedOn\n      }\n      wards {\n        ward {\n          id\n          name\n          wardType\n          isCommunityCare\n          isDpc\n          validFrom\n          validTo\n        }\n        rooms {\n          id\n          name\n          bedCount\n          areaPerBed\n          roomCharge\n          memo\n          validFrom\n          validTo\n        }\n      }\n    }\n  }\n"): typeof import('./graphql').HospitalSettingsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3776,7 +3944,7 @@ export function graphql(source: "\n  query Departments($on: Date) {\n    departm
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query Me {\n    home {\n      permissions\n      medicalInstitution {\n        name\n      }\n      staff {\n        id\n        name\n        role\n        hpkiVerifiedAt\n      }\n    }\n  }\n"): typeof import('./graphql').MeDocument;
+export function graphql(source: "\n  query Me {\n    home {\n      permissions\n      medicalInstitution {\n        name\n        hintStartedOn\n      }\n      staff {\n        id\n        name\n        role\n        hpkiVerifiedAt\n      }\n    }\n  }\n"): typeof import('./graphql').MeDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

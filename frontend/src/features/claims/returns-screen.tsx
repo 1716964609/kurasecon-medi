@@ -12,6 +12,8 @@ import { Notice } from "@/components/notice";
 import { Refusal } from "@/components/refusal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useHintsStarted } from "@/features/hints/hint";
+import { NewHintRuleDialog } from "@/features/hints/hint-rule-dialog";
 import { graphql } from "@/gql";
 import type { ReturnFilesQuery } from "@/gql/graphql";
 import { formatDateTime, formatMonth, formatShortDate, toLocal } from "@/lib/format";
@@ -117,17 +119,20 @@ type Returned = ReturnFilesQuery["returnFiles"][number]["receipts"][number];
 /** S24 返戻（UC-071） */
 export function ReturnsScreen() {
   const now = useNow();
-  return now && <Returns thisMonth={now.slice(0, 7)} />;
+  return now && <Returns today={now.slice(0, 10)} />;
 }
 
-function Returns({ thisMonth }: { thisMonth: string }) {
+function Returns({ today }: { today: string }) {
   const router = useRouter();
   const act = useAction();
   const { params, setParam } = useUrlFilters();
   const { isSending, reasons, submit, clear } = useSubmit();
-  const range = useMonthRange(thisMonth);
+  const range = useMonthRange(today.slice(0, 7));
   const query = useData(RETURN_FILES, { from: range.from, to: range.to });
+  const usesHints = useHintsStarted(today);
   const [dialog, setDialog] = useState<"取り込む" | "再請求" | null>(null);
+  /** 手がかりのもとにする、返戻の理由 */
+  const [makingRuleOf, setMakingRuleOf] = useState<number | null>(null);
 
   const files = query.data?.returnFiles ?? [];
   const current = files.find(({ file }) => String(file.id) === params.get("file")) ?? files[0];
@@ -167,6 +172,7 @@ function Returns({ thisMonth }: { thisMonth: string }) {
             reasons={reasons}
             onMark={(id, isFixed) => submit(() => act(MARK, { id, isFixed }))}
             onGo={(href) => router.push(href)}
+            onMakeRule={usesHints ? setMakingRuleOf : undefined}
           />
         ) : (
           <p className="px-1 text-muted-foreground">一覧から患者を選ぶと、ここに操作が出ます。</p>
@@ -234,6 +240,9 @@ function Returns({ thisMonth }: { thisMonth: string }) {
         )}
       </Loaded>
 
+      {makingRuleOf !== null && (
+        <NewHintRuleDialog origin={{ returnReasonId: makingRuleOf }} onClose={() => setMakingRuleOf(null)} />
+      )}
       {dialog === "取り込む" && (
         <ImportDialog onImported={(id) => setParam("file", String(id))} onClose={() => setDialog(null)} />
       )}
@@ -244,7 +253,7 @@ function Returns({ thisMonth }: { thisMonth: string }) {
           title="再請求ファイルを作る"
           description={`すべての理由が修正済の ${fixed} 件を入れます。作った後、請求ファイルの画面で提出します。`}
           fields={[{ name: "claimMonth", label: "請求年月", type: "month", required: true }]}
-          initial={{ claimMonth: thisMonth }}
+          initial={{ claimMonth: today.slice(0, 7) }}
           action="作る"
           onSave={async ({ claimMonth }) => {
             const { createReclaimFile } = await act(RECLAIM, { id: current.file.id, claimMonth });
@@ -263,12 +272,15 @@ function SelectedReturn({
   reasons,
   onMark,
   onGo,
+  onMakeRule,
 }: {
   row: Returned;
   isSending: boolean;
   reasons: string[];
   onMark: (id: number, isFixed: boolean) => void;
   onGo: (href: string) => void;
+  /** 返戻の理由から、自院の手がかりを作る（UC-094） */
+  onMakeRule?: (reasonId: number) => void;
 }) {
   const { patient, receipt, state } = row;
   const canMark = state === "未修正" || state === "修正済";
@@ -294,6 +306,16 @@ function SelectedReturn({
           onAction={() => !isSending && onMark(reason.id, !reason.isFixed)}
         >
           {reason.reason}
+          {onMakeRule && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="mt-1 -ml-2 flex hover:bg-background/60 hover:text-current"
+              onClick={() => onMakeRule(reason.id)}
+            >
+              次から知らせる
+            </Button>
+          )}
         </Notice>
       ))}
       <Refusal reasons={reasons} />
