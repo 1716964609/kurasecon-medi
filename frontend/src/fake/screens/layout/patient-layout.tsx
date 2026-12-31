@@ -1,0 +1,54 @@
+"use client";
+
+import { use } from "react";
+import { NotFoundMessage } from "@/components/not-found-message";
+import { useFakeStore } from "@/fake/store";
+import type { Patient } from "@/fake/types";
+import { PatientBand, type PatientTab } from "./patient-band";
+
+export type PatientParams = { params: Promise<{ patientId: string }> };
+
+/**
+ * 患者型の骨組み（screens.md の 2、ui-guidelines.md の 5）。
+ * 上に患者の帯とタブ、その下に中身、右に操作を置く。
+ */
+export function PatientLayout({
+  patient,
+  currentTab,
+  children,
+  panel,
+}: {
+  patient: Patient;
+  currentTab: PatientTab;
+  children: React.ReactNode;
+  panel?: React.ReactNode;
+}) {
+  const today = useFakeStore().data.now.slice(0, 10);
+  return (
+    <>
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden pt-5">
+        <div className="px-7">
+          <PatientBand patient={patient} today={today} currentTab={currentTab} />
+        </div>
+        <main className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-7 py-6">{children}</main>
+      </div>
+      {panel && (
+        <aside aria-label="操作" className="flex w-59 flex-none flex-col gap-2.5 overflow-y-auto bg-panel px-4 py-6">
+          {panel}
+        </aside>
+      )}
+    </>
+  );
+}
+
+/** URL の番号から患者を探して、画面に渡す */
+export function withPatient(Screen: React.ComponentType<{ patient: Patient }>) {
+  return function PatientScreen({ params }: PatientParams) {
+    const { patientId } = use(params);
+    const patient = useFakeStore().data.patients.find((p) => p.id === patientId);
+    if (!patient) {
+      return <NotFoundMessage message="この患者は見つかりません。" href="/patients" back="患者一覧に戻る" />;
+    }
+    return <Screen key={patient.id} patient={patient} />;
+  };
+}
