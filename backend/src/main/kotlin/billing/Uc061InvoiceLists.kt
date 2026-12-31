@@ -40,6 +40,7 @@ data class PatientInvoice(
     @GraphQLDescription("0 円の請求は、全額領収とする（BR-194）") val state: CollectionState,
     @GraphQLDescription("外来の請求の受診。入院の請求では空") val session: Session?,
     @GraphQLDescription("入院の請求の、診療月のコストカレンダー。外来の請求では空") val calendar: CostCalendar?,
+    @GraphQLDescription("自賠責の明細書から作った請求のとき、その明細書（UC-085）。受診とコストカレンダーは空になる") val accidentStatement: AccidentStatement?,
 )
 
 object InvoiceLists {
@@ -87,9 +88,12 @@ object InvoiceLists {
         val accountings = SessionAccountingTable.listByIds(views.mapNotNull { it.invoice.sessionAccountingId })
         val sessions = SessionTable.listByIds(accountings.values.map { it.sessionId })
         val calendars = CostCalendarTable.listByIds(views.mapNotNull { it.invoice.costCalendarId })
+        val statements = AccidentStatementTable.listByIds(views.mapNotNull { it.invoice.accidentStatementId })
         return views.sortedWith(compareByDescending<InvoiceView> { it.invoice.issuedOn }.thenByDescending { it.invoice.id }).map { view ->
             val session = view.invoice.sessionAccountingId?.let { sessions.getValue(accountings.getValue(it).sessionId) }
-            PatientInvoice(if (session != null) CollectionScope.外来 else CollectionScope.入院, view, InpatientPayments.stateOf(view), session, view.invoice.costCalendarId?.let(calendars::getValue))
+            val statement = view.invoice.accidentStatementId?.let(statements::getValue)
+            val isOutpatient = session != null || statement?.scope == ReceiptScope.外来
+            PatientInvoice(if (isOutpatient) CollectionScope.外来 else CollectionScope.入院, view, InpatientPayments.stateOf(view), session, view.invoice.costCalendarId?.let(calendars::getValue), statement)
         }
     }
 }

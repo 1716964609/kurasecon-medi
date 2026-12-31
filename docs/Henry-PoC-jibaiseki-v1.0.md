@@ -169,9 +169,9 @@ flowchart TD
 | FR-146 | 自賠責の診断書 | 医師として、毎月の診断書を短い時間で書くために、傷病名、入院期間、通院日数が入った下書きから始めたい。 | 高 | Implemented | UC-083 |
 | FR-147 | 診療報酬明細書 | 医事課職員として、手書きをなくすために、自賠責の様式の明細書を、会計の内容から月ごとに自動で作りたい。 | 高 | Implemented | UC-084 |
 | FR-148 | 送付の管理 | 医事課職員として、送り忘れを防ぐために、診療月ごとに、まだ作っていないもの、足りない書類、送付日、入金予定日を一覧で見たい。 | 高 | Implemented | UC-084 |
-| FR-149 | 保険会社からの入金 | 医事課職員として、患者の未収と混ぜずに管理するために、保険会社からの入金を明細書と突き合わせて登録したい。 | 高 | Open | UC-085 |
-| FR-150 | 減額と差額の扱い | 医事課職員として、減らされた理由と次の対応を残すために、差額ごとに、再請求する、応じる、患者に請求する、のどれかを選びたい。 | 高 | Open | UC-085 |
-| FR-151 | 入金の遅れ | 医事課長として、回収の漏れを防ぐために、入金予定日を過ぎた請求を、遅れた日数の順に見たい。 | 中 | Open | UC-085 |
+| FR-149 | 保険会社からの入金 | 医事課職員として、患者の未収と混ぜずに管理するために、保険会社からの入金を明細書と突き合わせて登録したい。 | 高 | Implemented | UC-085 |
+| FR-150 | 減額と差額の扱い | 医事課職員として、減らされた理由と次の対応を残すために、差額ごとに、再請求する、応じる、患者に請求する、のどれかを選びたい。 | 高 | Implemented | UC-085 |
+| FR-151 | 入金の遅れ | 医事課長として、回収の漏れを防ぐために、入金予定日を過ぎた請求を、遅れた日数の順に見たい。 | 中 | Implemented | UC-085 |
 
 #### ほかの支払方法
 
@@ -766,7 +766,7 @@ flowchart TD
 | 主アクター | 医事課職員 |
 | 協力者 | 医事課長、保険会社の担当者 |
 | ゴール | 保険会社への請求がすべて回収され、差額の理由が残る |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-141 保険会社との連絡の記録、FR-149 保険会社からの入金、FR-150 減額と差額の扱い、FR-151 入金の遅れ |
 | 書き込むエンティティ | INSURER_PAYMENT、INSURER_PAYMENT_ALLOCATION、ACCIDENT_STATEMENT、INSURER_CONTACT、INVOICE |
 | 読み取るエンティティ | AUTO_INSURER、PATIENT_TRAFFIC_ACCIDENT、ACCIDENT_PAYMENT_ROUTE |
@@ -1717,6 +1717,7 @@ erDiagram
 | CALCULATION_ITEM | statement_column | 自賠責の明細書の欄。自賠責の分だけが持つ | String | 10 | Optional, Values: 技術, 薬剤等, 診察, その他, 食事 |
 | CALCULATION_ITEM | is_column_manual | 職員が欄を選び直したか。選び直した欄は、計算し直しても変えない | Boolean | 1 | Optional |
 | RECEIPT_SPECIAL_NOTE | accident_payment_route_id | 支払方法から自動で作った特記事項のとき、その支払方法 | Long | 19 | Optional, Foreign Key (ACCIDENT_PAYMENT_ROUTE.id) |
+| INVOICE | accident_statement_id | 明細書から作った請求（差額、文書料）のとき、その明細書。外来会計にもコストカレンダーにもひも付かない（Q-354） | Long | 19 | Optional, Foreign Key (ACCIDENT_STATEMENT.id) |
 
 **既存の制約の変更**
 
@@ -1745,21 +1746,21 @@ erDiagram
 
 | 要求 | タイトル | ユースケース | 主なエンティティ | モジュール | Henry の現状 |
 |---|---|---|---|---|---|
-| FR-134 | 労災と自賠責だけの項目 | UC-078 | ACCIDENT_FEE_ITEM | レセコン | 提供済み |
-| FR-135 | 自院の計算の基準 | UC-079 | AUTO_LIABILITY_STANDARD | レセコン | 提供済み |
-| FR-136 | 技術と薬剤等の区分 | UC-079 | AUTO_LIABILITY_ITEM_CLASS | レセコン | 提供済み |
-| FR-137 | 交通事故の登録 | UC-080 | PATIENT_TRAFFIC_ACCIDENT | カルテ | 提供済み |
-| FR-138 | 保険会社の登録 | UC-080 | AUTO_INSURER、TRAFFIC_ACCIDENT_INSURER | カルテ | 提供済み |
-| FR-139 | 支払方法の決定 | UC-081 | ACCIDENT_PAYMENT_ROUTE | カルテ | 提供済み |
-| FR-140 | 情報を渡す同意 | UC-081 | ACCIDENT_DISCLOSURE_CONSENT | カルテ | 提供済み |
-| FR-141 | 保険会社との連絡の記録 | UC-081、UC-085 | INSURER_CONTACT | カルテ | 提供済み |
+| FR-134 | 労災と自賠責だけの項目 | UC-078 | ACCIDENT_FEE_ITEM | レセコン | 未提供 |
+| FR-135 | 自院の計算の基準 | UC-079 | AUTO_LIABILITY_STANDARD | レセコン | 未提供 |
+| FR-136 | 技術と薬剤等の区分 | UC-079 | AUTO_LIABILITY_ITEM_CLASS | レセコン | 未提供 |
+| FR-137 | 交通事故の登録 | UC-080 | PATIENT_TRAFFIC_ACCIDENT | カルテ | 未提供 |
+| FR-138 | 保険会社の登録 | UC-080 | AUTO_INSURER、TRAFFIC_ACCIDENT_INSURER | カルテ | 未提供 |
+| FR-139 | 支払方法の決定 | UC-081 | ACCIDENT_PAYMENT_ROUTE | カルテ | 未提供 |
+| FR-140 | 情報を渡す同意 | UC-081 | ACCIDENT_DISCLOSURE_CONSENT | カルテ | 未提供 |
+| FR-141 | 保険会社との連絡の記録 | UC-081、UC-085 | INSURER_CONTACT | カルテ | 未提供 |
 | FR-142 | 事故とそれ以外を分ける | UC-082 | CALCULATION_UNIT、INSURANCE_COMBINATION | カルテ、レセコン | 限定的（受付か保険組合せで分ける） |
 | FR-143 | 自賠責の基準での計算 | UC-082 | CALCULATION_ITEM、ACCIDENT_FEE_ITEM、AUTO_LIABILITY_STANDARD | レセコン | 未提供（負担 0 円の仮の保険で会計だけを行う） |
 | FR-144 | 窓口の負担 | UC-082 | ACCIDENT_PAYMENT_ROUTE、INVOICE | カルテ、レセコン | 限定的（0 円だけ） |
-| FR-145 | 事故ごとの累計 | UC-082 | CALCULATION_UNIT、PATIENT_TRAFFIC_ACCIDENT | カルテ、レセコン | 提供済み |
-| FR-146 | 自賠責の診断書 | UC-083 | ACCIDENT_CERTIFICATE、ACCIDENT_CERTIFICATE_DISEASE | カルテ | 提供済み |
+| FR-145 | 事故ごとの累計 | UC-082 | CALCULATION_UNIT、PATIENT_TRAFFIC_ACCIDENT | カルテ、レセコン | 未提供 |
+| FR-146 | 自賠責の診断書 | UC-083 | ACCIDENT_CERTIFICATE、ACCIDENT_CERTIFICATE_DISEASE | カルテ | 未提供 |
 | FR-147 | 診療報酬明細書 | UC-084 | ACCIDENT_STATEMENT、ACCIDENT_STATEMENT_LINE | レセコン | 未提供（手書き、旧レセコン、WebORCA） |
-| FR-148 | 送付の管理 | UC-084 | ACCIDENT_STATEMENT | レセコン | 提供済み |
+| FR-148 | 送付の管理 | UC-084 | ACCIDENT_STATEMENT | レセコン | 未提供 |
 | FR-149 | 保険会社からの入金 | UC-085 | INSURER_PAYMENT、INSURER_PAYMENT_ALLOCATION | レセコン | 未提供 |
 | FR-150 | 減額と差額の扱い | UC-085 | ACCIDENT_STATEMENT | レセコン | 未提供 |
 | FR-151 | 入金の遅れ | UC-085 | ACCIDENT_STATEMENT | レセコン | 未提供 |

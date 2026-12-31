@@ -530,6 +530,7 @@ data class Invoice(
     @GraphQLDescription("手動で書き換えた食事の標準負担額") val overriddenMealAmount: BigDecimal? = null,
     @GraphQLDescription("状態") val status: InvoiceStatus,
     @GraphQLDescription("以後の回収・返金をしないか") val excludedFromCollection: Boolean,
+    @GraphQLDescription("自賠責の明細書から作った請求（差額、文書料）のとき、その明細書。受診にも入院にもひも付かない") val accidentStatementId: Long? = null,
 )
 
 object InvoiceTable : RecordTable<Invoice>("invoice", "患者への請求") {
@@ -546,6 +547,7 @@ object InvoiceTable : RecordTable<Invoice>("invoice", "患者への請求") {
     val overriddenMealAmount = decimal("overridden_meal_amount", 10, 2).nullable()
     val status = enumerationByName("status", 20, InvoiceStatus::class)
     val excludedFromCollection = bool("excluded_from_collection")
+    val accidentStatementId = long("accident_statement_id").nullable()
 
     override fun idOf(record: Invoice) = record.id
     override fun read(row: ResultRow) = Invoice(
@@ -563,6 +565,7 @@ object InvoiceTable : RecordTable<Invoice>("invoice", "患者への請求") {
         row[overriddenMealAmount],
         row[status],
         row[excludedFromCollection],
+        row[accidentStatementId],
     )
     override fun write(to: UpdateBuilder<*>, record: Invoice) {
         to[patientId] = record.patientId
@@ -578,6 +581,7 @@ object InvoiceTable : RecordTable<Invoice>("invoice", "患者への請求") {
         to[overriddenMealAmount] = record.overriddenMealAmount
         to[status] = record.status
         to[excludedFromCollection] = record.excludedFromCollection
+        to[accidentStatementId] = record.accidentStatementId
     }
 }
 

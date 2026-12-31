@@ -96,7 +96,8 @@ object InpatientPayments {
 
     fun exportBalances(scope: CollectionScope, from: LocalDate, to: LocalDate): String {
         if (to < from || to >= from.plusYears(1)) reject("期間は 1 年までにしてください")
-        val owner = if (scope == CollectionScope.外来) "i.session_accounting_id IS NOT NULL" else "i.cost_calendar_id IS NOT NULL"
+        // 自賠責の明細書から作った請求は、明細書の入外で分ける（UC-085）
+        val owner = "(${if (scope == CollectionScope.外来) "i.session_accounting_id" else "i.cost_calendar_id"} IS NOT NULL OR EXISTS (SELECT 1 FROM accident_statement a WHERE a.id = i.accident_statement_id AND a.scope = '${scope.name}'))"
         val ids = TransactionManager.current().exec("$UNBALANCED $owner ORDER BY i.id", listOf(JavaLocalDateColumnType() to from, JavaLocalDateColumnType() to to)) { rs ->
             generateSequence { if (rs.next()) rs.getLong(1) else null }.toList()
         }.orEmpty()
@@ -105,9 +106,10 @@ object InpatientPayments {
         val calendars = CostCalendarTable.listByIds(views.mapNotNull { it.invoice.costCalendarId })
         val accountings = SessionAccountingTable.listByIds(views.mapNotNull { it.invoice.sessionAccountingId })
         val sessions = SessionTable.listByIds(accountings.values.map { it.sessionId })
+        val statements = AccidentStatementTable.listByIds(views.mapNotNull { it.invoice.accidentStatementId })
         val rows = views.map { view ->
             val patient = patients.getValue(view.invoice.patientId)
-            val target = view.invoice.costCalendarId?.let { calendars.getValue(it).yearMonth } ?: sessions.getValue(accountings.getValue(view.invoice.sessionAccountingId!!).sessionId).scheduledAt.toJstDate()
+            val target = view.invoice.accidentStatementId?.let { statements.getValue(it).run { "$periodStart～$periodEnd" } } ?: view.invoice.costCalendarId?.let { calendars.getValue(it).yearMonth } ?: sessions.getValue(accountings.getValue(view.invoice.sessionAccountingId!!).sessionId).scheduledAt.toJstDate()
             listOf(view.balanceKind, patient.patientNumber, patient.name, target, view.invoice.issuedOn, plain(view.amount), plain(view.paidAmount), plain(view.balance.abs()))
         }.sortedWith(compareBy({ it[0] as BalanceKind }, { it[1] as String }))
         return Csv.format(listOf(listOf("区分", "患者番号", "氏名", if (scope == CollectionScope.外来) "受診日" else "診療月", "請求日", "請求額", "領収額", "差額")) + rows)
@@ -126,7 +128,7 @@ class InpatientPaymentQuery : Query {
     @GraphQLDescription("UC-067 手順 5・6：入院の領収書の内容")
     fun inpatientReceipt(paymentId: Long): InpatientReceiptDocument = InpatientPayments.receipt(paymentId)
 
-    @GraphQLDescription("UC-067 A1：未収と過入金の一覧（CSV）。請求日の期間で選ぶ。1 年まで。回収対象外の請求は含まない")
+    @GraphQLDescription("UC-067 A1：未収と過入金の一覧（CSV）。請求日の期間で選ぶ。1 年まで。回収対象外の請求は含まない。自賠責の明細書から作った請求では、受診日か診療月の列が、明細書の期間になる")
     fun exportInvoiceBalances(scope: CollectionScope, from: LocalDate, to: LocalDate): String = InpatientPayments.exportBalances(scope, from, to)
 }
 

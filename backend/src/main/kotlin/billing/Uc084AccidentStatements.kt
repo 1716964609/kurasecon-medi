@@ -33,6 +33,7 @@ import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.core.notInList
 import org.jetbrains.exposed.v1.core.or
 
 @GraphQLDescription("事故の、診療月、入外、支払方法の期間ごとの分。明細書があれば、その 1 枚が 1 行になる")
@@ -48,6 +49,7 @@ data class AccidentMonth(
     @GraphQLDescription("請求後変更のとき、作り直した請求額から、前の請求額を引いた差額") val difference: BigDecimal?,
     @GraphQLDescription("明細書を作るために、足りないもの。明細書があれば空（A1）") val missing: List<AccidentMissing>,
     @GraphQLDescription("診療中の月か。診療月が終わるか、治療か支払方法の期間が終わるまで、明細書は作れない") val isOngoing: Boolean,
+    @GraphQLDescription("保険会社からの入金と、差額（UC-085）。明細書がないものと、患者に渡すものでは空") val collection: StatementCollection?,
 )
 
 @GraphQLDescription("保険会社への請求の一覧の 1 行（UC-084 手順 2）")
@@ -76,25 +78,26 @@ object AccidentClaimMonths {
         val names = TrafficAccidents.insurersOf(work.accidents.map { it.id }).associate { it.accidentInsurer.id to it.autoInsurer.name }
         val certificateIds = work.statements.mapNotNull { it.accidentCertificateId }.toSet()
         val certificates = AccidentCertificateTable.listByIds(certificateIds)
+        val collections = StatementCollections.of(work.statements)
         return work.accidents.associate { accident ->
             val statements = work.statements.filter { it.patientTrafficAccidentId == accident.id }
-            val made = statements.map { ofStatement(work, it, names, certificates) }
+            val made = statements.map { ofStatement(work, it, names, certificates, collections[it.id]) }
             val pending = work.sheets.getValue(accident.id).filter { AccidentStatements.canMake(it.route) && statements.none { row -> AccidentStatements.isSameSheet(row, it) } }.map { sheet ->
                 val draft = work.draft(sheet)
                 AccidentMonth(
                     "${sheet.month}", sheet.scope, sheet.route, sheet.route.trafficAccidentInsurerId?.let(names::get), sheet.from, sheet.to, draft.statement.actualDays, AccidentStatements.amountsOf(draft.statement), draft.statement.billedAmount,
-                    work.certificateFor(sheet), null, null, null, draft.missing, work.isOngoing(sheet),
+                    work.certificateFor(sheet), null, null, null, draft.missing, work.isOngoing(sheet), null,
                 )
             }
             accident.id to (made + pending).sortedWith(compareBy({ it.periodStart }, { it.scope }))
         }
     }
 
-    private fun ofStatement(work: AccidentStatementWork, statement: AccidentStatement, names: Map<Long, String>, certificates: Map<Long, AccidentCertificate>): AccidentMonth {
+    private fun ofStatement(work: AccidentStatementWork, statement: AccidentStatement, names: Map<Long, String>, certificates: Map<Long, AccidentCertificate>, collection: StatementCollection?): AccidentMonth {
         val revised = if (statement.needsRevision) work.currentOf(statement)?.takeIf { it.units.isNotEmpty() }?.let { work.draft(it, statement).statement.billedAmount } ?: BigDecimal.ZERO else null
         return AccidentMonth(
             "${YearMonth.from(statement.periodStart)}", statement.scope, work.routeOf(statement), statement.trafficAccidentInsurerId?.let(names::get), statement.periodStart, statement.periodEnd, statement.actualDays, AccidentStatements.amountsOf(statement),
-            statement.billedAmount, statement.accidentCertificateId?.let(certificates::get), statement, revised, revised?.let { it - statement.billedAmount }, emptyList(), false,
+            statement.billedAmount, statement.accidentCertificateId?.let(certificates::get), statement, revised, revised?.let { it - statement.billedAmount }, emptyList(), false, collection,
         )
     }
 
@@ -116,7 +119,7 @@ object AccidentClaimMonths {
         val statements = AccidentStatementTable.list {
             val isSent = AccidentStatementTable.trafficAccidentInsurerId.isNotNull() and (AccidentStatementTable.status neq AccidentStatementStatus.取消済)
             val isInPeriod = (AccidentStatementTable.periodStart lessEq to) and (AccidentStatementTable.periodEnd greaterEq from)
-            isSent and if (month == null) isInPeriod or (AccidentStatementTable.status inList OPEN) else isInPeriod
+            isSent and if (month == null) isInPeriod or isOpen() else isInPeriod
         }.filter { insurerIds == null || it.trafficAccidentInsurerId in insurerIds }
         val accidents = PatientTrafficAccidentTable.listByIds((routes.map { it.patientTrafficAccidentId } + statements.map { it.patientTrafficAccidentId }).toSet()).values
         if (accidents.isEmpty()) return emptyList()
@@ -140,8 +143,9 @@ object AccidentClaimMonths {
         return InsurerClaim(patient, accident, insurer.autoInsurer, insurer.accidentInsurer.claimNumber, row, isUnsent && !row.isOngoing && today > YearMonth.from(row.periodEnd).plusMonths(1).atEndOfMonth())
     }
 
-    /** 入金を待っているか、まだ送っていない */
-    private val OPEN = listOf(AccidentStatementStatus.確定, AccidentStatementStatus.送付済, AccidentStatementStatus.一部入金)
+    /** まだ送っていないか、入金を待っている。差額の扱いを決めて閉じたものは含まない（BR-341） */
+    private fun isOpen() = (AccidentStatementTable.status inList listOf(AccidentStatementStatus.確定, AccidentStatementStatus.送付済, AccidentStatementStatus.一部入金)) and
+        (AccidentStatementTable.shortfallHandling.isNull() or (AccidentStatementTable.shortfallHandling notInList StatementCollections.CLOSING))
 
     /** 手順 6：保険会社ごとにまとめる。同意は、1 枚ずつ確かめる（BR-340） */
     fun mailingsOf(ids: List<Long>): List<InsurerMailing> {

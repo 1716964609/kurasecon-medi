@@ -19,11 +19,13 @@ import com.sunlightjetrans.henrypoc.billing.ClaimScene
 import com.sunlightjetrans.henrypoc.billing.DPC
 import com.sunlightjetrans.henrypoc.billing.DpcScene
 import com.sunlightjetrans.henrypoc.billing.INSURER_CLAIM
+import com.sunlightjetrans.henrypoc.billing.INSURER_PAYMENT
 import com.sunlightjetrans.henrypoc.billing.InpatientScene
 import com.sunlightjetrans.henrypoc.billing.LiabilityScene
 import com.sunlightjetrans.henrypoc.billing.NOTICE
 import com.sunlightjetrans.henrypoc.billing.NoticeScene
 import com.sunlightjetrans.henrypoc.billing.OutpatientScene
+import com.sunlightjetrans.henrypoc.billing.PaymentScene
 import com.sunlightjetrans.henrypoc.billing.StatementScene
 import com.sunlightjetrans.henrypoc.karte.Accidents
 import com.sunlightjetrans.henrypoc.karte.TRAFFIC_ACCIDENT
@@ -1135,6 +1137,12 @@ class QueryCountTest : HenryTest() {
             val session = base.scene.visit(patient, "2026-06-15T10:00:00+09:00").also { base.scene.finish(it) }
             base.scene.act("addCalculationUnit", "sessionAccountingId" to base.id(session), "input" to mapOf("items" to listOf(base.fee("R02")), "insuranceCombinationId" to route["insuranceCombinationId"].asLong()))
         }
+    }
+
+    @Test
+    fun `NFR-005 UC-085 保険会社からの入金の記録`(): Unit = with(PaymentScene(this)) {
+        pay(100)
+        assertConstant(clerk.reading("insurerPayments", "from" to "2026-07-01", "to" to "2026-07-31", select = INSURER_PAYMENT)) { pay(100, mapOf(another() to 100)) }
     }
 
     @Test

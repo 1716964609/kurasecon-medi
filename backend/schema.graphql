@@ -304,6 +304,8 @@ type AccidentMonth {
   billedAmount: Decimal!
   "この期間の、確定した診断書"
   certificate: AccidentCertificate
+  "保険会社からの入金と、差額（UC-085）。明細書がないものと、患者に渡すものでは空"
+  collection: StatementCollection
   "請求後変更のとき、作り直した請求額から、前の請求額を引いた差額"
   difference: Decimal
   "支払う保険会社の名称"
@@ -2351,8 +2353,45 @@ type InsurerMailing {
   totalAmount: Decimal!
 }
 
+"保険会社からの 1 回の入金。"
+type InsurerPayment {
+  "金額。取消のときはマイナス"
+  amount: Decimal!
+  "保険会社"
+  autoInsurerId: Long!
+  "取り消した入金。取消のマイナスの入金だけが持つ"
+  canceledPaymentId: Long
+  id: Long!
+  "入金日"
+  paidOn: Date!
+  "登録した日時"
+  registeredAt: DateTime!
+  "登録した職員"
+  registeredBy: Long!
+  "振込の名義"
+  transferName: String
+}
+
+type InsurerPaymentAllocationView {
+  amount: Decimal!
+  patient: Patient!
+  statement: AccidentStatement!
+}
+
+type InsurerPaymentView {
+  allocations: [InsurerPaymentAllocationView!]!
+  insurer: AutoInsurer!
+  "後で取り消したか"
+  isCanceled: Boolean!
+  "取消のときは、マイナスの額になる"
+  payment: InsurerPayment!
+  staffName: String!
+}
+
 "患者への請求。ドメイン図の SessionInvoice と HospitalizationInvoice に当たる。"
 type Invoice {
+  "自賠責の明細書から作った請求（差額、文書料）のとき、その明細書。受診にも入院にもひも付かない"
+  accidentStatementId: Long
   "コストカレンダー"
   costCalendarId: Long
   "割引"
@@ -3110,6 +3149,8 @@ type Mutation {
   cancelHospitalization(id: Long!): Boolean!
   "UC-066 A1：請求を取り消す。領収済みなら取り消せない（A5）"
   cancelInpatientInvoice(invoiceId: Long!): InpatientInvoiceView!
+  "UC-085 A4：入金を取り消す。マイナスの入金を登録し、明細書の状態を戻す。差額の扱いは、選び直しになる"
+  cancelInsurerPayment(id: Long!): InsurerPaymentView!
   "UC-047：オーダーを取り消す。職員が取り消すと「取消未承認」になる（A4）"
   cancelOrder(id: Long!, reason: String!): OrderView!
   "UC-061 A5：領収を取り消す。マイナスの領収を 1 件登録する"
@@ -3522,6 +3563,8 @@ type Mutation {
   registerImagingDevice(input: ImagingDeviceInput!): ImagingDevice!
   "UC-010 BR-253：部位、方向、条件の選択肢を登録する"
   registerImagingOption(input: ImagingOptionInput!): ImagingOption!
+  "UC-085 手順 3・4、A1：保険会社からの 1 回の振込を登録し、明細書ごとに割り当てる。明細書の状態は「入金済」か「一部入金」になる"
+  registerInsurerPayment(input: InsurerPaymentInput!): InsurerPaymentView!
   "UC-011：検査項目を登録する"
   registerLabTest(input: LabTestInput!): LabTestMaster!
   "UC-011：検査項目のグループを登録する"
@@ -3696,6 +3739,8 @@ type Mutation {
   setUpMedicalInstitution(administrator: StaffInput!, medicalInstitution: MedicalInstitutionInput!, setupKey: String!): MedicalInstitution!
   "UC-062 手順 3・4：期間内の全額未収の会計を、まとめて領収する。画面で確かめた合計を渡す"
   settleInvoices(confirmedTotal: Decimal!, from: Date!, patientId: Long!, paymentMethodId: Long!, to: Date!): SettlementReceipt!
+  "UC-085 手順 5：差額（再請求する、応じる、患者に請求する）と、過入（次の請求に回す、保険会社に返す）の扱いを、理由と一緒に決める。「患者に請求する」では、患者への請求を作る"
+  settleStatementDifference(handling: AccidentStatementShortfallHandling!, id: Long!, reason: String!): AccidentStatement!
   "UC-050：この回だけ行わない。理由は必須（BR-129）"
   skipTask(reason: String!, taskId: Long!): TaskView!
   "UC-058 手順 5、A1：項目を、新しい算定単位に分ける。保険組合せを渡すと、分けた項目だけに使う"
@@ -4764,6 +4809,8 @@ type PatientInsurances {
 
 "患者 1 人の、外来または入院の請求"
 type PatientInvoice {
+  "自賠責の明細書から作った請求のとき、その明細書（UC-085）。受診とコストカレンダーは空になる"
+  accidentStatement: AccidentStatement
   "入院の請求の、診療月のコストカレンダー。外来の請求では空"
   calendar: CostCalendar
   invoice: InvoiceView!
@@ -5430,7 +5477,7 @@ type Query {
   exportFacilityFiling(id: Long!): String!
   "UC-053：確定した様式9 を、CSV の文字列で出力する"
   exportForm9(wardId: Long!, yearMonth: String!): String!
-  "UC-067 A1：未収と過入金の一覧（CSV）。請求日の期間で選ぶ。1 年まで。回収対象外の請求は含まない"
+  "UC-067 A1：未収と過入金の一覧（CSV）。請求日の期間で選ぶ。1 年まで。回収対象外の請求は含まない。自賠責の明細書から作った請求では、受診日か診療月の列が、明細書の期間になる"
   exportInvoiceBalances(from: Date!, scope: CollectionScope!, to: Date!): String!
   facilityCriteria: [FacilityCriterion!]!
   "UC-055：届け出ている施設基準の、ある月の状態。月を省けば前の月"
@@ -5481,6 +5528,8 @@ type Query {
   insurerClaims(autoInsurerId: Long, treatmentMonth: String): [InsurerClaim!]!
   "UC-084 手順 6：送付状、明細書、診断書を、保険会社ごとにまとめて返す。一つでも有効な同意がなければ断る（BR-340）"
   insurerMailings(statementIds: [Long!]!): [InsurerMailing!]!
+  "UC-085：保険会社からの入金の記録。入金日の期間（1 年まで）で選び、新しい順に返す。取消のマイナスの入金を含む"
+  insurerPayments(autoInsurerId: Long, from: Date!, to: Date!): [InsurerPaymentView!]!
   "UC-066 A2：一括処理の進み具合と、失敗した原因"
   invoiceBatch(id: Long!): InvoiceBatchView!
   "UC-067 手順 3：一つの請求の、請求と領収の画面"
@@ -6654,6 +6703,23 @@ type StatementAmounts {
   total: Decimal!
 }
 
+"明細書の入金と差額（UC-085 手順 2）"
+type StatementCollection {
+  delay: StatementDelay
+  "入金予定日の翌日を 1 日目とする、遅れた日数。遅れていなければ 0（BR-343）"
+  lateDays: Int!
+  "差額か過入の扱いと理由を、まだ選んでいないか"
+  needsHandling: Boolean!
+  "過入。請求額より多く入った額（BR-345）"
+  overpaidAmount: Decimal!
+  "入金の合計。取消を引いた額"
+  paidAmount: Decimal!
+  "登録した順"
+  payments: [StatementPayment!]!
+  "まだ入っていない額。「応じる」「患者に請求する」を選んだら 0 円（BR-341）"
+  remainingAmount: Decimal!
+}
+
 type StatementColumnException {
   "コードか区分番号"
   code: String!
@@ -6693,6 +6759,15 @@ type StatementLine {
   points: Int!
   section: String!
   times: Int!
+}
+
+"明細書に割り当てた 1 回の入金"
+type StatementPayment {
+  "この明細書の分"
+  amount: Decimal!
+  "後で取り消したか"
+  isCanceled: Boolean!
+  payment: InsurerPayment!
 }
 
 type SubsidyCharge {
@@ -7798,6 +7873,9 @@ scalar StaffRole
 "次のどれか：技術、薬剤等、診察、その他、食事"
 scalar StatementColumn
 
+"次のどれか：黄、赤"
+scalar StatementDelay
+
 "次のどれか：外来、入院"
 scalar SymptomDescriptionScope
 
@@ -8533,6 +8611,23 @@ input InsurerContactInput {
   content: String!
   direction: InsurerContactDirection!
   kind: InsurerContactKind!
+}
+
+input InsurerPaymentAllocationInput {
+  "この明細書に割り当てる額"
+  amount: Decimal!
+  statementId: Long!
+}
+
+input InsurerPaymentInput {
+  "明細書ごとの割り当て。合計を、振込の額と同じにする（UC-085 A1）"
+  allocations: [InsurerPaymentAllocationInput!]!
+  "振込の額"
+  amount: Decimal!
+  autoInsurerId: Long!
+  paidOn: Date!
+  "振込の名義"
+  transferName: String
 }
 
 input LabTestInput {
