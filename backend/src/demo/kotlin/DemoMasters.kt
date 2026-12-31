@@ -32,11 +32,15 @@ internal object DemoMasters {
 
     private val DISEASES = listOf("201" to "架空の高血圧症", "202" to "架空の肺炎", "203" to "架空の大腿骨骨折", "204" to "架空のかぜ")
 
+    /** 選択式コメント。最後の 1 件は、値（日付）の記入が要る */
+    private val COMMENTS = listOf("901" to "架空の理由（症状が強いため）", "902" to "架空の理由（経過をみるため）", "903" to "架空の実施日")
+
     fun register(admin: DemoApi) {
         val files = mapOf(
             "name" to "架空の点数表", "effectiveFrom" to FROM, "procedures" to PROCEDURES,
             "medicines" to MEDICINES.map { mapOf("code" to it.code, "name" to it.name, "unit" to it.unit, "price" to it.price, "dosageForm" to it.form) },
             "diseases" to DISEASES.map { (code, name) -> mapOf("code" to code, "name" to name, "isSpecificDisease" to false) },
+            "comments" to COMMENTS.map { (code, text) -> mapOf("code" to code, "text" to text, "needsValue" to (code == "903")) },
         )
         val revision = admin.mutate("importNationalMasters", "files" to files, select = "id").recordId
         for ((code, requirement) in listOf("11" to "診察=初診", "12" to "診察=再診", "90" to "入外=入院\n病棟の種別=一般", "91" to "病棟の種別=地域包括ケア")) {

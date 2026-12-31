@@ -112,6 +112,17 @@ class DemoDataTest : HenryTest() {
     }
 
     @Test
+    fun `UC-068 UC-023 選択式コメントを探せ、入院中の患者の病床の位置が分かる`() {
+        val demo = demo()
+        demo.load()
+        val clerk = demo.user("clerk@minato.example")
+        val comments = clerk.query("searchComments", "keyword" to "架空の", select = "text needsValue").rows
+        assertEquals(listOf(false, false, true), comments.map { it["needsValue"].asBoolean() }.sorted())
+        val locations = clerk.query("inpatients", select = "location { bedPosition }").rows.map { it["location"].text("bedPosition") }
+        assertEquals(3, locations.filterNotNull().size)
+    }
+
+    @Test
     fun `UC-076 A1 検査会社の CSV を、検査コードで取り込める`() {
         val demo = demo()
         demo.load()
