@@ -30,7 +30,7 @@ enum class AccidentSystem(private val appliesTo: AccidentFeeItemAppliesTo) {
         /** 事故に医療保険があれば健康保険、労災があれば労災の決まりで計算する（6.1 の 1） */
         fun of(combination: InsuranceCombination): AccidentSystem? = when {
             combination.patientAccidentInsuranceId != null -> 労災
-            combination.patientTrafficAccidentId != null && combination.patientHealthInsuranceId == null -> 自賠責
+            combination.isAutoLiability -> 自賠責
             else -> null
         }
 

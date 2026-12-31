@@ -8,6 +8,7 @@ import com.sunlightjetrans.henrypoc.common.Problems
 import com.sunlightjetrans.henrypoc.common.actor
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.karte.Hospitalizations
+import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
 import com.sunlightjetrans.henrypoc.karte.MedicalInstitutionTable
 import com.sunlightjetrans.henrypoc.karte.PatientTable
 import com.sunlightjetrans.henrypoc.karte.StaffTable
@@ -163,7 +164,7 @@ data class PrescriptionSheet(
     @GraphQLDescription("使用期間の最後の日。交付日から数えて 4 日（BR-086）") val validUntil: LocalDate,
     @GraphQLDescription("リフィルで使える回数（BR-084）") val refillCount: Int?,
     val lines: List<String>,
-    @GraphQLDescription("備考欄") val remarks: List<String>,
+    @GraphQLDescription("備考欄。自賠責の組合せで出した処方では、最初に「自賠責」と印字する（BR-364）") val remarks: List<String>,
 )
 
 object Prescriptions {
@@ -181,6 +182,7 @@ object Prescriptions {
         val patients = PatientTable.listByIds(views.map { it.order.patientId })
         val doctors = StaffTable.listByIds(views.map { it.order.doctorId })
         val issues = ElectronicPrescriptions.activeOf(views.map { it.order.id })
+        val liability = InsuranceCombinationTable.listByIds(views.mapNotNull { it.order.insuranceCombinationId }.toSet()).values.filter { it.isAutoLiability }.map { it.id }.toSet()
         return views.map { view ->
             val order = view.order
             val rps = (view.content as Prescription).rps
@@ -192,7 +194,9 @@ object Prescriptions {
             PrescriptionSheet(
                 if (issue?.issueType == ElectronicPrescriptionIssueType.電子) "処方内容（控え）" else "処方箋", issue?.exchangeNumber,
                 institution.name, institution.address, institution.phoneNumber, patient.name, patient.birthDate, patient.address.takeIf { hasNarcotic }, doctor.name,
-                doctor.narcoticLicenseNumber.takeIf { hasNarcotic }, issuedOn, issuedOn.plusDays(3), order.refillCount, rps.flatMap(::linesOf), rps.flatMap(::remarksOf),
+                doctor.narcoticLicenseNumber.takeIf { hasNarcotic }, issuedOn, issuedOn.plusDays(3), order.refillCount, rps.flatMap(::linesOf),
+                // 健康保険では調剤できないことを、薬局に知らせる（BR-364）
+                listOfNotNull("自賠責".takeIf { order.insuranceCombinationId in liability }) + rps.flatMap(::remarksOf),
             )
         }
     }

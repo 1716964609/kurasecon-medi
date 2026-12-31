@@ -157,10 +157,10 @@ flowchart TD
 
 | ID | タイトル | ユーザーストーリー | 優先度 | 状態 | ユースケース |
 |---|---|---|---|---|---|
-| FR-142 | 事故とそれ以外を分ける | 医事課職員として、持病の診療を保険会社に請求しないために、同じ日の診療でも、事故の分とそれ以外を項目ごとに分けたい。 | 高 | Open | UC-082 |
-| FR-143 | 自賠責の基準での計算 | 医事課職員として、別のレセコンで計算し直さずに済むように、同じ会計の中で、労災の基準と加算率を使った金額を自動で求めたい。 | 高 | Open | UC-082 |
-| FR-144 | 窓口の負担 | 患者として、払う必要のないお金を払わずに済むように、支払方法に応じた窓口負担だけを請求されたい。 | 高 | Open | UC-082 |
-| FR-145 | 事故ごとの累計 | 医事課職員として、患者と保険会社からの問い合わせにすぐ答えるために、その事故について自院がこれまでに計算した額の合計を見たい。 | 中 | Open | UC-082 |
+| FR-142 | 事故とそれ以外を分ける | 医事課職員として、持病の診療を保険会社に請求しないために、同じ日の診療でも、事故の分とそれ以外を項目ごとに分けたい。 | 高 | Implemented | UC-082 |
+| FR-143 | 自賠責の基準での計算 | 医事課職員として、別のレセコンで計算し直さずに済むように、同じ会計の中で、労災の基準と加算率を使った金額を自動で求めたい。 | 高 | Implemented | UC-082 |
+| FR-144 | 窓口の負担 | 患者として、払う必要のないお金を払わずに済むように、支払方法に応じた窓口負担だけを請求されたい。 | 高 | Implemented | UC-082 |
+| FR-145 | 事故ごとの累計 | 医事課職員として、患者と保険会社からの問い合わせにすぐ答えるために、その事故について自院がこれまでに計算した額の合計を見たい。 | 中 | Implemented | UC-082 |
 
 #### 文書と請求
 
@@ -533,7 +533,7 @@ flowchart TD
 | 領域 | 外来会計、入院会計 |
 | 主アクター | 医事課職員 |
 | ゴール | 事故の診療費が自院の基準どおりに計算され、患者の負担が支払方法に合っている |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-142 事故とそれ以外を分ける、FR-143 自賠責の基準での計算、FR-144 窓口の負担、FR-145 事故ごとの累計 |
 | 書き込むエンティティ | CALCULATION_UNIT、CALCULATION_ITEM、ACCOUNTING_PROBLEM_REPORT |
 | 読み取るエンティティ | MEDICAL_INSTITUTION、INSURANCE_COMBINATION、ACCIDENT_PAYMENT_ROUTE、PATIENT_DISEASE、ORDER、SESSION_ACCOUNTING、COST_CALENDAR、ACCIDENT_FEE_ITEM、AUTO_LIABILITY_STANDARD、AUTO_LIABILITY_ITEM_CLASS |
@@ -1754,7 +1754,7 @@ erDiagram
 | FR-142 | 事故とそれ以外を分ける | UC-082 | CALCULATION_UNIT、INSURANCE_COMBINATION | カルテ、レセコン | 限定的（受付か保険組合せで分ける） |
 | FR-143 | 自賠責の基準での計算 | UC-082 | CALCULATION_ITEM、ACCIDENT_FEE_ITEM、AUTO_LIABILITY_STANDARD | レセコン | 未提供（負担 0 円の仮の保険で会計だけを行う） |
 | FR-144 | 窓口の負担 | UC-082 | ACCIDENT_PAYMENT_ROUTE、INVOICE | カルテ、レセコン | 限定的（0 円だけ） |
-| FR-145 | 事故ごとの累計 | UC-082 | CALCULATION_UNIT、PATIENT_TRAFFIC_ACCIDENT | カルテ、レセコン | 未提供 |
+| FR-145 | 事故ごとの累計 | UC-082 | CALCULATION_UNIT、PATIENT_TRAFFIC_ACCIDENT | カルテ、レセコン | 提供済み |
 | FR-146 | 自賠責の診断書 | UC-083 | ACCIDENT_CERTIFICATE、ACCIDENT_CERTIFICATE_DISEASE | カルテ | 未提供 |
 | FR-147 | 診療報酬明細書 | UC-084 | ACCIDENT_STATEMENT、ACCIDENT_STATEMENT_LINE | レセコン | 未提供（手書き、旧レセコン、WebORCA） |
 | FR-148 | 送付の管理 | UC-084 | ACCIDENT_STATEMENT | レセコン | 未提供 |

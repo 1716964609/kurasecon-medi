@@ -4753,7 +4753,7 @@ type PrescriptionSheet {
   patientName: String!
   "リフィルで使える回数（BR-084）"
   refillCount: Int
-  "備考欄"
+  "備考欄。自賠責の組合せで出した処方では、最初に「自賠責」と印字する（BR-364）"
   remarks: [String!]!
   "「処方箋」。電子で発行したときは「処方内容（控え）」"
   title: String!

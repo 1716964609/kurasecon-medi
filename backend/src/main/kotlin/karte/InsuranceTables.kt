@@ -370,6 +370,9 @@ data class InsuranceCombination(
 ) {
     /** 保険も事故も含まない */
     internal val isWithoutInsurance get() = patientHealthInsuranceId == null && patientAccidentInsuranceId == null && patientTrafficAccidentId == null
+
+    /** 事故だけを含み、自賠責の基準で計算する */
+    internal val isAutoLiability get() = patientTrafficAccidentId != null && patientHealthInsuranceId == null && patientAccidentInsuranceId == null
 }
 
 object InsuranceCombinationTable : RecordTable<InsuranceCombination>("insurance_combination", "1 回の会計で使う保険と公費の組合せ") {
