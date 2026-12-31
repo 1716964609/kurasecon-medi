@@ -1,7 +1,8 @@
 "use client";
 
-import { FormDialog, type FormValues } from "@/components/form-dialog";
+import { FormDialog, type FormField, type FormValues } from "@/components/form-dialog";
 import { Notice } from "@/components/notice";
+import { medicineField, procedureField } from "@/features/settings/code-field";
 import type { InstitutionHintRuleInput } from "@/gql/graphql";
 import { formatShortDate } from "@/lib/format";
 import { formatNumber } from "@/lib/money";
@@ -12,6 +13,32 @@ import { HINT_RULE_DRAFT, SAVE_HINT_RULE, TRY_HINT_RULE, type HintRuleView } fro
 
 type Origin = { reviewAdjustmentId: number } | { returnReasonId: number };
 type Content = Pick<InstitutionHintRuleInput, "requirement" | "message" | "responsibleRole">;
+
+const [PROCEDURE, MEDICINE] = ["診療行為", "医薬品"];
+
+/** 返戻の通知には項目がなく、減点でも国のマスターと結び付かないことがある（Q-437）。そのときだけ、対象を選ぶ */
+const TARGET_FIELDS: FormField[] = [
+  {
+    name: "target",
+    label: "対象の種類",
+    type: "select",
+    options: [PROCEDURE, MEDICINE],
+    required: true,
+    width: "half",
+  },
+  procedureField({
+    name: "procedureCode",
+    label: "対象の行為",
+    required: true,
+    when: ({ target }) => target === PROCEDURE,
+  }),
+  medicineField({
+    name: "medicineCode",
+    label: "対象の薬",
+    required: true,
+    when: ({ target }) => target === MEDICINE,
+  }),
+];
 
 /** D39 自院の手がかり。減点または返戻の 1 件から作る（UC-094） */
 export function NewHintRuleDialog({ origin, onClose }: { origin: Origin; onClose: () => void }) {
@@ -72,8 +99,13 @@ function RuleForm({
   onClose: () => void;
 }) {
   const act = useAction();
+  const picksTarget = !base.procedureCode && !base.medicineCode;
   const toInput = (v: FormValues): InstitutionHintRuleInput => ({
     ...base,
+    ...(picksTarget && {
+      procedureCode: v.target === PROCEDURE ? v.procedureCode || null : null,
+      medicineCode: v.target === MEDICINE ? v.medicineCode || null : null,
+    }),
     requirement: v.requirement,
     message: v.message,
     responsibleRole: v.responsibleRole as Content["responsibleRole"],
@@ -86,6 +118,7 @@ function RuleForm({
       title={`次から知らせる：${title}`}
       description={origin}
       fields={[
+        ...(picksTarget ? TARGET_FIELDS : []),
         {
           name: "requirement",
           label: "知らせる条件（名前=値 を 1 行に一つ。すべて満たすときに知らせます）",
@@ -110,6 +143,7 @@ function RuleForm({
         },
       ]}
       initial={{
+        target: PROCEDURE,
         requirement: content.requirement,
         message: content.message,
         responsibleRole: content.responsibleRole,
@@ -132,7 +166,8 @@ function RuleForm({
 /** この 3 か月の会計に当てはめた結果（手順 4、A2、A3） */
 function Trial({ input }: { input: InstitutionHintRuleInput }) {
   const settled = JSON.parse(useDebounced(JSON.stringify(input), 600)) as InstitutionHintRuleInput;
-  const { data, error } = useData(TRY_HINT_RULE, { input: settled }, { enabled: settled.requirement.trim() !== "" });
+  const isReady = settled.requirement.trim() !== "" && !!(settled.procedureCode || settled.medicineCode);
+  const { data, error } = useData(TRY_HINT_RULE, { input: settled }, { enabled: isReady });
   if (error) return <Notice tone="problem">{error.message}</Notice>;
   const trial = data?.tryInstitutionHintRule;
   if (!trial) return null;
