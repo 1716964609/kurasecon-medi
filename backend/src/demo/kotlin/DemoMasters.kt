@@ -9,6 +9,11 @@ internal object DemoMasters {
     const val CARDIOGRAM = "61"
     const val TREATMENT = "41"
 
+    /** DPC を試す病名。ICD10 のコードも分類も架空 */
+    const val DPC_DISEASE = "206"
+    const val SURGERY = "52"
+    const val STRONG_TREATMENT = "42"
+
     /** 施設基準の略称。病棟ごとに届け出るものと、病院全体のもの */
     const val WARD_STANDARD = "架空入院"
     const val HOSPITAL_STANDARD = "架空連携"
@@ -20,6 +25,7 @@ internal object DemoMasters {
         procedure("11", "初診料", 300, "110", "A000"), procedure("12", "再診料", 80, "120", "A001"), procedure("41", "創傷処置", 50, "400"), procedure("50", "輸血料", 400, "500"), procedure("51", "輸血料（追加）", 300, "500"),
         procedure("60", "血液検査", 20, "600"), procedure("61", "心電図検査", 130, "600"), procedure("70", "写真診断", 90, "700"), procedure("71", "単純撮影", 70, "700"), procedure("72", "CT 撮影", 900, "700"), procedure("73", "CT の診断", 400, "700"),
         procedure("80", "運動器リハビリテーション料", 180, "800", "H002"), procedure("81", "早期リハビリテーション加算", 30, "800"),
+        procedure(STRONG_TREATMENT, "強い処置", 1200, "400", "J999") + ("isDpcBundled" to false), procedure(SURGERY, "骨をつなぐ手術", 9000, "500", "K999"),
         procedure("90", "一般病棟入院基本料", 1500, "900"), procedure("91", "地域包括ケア入院料", 2500, "920"),
     )
 
@@ -30,7 +36,9 @@ internal object DemoMasters {
 
     data class Medicine(val code: String, val name: String, val unit: String, val price: String, val form: String)
 
-    private val DISEASES = listOf("201" to "架空の高血圧症", "202" to "架空の肺炎", "203" to "架空の大腿骨骨折", "204" to "架空のかぜ", "205" to "架空の打撲と捻挫")
+    private val DISEASES = listOf("201" to "架空の高血圧症", "202" to "架空の肺炎", "203" to "架空の大腿骨骨折", "204" to "架空のかぜ", "205" to "架空の打撲と捻挫", DPC_DISEASE to "架空の股関節の病気")
+    private const val DPC_ICD10 = "X999"
+    private const val DPC_MAJOR = "999999"
 
     /** 選択式コメント。最後の 1 件は、値（日付）の記入が要る */
     private val COMMENTS = listOf("901" to "架空の理由（症状が強いため）", "902" to "架空の理由（経過をみるため）", "903" to "架空の実施日")
@@ -60,11 +68,24 @@ internal object DemoMasters {
         accidentFee("J15", "初回入院時諸費用", 2000, "その他", "90", "appliesTo" to "自賠責", "usesTechnicalRate" to false, "isUpperLimit" to true, "maxTimes" to 1),
     )
 
+    /** UC-008：架空の疾病の、手術なし、手術なしで処置あり、手術ありの 3 分類 */
+    private fun importDpc(admin: DemoApi) {
+        fun classification(branch: String, name: String, points: Int) =
+            mapOf("code" to "${DPC_MAJOR}xx$branch", "diseaseName" to "架空の股関節の病気（$name）", "day1" to 5, "day2" to 12, "day3" to 30, "points1" to points, "points2" to points - 700, "points3" to points - 1100)
+        fun definition(kind: String, code: String, name: String, flag: String) = mapOf("majorCode" to DPC_MAJOR, "kind" to kind, "code" to code, "name" to name, "branchFlag" to flag)
+        val files = mapOf(
+            "effectiveFrom" to FROM,
+            "classifications" to listOf(classification("99x0xx", "手術なし", 2500), classification("99x1xx", "手術なし、処置あり", 2900), classification("01xxxx", "手術あり", 3300)),
+            "definitions" to listOf(definition("ICD", DPC_ICD10, "架空の股関節の病気", "0"), definition("手術", "K999", "架空の骨をつなぐ手術", "01"), definition("手術・処置等２", "J999", "架空の強い処置", "1")),
+        )
+        admin.mutate("importDpcMasters", "files" to files, select = "classifications")
+    }
+
     fun register(admin: DemoApi) {
         val files = mapOf(
             "name" to "架空の点数表", "effectiveFrom" to FROM, "procedures" to PROCEDURES,
             "medicines" to MEDICINES.map { mapOf("code" to it.code, "name" to it.name, "unit" to it.unit, "price" to it.price, "dosageForm" to it.form) },
-            "diseases" to DISEASES.map { (code, name) -> mapOf("code" to code, "name" to name, "isSpecificDisease" to false) },
+            "diseases" to DISEASES.map { (code, name) -> mapOf("code" to code, "name" to name, "isSpecificDisease" to false, "icd10Code" to DPC_ICD10.takeIf { code == DPC_DISEASE }) },
             "comments" to COMMENTS.map { (code, text) -> mapOf("code" to code, "text" to text, "needsValue" to (code == "903")) },
         )
         val revision = admin.mutate("importNationalMasters", "files" to files, select = "id").recordId
@@ -72,6 +93,7 @@ internal object DemoMasters {
             val rule = mapOf("scoreTableRevisionId" to revision, "procedureCode" to code, "ruleType" to "加算", "requirement" to requirement, "source" to SOURCE)
             admin.mutate("registerCalculationRule", "input" to rule, select = "id")
         }
+        importDpc(admin)
         fun orderCost(kind: String, code: String, role: String, basis: String, requirement: String) = admin.mutate(
             "registerOrderCostRule",
             "input" to mapOf("scoreTableRevisionId" to revision, "orderKind" to kind, "procedureCode" to code, "role" to role, "quantityBasis" to basis, "requirement" to requirement, "source" to SOURCE), select = "id",

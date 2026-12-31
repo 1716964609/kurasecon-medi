@@ -31,7 +31,7 @@ class DemoData(
         if (hasData()) return false
         val main = Hospital("架空みなと病院", "1319910001", "minato.example")
         DemoMasters.register(main.admin)
-        main.fill(PATIENTS.take(10), RETURNING, hasAccidents = true)
+        main.fill(PATIENTS.take(10), RETURNING, isMain = true)
         val second = Hospital("架空やまのて病院", "1319910002", "yamanote.example")
         second.fill(PATIENTS.drop(10))
         // 二つの医療機関に所属する医師。ログインの後に、医療機関を選ぶ画面が出る
@@ -82,8 +82,8 @@ class DemoData(
 
         private fun register(operation: String, vararg input: Pair<String, Any?>): Long = admin.mutate(operation, "input" to mapOf(*input), select = "id").recordId
 
-        /** [returning] は、前から通っている患者。今日の受付は作らない。[hasAccidents] なら、交通事故の患者も作る */
-        fun fill(patients: List<DemoPatient>, returning: DemoPatient? = null, hasAccidents: Boolean = false) {
+        /** [returning] は、前から通っている患者。今日の受付は作らない。[isMain] なら、交通事故と DPC の患者も作る */
+        fun fill(patients: List<DemoPatient>, returning: DemoPatient? = null, isMain: Boolean = false) {
             val doctorIds = listOf(staff("架空 一郎", "カクウ イチロウ", "医師", "doctor1"), staff("架空 桜", "カクウ サクラ", "医師", "doctor2"))
             for ((occupation, name, account) in STAFF) staff(name.first, name.second, occupation, account)
             val doctors = listOf("doctor1", "doctor2").map { signIn("$it@$domain") }
@@ -181,13 +181,34 @@ class DemoData(
                 }
             }
             drainQueue()
-            if (hasAccidents) {
+            if (isMain) {
                 var next = patients.size + 1
                 val desk = AccidentDesk(
                     admin, clerk, doctors[1], today, { name, kana, birthDate, sex -> enroll(next++, DemoPatient(name, kana, birthDate, sex)) },
                     { patient, isFirst, date -> visit(patient, 1, if (isFirst) 0 else 1, date, "11:00") }, { files.save(id, "application/pdf", it.inputStream()).key }, drainQueue,
                 )
                 DemoAccidents(desk).fill(inpatients[1], fracture, today.minusDays(5))
+
+                // DPC の対象病棟に入院中。分類を決め、昨日までの費用を取り込んである（UC-008、UC-063、UC-064）
+                admin.mutate(
+                    "registerDpcHospitalCoefficient", "effectiveFrom" to DemoMasters.FROM,
+                    "input" to mapOf("basic" to "1.0000", "function1" to "0.2000", "function2" to "0.0500", "emergency" to "0.0100", "transition" to "0.0000"), select = "total",
+                )
+                val dpcWard = register("registerWard", "name" to "5 階 DPC 病棟", "wardType" to "一般", "isCommunityCare" to false, "isDpc" to true)
+                val patient = enroll(next++, DemoPatient("架空 包括", "カクウ ホウカツ", "1952-03-15", "女"))
+                val admittedOn = today.minusDays(6)
+                val stay = admit(patient, 1, 1, 6, dpcWard, room(dpcWard, "501", 4), 1)
+                nurse.accept(Orders(doctors[1], "hospitalizationId" to stay).order("orderMeal", "startTiming" to "朝", "stapleItemId" to masters.rice))
+                val disease = mapOf("diseaseCode" to DemoMasters.DPC_DISEASE, "isMain" to true, "scope" to "入院", "startDate" to admittedOn, "dpcRole" to "医療資源を最も投入")
+                doctors[1].mutate("registerPatientDisease", "patientId" to patient, "input" to disease, select = "disease { id }")
+                doctors[1].mutate(
+                    "requestAccounting", "header" to mapOf("hospitalizationId" to stay, "startDate" to today.minusDays(4), "acceptsWarnings" to true),
+                    "input" to mapOf("items" to listOf(mapOf("procedureCode" to DemoMasters.TREATMENT))), select = "order { id }",
+                )
+                drainQueue()
+                doctors[1].mutate("decideDpcCoding", "hospitalizationId" to stay, select = "periodStart")
+                clerk.mutate("importInpatientCosts", "hospitalizationId" to stay, "from" to admittedOn, "to" to today.minusDays(1), select = "id")
+                drainQueue()
             }
         }
 

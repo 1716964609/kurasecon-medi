@@ -39,13 +39,14 @@ class DemoDataTest : HenryTest() {
     fun `UC-014 UC-020 UC-025 どちらの医療機関にも、病棟、患者、受付、入院、すべての種類のオーダーがある`() {
         val demo = demo()
         demo.load()
-        for ((domain, visits) in listOf("minato.example" to 6, "yamanote.example" to 4)) {
+        // DPC を試すほうの医療機関には、DPC の病棟と、そこに入院中の患者が一人ずつ多い
+        for ((domain, visits, rooms) in listOf(Triple("minato.example", 6, listOf(2, 2, 1)), Triple("yamanote.example", 4, listOf(2, 2)))) {
             val clerk = demo.user("clerk@$domain")
             val wards = clerk.query("hospitalSettings", select = "wards { rooms { name } }")["wards"].rows
-            assertEquals(listOf(2, 2), wards.map { it["rooms"].size() })
+            assertEquals(rooms, wards.map { it["rooms"].size() })
             val sessions = clerk.query("sessions", "on" to TODAY, select = "session { id }").rows.map { it["session"].recordId }
             val stays = clerk.query("inpatients", select = "hospitalization { id }").rows.map { it["hospitalization"].recordId }
-            assertEquals(listOf(visits, 3), listOf(sessions.size, stays.size))
+            assertEquals(listOf(visits, rooms.size + 1), listOf(sessions.size, stays.size))
             assertEquals(1, clerk.query("plannedHospitalizations", "status" to "入院予定", select = "hospitalization { id }").size())
             val orders = sessions.flatMap { clerk.query("orders", "sessionId" to it, select = "order { kind status }").rows } + stays.flatMap { clerk.query("orders", "hospitalizationId" to it, select = "order { kind status }").rows }
             assertEquals(setOf<String?>("処方", "注射", "検体検査", "生体検査", "照射", "リハビリ", "食事", "輸血", "会計依頼"), orders.map { it["order"].text("kind") }.toSet())
@@ -121,7 +122,7 @@ class DemoDataTest : HenryTest() {
         val comments = clerk.query("searchComments", "keyword" to "架空の", select = "text needsValue").rows
         assertEquals(listOf(false, false, true), comments.map { it["needsValue"].asBoolean() }.sorted())
         val locations = clerk.query("inpatients", select = "location { bedPosition }").rows.map { it["location"].text("bedPosition") }
-        assertEquals(3, locations.filterNotNull().size)
+        assertEquals(4, locations.filterNotNull().size)
     }
 
     @Test
@@ -167,6 +168,33 @@ class DemoDataTest : HenryTest() {
         assertEquals(listOf<String?>("入院"), months("架空 患者2").map { it.text("scope") })
         assertEquals(3, clerk.query("autoInsurers", select = "id").size())
         assertEquals(15, clerk.query("accidentFeeItems", select = "id").size())
+    }
+
+    @Test
+    fun `UC-008 UC-063 UC-064 DPC の対象病棟に 6 日前から入院中の患者がいて、分類が決まり、昨日までの費用がある`() {
+        val demo = demo()
+        demo.load()
+        val (doctor, clerk) = listOf("doctor2", "clerk").map { demo.user("$it@minato.example") }
+        val stay = clerk.query("inpatients", select = "hospitalization { id admittedOn } patient { name } ward { name isDpc }").rows.single { it["ward"]["isDpc"].asBoolean() }
+        assertEquals("架空 包括" to "2026-12-09", stay["patient"].text("name") to stay["hospitalization"].text("admittedOn"))
+        val id = stay["hospitalization"].recordId
+        fun coding() = doctor.query("dpcCoding", "hospitalizationId" to id, select = "coding { status } classification { code } candidates { classification { code } } obstacles doubts stage { dayNumber period } diseases { disease { dpcRole } }")
+        val decided = coding()
+        assertEquals("暫定" to "999999xx99x0xx", decided["coding"].text("status") to decided["classification"].text("code"))
+        assertEquals(listOf(0, 0), listOf("obstacles", "doubts").map { decided[it].size() })
+        assertEquals("7" to "Ⅱ", decided["stage"].text("dayNumber") to decided["stage"].text("period"))
+        val month = clerk.query("costCalendars", "hospitalizationId" to id, select = "id").rows.single().recordId
+        val calendar = clerk.query("costCalendar", "id" to month, select = "missingDates dpcPoints problems { severity message } rows { days { date } }")
+        val dates = calendar["rows"].rows.flatMap { it["days"].rows }.map { it.text("date")!! }.toSet()
+        assertEquals((9..14).map { "2026-12-%02d".format(it) }.toSet(), dates)
+        assertEquals(emptyList(), calendar["problems"].rows.filter { it.text("severity")!!.startsWith("赤") }.map { it.text("message") }.toList())
+        assertTrue(calendar["dpcPoints"].asInt() > 0)
+        // 処置と手術を足すと、残りの二つの分類が候補になる
+        fun candidateAfter(code: String): String? {
+            doctor.mutate("requestAccounting", "header" to mapOf("hospitalizationId" to id, "acceptsWarnings" to true), "input" to mapOf("items" to listOf(mapOf("procedureCode" to code))), select = "order { id }")
+            return coding()["candidates"].rows.single()["classification"].text("code")
+        }
+        assertEquals(listOf<String?>("999999xx99x1xx", "999999xx01xxxx"), listOf("42", "52").map(::candidateAfter))
     }
 
     @Test
