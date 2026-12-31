@@ -109,7 +109,7 @@ object OutpatientDocumentBuilder {
         return DocumentHeader(institution.name, institution.address, institution.phoneNumber, patient.patientNumber, patient.name, session.scheduledAt.toJstDate(), StaffTable.get(session.doctorId).name)
     }
 
-    private fun insuredUnits(accounting: SessionAccountingView) = accounting.units.filter { it.unit.categoryCode != Categories.NON_INSURED && !it.isCommentOnly && (it.totalPoints != 0 || it.unit.feeAmount.signum() != 0) }
+    internal fun insuredUnits(accounting: SessionAccountingView) = accounting.units.filter { it.unit.categoryCode != Categories.NON_INSURED && !it.isCommentOnly && (it.totalPoints != 0 || it.unit.feeAmount.signum() != 0) }
 
     private fun receiptOf(header: DocumentHeader, accounting: SessionAccountingView, view: InvoiceView): ReceiptDocument {
         val invoice = view.invoice

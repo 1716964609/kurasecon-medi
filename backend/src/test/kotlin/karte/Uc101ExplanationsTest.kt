@@ -36,6 +36,15 @@ private val ANSWER = mapOf<String, Any?>("patientWords" to "I will have a tube i
 
 fun Api.answer(record: Long, vararg more: Pair<String, Any?>): JsonNode = mutate("saveExplanation", "id" to record, "input" to ANSWER + more, select = EXPLANATION_RECORD)
 
+/** 画面で読める文字に戻す */
+fun decoded(pdf: ByteArray): String {
+    var font = "/F1"
+    return Regex("(/F[0-9]) 10 Tf|<([0-9A-F]*)> Tj").findAll(String(pdf, Charsets.US_ASCII)).joinToString("") { m ->
+        if (m.groupValues[1].isNotEmpty()) "".also { font = m.groupValues[1] }
+        else String(m.groupValues[2].chunked(2).map { it.toInt(16).toByte() }.toByteArray(), if (font == "/F5") charset("windows-1252") else Charsets.UTF_16BE)
+    }
+}
+
 class Uc101ExplanationsTest : KuraseconTest() {
     private inner class Scene(val clinic: Clinic = clinic()) {
         val doctor = clinic.doctor()
@@ -51,14 +60,6 @@ class Uc101ExplanationsTest : KuraseconTest() {
         fun files() = doctor.query("patientFiles", "patientId" to patient, select = "id title mimeType storageKey").rows
         fun note() = doctor.query("outpatientRecord", "sessionId" to session, select = "record { content }")["record"]
         fun unagreed() = doctor.query("patientLanguage", "patientId" to patient, select = PATIENT_LANGUAGE)["unagreedExplanations"].rows.map { it.asString() }
-    }
-
-    private fun decoded(pdf: ByteArray): String {
-        var font = "/F1"
-        return Regex("(/F[0-9]) 10 Tf|<([0-9A-F]*)> Tj").findAll(String(pdf, Charsets.US_ASCII)).joinToString("") { m ->
-            if (m.groupValues[1].isNotEmpty()) "".also { font = m.groupValues[1] }
-            else String(m.groupValues[2].chunked(2).map { it.toInt(16).toByte() }.toByteArray(), if (font == "/F5") charset("windows-1252") else Charsets.UTF_16BE)
-        }
     }
 
     @Test

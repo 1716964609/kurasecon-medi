@@ -4413,6 +4413,8 @@ type Mutation {
   saveResidualCertificate(accidentId: Long!, id: Long, input: ResidualCertificateInput!): ResidualCertificateView!
   "UC-103：1 点の単価を登録する。id を渡すと直す"
   saveSelfPayStandard(id: Long, input: SelfPayStandardInput!): SelfPayStandard!
+  "UC-104 手順 4：渡した明細を PDF にして、患者のファイルに保存する"
+  saveTravelInsuranceStatement(sessionId: Long!): PatientFile!
   "UC-030 A1：何人分もまとめて記録する。一つでも誤りがあれば、何も登録しない"
   saveWardMeasurements(measurementCategoryId: Long!, rows: [WardMeasurementRowInput!]!): [MeasurementView!]!
   "UC-092 手順 3・A2・A3：医師に確認を頼む。もう一度聞くときは、前の依頼を渡す"
@@ -6615,6 +6617,8 @@ type Query {
   trafficAccidentList(limit: Int, methods: [AccidentPaymentRouteMethod!], onlyWithTasks: Boolean, status: PatientTrafficAccidentStatus): TrafficAccidentList!
   "UC-044：血液型の確定と、同意書の保存を確かめる"
   transfusionReadiness(patientId: Long!): TransfusionReadiness!
+  "UC-104 手順 2：旅行保険に出す明細。領収していなければ断る"
+  travelInsuranceStatement(sessionId: Long!): TravelInsuranceStatement!
   "UC-095 手順 6：この 3 か月に示した手がかりに当てはめ直す。保存はしない。「算定漏れのおそれ」で語句を足したときに増える分は、数えない"
   tryHintSetting(input: HintSettingInput!): HintSettingTrial!
   "UC-094 手順 4：この 3 か月の会計に当てはめる。保存はしない"
@@ -8038,6 +8042,34 @@ type TransfusionReadiness {
   consentFiles: [PatientFile!]!
   "これまでの輸血で、血液型の確定を確認しているか"
   wasBloodTypeConfirmed: Boolean!
+}
+
+type TravelInsuranceLine {
+  amount: Decimal!
+  section: String!
+  "分類の英語"
+  sectionInEnglish: String!
+}
+
+"旅行保険に出す明細（UC-104）"
+type TravelInsuranceStatement {
+  birthDate: Date
+  "公式の英語名がないので、日本語のまま（BR-483）"
+  diseaseNames: [String!]!
+  institutionAddress: String
+  institutionName: String!
+  institutionPhoneNumber: String
+  issuedOn: Date!
+  "診察、投薬などの分類ごとの額"
+  lines: [TravelInsuranceLine!]!
+  "保険の資格にある氏名"
+  officialName: String!
+  paidAmount: Decimal!
+  patientNumber: String!
+  "旅券と同じローマ字の氏名。登録がなければ空（A2）"
+  romanName: String
+  totalAmount: Decimal!
+  visitedOn: Date!
 }
 
 "請求ファイル（UKE）。"
