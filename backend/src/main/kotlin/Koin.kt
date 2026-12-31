@@ -43,6 +43,7 @@ import com.sunlightjetrans.kurasecon.medi.karte.SetupKey
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedAiAssistant
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedQualificationVerifier
+import com.sunlightjetrans.kurasecon.medi.karte.chooseAiAssistant
 import com.sunlightjetrans.kurasecon.medi.karte.karteModule
 import com.sunlightjetrans.kurasecon.medi.order.ElectronicPrescriptionService
 import com.sunlightjetrans.kurasecon.medi.order.HpkiAuthenticator
@@ -59,7 +60,7 @@ import org.koin.dsl.module
 import org.koin.ktor.plugin.Koin
 import org.koin.logger.slf4jLogger
 
-/** 外部のサービスと、設定から作るもの。外部のサービスは、すべてアプリの中の代わりの実装で動かす */
+/** 外部のサービスと、設定から作るもの。外部のサービスは、アプリの中の代わりの実装で動かす。AI だけは、鍵を渡すと本物になる */
 private fun outsideModule(config: ApplicationConfig) = module {
     single { SetupKey(config.property("setup.key").getString()) }
     single {
@@ -71,7 +72,7 @@ private fun outsideModule(config: ApplicationConfig) = module {
     single { SimulatedQualificationVerifier() }
     single<QualificationVerifier> { get<SimulatedQualificationVerifier>() }
     single { SimulatedAiAssistant() }
-    single<AiAssistant> { get<SimulatedAiAssistant>() }
+    single<AiAssistant> { chooseAiAssistant(config, get<SimulatedAiAssistant>()) }
     single<HpkiAuthenticator> { SimulatedHpkiAuthenticator() }
     single { SimulatedElectronicPrescriptionService() }
     single<ElectronicPrescriptionService> { get<SimulatedElectronicPrescriptionService>() }

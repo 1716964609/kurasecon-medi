@@ -36,3 +36,14 @@ simulator:
   fileDirectory: "$KURASECON_FILE_DIRECTORY:local-data/files"
   # 1 ファイルの最大は 5 GB（BR-029）
   maxFileBytes: "$KURASECON_MAX_FILE_BYTES:5368709120"
+
+# 手元で、架空の録音と写真を本物の AI に読ませるときだけ渡す。鍵が空なら、アプリの中の代わりの実装を使う。
+# 公開しているサーバーには鍵を置かない。知らない人の写真や声を外に送らず、費用も使われないようにするため
+ai:
+  apiKey: "$KURASECON_AI_API_KEY:"
+  # 文字起こしのモデル
+  transcriptionModel: "$KURASECON_AI_TRANSCRIPTION_MODEL:"
+  # 文章と写真のモデル
+  model: "$KURASECON_AI_MODEL:"
+  # 1 日の呼び出しの上限。サーバー全体で数え、再起動すると 0 に戻る
+  dailyLimit: "$KURASECON_AI_DAILY_LIMIT:"

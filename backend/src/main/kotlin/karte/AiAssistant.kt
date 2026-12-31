@@ -7,6 +7,9 @@ import java.util.concurrent.ConcurrentHashMap
 /** 聞き取ったバイタルサイン。名前は、標準分類「バイタルサイン」の項目名と同じにする */
 data class HeardVital(val name: String, val value: String)
 
+/** 録音が空のとき、聞き取れないとき、AI が応答しないときに、同じ文で知らせる */
+const val NOT_HEARD = "録音から言葉を聞き取れませんでした"
+
 /** 写真の文字を、どこまで読めたか（UC-100） */
 enum class ForeignMedicineReadingResult { 読めた, 一部だけ読めた, 読めない }
 

@@ -133,7 +133,7 @@ class AiDraftMutation(private val assistant: AiAssistant, private val storage: F
         val files = recordingKeys.map(storage::get)
         if (files.any { !FileTypes.isRecording(it.mimeType) }) reject("録音ではないファイルが入っています")
         val transcript = assistant.transcribe(files.map { file -> storage.open(file).use { it.readAllBytes() } })
-        if (transcript.isBlank()) reject("録音から言葉を聞き取れませんでした")
+        if (transcript.isBlank()) reject(NOT_HEARD)
         val speech = assistant.draftFromSpeech(kind, transcript)
         return AiDrafts.view(
             listOf(

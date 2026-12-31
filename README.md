@@ -133,6 +133,15 @@ java -jar backend.jar
 
 `KURASECON_DEMO_QUIET=true` にすると、見本のデータを入れたときに、メールアドレスも鍵も出さず、件数だけを出す。
 
+録音と薬の写真を、手元で本物の AI（ChatGPT API）に読ませて試すときだけ、次の四つを渡してサーバーを起動する。渡さなければ、アプリの中の代わりの実装で動き、外には何も送らない。入れてよいのは、架空の録音と写真だけである。公開するサーバーには、鍵を置かない。
+
+| 環境変数 | 内容 |
+|---|---|
+| `KURASECON_AI_API_KEY` | API の鍵 |
+| `KURASECON_AI_TRANSCRIPTION_MODEL` | 文字起こしのモデル |
+| `KURASECON_AI_MODEL` | 文章と写真のモデル |
+| `KURASECON_AI_DAILY_LIMIT` | 1 日の呼び出しの上限。サーバー全体で数え、再起動すると 0 に戻る |
+
 テストは、`kurasecon_medi_test` という空のデータベースを同じように作り、`backend/` で `./gradlew test` を実行する。
 
 ## 文書
