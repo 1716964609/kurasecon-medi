@@ -1,5 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.demo
 
+import java.time.LocalDate
+
 /** 国のマスターの代わりに入れる、架空の点数表、薬、病名、ルール。コード、点数、薬価は、本物ではない */
 internal object DemoMasters {
     /** 適用日。2 か月前の外来も作るので、この日の 2 か月後からなら、いつ入れても使える */
@@ -110,6 +112,21 @@ internal object DemoMasters {
         rule(MONTHLY_TEST, "算定回数", "unit" to "月", "maxCount" to 1)
         require(rule(LIFESTYLE_CARE, "加算", "requirement" to "病名=架空の高血圧症\n記録=療養計画書\n許可病床数<=199"), "行ったことを示す語句", "療養計画書", "療養計画書")
         rule(ANEMIA_TEST, "病名", "requirement" to "病名=架空の貧血")
+    }
+
+    /** 「準備中」の版の初診料。前の版との差と、照合の答えが見えるように、点数を変えてある */
+    const val NEXT_FIRST_VISIT = 310
+    const val NEXT_NAME = "架空の点数表（次の版）"
+
+    /**
+     * 算定ルール、必要な記載、照合と確定を試すための、「準備中」の版（UC-005、UC-009、UC-093）。[from] は先の日にする。
+     * 渡さない種類のマスターは、前の版のまま続く。
+     */
+    fun registerNext(admin: DemoApi, from: LocalDate) {
+        val current = admin.query("scoreTableRevisions", select = "id").single().recordId
+        val procedures = PROCEDURES.map { if (it["code"] == "11") it + ("points" to "$NEXT_FIRST_VISIT") else it }
+        val next = admin.mutate("importNationalMasters", "files" to mapOf("name" to NEXT_NAME, "effectiveFrom" to "$from", "procedures" to procedures), select = "id").recordId
+        admin.mutate("copyCalculationRules", "fromRevisionId" to current, "toRevisionId" to next, select = "copied")
     }
 
     fun register(admin: DemoApi) {

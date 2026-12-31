@@ -37,6 +37,8 @@ class DemoData(
         // 二つの医療機関に所属する医師。ログインの後に、医療機関を選ぶ画面が出る
         second.invite("架空 一郎", "カクウ イチロウ", "医師", "doctor1@minato.example")
         drainQueue()
+        // 見本の予約や入院の予定が、次の版の期間に入らないように、3 か月より先の月の初めにする
+        DemoMasters.registerNext(main.admin, today.plusMonths(4).withDayOfMonth(1))
         return true
     }
 

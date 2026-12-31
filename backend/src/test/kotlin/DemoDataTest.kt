@@ -320,6 +320,59 @@ class DemoDataTest : KuraseconTest() {
     }
 
     @Test
+    fun `UC-005 UC-009 UC-093 「準備中」の次の版で、ルールを直し、照合して確定でき、施行日の前の計算は変わらない`() {
+        val demo = demo()
+        demo.load()
+        val (admin, doctor, clerk) = listOf("admin", "doctor2", "clerk").map { demo.user("$it@minato.example") }
+        val (current, next) = admin.query("scoreTableRevisions", select = "id name effectiveFrom status").rows.toList()
+        assertEquals(listOf<String?>("架空の点数表", "確定"), listOf("name", "status").map(current::text))
+        assertEquals(listOf<String?>("架空の点数表（次の版）", "2027-04-01", "準備中"), listOf("name", "effectiveFrom", "status").map(next::text))
+
+        // 前の版のルールと、必要な記載が、すべて写してある
+        fun rules(revision: Long) = admin.query("calculationRules", "scoreTableRevisionId" to revision, select = "id ruleType requirement").rows.toList()
+        assertEquals(rules(current.recordId).map { it.text("ruleType") to it.text("requirement") }, rules(next.recordId).map { it.text("ruleType") to it.text("requirement") })
+        fun costRules(revision: Long) = admin.query("orderCostRules", "scoreTableRevisionId" to revision, select = "id").size()
+        assertEquals(costRules(current.recordId), costRules(next.recordId))
+        fun requirements(revision: Long) = admin.query("recordRequirements", "scoreTableRevisionId" to revision, select = "name keywords").rows.map { it.text("name") to it.text("keywords") }.toSet()
+        assertEquals(2, requirements(next.recordId).size)
+        assertEquals(requirements(current.recordId), requirements(next.recordId))
+
+        val sessions = clerk.query("sessions", "on" to TODAY, select = "session { id }").rows.map { it["session"].recordId }
+        val stay = clerk.query("inpatients", select = "hospitalization { id } ward { isDpc }").rows.single { it["ward"]["isDpc"].asBoolean() }["hospitalization"].recordId
+
+        fun receipts() = listOf("2026-10", "2026-11", "2026-12", "2027-01").flatMap { month ->
+            clerk.mutate("openReceipts", "claimMonth" to month, select = "receipts { receipt { patientId treatmentMonth totalPoints actualDays status } problems { message } }")["receipts"].rows.toList()
+        }
+        assertTrue(receipts().isNotEmpty(), "比べるレセプトがある")
+
+        /** 今日の会計の試算、手がかり、レセプト、昨日までの入院の費用を取り込み直した結果、今日のルール */
+        fun results(): List<String> {
+            clerk.mutate("importInpatientCosts", "hospitalizationId" to stay, "from" to "2026-12-09", "to" to "2026-12-14", select = "id")
+            drainQueue()
+            val calendar = clerk.query("costCalendars", "hospitalizationId" to stay, select = "id").rows.single().recordId
+            return sessions.map { clerk.query("previewCostEstimate", "sessionId" to it, select = "calculatedAmount points contents problems").toString() } +
+                sessions.map { doctor.query("calculationHints", "sessionId" to it, select = "hint { kind message status }").toString() } +
+                clerk.query("costCalendar", "id" to calendar, select = "totalPoints dpcPoints mealAmount patientAmount problems { message }").toString() +
+                receipts().map { it.toString() } +
+                clerk.query("procedureOn", "code" to "11", "date" to TODAY, select = "points").toString() +
+                clerk.query("applicableRules", "procedureCode" to "11", "serviceDate" to TODAY, select = "id").toString()
+        }
+        val before = results()
+        assertEquals("300", clerk.query("procedureOn", "code" to "11", "date" to "2027-04-01", select = "points").text("points")?.toBigDecimal()?.toInt().toString(), "準備中の内容は、施行日を過ぎても使わない")
+
+        val rule = rules(next.recordId).first { it.text("requirement") == "病名=架空の貧血" }.recordId
+        assertTrue(admin.mutate("deleteCalculationRule", "ruleId" to rule).asBoolean())
+        val example = mapOf("source" to "架空の計算例", "kind" to "診療行為の点数", "procedureCodes" to listOf("11"), "expected" to listOf(mapOf("item" to "点数", "amount" to "310")))
+        val verified = admin.query("verifyRevision", "revisionId" to next.recordId, "examples" to listOf(example), select = "examples differences { item }")
+        assertEquals(listOf(1, 0), listOf(verified["examples"].asInt(), verified["differences"].size()))
+        val confirmed = admin.mutate("confirmRevision", "revisionId" to next.recordId, "examples" to listOf(example), select = "revision { status } toRecalculate { sessionAccountingId costCalendarId }")
+        assertEquals("確定" to 0, confirmed["revision"].text("status") to confirmed["toRecalculate"].size())
+
+        assertEquals(before, results())
+        assertEquals(listOf(300, 310), listOf("2027-03-31", "2027-04-01").map { clerk.query("procedureOn", "code" to "11", "date" to it, select = "points").text("points")!!.toBigDecimal().toInt() })
+    }
+
+    @Test
     fun `すでに医療機関があるときは、何もしない`() {
         val clinic = clinic()
         val demo = demo()
