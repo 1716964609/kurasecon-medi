@@ -49,7 +49,14 @@ object SimplePdf {
 
     private fun runsOf(line: String): List<Run> {
         if (line.isNotEmpty() && Font.欧文.has(line)) return listOf(Run(Font.欧文, line))
-        Font.entries.firstOrNull { it.has(line) }?.let { return listOf(Run(it, line)) }
+        // 日本語などの字体では英字の間隔が詰まるので、英語の部分だけを欧文の字体で書く
+        val rest = line.split(LATIN)
+        val latin = LATIN.findAll(line).map { it.value }.toList()
+        val font = Font.entries.firstOrNull { it.has(rest.joinToString("")) }
+        return rest.flatMapIndexed { i, text -> (if (text.isEmpty()) emptyList() else if (font != null) listOf(Run(font, text)) else runsOfLetters(text)) + listOfNotNull(latin.getOrNull(i)?.let { Run(Font.欧文, it) }) }.ifEmpty { listOf(Run(Font.日本語, "")) }
+    }
+
+    private fun runsOfLetters(line: String): List<Run> {
         val runs = mutableListOf<Run>()
         line.codePoints().forEach { code ->
             val letter = String(Character.toChars(code))
@@ -125,5 +132,7 @@ object SimplePdf {
         return rows.ifEmpty { listOf("") }
     }
 
+    /** 英字を含む、続いた英数字と記号 */
+    private val LATIN = Regex("[!-~]*[A-Za-z][!-~]*(?: [!-~]+)*")
     private val WORD = Regex("[!-~\u00C0-\u024F\u1E00-\u1EFF]+ *|.")
 }

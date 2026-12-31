@@ -26,14 +26,22 @@ class SimplePdfTest {
         val text = pdf(*lines.toTypedArray())
         assertEquals(lines, rowsOf(text).drop(2))
         assertContains(text, "/F2 10 Tf <${hexOf(lines[0])}> Tj")
-        assertEquals(false, hexOf(SimplePdf.MISSING_NOTE) in text)
+        assertEquals(false, SimplePdf.MISSING_NOTE in rowsOf(text))
     }
 
     @Test
     fun `UC-101 どの字体にもない字は、黙って欠けさせず、印と注意を書く`() {
         val text = pdf("ไทย")
         assertContains(text, hexOf("〓〓〓"))
-        assertContains(text, hexOf(SimplePdf.MISSING_NOTE).take(80))
+        assertEquals(SimplePdf.MISSING_NOTE, rowsOf(text).last())
+    }
+
+    @Test
+    fun `UC-104 日本語の行に混ざった英語は、欧文の字体で書く`() {
+        val line = "氏名 / Name　KAKUU SHAOMING　2026-06-15"
+        val text = pdf(line)
+        assertEquals(line, rowsOf(text).last())
+        assertContains(text, "/F5 10 Tf <${"KAKUU SHAOMING".toByteArray().joinToString("") { "%02X".format(it) }}> Tj")
     }
 
     @Test
