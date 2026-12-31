@@ -8,8 +8,8 @@ import kotlinx.coroutines.runBlocking
 class ServerTest {
 
     @Test
-    fun `test root endpoint`() = runBlocking {
-        assertEquals(HttpStatusCode.OK, TestApp.client.get("/").status)
+    fun `test readiness endpoint`() = runBlocking {
+        assertEquals(HttpStatusCode.OK, TestApp.client.get("/health/ready").status)
     }
 
 }

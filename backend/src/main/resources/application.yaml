@@ -1,6 +1,12 @@
+# 「$名前:値」は、環境変数があればそれ、なければ「:」の後の値になる
 ktor:
   deployment:
-    port: 8080
+    # ほかの機械から直接呼ばせないため、この機械からだけ受け付ける
+    host: "$KURASECON_HOST:127.0.0.1"
+    port: "$KURASECON_PORT:8080"
+    # 終わるときは、受け付けた処理を最長 5 秒待つ（ミリ秒）
+    shutdownGracePeriod: 1000
+    shutdownTimeout: 5000
   application:
     modules:
       - com.sunlightjetrans.kurasecon.medi.KoinKt.configureKoin
@@ -10,8 +16,14 @@ ktor:
       - com.sunlightjetrans.kurasecon.medi.BackgroundKt.configureBackground
 
 database:
-  url: "jdbc:postgresql://localhost:5432/kurasecon_medi"
-  user: "kurasecon_medi"
+  url: "$KURASECON_DATABASE_URL:jdbc:postgresql://localhost:5432/kurasecon_medi"
+  user: "$KURASECON_DATABASE_USER:kurasecon_medi"
+  # 空なら渡さない
+  password: "$KURASECON_DATABASE_PASSWORD:"
+  poolSize: "$KURASECON_DATABASE_POOL:10"
+
+# 動いている版。リリースのときに、コミットの SHA を渡す
+release: "$KURASECON_RELEASE:development"
 
 # 最初の医療機関とシステム管理者を登録するときだけ、環境変数で渡す。空のときは登録できない
 setup:
@@ -19,7 +31,7 @@ setup:
 
 # 外部のサービスの代わりに、アプリの中で動くもの
 simulator:
-  identityFile: "local-data/identity.json"
-  fileDirectory: "local-data/files"
+  identityFile: "$KURASECON_IDENTITY_FILE:local-data/identity.json"
+  fileDirectory: "$KURASECON_FILE_DIRECTORY:local-data/files"
   # 1 ファイルの最大は 5 GB（BR-029）
-  maxFileBytes: "5368709120"
+  maxFileBytes: "$KURASECON_MAX_FILE_BYTES:5368709120"
