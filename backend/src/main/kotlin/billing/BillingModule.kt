@@ -21,6 +21,9 @@ val billingModule = module {
     single { AutoLiabilityStandardQuery() } bind Query::class
     single { TrafficAccidentListQuery() } bind Query::class
     single { totalCostsOfAccidents }
+    single { RouteSwitches.check }
+    single { RouteSwitchQuery() } bind Query::class
+    single { StatementCancellationMutation() } bind Mutation::class
     single { AccidentStatementQuery() } bind Query::class
     single { InsurerPaymentQuery() } bind Query::class
     single { PatientClaimQuery() } bind Query::class

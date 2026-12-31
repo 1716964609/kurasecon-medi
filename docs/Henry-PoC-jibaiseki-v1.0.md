@@ -181,7 +181,7 @@ flowchart TD
 | FR-153 | 請求の期限の表示 | 医事課職員として、患者が請求の権利を失わないように声をかけるために、事故日と症状固定日から数えた期限を見たい。 | 中 | Open | UC-086、UC-089 |
 | FR-154 | 健康保険での診療（第三者行為） | 医事課職員として、レセプトの返戻を防ぐために、健康保険を選んだら、特記事項「10 第三」が自動で付くようにしたい。 | 高 | Implemented | UC-087 |
 | FR-155 | 事故の分だけの明細書 | 医事課職員として、保険会社からの求めにその日のうちに応じるために、健康保険で計算した事故の分だけの明細書を作りたい。 | 高 | Implemented | UC-087 |
-| FR-156 | 支払方法の切り替え | 医事課職員として、保険会社が支払いをやめても会計を作り直さずに済むように、切り替える日を決めるだけで、その日から後の会計の支払方法を変えたい。 | 高 | Open | UC-088 |
+| FR-156 | 支払方法の切り替え | 医事課職員として、保険会社が支払いをやめても会計を作り直さずに済むように、切り替える日を決めるだけで、その日から後の会計の支払方法を変えたい。 | 高 | Implemented | UC-088 |
 
 #### 治療の終わり
 
@@ -978,7 +978,7 @@ flowchart TD
 | 主アクター | 医事課職員 |
 | 協力者 | 患者、保険会社の担当者 |
 | ゴール | 会計を作り直さずに、切り替えた日から新しい支払方法になる |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-156 支払方法の切り替え |
 | 書き込むエンティティ | ACCIDENT_PAYMENT_ROUTE、INSURANCE_COMBINATION、INSURER_CONTACT、HOSPITALIZATION_INSURANCE、RECEIPT_SPECIAL_NOTE、SESSION_ACCOUNTING、CALCULATION_UNIT、CALCULATION_ITEM |
 | 読み取るエンティティ | PATIENT_TRAFFIC_ACCIDENT、PATIENT_HEALTH_INSURANCE、COST_CALENDAR、INVOICE、PAYMENT、ACCIDENT_STATEMENT、INSURER_PAYMENT_ALLOCATION |
@@ -1414,6 +1414,7 @@ erDiagram
 | end_reason | 終わった理由 | String | 30 | Optional, Values: 決定, 保険会社がやめた, 患者が希望した, 登録を間違えた, 治療が終わった, その他 |
 | end_note | 終わった理由の補足 | String | 500 | Optional |
 | registered_by | 登録した職員 | Long | 19 | Not Null, Foreign Key (STAFF.id) |
+| correction_note | 登録を間違えて、開始日から置き換えたときの、日付、前の支払方法、理由（BR-358、Q-370） | String | 2000 | Optional |
 
 **Constraints**
 

@@ -42,7 +42,7 @@ class PaymentRouteMutation : Mutation {
         if (undecided.isEmpty()) reject("支払方法は、もう決まっています。変えるときは、切り替えてください", "BR-316")
         val start = startDate ?: undecided.first().startDate
         val target = undecided.firstOrNull { start in it.period } ?: reject("開始日は、支払方法が「確認中」の期間（${undecided.joinToString("、") { "${it.startDate}～${it.endDate ?: ""}" }}）の中にしてください", "BR-316")
-        PaymentRoutes.replace(target, PaymentRoutes.routeOf(accident, input, start), AccidentPaymentRouteEndReason.決定, null)
+        PaymentRoutes.replace(target, PaymentRoutes.check(accident, input, start).toRoute(), AccidentPaymentRouteEndReason.決定, null)
         return view(accidentId)
     }
 

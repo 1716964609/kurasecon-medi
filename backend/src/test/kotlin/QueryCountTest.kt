@@ -27,6 +27,7 @@ import com.sunlightjetrans.henrypoc.billing.NoticeScene
 import com.sunlightjetrans.henrypoc.billing.OutpatientScene
 import com.sunlightjetrans.henrypoc.billing.PatientClaimScene
 import com.sunlightjetrans.henrypoc.billing.PaymentScene
+import com.sunlightjetrans.henrypoc.billing.ROUTE_SWITCH
 import com.sunlightjetrans.henrypoc.billing.StatementScene
 import com.sunlightjetrans.henrypoc.billing.ThirdPartyScene
 import com.sunlightjetrans.henrypoc.karte.Accidents
@@ -1180,6 +1181,15 @@ class QueryCountTest : HenryTest() {
             base.scene.act("addCalculationUnit", "sessionAccountingId" to base.id(session), "input" to mapOf("items" to listOf(item()), "insuranceCombinationId" to route["insuranceCombinationId"].asLong()))
             confirmAccounting(session)
         }
+    }
+
+    @Test
+    fun `NFR-005 UC-088 支払方法を切り替える前の確認`(): Unit = with(StatementScene(this)) {
+        at("2026-12-31T10:00")
+        treated("2026-06-15")
+        certify(1)
+        confirm()
+        assertConstant(clerk.reading("previewRouteSwitch", "accidentId" to base.accident, "startDate" to "2026-06-15", "input" to Accidents.route("窓口で全額"), select = ROUTE_SWITCH)) { treated("2026-${"%02d".format(it + 6)}-10") }
     }
 
     @Test

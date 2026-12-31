@@ -109,11 +109,14 @@ object TrafficAccidents {
 
     private val WITHOUT_INSURER = setOf(PatientTrafficAccidentCounterpart.保険なし, PatientTrafficAccidentCounterpart.逃げた, PatientTrafficAccidentCounterpart.相手がいない)
 
+    fun findCombination(accident: PatientTrafficAccident, insurance: PatientHealthInsurance?, workers: PatientAccidentInsurance?, subsidyIds: List<Long>): InsuranceCombination? =
+        InsuranceCombinationTable.list { InsuranceCombinationTable.patientTrafficAccidentId eq accident.id }
+            .firstOrNull { it.patientHealthInsuranceId == insurance?.id && it.patientAccidentInsuranceId == workers?.id && InsuranceCombinations.subsidyIdsOf(it.id) == subsidyIds }
+
     /** 会計で選ぶ保険組合せ。なければ作る。事故だけなら「自賠責（事故日）」 */
     fun combinationFor(accident: PatientTrafficAccident, insurance: PatientHealthInsurance? = null, workers: PatientAccidentInsurance? = null, subsidyIds: List<Long> = emptyList()): InsuranceCombination {
+        findCombination(accident, insurance, workers, subsidyIds)?.let { return it }
         val name = nameOf(accident, insurance, workers, namesOfSubsidies(subsidyIds))
-        val existing = InsuranceCombinationTable.list { InsuranceCombinationTable.patientTrafficAccidentId eq accident.id }.firstOrNull { it.patientHealthInsuranceId == insurance?.id && it.patientAccidentInsuranceId == workers?.id && InsuranceCombinations.subsidyIdsOf(it.id) == subsidyIds }
-        if (existing != null) return existing
         return InsuranceCombinationTable.add(InsuranceCombination(0, accident.patientId, insurance?.id, workers?.id, name, accident.id)).also { new ->
             subsidyIds.forEachIndexed { i, id -> InsuranceCombinationSubsidyTable.add(InsuranceCombinationSubsidy(0, new.id, id, i + 1)) }
         }

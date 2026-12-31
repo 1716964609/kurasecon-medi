@@ -23,6 +23,37 @@ data class PaymentRouteInput(
     @GraphQLDescription("第三者行為による傷病届を、保険者に出した日。まだなら空にして、後で recordIllnessReport で登録する") val illnessReportOn: LocalDate? = null,
 )
 
+/** 切り替えてよいかを確かめる。入金はレセコンが持つので、ここには口だけを置く（C-002） */
+fun interface RouteSwitchCheck {
+    /** [from] から後を切り替えられない理由。なければ空（BR-357） */
+    fun blockersOf(target: AccidentPaymentRoute, from: LocalDate): List<String>
+}
+
+/** 検査が済んだ、新しい支払方法。まだ何も保存していない */
+class CheckedRoute(
+    private val accident: PatientTrafficAccident, private val input: PaymentRouteInput, private val start: LocalDate, private val insurerId: Long?,
+    private val insurance: PatientHealthInsurance?, private val workers: PatientAccidentInsurance?, private val subsidyIds: List<Long>,
+) {
+    private val payer = if (input.method == AccidentPaymentRouteMethod.健康保険) input.copaymentPayer ?: AccidentPaymentRouteCopaymentPayer.患者 else null
+
+    /** 払う人も保険も、[current] と同じか */
+    fun isSameAs(current: AccidentPaymentRoute) = current.method == input.method && current.trafficAccidentInsurerId == insurerId && current.copaymentPayer == payer &&
+        TrafficAccidents.findCombination(accident, insurance, workers, subsidyIds)?.id == current.insuranceCombinationId
+
+    /** 保険組合せがなければ作る。支払方法は、まだ保存しない */
+    fun toRoute(): AccidentPaymentRoute {
+        val isLumpSum = input.method == AccidentPaymentRouteMethod.一括対応
+        val isHealthInsurance = input.method == AccidentPaymentRouteMethod.健康保険
+        return TrafficAccidents.newRoute(accident, input.method, TrafficAccidents.combinationFor(accident, insurance, workers, subsidyIds), start).copy(
+            trafficAccidentInsurerId = insurerId, coveredRange = input.coveredRange?.trim()?.ifEmpty { null }?.takeIf { isLumpSum },
+            explainedOn = input.explainedOn.takeIf { isLumpSum }, explainedBy = actor().staffId.takeIf { isLumpSum },
+            copaymentPayer = payer,
+            illnessReportStatus = if (!isHealthInsurance) null else if (input.illnessReportOn == null) AccidentPaymentRouteIllnessReportStatus.未提出 else AccidentPaymentRouteIllnessReportStatus.提出済,
+            illnessReportOn = input.illnessReportOn.takeIf { isHealthInsurance },
+        )
+    }
+}
+
 /** 事故の支払方法の期間。決めるときも切り替えるときも、同じ検査をする */
 object PaymentRoutes {
     private const val MAX_RANGE = 500
@@ -35,8 +66,8 @@ object PaymentRoutes {
         else -> emptyList()
     }
 
-    /** 検査をして、[start] から始まる支払方法を作る。まだ保存しない */
-    fun routeOf(accident: PatientTrafficAccident, input: PaymentRouteInput, start: LocalDate): AccidentPaymentRoute {
+    /** [start] から始まる支払方法にできるかを検査する。何も保存しない */
+    fun check(accident: PatientTrafficAccident, input: PaymentRouteInput, start: LocalDate): CheckedRoute {
         val isLumpSum = input.method == AccidentPaymentRouteMethod.一括対応
         if (input.method == AccidentPaymentRouteMethod.確認中) reject("支払方法を選んでください", "BR-315")
         val isHealthInsurance = input.method == AccidentPaymentRouteMethod.健康保険
@@ -59,30 +90,39 @@ object PaymentRoutes {
             if (missing.isNotEmpty()) reject("この保険会社に${missing.joinToString("と") { "「$it」" }}を渡すことへの同意がないので、「${input.method}」にできません。先に同意書を登録してください", "BR-319")
         }
         val workers = input.accidentInsuranceId?.takeIf { input.method == AccidentPaymentRouteMethod.労災 }?.let { TrafficAccidents.requireWorkersInsurance(accident, it) }
-        val combination = if (isHealthInsurance) healthCombination(accident, input.insuranceCombinationId, start) else TrafficAccidents.combinationFor(accident, workers = workers)
-        return TrafficAccidents.newRoute(accident, input.method, combination, start).copy(
-            trafficAccidentInsurerId = insurer?.id, coveredRange = input.coveredRange?.trim()?.ifEmpty { null }?.takeIf { isLumpSum },
-            explainedOn = input.explainedOn.takeIf { isLumpSum }, explainedBy = actor().staffId.takeIf { isLumpSum },
-            copaymentPayer = if (isHealthInsurance) input.copaymentPayer ?: AccidentPaymentRouteCopaymentPayer.患者 else null,
-            illnessReportStatus = if (!isHealthInsurance) null else if (input.illnessReportOn == null) AccidentPaymentRouteIllnessReportStatus.未提出 else AccidentPaymentRouteIllnessReportStatus.提出済,
-            illnessReportOn = input.illnessReportOn.takeIf { isHealthInsurance },
-        )
+        val (insurance, subsidyIds) = if (isHealthInsurance) insuranceOf(accident, input.insuranceCombinationId, start) else null to emptyList()
+        return CheckedRoute(accident, input, start, insurer?.id, insurance, workers, subsidyIds)
     }
 
-    /** UC-087 手順 2・4：開始日に有効な医療保険に、事故を足した組合せ。公費があれば、それも同じものにする */
-    private fun healthCombination(accident: PatientTrafficAccident, baseId: Long?, start: LocalDate): InsuranceCombination {
+    /** UC-087 手順 2・4：開始日に有効な医療保険と、一緒に使う公費 */
+    private fun insuranceOf(accident: PatientTrafficAccident, baseId: Long?, start: LocalDate): Pair<PatientHealthInsurance, List<Long>> {
         val base = baseId?.let { InsuranceCombinations.requireUsable(it, accident.patientId, start) }
         if (base != null && (base.patientHealthInsuranceId == null || base.patientAccidentInsuranceId != null || base.patientTrafficAccidentId != null)) reject("医療保険を含む、ふだんの保険組合せを選んでください", "BR-312")
         val insurance = if (base != null) PatientHealthInsuranceTable.get(base.patientHealthInsuranceId!!)
         else HealthInsurances.of(accident.patientId).firstOrNull { start in it.period } ?: reject("$start に有効な医療保険が登録されていません。先に保険を登録してください", "BR-312")
         if (!HealthInsurances.isClaimable(insurance.insuranceSystem)) reject("「${insurance.insuranceSystem}」では、健康保険の診療にできません", "BR-312")
-        return TrafficAccidents.combinationFor(accident, insurance, subsidyIds = base?.let { InsuranceCombinations.subsidyIdsOf(it.id) }.orEmpty())
+        return insurance to base?.let { InsuranceCombinations.subsidyIdsOf(it.id) }.orEmpty()
+    }
+
+    val SWITCH_REASONS = listOf(AccidentPaymentRouteEndReason.保険会社がやめた, AccidentPaymentRouteEndReason.患者が希望した, AccidentPaymentRouteEndReason.登録を間違えた, AccidentPaymentRouteEndReason.その他)
+    private val SWITCHABLE = listOf(AccidentPaymentRouteMethod.一括対応, AccidentPaymentRouteMethod.窓口で全額, AccidentPaymentRouteMethod.健康保険)
+
+    /** UC-088 事前条件：切り替える日の支払方法。まだ決まっていないものと労災は、切り替えではない */
+    fun requireSwitchable(accidentId: Long, start: LocalDate): AccidentPaymentRoute {
+        val target = TrafficAccidents.routesOf(listOf(accidentId))[accidentId].orEmpty().firstOrNull { start in it.period } ?: reject("$start には、この事故の支払方法がありません", "BR-355")
+        if (target.method == AccidentPaymentRouteMethod.確認中) reject("$start の支払方法は、まだ決まっていません。切り替えずに、支払方法を決めてください", "BR-316")
+        if (target.method !in SWITCHABLE) reject("支払方法が「${target.method}」の期間は、切り替えられません")
+        return target
+    }
+
+    fun requireDifferent(target: AccidentPaymentRoute, new: CheckedRoute) {
+        if (new.isSameAs(target)) reject("今の支払方法と同じです")
     }
 
     /** [target] を [new] の前日で終え、残りの期間を [new] にする。始まりが同じなら、置き換える（BR-316） */
     fun replace(target: AccidentPaymentRoute, new: AccidentPaymentRoute, reason: AccidentPaymentRouteEndReason, note: String?): AccidentPaymentRoute {
         val rest = new.copy(endDate = target.endDate, endReason = target.endReason, endNote = target.endNote)
-        val saved = if (new.startDate == target.startDate) rest.copy(id = target.id).also(AccidentPaymentRouteTable::overwrite) else {
+        val saved = if (new.startDate == target.startDate) rest.copy(id = target.id, correctionNote = correctionOf(target, reason, note)).also(AccidentPaymentRouteTable::overwrite) else {
             AccidentPaymentRouteTable.overwrite(target.copy(endDate = new.startDate.minusDays(1), endReason = reason, endNote = note))
             AccidentPaymentRouteTable.add(rest)
         }
@@ -91,6 +131,16 @@ object PaymentRoutes {
         InsuranceChanges.changed(PatientTrafficAccidentTable.get(target.patientTrafficAccidentId).patientId)
         return saved
     }
+
+    /** 置き換えても、前の支払方法と理由を残す（BR-358）。長くなったら、新しいものを残す */
+    private fun correctionOf(old: AccidentPaymentRoute, reason: AccidentPaymentRouteEndReason, note: String?): String? {
+        if (old.method == AccidentPaymentRouteMethod.確認中) return old.correctionNote
+        val insurer = old.trafficAccidentInsurerId?.let { id -> TrafficAccidents.insurersOf(listOf(old.patientTrafficAccidentId)).single { it.accidentInsurer.id == id }.autoInsurer.name }
+        val line = "${AppClock.today()} 「${old.method}」${insurer?.let { "（$it）" } ?: ""}を置き換えた。${listOfNotNull("$reason", note).joinToString("：")}"
+        return listOfNotNull(old.correctionNote, line).joinToString("\n").takeLast(MAX_CORRECTION)
+    }
+
+    private const val MAX_CORRECTION = 2000
 
     /** 入院の保険組合せをそろえ、会計は、キューで知らせてレセコンが直す（C-002） */
     fun changed(accidentId: Long) {

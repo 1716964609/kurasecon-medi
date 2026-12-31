@@ -60,6 +60,13 @@ object StatementFees {
         }
     }
 
+    /** 明細書を取り消したら、文書料の請求も取り消す */
+    fun cancel(statement: AccidentStatement) {
+        val invoice = ofStatements(listOf(statement.id)).singleOrNull() ?: return
+        if (Invoices.view(listOf(invoice)).single().paidAmount.signum() != 0) reject("文書料を患者から領収しています。領収を取り消してから、明細書を取り消してください", "BR-338")
+        InvoiceTable.save(invoice.copy(status = InvoiceStatus.取消済))
+    }
+
     private fun feeLinesOf(lines: List<AccidentStatementLine>) = lines.filter { it.statementColumn == AccidentStatementLineStatementColumn.文書料 }
 
     fun receipt(paymentId: Long): AccidentInvoiceReceipt {

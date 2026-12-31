@@ -224,6 +224,7 @@ data class AccidentPaymentRoute(
     @GraphQLDescription("終わった理由") val endReason: AccidentPaymentRouteEndReason? = null,
     @GraphQLDescription("終わった理由の補足") val endNote: String? = null,
     @GraphQLDescription("登録した職員") val registeredBy: Long,
+    @GraphQLDescription("登録を間違えて、開始日から置き換えたときの、日付、前の支払方法、理由（BR-358）") val correctionNote: String? = null,
 )
 
 object AccidentPaymentRouteTable : RecordTable<AccidentPaymentRoute>("accident_payment_route", "診療費の支払方法") {
@@ -242,6 +243,7 @@ object AccidentPaymentRouteTable : RecordTable<AccidentPaymentRoute>("accident_p
     val endReason = enumerationByName("end_reason", 30, AccidentPaymentRouteEndReason::class).nullable()
     val endNote = varchar("end_note", 500).nullable()
     val registeredBy = long("registered_by")
+    val correctionNote = varchar("correction_note", 2000).nullable()
 
     override fun idOf(record: AccidentPaymentRoute) = record.id
     override fun read(row: ResultRow) = AccidentPaymentRoute(
@@ -261,6 +263,7 @@ object AccidentPaymentRouteTable : RecordTable<AccidentPaymentRoute>("accident_p
         row[endReason],
         row[endNote],
         row[registeredBy],
+        row[correctionNote],
     )
     override fun write(to: UpdateBuilder<*>, record: AccidentPaymentRoute) {
         to[patientTrafficAccidentId] = record.patientTrafficAccidentId
@@ -278,5 +281,6 @@ object AccidentPaymentRouteTable : RecordTable<AccidentPaymentRoute>("accident_p
         to[endReason] = record.endReason
         to[endNote] = record.endNote
         to[registeredBy] = record.registeredBy
+        to[correctionNote] = record.correctionNote
     }
 }

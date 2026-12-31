@@ -316,6 +316,25 @@ object AccidentStatements {
         return view(listOf(AccidentStatementTable.save(saved.copy(patientFileId = file.id)))).single()
     }
 
+    /** 請求の目的が、今の支払方法に合うか。支払方法を切り替えると、変わることがある */
+    private fun fits(statement: AccidentStatement, route: AccidentPaymentRoute) =
+        if (statement.purpose == AccidentStatementPurpose.委任による請求) route.method == AccidentPaymentRouteMethod.窓口で全額 else statement.purpose == purposeFor(route) && (statement.trafficAccidentInsurerId == route.trafficAccidentInsurerId || route.trafficAccidentInsurerId == null)
+
+    /** UC-088 A1：切り替えて、新しい版を作れなくなった明細書を取り消す */
+    fun cancel(id: Long): AccidentStatement {
+        val statement = AccidentStatementTable.get(id)
+        val accident = PatientTrafficAccidentTable.lock(statement.patientTrafficAccidentId)
+        val locked = AccidentStatementTable.lock(id)
+        if (locked.status == AccidentStatementStatus.取消済) reject("この明細書は、すでに取り消されています", "BR-339")
+        if (StatementCollections.of(listOf(locked))[id]?.paidAmount?.signum()?.let { it != 0 } == true) reject("入金のある明細書は取り消せません。先に入金を取り消してください", "BR-339")
+        if (locked.shortfallInvoiceId != null) reject("差額を患者に請求しています。先に、差額の扱いを変えてください", "BR-341")
+        val work = AccidentStatementWork(listOf(accident), locked.periodStart, locked.periodEnd)
+        val hasRest = work.currentOf(locked)?.units?.isNotEmpty() == true
+        if (hasRest && fits(locked, work.routeOf(locked))) reject("この明細書は、新しい版を作れます。取り消さずに、作り直してください", "BR-339")
+        StatementFees.cancel(locked)
+        return AccidentStatementTable.save(locked.copy(status = AccidentStatementStatus.取消済))
+    }
+
     private fun AccidentSheet.isTreatmentMonthOpen() = AccidentSheetChecks(listOf(this)).isOngoing(this)
 
     /** 入院の費用に、取り込んでいない日があれば、請求が漏れる */
@@ -370,7 +389,7 @@ object AccidentStatements {
         fun content(all: List<AccidentStatementLine>) = all.filter { it.statementColumn != AccidentStatementLineStatementColumn.文書料 }.map { listOf(it.categoryCode, it.statementColumn, it.name, it.points, it.amount?.stripTrailingZeros(), it.times, it.remark) }.toSet()
         for (statement in statements) {
             val current = work.currentOf(statement)
-            val isChanged = current == null || current.from != statement.periodStart || current.to != statement.periodEnd || current.careDates.size != statement.actualDays || content(work.linesOf(current)) != content(lines[statement.id].orEmpty()) ||
+            val isChanged = current == null || !fits(statement, work.routeOf(statement)) || current.from != statement.periodStart || current.to != statement.periodEnd || current.careDates.size != statement.actualDays || content(work.linesOf(current)) != content(lines[statement.id].orEmpty()) ||
                 (current.isCopaymentCovered && work.copaymentOf(current).compareTo(statement.billedAmount - feesOf(lines[statement.id].orEmpty())) != 0)
             if (isChanged != statement.needsRevision) AccidentStatementTable.overwrite(statement.copy(needsRevision = isChanged))
         }

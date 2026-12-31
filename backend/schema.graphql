@@ -383,6 +383,8 @@ type AccidentPatientPayment {
 type AccidentPaymentRoute {
   "健康保険の一部負担金を払う人"
   copaymentPayer: AccidentPaymentRouteCopaymentPayer
+  "登録を間違えて、開始日から置き換えたときの、日付、前の支払方法、理由（BR-358）"
+  correctionNote: String
   "保険会社が認めた傷病と部位"
   coveredRange: String
   "終了日。続いていれば空"
@@ -3193,6 +3195,8 @@ type Mutation {
   assessNursingNeed(date: Date!, hospitalizationId: Long!, input: NursingNeedBInput!): NursingNeedRow!
   "UC-036 A1：HPKI 認証をする。認証した日時を返す"
   authenticateWithHpki(pin: String!): DateTime!
+  "UC-088 A1：支払方法を切り替えて、残る日がなくなったか、請求の目的が変わった明細書を取り消す。新しい版を作れるときは断る。文書料の請求も取り消す"
+  cancelAccidentStatement(id: Long!): AccidentStatement!
   "UC-059 A5：確定を取り消し、請求を削除する。先に領収を削除する（UC-061）"
   cancelAccountingConfirmation(sessionAccountingId: Long!): SessionAccountingView!
   "UC-050：実施またはスキップの記録を取り消す。理由は必須（BR-129）"
@@ -3833,6 +3837,8 @@ type Mutation {
   suspendFacilityStandard(from: String, id: Long!, to: String): FacilityStandard!
   "UC-063 A4：包括の対象外なので、出来高に切り替える。理由は 01～11 のコードで選ぶ"
   switchDpcToFeeForService(hospitalizationId: Long!, reason: String!): DpcCodingView!
+  "UC-088：startDate の支払方法を前日で終え、その日から input の支払方法にする。期間が終わっていれば、その終わりの日まで。reason は、保険会社がやめた、患者が希望した、登録を間違えた、その他から選ぶ（BR-358）。今の支払方法と同じ日から始めて置き換えられるのは、登録を間違えたときだけ。会計は裏側で計算し直し、確定済みなら「要再確定」にする。病名と治療計画は変えない（BR-356）"
+  switchPaymentRoute(accidentId: Long!, input: PaymentRouteInput!, note: String, reason: AccidentPaymentRouteEndReason!, startDate: Date!): TrafficAccidentView!
   "UC-065：カレンダーのロックを外す"
   unlockCostCalendar(id: Long!): CostCalendar!
   "UC-019 A1：労災保険の番号などを補う"
@@ -5748,6 +5754,8 @@ type Query {
   previewAccidentStatement(input: AccidentStatementInput!): AccidentStatementView!
   "UC-004：国のファイルを検査し、前の版との差分を見る。まだ登録しない"
   previewNationalMasters(files: NationalMasterFilesInput!): ImportPreview!
+  "UC-088 手順 2：支払方法を切り替えると計算し直す会計、領収、明細書と、切り替えられない理由。保存はしない"
+  previewRouteSwitch(accidentId: Long!, input: PaymentRouteInput!, startDate: Date!): RouteSwitchPreview!
   "UC-022：自院の入院履歴と、入力した他院の入院"
   priorHospitalizationSheet(hospitalizationId: Long!): PriorHospitalizationSheet!
   "UC-022：患者の、入力した他院の入院。入院日の新しい順。まだ入院したことのない患者でも読める"
@@ -6510,6 +6518,18 @@ type RoomStatus {
   sex: RoomSex
 }
 
+"支払方法を切り替える前に示す内容（UC-088 手順 2）"
+type RouteSwitchPreview {
+  accountings: [SwitchedAccounting!]!
+  "切り替えられない理由。入力の誤りと、入金のある明細書（A2、BR-357）"
+  blockers: [String!]!
+  calendars: [SwitchedCalendar!]!
+  canSwitch: Boolean!
+  "切り替える日の、今の支払方法"
+  current: AccidentPaymentRoute!
+  statements: [SwitchedStatement!]!
+}
+
 type RpItemView {
   "国のマスターのコード"
   code: String!
@@ -6864,6 +6884,34 @@ type SubsidyFields {
 type SubsidyWithRules {
   burdenRules: [PublicSubsidyBurdenRule!]!
   subsidy: PublicSubsidy!
+}
+
+"支払方法の切り替えで計算し直す、外来の会計"
+type SwitchedAccounting {
+  accounting: SessionAccounting!
+  date: Date!
+  "一括精算したので、自動では変えない。一括精算を取り消してから、計算し直す（BR-172）"
+  isSettledInBatch: Boolean!
+  "患者の領収の合計。まだ確定していなければ 0"
+  paidAmount: Decimal!
+}
+
+"支払方法の切り替えで計算し直す、入院 1 か月分の費用"
+type SwitchedCalendar {
+  "ロックしていれば、自動では変えない"
+  calendar: CostCalendar!
+  "切り替える日から後の、事故の分がある日"
+  dates: [Date!]!
+  paidAmount: Decimal!
+}
+
+"支払方法の切り替えで、作り直すか取り消すことになる明細書"
+type SwitchedStatement {
+  "切り替える前の日までの分が残るので、新しい版を作れるか。false なら、cancelAccidentStatement で取り消す（A1）"
+  hasRest: Boolean!
+  "保険会社からの入金の合計"
+  paidAmount: Decimal!
+  statement: AccidentStatement!
 }
 
 "症状詳記。ドメイン図の SymptomDescription。"
