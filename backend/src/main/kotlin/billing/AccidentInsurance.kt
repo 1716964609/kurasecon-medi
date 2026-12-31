@@ -16,6 +16,9 @@ object AccidentPrice {
 
     fun isTaxExemptOn(institution: MedicalInstitution, date: LocalDate) = institution.isTaxExempt && (institution.taxExemptFrom == null || institution.taxExemptFrom <= date)
 
+    /** 1 点の単価。自賠責の基準でも同じ値を使う（BR-307） */
+    fun unitPriceOn(institution: MedicalInstitution, date: LocalDate): BigDecimal = if (isTaxExemptOn(institution, date)) TAX_EXEMPT else STANDARD
+
     /** 1 円未満は切り捨てる（国等の債権債務等の金額の端数計算に関する法律） */
     fun yen(points: BigDecimal, isTaxExempt: Boolean): BigDecimal = (points * if (isTaxExempt) TAX_EXEMPT else STANDARD).setScale(0, RoundingMode.DOWN)
 

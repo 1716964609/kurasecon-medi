@@ -322,6 +322,60 @@ type ApprovedCount {
   orders: Int!
 }
 
+"明細書の欄の例外。都道府県医師会の取り決めが、初期値（BR-308）と違う項目だけを持つ。"
+type AutoLiabilityItemClass {
+  "計算基準"
+  autoLiabilityStandardId: Long!
+  "特定器材"
+  equipmentMasterId: Long
+  id: Long!
+  "診療行為"
+  medicalProcedureMasterId: Long
+  "根拠となる取り決め"
+  note: String
+  "区分番号。その区分のすべての診療行為に当てはまる"
+  sectionCode: String
+  "欄"
+  statementColumn: StatementColumn!
+}
+
+"自院の自賠責の計算基準。適用期間ごとに 1 件を持つ。"
+type AutoLiabilityStandard {
+  "診断書料"
+  certificateServiceId: Long!
+  id: Long!
+  "医療機関"
+  medicalInstitutionId: Long!
+  "薬剤等の 1 点の単価"
+  medicineUnitPrice: Decimal!
+  "計算の方法"
+  method: AutoLiabilityStandardMethod!
+  "登録した職員"
+  registeredBy: Long!
+  "後遺障害診断書料"
+  residualCertificateServiceId: Long
+  "明細書料"
+  statementServiceId: Long
+  "技術と診察の加算率（%）。自院の単価では 0"
+  technicalRatePercent: Int!
+  "技術の 1 点の単価"
+  technicalUnitPrice: Decimal!
+  "適用開始日"
+  validFrom: Date!
+  "適用終了日"
+  validTo: Date
+}
+
+type AutoLiabilityStandardView {
+  certificateService: NonInsuredService!
+  exceptions: [StatementColumnException!]!
+  "登録した職員"
+  registeredByName: String!
+  residualCertificateService: NonInsuredService
+  standard: AutoLiabilityStandard!
+  statementService: NonInsuredService
+}
+
 "注射ラベル、リストバンド、ベッドネーム。"
 type BarcodeLabel {
   "バーコードの内容"
@@ -2918,6 +2972,8 @@ type Mutation {
   registerAccidentFeeItem(input: AccidentFeeItemInput!): AccidentFeeItem!
   "UC-019：労災保険を登録する。番号は後で補える（A1）"
   registerAccidentInsurance(input: AccidentInsuranceInput!, patientId: Long!): PatientAccidentInsurance!
+  "UC-079：計算基準を登録する。前の基準は前日で終わり、欄の例外は引き継ぐ"
+  registerAutoLiabilityStandard(effectiveFrom: Date!, input: AutoLiabilityStandardInput!): AutoLiabilityStandardView!
   "UC-005：算定ルールを「準備中」の版に登録する"
   registerCalculationRule(input: CalculationRuleInput!): CalculationRule!
   "UC-010：診療科を登録する"
@@ -3100,6 +3156,8 @@ type Mutation {
   setSimulatedPrescriptionService(isAvailable: Boolean!): Boolean!
   "シミュレーター：オンライン資格確認システムの故障と復旧"
   setSimulatedQualificationSystem(isAvailable: Boolean!): Boolean!
+  "UC-079 手順 5：欄の例外を、渡したものに入れ替える"
+  setStatementColumnExceptions(exceptions: [StatementColumnExceptionInput!]!, standardId: Long!): AutoLiabilityStandardView!
   "UC-001：最初の医療機関と、そのシステム管理者を登録する。環境変数で渡した鍵が必要"
   setUpMedicalInstitution(administrator: StaffInput!, medicalInstitution: MedicalInstitutionInput!, setupKey: String!): MedicalInstitution!
   "UC-062 手順 3・4：期間内の全額未収の会計を、まとめて領収する。画面で確かめた合計を渡す"
@@ -4705,6 +4763,8 @@ type Query {
   allergyConfirmations(patientId: Long!): [PatientAllergyConfirmation!]!
   "UC-005 BR-010：行為とルールの種類について、判断する日に合うルール。日はルールごとに、診療日・入院日・開始日・手術日のどれかを使う"
   applicableRules(admissionDate: Date, procedureCode: String!, serviceDate: Date!, startDate: Date, surgeryDate: Date): [CalculationRule!]!
+  "UC-079：自院の自賠責の計算基準。すべての期間を、新しい順に返す"
+  autoLiabilityStandards: [AutoLiabilityStandardView!]!
   "UC-071 手順 1：審査支払機関に置いてある返戻ファイル。ダウンロードできるのは 3 か月以内だけ（BR-207）"
   availableReturnFiles: [ReturnFileOffer!]!
   "UC-073：審査支払機関に置いてある通知（シミュレーター）"
@@ -5062,6 +5122,8 @@ type Query {
   unverifiedClaim(patientId: Long!, yearMonth: String!): UnverifiedClaim
   "UC-049：患者と、注射ラベルが、投与の予定と一致するかを確かめる。labelCode を省けば、患者だけを確かめる"
   verifyAdministration(labelCode: String, taskId: Long!, wristbandCode: String!): TaskView!
+  "UC-079 手順 6：検算例を計算し、答えと比べる。保存する前の基準で計算した額も返す"
+  verifyAutoLiabilityStandard(effectiveFrom: Date, input: AutoLiabilityStandardInput!): [StatementExampleResult!]!
   "UC-009：「準備中」の版で公式の計算例を計算し、公式の答えとの差を一覧にする"
   verifyRevision(examples: [OfficialExampleInput!]!, revisionId: Long!): VerificationResult!
   "UC-010：来院目的。その日（省けば今日）に使えるものだけを返す"
@@ -5963,6 +6025,28 @@ type StartDateProposal {
   reason: HospitalizationStartDateReason!
 }
 
+"自賠責の A～D と合計（円）。A～D は示すためだけに四捨五入した額で、合計は四捨五入する前の値から求める（BR-323）"
+type StatementAmounts {
+  "C 診察"
+  examination: Decimal!
+  "B 薬剤等"
+  medicine: Decimal!
+  "D その他と食事"
+  other: Decimal!
+  "A 技術"
+  technical: Decimal!
+  "合計"
+  total: Decimal!
+}
+
+type StatementColumnException {
+  "コードか区分番号"
+  code: String!
+  itemClass: AutoLiabilityItemClass!
+  "診療行為か器材の名称。区分番号では、その番号"
+  name: String!
+}
+
 "明細書。自己負担が 0 円でも発行する（BR-169）"
 type StatementDocument {
   header: DocumentHeader!
@@ -5970,6 +6054,20 @@ type StatementDocument {
   lines: [StatementLine!]!
   privateLines: [PrivateLine!]!
   totalPoints: Int!
+}
+
+"検算例を計算した結果（UC-079 手順 6）"
+type StatementExampleResult {
+  "検算例と同じ単価と加算率で、このシステムが計算した額"
+  actual: StatementAmounts!
+  description: String!
+  "検算例の答え。単価 12 円（5 だけは 11 円 50 銭）、加算率 20% の額"
+  expected: StatementAmounts!
+  "1 円も違わないか"
+  isMatched: Boolean!
+  number: Int!
+  "同じ点数と金額を、入力した基準で計算した額"
+  withStandard: StatementAmounts!
 }
 
 type StatementLine {
@@ -6469,6 +6567,9 @@ scalar AiDraftStatus
 
 "次のどれか：自立、一部介助、全介助"
 scalar AssistanceNeed
+
+"次のどれか：自賠責の基準、自院の単価"
+scalar AutoLiabilityStandardMethod
 
 "次のどれか：なし、未収、過入"
 scalar BalanceKind
@@ -7090,6 +7191,22 @@ input AllergyInput {
   "原因の物質。候補から選ぶか、自由に書く"
   name: String!
   startedOn: Date!
+}
+
+input AutoLiabilityStandardInput {
+  "診断書料。保険外診療マスターの番号"
+  certificateServiceId: Long!
+  "薬剤等の 1 点の単価。「自院の単価」だけで入れる"
+  medicineUnitPrice: Decimal
+  method: AutoLiabilityStandardMethod!
+  "後遺障害診断書料"
+  residualCertificateServiceId: Long
+  "明細書料"
+  statementServiceId: Long
+  "技術と診察の加算率（%）。「自賠責の基準」だけで入れる（BR-306）"
+  technicalRatePercent: Int
+  "技術の 1 点の単価。「自院の単価」だけで入れる"
+  technicalUnitPrice: Decimal
 }
 
 input BurdenExemptionInput {
@@ -8486,6 +8603,18 @@ input StartDateFactsInput {
   isMalignancyOrIntractableDisease: Boolean
   "前の病気が治った後に、再び発病した（A2）"
   isRecurrenceAfterCure: Boolean
+}
+
+"欄の例外。診療行為、特定器材、区分番号のうち、一つだけを入れる"
+input StatementColumnExceptionInput {
+  equipmentCode: String
+  "根拠となる取り決め"
+  note: String
+  procedureCode: String
+  "その区分のすべての診療行為に当てはまる"
+  sectionCode: String
+  "技術か薬剤等"
+  statementColumn: StatementColumn!
 }
 
 input SubsidyVisitInput {
