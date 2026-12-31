@@ -19,7 +19,7 @@ import com.sunlightjetrans.henrypoc.order.Orders
 import java.math.BigDecimal
 import org.jetbrains.exposed.v1.core.eq
 
-@GraphQLDescription("会計に足す項目。診療行為、医薬品、器材、コメント、保険外診療のうち、一つだけを入れる")
+@GraphQLDescription("会計に足す項目。診療行為、医薬品、器材、コメント、保険外診療、労災と自賠責だけの項目のうち、一つだけを入れる")
 data class CalculationItemInput(
     val procedureCode: String? = null,
     val medicineCode: String? = null,
@@ -28,6 +28,8 @@ data class CalculationItemInput(
     val nonInsuredServiceId: Long? = null,
     val quantity: BigDecimal = BigDecimal.ONE,
     @GraphQLDescription("コメントに記入する値") val commentValue: String? = null,
+    @GraphQLDescription("労災と自賠責だけの項目の番号（UC-078）") val accidentFeeCode: String? = null,
+    @GraphQLDescription("労災と自賠責だけの項目のうち、上限のあるものの、実際の 1 回の額") val unitPrice: BigDecimal? = null,
 )
 
 data class CalculationUnitInput(
@@ -48,7 +50,15 @@ data class CalculationUnitChange(
 data class CalculationItemView(
     val item: CalculationItem, val name: String, val code: String?,
     @GraphQLDescription("包括などで、点数に入れないか") val isExcluded: Boolean,
-)
+    @GraphQLDescription("労災と自賠責の金額の項目の額（円）。1 回の額 × 数量 × 回数。点数の項目では空（BR-301）") val feeAmount: BigDecimal?,
+) {
+    companion object {
+        internal fun of(target: UnitWithItems, masters: ItemMasters, calculator: PointCalculator) = target.items.map { item ->
+            val fee = item.unitPrice?.takeIf { item.accidentFeeItemId != null }?.let { it * item.quantity * BigDecimal(target.unit.times) }
+            CalculationItemView(item, masters.nameOf(item), masters.codeOf(item), !calculator.isCounted(target.unit, item), fee?.let(Calculators::roundToYen))
+        }
+    }
+}
 
 data class CalculationUnitView(
     val unit: CalculationUnit,
@@ -126,7 +136,7 @@ object OutpatientAccountingViews {
             units.map { target ->
                 CalculationUnitView(
                     target.unit, insurances.getValue(target.unit.insuranceCombinationId).name,
-                    target.items.map { CalculationItemView(it, masters.nameOf(it), masters.codeOf(it), !calculator.isCounted(target.unit, it)) },
+                    CalculationItemView.of(target, masters, calculator),
                     target.unit.points * target.unit.times, target.unit.costInvocationId?.let(pending.sources::get), target.isCommentOnly,
                 )
             },

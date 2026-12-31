@@ -114,7 +114,7 @@ object CostCalendarViews {
         val rows = units.sortedWith(compareBy({ it.unit.categoryCode }, { it.unit.id })).map { target ->
             CostCalendarRow(
                 target.unit, insurances.getValue(target.unit.insuranceCombinationId).name, target.unit.departmentId?.let { departments.getValue(it).name },
-                target.items.map { CalculationItemView(it, masters.nameOf(it), masters.codeOf(it), !calculator.isCounted(target.unit, it)) },
+                CalculationItemView.of(target, masters, calculator),
                 counts[target.unit.id].orEmpty().map { DailyCount(it.serviceDate, it.count) }, target.unit.points * target.unit.times, target.unit.costInvocationId?.let(orders::get), target.isCommentOnly,
             )
         }

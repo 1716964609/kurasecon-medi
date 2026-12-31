@@ -30,18 +30,25 @@ object CalculationUnits {
 class ItemMasters(
     val procedures: Map<Long, MedicalProcedureMaster>, val medicines: Map<Long, MedicineMaster>, val equipment: Map<Long, EquipmentMaster>,
     val comments: Map<Long, CommentMaster>, val services: Map<Long, NonInsuredService>, val meals: Map<Long, MealFee>,
+    val accidentFees: Map<Long, AccidentFeeItem> = emptyMap(),
 ) {
     fun procedureOf(item: CalculationItem) = item.medicalProcedureMasterId?.let(procedures::getValue)
+
+    fun feeOf(item: CalculationItem) = item.accidentFeeItemId?.let(accidentFees::getValue)
 
     /** 枚数や量で点数が変わる行為か */
     fun isStepped(item: CalculationItem) = procedureOf(item)?.stepSize != null
 
-    fun codeOf(item: CalculationItem): String? =
+    /** 労災と自賠責だけの項目に置き換えたものは、その項目の番号 */
+    fun codeOf(item: CalculationItem): String? = feeOf(item)?.code ?: originalCodeOf(item)
+
+    /** 置き換える前の、健康保険のコード */
+    fun originalCodeOf(item: CalculationItem): String? =
         procedureOf(item)?.code ?: item.medicineMasterId?.let { medicines.getValue(it).code } ?: item.equipmentMasterId?.let { equipment.getValue(it).code } ?: item.commentMasterId?.let { comments.getValue(it).code }
 
     /** 特別の料金がかかる薬には、印を付ける（UC-060） */
     fun nameOf(item: CalculationItem): String =
-        procedureOf(item)?.name ?: item.medicineMasterId?.let { id -> medicines.getValue(id).name.let { item.specialCharge?.markOn(it) ?: it } } ?: item.equipmentMasterId?.let { equipment.getValue(it).name }
+        feeOf(item)?.name ?: procedureOf(item)?.name ?: item.medicineMasterId?.let { id -> medicines.getValue(id).name.let { item.specialCharge?.markOn(it) ?: it } } ?: item.equipmentMasterId?.let { equipment.getValue(it).name }
             ?: item.commentMasterId?.let { comments.getValue(it).text } ?: item.mealFeeId?.let { meals.getValue(it).kind.name } ?: services.getValue(item.nonInsuredServiceId!!).name
 
     companion object {
@@ -49,6 +56,7 @@ class ItemMasters(
             MedicalProcedureMasterTable.listByIds(items.mapNotNull { it.medicalProcedureMasterId }), MedicineMasterTable.listByIds(items.mapNotNull { it.medicineMasterId }),
             EquipmentMasterTable.listByIds(items.mapNotNull { it.equipmentMasterId }), CommentMasterTable.listByIds(items.mapNotNull { it.commentMasterId }),
             NonInsuredServiceTable.listByIds(items.mapNotNull { it.nonInsuredServiceId }), MealFeeTable.listByIds(items.mapNotNull { it.mealFeeId }),
+            AccidentFeeItemTable.listByIds(items.mapNotNull { it.accidentFeeItemId }.toSet()),
         )
     }
 }
@@ -73,7 +81,7 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
 
     /** 算定単位ごとの、1 回の点数 */
     fun pointsOf(units: List<UnitWithItems>): Map<Long, Int> {
-        val bases = units.associate { it.unit.id to baseOf(it, AccidentRates.NONE) }
+        val bases = units.associate { it.unit.id to baseOf(it, AccidentRates.NONE, isOriginal = true) }
         return units.associate { target ->
             val own = bases.getValue(target.unit.id)
             // 前提になる行為が同じ算定単位になければ、同じ診療識別と保険の算定単位の合計に掛ける（多剤投与の減算など）
@@ -84,22 +92,23 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
                 val part = percentOf(base, it.points).let { part -> if (AccidentRates.isExtraHours(it)) accident.apply(target.unit, it, part) else part }
                 if (it.pointType == MedicalProcedureMasterPointType.割合加算) sum + part else sum - part
             }
-            target.unit.id to (baseOf(target, accident) + rated).intValueExact()
+            target.unit.id to (baseOf(target, accident, isOriginal = false) + rated).intValueExact()
         }
     }
 
     private fun percentOf(points: BigDecimal, percent: BigDecimal) = (points * percent.movePointLeft(2)).setScale(0, RoundingMode.HALF_UP)
 
-    /** 割合の行為を除いた点数 */
-    private fun baseOf(target: UnitWithItems, accident: AccidentRates): BigDecimal {
+    /** 割合の行為を除いた点数。[isOriginal] なら、労災と自賠責の項目に置き換える前の、健康保険の点数 */
+    private fun baseOf(target: UnitWithItems, accident: AccidentRates, isOriginal: Boolean): BigDecimal {
         val counted = target.items.filter { isCounted(target.unit, it) }
-        val procedures = counted.mapNotNull { item -> masters.procedureOf(item)?.takeIf { it.pointType !in rates }?.let { item to it } }.fold(BigDecimal.ZERO) { sum, (item, procedure) ->
+        val procedures = counted.filter { isOriginal || it.accidentFeeItemId == null }.mapNotNull { item -> masters.procedureOf(item)?.takeIf { it.pointType !in rates }?.let { item to it } }.fold(BigDecimal.ZERO) { sum, (item, procedure) ->
             val points = pointsOf(item, procedure)
             sum + if (procedure.pointType == MedicalProcedureMasterPointType.点数) accident.apply(target.unit, procedure, points) else points
         }
         val medicineYen = counted.mapNotNull { item -> item.medicineMasterId?.let { (specials.of(item)?.insuredPrice ?: masters.medicines.getValue(it).price) * item.quantity } }.fold(BigDecimal.ZERO, BigDecimal::add)
         val equipment = counted.mapNotNull { item -> item.equipmentMasterId?.let { toPoints(masters.equipment.getValue(it).price * item.quantity) } }.fold(BigDecimal.ZERO, BigDecimal::add)
-        return procedures + Calculators.medicinePoints(medicineYen) + equipment
+        val fees = if (isOriginal) BigDecimal.ZERO else counted.mapNotNull { item -> masters.feeOf(item)?.takeIf { it.valueType == AccidentFeeItemValueType.点数 }?.let { (it.value * item.quantity).setScale(0, RoundingMode.HALF_UP) } }.fold(BigDecimal.ZERO, BigDecimal::add)
+        return procedures + fees + Calculators.medicinePoints(medicineYen) + equipment
     }
 
     private fun pointsOf(item: CalculationItem, procedure: MedicalProcedureMaster): BigDecimal {

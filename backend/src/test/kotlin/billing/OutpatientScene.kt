@@ -13,7 +13,7 @@ import com.sunlightjetrans.henrypoc.text
 import tools.jackson.databind.JsonNode
 
 const val ACCOUNTING = "accounting { id status visitKind } units { unit { id times points claimType categoryCode isAutoCalculated insuranceCombinationId } insuranceName totalPoints orderId isCommentOnly " +
-    "items { name code isExcluded item { id quantity bundledBy origin } } } unimportedOrders { orderId reason } conflicts { orderId isCanceled conflict { reason } } " +
+    "items { name code isExcluded feeAmount item { id quantity bundledBy origin } } } unimportedOrders { orderId reason } conflicts { orderId isCanceled conflict { reason } } " +
     "problems { id severity message isDismissed } charges { insuranceName points burdenRate isLimited amount subsidies { name hasBenefit burden } } totalPoints insuranceAmount privateAmount countsAsVisitDay canConfirm"
 
 /** [hasOrderCosts] なら、照射と輸血の対応も登録する。架空の点数表とルールを持つ医療機関で、外来の会計をする場面。点数と薬価は、すべて架空の値 */
@@ -26,7 +26,7 @@ class OutpatientScene(private val test: HenryTest, hasOrderCosts: Boolean = fals
         val revision = Masters.register(
             clerk, "2026-04-01",
             "procedures" to listOf(
-                procedure("1", "架空の初診料", 100, "110"), procedure("2", "架空の再診料", 50, "120"), procedure("3", "架空の管理料", 200, "130"), procedure("4", "架空の乳幼児加算", 30, "110"),
+                procedure("1", "架空の初診料", 100, "110") + ("sectionCode" to "A000"), procedure("2", "架空の再診料", 50, "120"), procedure("3", "架空の管理料", 200, "130"), procedure("4", "架空の乳幼児加算", 30, "110") + ("sectionCode" to "A000"),
                 procedure("5", "架空の多剤減算", 10, "210", "割合減算"), procedure("6", "架空の処置", 70, "400"), procedure("7", "架空の検査", 55, "600"), procedure("8", "架空の手術", 1000, "500"),
             ) + if (hasOrderCosts) OrderCostMasters.procedures else emptyList(),
             "medicines" to (1..8).map { medicine("$it", price = "16.50") } +

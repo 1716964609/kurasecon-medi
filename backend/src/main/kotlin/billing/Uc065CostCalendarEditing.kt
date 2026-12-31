@@ -57,7 +57,7 @@ object CostCalendarEditing {
         val views = units.map { target ->
             CalculationUnitView(
                 target.unit, insurances.getValue(target.unit.insuranceCombinationId).name,
-                target.items.map { CalculationItemView(it, masters.nameOf(it), masters.codeOf(it), !calculator.isCounted(target.unit, it)) },
+                CalculationItemView.of(target, masters, calculator),
                 target.unit.points * target.unit.times, target.unit.costInvocationId?.let(orders::get), target.isCommentOnly,
             )
         }

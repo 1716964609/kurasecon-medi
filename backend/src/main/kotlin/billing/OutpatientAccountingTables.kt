@@ -240,6 +240,7 @@ data class CalculationUnit(
     @GraphQLDescription("回数。内服薬では日数") val times: Int,
     @GraphQLDescription("1 回の点数。減算ではマイナスになる") val points: Int,
     @GraphQLDescription("労災の処置、手術、リハビリに倍率を掛ける部位（BR-214）。対象でなければ空") val accidentSite: CalculationUnitAccidentSite? = null,
+    @GraphQLDescription("労災と自賠責の、金額の項目の 1 回の額。点数には含まない（BR-301）") val feeAmount: BigDecimal = BigDecimal.ZERO,
 )
 
 object CalculationUnitTable : RecordTable<CalculationUnit>("calculation_unit", "算定単位") {
@@ -254,6 +255,7 @@ object CalculationUnitTable : RecordTable<CalculationUnit>("calculation_unit", "
     val times = integer("times")
     val points = integer("points")
     val accidentSite = enumerationByName("accident_site", 10, CalculationUnitAccidentSite::class).nullable()
+    val feeAmount = decimal("fee_amount", 12, 2)
 
     override fun idOf(record: CalculationUnit) = record.id
     override fun read(row: ResultRow) = CalculationUnit(
@@ -269,6 +271,7 @@ object CalculationUnitTable : RecordTable<CalculationUnit>("calculation_unit", "
         row[times],
         row[points],
         row[accidentSite],
+        row[feeAmount],
     )
     override fun write(to: UpdateBuilder<*>, record: CalculationUnit) {
         to[sessionAccountingId] = record.sessionAccountingId
@@ -282,6 +285,7 @@ object CalculationUnitTable : RecordTable<CalculationUnit>("calculation_unit", "
         to[times] = record.times
         to[points] = record.points
         to[accidentSite] = record.accidentSite
+        to[feeAmount] = record.feeAmount
     }
 }
 
@@ -304,7 +308,7 @@ data class CalculationItem(
     @GraphQLDescription("コメント") val commentMasterId: Long? = null,
     @GraphQLDescription("保険外診療") val nonInsuredServiceId: Long? = null,
     @GraphQLDescription("食事と生活療養の費用") val mealFeeId: Long? = null,
-    @GraphQLDescription("取り込んだときの単価（税込）。室料差額と食事に使い、後で単価が変わっても変えない（BR-187）") val unitPrice: BigDecimal? = null,
+    @GraphQLDescription("取り込んだときの単価（税込）。室料差額、食事、労災と自賠責の金額の項目に使い、後で単価が変わっても変えない（BR-187）") val unitPrice: BigDecimal? = null,
     @GraphQLDescription("数量") val quantity: BigDecimal,
     @GraphQLDescription("コメントに記入した値") val commentValue: String? = null,
     @GraphQLDescription("何に包括されているか") val bundledBy: CalculationItemBundledBy? = null,
@@ -312,6 +316,7 @@ data class CalculationItem(
     @GraphQLDescription("どのように入ったか。取り込み直しても「手動」は残る") val origin: CalculationItemOrigin,
     @GraphQLDescription("特別の料金の種類。あれば、保険の点数は残りの価格で計算する") val specialCharge: CalculationItemSpecialCharge? = null,
     @GraphQLDescription("点数に掛ける割合（80 は 100 分の 80）。同じ部位の 2 種類目の写真診断などに入り、職員が外せる（BR-266、BR-267）") val ratePercent: Int? = null,
+    @GraphQLDescription("労災と自賠責だけの項目。健康保険の項目の代わりに算定するときは、元の項目への参照も残す（BR-302）") val accidentFeeItemId: Long? = null,
 )
 
 object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "算定単位の中の 1 項目") {
@@ -330,6 +335,7 @@ object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "
     val origin = enumerationByName("origin", 10, CalculationItemOrigin::class)
     val specialCharge = enumerationByName("special_charge", 20, CalculationItemSpecialCharge::class).nullable()
     val ratePercent = integer("rate_percent").nullable()
+    val accidentFeeItemId = long("accident_fee_item_id").nullable()
 
     override fun idOf(record: CalculationItem) = record.id
     override fun read(row: ResultRow) = CalculationItem(
@@ -349,6 +355,7 @@ object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "
         row[origin],
         row[specialCharge],
         row[ratePercent],
+        row[accidentFeeItemId],
     )
     override fun write(to: UpdateBuilder<*>, record: CalculationItem) {
         to[calculationUnitId] = record.calculationUnitId
@@ -366,6 +373,7 @@ object CalculationItemTable : RecordTable<CalculationItem>("calculation_item", "
         to[origin] = record.origin
         to[specialCharge] = record.specialCharge
         to[ratePercent] = record.ratePercent
+        to[accidentFeeItemId] = record.accidentFeeItemId
     }
 }
 

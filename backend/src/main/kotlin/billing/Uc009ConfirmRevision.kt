@@ -11,6 +11,7 @@ import com.sunlightjetrans.henrypoc.common.parseYearMonth
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.common.requirePermission
 import com.sunlightjetrans.henrypoc.common.toJstDate
+import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
 import com.sunlightjetrans.henrypoc.karte.MASTER_EDIT
 import com.sunlightjetrans.henrypoc.karte.SessionTable
 import com.sunlightjetrans.henrypoc.order.MedicineMasterTable
@@ -19,8 +20,12 @@ import com.sunlightjetrans.henrypoc.order.OtcSimilars
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
+import org.jetbrains.exposed.v1.core.Op
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.greaterEq
+import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.core.innerJoin
+import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.jdbc.select
 
 enum class ExampleKind { 診療行為の点数, 一部保険外療養, 長期収載品, 高額療養費, 食事の費用, DPC }
@@ -141,13 +146,15 @@ class ExampleVerifier(private val revision: ScoreTableRevision) {
     private fun <T : Any> required(example: OfficialExample, value: T?, label: String): T = value ?: reject("${example.source}：$label を入力してください")
 }
 
-/** 適用日以後に計算済みの会計（NFR-039） */
-private fun accountingsSince(date: LocalDate): List<AccountingToRecalculate> {
+/** 適用日以後に計算済みの会計（NFR-039）。[isAccidentOnly] なら、労災と自賠責の算定単位があるものだけ */
+internal fun accountingsSince(date: LocalDate, isAccidentOnly: Boolean = false): List<AccountingToRecalculate> {
+    fun isAccident(): Op<Boolean> = if (isAccidentOnly) CalculationUnitTable.insuranceCombinationId inSubQuery InsuranceCombinationTable.select(InsuranceCombinationTable.id).where { AccidentSystem.isAccident() } else Op.TRUE
+    fun accidentAccountings() = CalculationUnitTable.select(CalculationUnitTable.sessionAccountingId).where { CalculationUnitTable.sessionAccountingId.isNotNull() and isAccident() }
     val outpatient = SessionAccountingTable.innerJoin(SessionTable, { sessionId }, { id })
-        .select(SessionAccountingTable.id, SessionTable.scheduledAt).where { SessionTable.scheduledAt greaterEq date.atJst() }.orderBy(SessionAccountingTable.id)
+        .select(SessionAccountingTable.id, SessionTable.scheduledAt).where { (SessionTable.scheduledAt greaterEq date.atJst()) and (if (isAccidentOnly) SessionAccountingTable.id inSubQuery accidentAccountings() else Op.TRUE) }.orderBy(SessionAccountingTable.id)
         .map { AccountingToRecalculate(sessionAccountingId = it[SessionAccountingTable.id], serviceDate = it[SessionTable.scheduledAt].toJstDate()) }
     val inpatient = CostCalendarTable.innerJoin(CalculationUnitTable, { id }, { costCalendarId }).innerJoin(CalculationDailyCountTable, { CalculationUnitTable.id }, { calculationUnitId })
-        .select(CostCalendarTable.id, CostCalendarTable.yearMonth).where { CalculationDailyCountTable.serviceDate greaterEq date }.withDistinct().orderBy(CostCalendarTable.id)
+        .select(CostCalendarTable.id, CostCalendarTable.yearMonth).where { (CalculationDailyCountTable.serviceDate greaterEq date) and isAccident() }.withDistinct().orderBy(CostCalendarTable.id)
         .map { AccountingToRecalculate(costCalendarId = it[CostCalendarTable.id], yearMonth = it[CostCalendarTable.yearMonth]) }
     return outpatient + inpatient
 }

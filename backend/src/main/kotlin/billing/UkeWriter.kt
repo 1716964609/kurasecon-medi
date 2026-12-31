@@ -193,7 +193,7 @@ class UkeWriter(private val institution: MedicalInstitution, private val claimMo
             }
         }
 
-        private val mealCount get() = content.meals.filterNot { it.name in NOT_MEALS }.sumOf { it.count }
+        private val mealCount get() = content.meals.filterNot { it.kind in NOT_MEALS }.sumOf { it.count }
         private val mealAmount get() = content.meals.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount }
 
         private fun insurer() {
@@ -323,7 +323,7 @@ class UkeWriter(private val institution: MedicalInstitution, private val claimMo
         const val WHOLE = "99"
         const val COMMENT = 38
         const val SYMPTOM = 1200
-        val NOT_MEALS = setOf(MealFeeKind.特別食.name, MealFeeKind.食堂.name, MealFeeKind.`温度・照明・給水`.name)
+        val NOT_MEALS = setOf(MealFeeKind.特別食, MealFeeKind.食堂, MealFeeKind.`温度・照明・給水`)
 
         /** 別表 21。0 は医療保険、1～4 は第一公費から第四公費 */
         private val BEARERS: Map<List<Int>, String> = mapOf(

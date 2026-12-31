@@ -2836,6 +2836,7 @@ Rp の中の薬品または器材。
 | times | 回数。内服薬では日数 ※ | Integer | 10 | Not Null, Min: 1, Max: 999 |
 | points | 1 回の点数。減算ではマイナスになる ※ | Integer | 10 | Not Null |
 | accident_site | 労災の処置、手術、リハビリに倍率を掛ける部位（BR-214）。対象でなければ空 ※ | String | 10 | Optional, Values: 四肢, 手 |
+| fee_amount | 労災と自賠責の、金額の項目の 1 回の額。食事は含まない（BR-301、自賠責） ※ | Decimal | 12,2 | Not Null, Min: 0 |
 
 #### Constraints
 
@@ -2858,7 +2859,7 @@ Rp の中の薬品または器材。
 | comment_master_id | コメント | Long | 19 | Optional, Foreign Key (COMMENT_MASTER.id) |
 | non_insured_service_id | 保険外診療 | Long | 19 | Optional, Foreign Key (NON_INSURED_SERVICE.id) |
 | meal_fee_id | 食事と生活療養の費用 ※ | Long | 19 | Optional, Foreign Key (MEAL_FEE.id) |
-| unit_price | 取り込んだときの単価（税込）。室料差額と食事に使い、後で単価が変わっても変えない（BR-187） ※ | Decimal | 10,2 | Optional, Min: 0, Max: 9999999 |
+| unit_price | 取り込んだときの単価（税込）。室料差額、食事、労災と自賠責の金額の項目に使い、後で単価が変わっても変えない（BR-187） ※ | Decimal | 10,2 | Optional, Min: 0, Max: 9999999 |
 | quantity | 数量 | Decimal | 10,5 | Not Null, Min: 0, Max: 99999 |
 | comment_value | コメントに記入した値 | String | 500 | Optional |
 | bundled_by | 何に包括されているか ※ | String | 20 | Optional, Values: 入院料, DPC, 管理料, 手術, なし |
@@ -2872,7 +2873,7 @@ Rp の中の薬品または器材。
 
 #### Constraints
 
-- 診療行為、医薬品、特定器材、コメント、保険外診療、食事、労災と自賠責だけの項目のうち、どれか一つを参照する ※
+- 診療行為、医薬品、特定器材、コメント、保険外診療、食事、労災と自賠責だけの項目のうち、どれか一つを参照する。労災と自賠責だけの項目に置き換えたとき（BR-302）は、元の診療行為または食事への参照も残す ※
 
 ### ACCOUNTING_PROBLEM_REPORT
 

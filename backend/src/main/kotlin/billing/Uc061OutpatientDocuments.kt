@@ -35,7 +35,7 @@ data class DocumentHeader(
     val patientNumber: String, val patientName: String, val visitedOn: LocalDate, val doctorName: String,
 )
 
-data class SectionPoints(@GraphQLDescription("点数表の部（C-025）") val section: String, val points: Int)
+data class SectionPoints(@GraphQLDescription("点数表の部（C-025）") val section: String, val points: Int, @GraphQLDescription("労災と自賠責の、金額の項目の額") val feeAmount: BigDecimal = BigDecimal.ZERO)
 
 @GraphQLDescription("保険外の 1 行。特別の料金は、独立した 1 行にする")
 data class PrivateLine(val name: String, @GraphQLDescription("税込の額") val amount: BigDecimal, @GraphQLDescription("うち消費税が分かるもの。一部保険外療養は 0") val taxAmount: BigDecimal?)
@@ -50,7 +50,7 @@ data class ReceiptDocument(
     @GraphQLDescription("最後の領収日時") val paidAt: OffsetDateTime?,
 )
 
-data class StatementLine(val section: String, @GraphQLDescription("薬には数量を付ける") val names: List<String>, val points: Int, val times: Int)
+data class StatementLine(val section: String, @GraphQLDescription("薬には数量を付ける") val names: List<String>, val points: Int, val times: Int, @GraphQLDescription("労災と自賠責の、金額の項目の 1 回の額") val feeAmount: BigDecimal = BigDecimal.ZERO)
 
 @GraphQLDescription("明細書。自己負担が 0 円でも発行する（BR-169）")
 data class StatementDocument(val header: DocumentHeader, val lines: List<StatementLine>, val totalPoints: Int, val privateLines: List<PrivateLine>, val insuranceAmount: BigDecimal)
@@ -109,11 +109,11 @@ object OutpatientDocumentBuilder {
         return DocumentHeader(institution.name, institution.address, institution.phoneNumber, patient.patientNumber, patient.name, session.scheduledAt.toJstDate(), StaffTable.get(session.doctorId).name)
     }
 
-    private fun insuredUnits(accounting: SessionAccountingView) = accounting.units.filter { it.unit.categoryCode != Categories.NON_INSURED && !it.isCommentOnly && it.totalPoints != 0 }
+    private fun insuredUnits(accounting: SessionAccountingView) = accounting.units.filter { it.unit.categoryCode != Categories.NON_INSURED && !it.isCommentOnly && (it.totalPoints != 0 || it.unit.feeAmount.signum() != 0) }
 
     private fun receiptOf(header: DocumentHeader, accounting: SessionAccountingView, view: InvoiceView): ReceiptDocument {
         val invoice = view.invoice
-        val sections = insuredUnits(accounting).groupBy { sectionOf(it.unit.categoryCode) }.map { (section, units) -> SectionPoints(section, units.sumOf { it.totalPoints }) }
+        val sections = insuredUnits(accounting).groupBy { sectionOf(it.unit.categoryCode) }.map { (section, units) -> SectionPoints(section, units.sumOf { it.totalPoints }, units.fold(BigDecimal.ZERO) { sum, it -> sum + it.unit.feeAmount * BigDecimal(it.unit.times) }) }
         return ReceiptDocument(
             header, invoice.issuedOn, accounting.charges, sections, invoice.totalPoints, invoice.overriddenAmount ?: invoice.insuranceAmount, privateLinesOf(accounting),
             invoice.discountAmount, view.amount, view.paidAmount, view.balance, view.balanceKind, Payments.paymentsOf(invoice.id).lastOrNull { it.amount.signum() > 0 }?.paidAt,
@@ -124,7 +124,7 @@ object OutpatientDocumentBuilder {
         header,
         insuredUnits(accounting).map { unit ->
             val names = unit.items.filter { !it.isExcluded && it.item.commentMasterId == null }.map { if (it.item.medicalProcedureMasterId != null && it.item.quantity.compareTo(BigDecimal.ONE) == 0) it.name else "${it.name} × ${plain(it.item.quantity)}" }
-            StatementLine(sectionOf(unit.unit.categoryCode), names, unit.unit.points, unit.unit.times)
+            StatementLine(sectionOf(unit.unit.categoryCode), names, unit.unit.points, unit.unit.times, unit.unit.feeAmount)
         },
         view.invoice.totalPoints, privateLinesOf(accounting), view.invoice.overriddenAmount ?: view.invoice.insuranceAmount,
     )

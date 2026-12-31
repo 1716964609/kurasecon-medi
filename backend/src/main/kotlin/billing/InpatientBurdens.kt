@@ -78,7 +78,7 @@ object InpatientBurdens {
 
         /** この組合せを使った最後の日。負担割合と所得区分は、この日のものを使う */
         val date: LocalDate = units.flatMap { days[it.unit.id].orEmpty() }.maxOfOrNull { it.serviceDate } ?: YearMonth.parse(calendar.yearMonth).atEndOfMonth()
-        val cost: BigDecimal = AccidentPrice.costOf(combination, BigDecimal(points), institution, date)
+        val cost: BigDecimal = AccidentPrice.costOf(combination, BigDecimal(points), insured.fold(BigDecimal.ZERO) { sum, it -> sum + it.unit.feeAmount * BigDecimal(it.unit.times) }, institution, date)
         var rate = 10
         var burden: BigDecimal = BigDecimal.ZERO
         var counter: BigDecimal = BigDecimal.ZERO

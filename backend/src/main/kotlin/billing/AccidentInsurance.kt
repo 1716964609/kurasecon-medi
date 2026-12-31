@@ -19,9 +19,9 @@ object AccidentPrice {
     /** 1 円未満は切り捨てる（国等の債権債務等の金額の端数計算に関する法律） */
     fun yen(points: BigDecimal, isTaxExempt: Boolean): BigDecimal = (points * if (isTaxExempt) TAX_EXEMPT else STANDARD).setScale(0, RoundingMode.DOWN)
 
-    /** 医療費（10 割）。労災でなければ 1 点 10 円 */
-    fun costOf(combination: InsuranceCombination, points: BigDecimal, institution: MedicalInstitution, date: LocalDate): BigDecimal =
-        if (combination.patientAccidentInsuranceId == null) Calculators.medicalCost(points) else yen(points, isTaxExemptOn(institution, date))
+    /** 医療費（10 割）。労災でなければ 1 点 10 円。[feeAmount] は、単価を掛けない金額の項目（BR-368） */
+    fun costOf(combination: InsuranceCombination, points: BigDecimal, feeAmount: BigDecimal, institution: MedicalInstitution, date: LocalDate): BigDecimal =
+        if (combination.patientAccidentInsuranceId == null) Calculators.medicalCost(points) else yen(points, isTaxExemptOn(institution, date)) + feeAmount
 }
 
 /** 労災の点数の倍率（BR-214）。項目ごとの健保の点数を求めた後に掛け、その場で 1 点単位にする（NFR-025） */

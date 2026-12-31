@@ -239,7 +239,7 @@ object InpatientInvoices {
             val masters = ItemMasters.of(units.flatMap { it.items })
             val burden = InpatientBurdens.of(view.patient, view.calendar)
             val sections = units.filter { it.unit.categoryCode != Categories.NON_INSURED && it.unit.categoryCode != Categories.MEAL && it.unit.points != 0 }.sortedBy { it.unit.categoryCode }
-                .groupBy { OutpatientDocumentBuilder.sectionOf(it.unit.categoryCode) }.map { (section, all) -> SectionPoints(section, all.sumOf { it.unit.points * it.unit.times }) } +
+                .groupBy { OutpatientDocumentBuilder.sectionOf(it.unit.categoryCode) }.map { (section, all) -> SectionPoints(section, all.sumOf { it.unit.points * it.unit.times }, all.fold(BigDecimal.ZERO) { sum, it -> sum + it.unit.feeAmount * BigDecimal(it.unit.times) }) } +
                 listOfNotNull(SectionPoints("診断群分類（DPC）", burden.dpcPoints).takeIf { it.points != 0 })
             val private = units.filter { it.unit.categoryCode == Categories.NON_INSURED && it.unit.claimType != CalculationUnitClaimType.算定しない }.flatMap { target -> target.items.map { item -> masters.nameOf(item) to target.copy(items = listOf(item)) } }
                 .groupBy({ it.first }, { it.second }).map { (name, all) -> PrivateLine(name, Invoices.privateAmountOf(all, masters), null) }

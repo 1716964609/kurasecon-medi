@@ -58,9 +58,10 @@ data class ReceiptLine(
     val insuranceCombinationId: Long, @GraphQLDescription("診療識別") val categoryCode: String, @GraphQLDescription("点数表の部（C-025）") val section: String,
     val items: List<ReceiptItem>, @GraphQLDescription("1 回の点数") val points: Int, @GraphQLDescription("1 か月の回数") val times: Int, val totalPoints: Int,
     @GraphQLDescription("算定した日と、その日の回数") val days: List<DailyCount>,
+    @GraphQLDescription("労災の、金額の項目の 1 か月の額（BR-368）") val feeAmount: BigDecimal,
 )
 
-data class ReceiptMeal(val name: String, val count: Int, @GraphQLDescription("費用の額") val amount: BigDecimal)
+data class ReceiptMeal(val name: String, val count: Int, @GraphQLDescription("費用の額") val amount: BigDecimal, internal val kind: MealFeeKind)
 
 data class ReceiptContent(
     val receipt: Receipt, val institution: MedicalInstitution, val patient: Patient,
@@ -151,17 +152,17 @@ object ReceiptContents {
             }
             if (items.isEmpty()) null else one to items
         }
-        return rows.groupBy { (one, items) -> listOf(one.target.unit.insuranceCombinationId, one.target.unit.categoryCode, one.target.unit.points, items.map { listOf(it.code, it.quantity, it.commentValue, it.name) }) }.values.map { same ->
+        return rows.groupBy { (one, items) -> listOf(one.target.unit.insuranceCombinationId, one.target.unit.categoryCode, one.target.unit.points, items.map { listOf(it.code, it.quantity, it.commentValue, it.name, it.item.unitPrice) }) }.values.map { same ->
             val unit = same.first().first.target.unit
             val days = same.flatMap { it.first.days.entries }.groupBy({ it.key }, { it.value }).map { (date, counts) -> DailyCount(date, counts.sum()) }.sortedBy { it.date }
             val times = days.sumOf { it.count }
-            ReceiptLine(unit.insuranceCombinationId, unit.categoryCode, OutpatientDocumentBuilder.sectionOf(unit.categoryCode), same.first().second, unit.points, times, unit.points * times, days)
+            ReceiptLine(unit.insuranceCombinationId, unit.categoryCode, OutpatientDocumentBuilder.sectionOf(unit.categoryCode), same.first().second, unit.points, times, unit.points * times, days, unit.feeAmount * BigDecimal(times))
         }.sortedWith(compareBy({ it.categoryCode }, { it.days.first().date }, { it.items.first().code }))
     }
 
     private fun mealsOf(charged: List<Charged>, masters: ItemMasters): List<ReceiptMeal> = charged.flatMap { one ->
-        one.target.items.filter { it.mealFeeId != null }.map { item -> Triple(masters.nameOf(item), one.days.values.sum() * item.quantity.toInt(), item.unitPrice!!) }
-    }.groupBy { it.first }.map { (name, all) -> ReceiptMeal(name, all.sumOf { it.second }, all.fold(BigDecimal.ZERO) { sum, it -> sum + it.third * BigDecimal(it.second) }) }.sortedBy { it.name }
+        one.target.items.filter { it.mealFeeId != null }.map { item -> Triple(masters.nameOf(item) to masters.meals.getValue(item.mealFeeId!!).kind, one.days.values.sum() * item.quantity.toInt(), item.unitPrice!!) }
+    }.groupBy { it.first }.map { (meal, all) -> ReceiptMeal(meal.first, all.sumOf { it.second }, all.fold(BigDecimal.ZERO) { sum, it -> sum + it.third * BigDecimal(it.second) }, meal.second) }.sortedBy { it.name }
 
     /** 点検用にだけ示す、院外処方（BR-197） */
     fun outsidePrescriptionsOf(receipt: Receipt): List<OutsidePrescription> {

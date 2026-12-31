@@ -338,7 +338,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     // ここから、ルールによる算定
 
     /** 室料差額と食事は、単価を持つ。取り込んだときの単価を変えないので、付け直さない（BR-187） */
-    override fun isRefreshed(item: CalculationItem) = item.origin == CalculationItemOrigin.自動 && item.unitPrice == null
+    override fun isRefreshed(item: CalculationItem) = item.origin == CalculationItemOrigin.自動 && (item.unitPrice == null || item.medicalProcedureMasterId != null)
 
     private val isBeyondCommunityCare = ward != null && (ward.isCommunityCare || ward.wardType == WardWardType.地域包括ケア) && dayNumber > COMMUNITY_CARE_DAYS
 

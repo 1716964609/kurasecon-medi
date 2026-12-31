@@ -64,9 +64,9 @@ class ReceiptBurden(val combinationId: Long, val date: LocalDate, val insured: B
 /** 外来の自己負担額。月の上限があるので、その月の初めの受診から順に計算する */
 object PatientBurdens {
     /** 1 回の受診の、一つの保険組合せの分 */
-    private class Entry(val accountingId: Long, val at: OffsetDateTime, val combination: InsuranceCombination, val points: Int, val isFirstVisit: Boolean, institution: MedicalInstitution) {
+    private class Entry(val accountingId: Long, val at: OffsetDateTime, val combination: InsuranceCombination, val points: Int, feeAmount: BigDecimal, val isFirstVisit: Boolean, institution: MedicalInstitution) {
         val date: LocalDate = at.toJstDate()
-        val cost: BigDecimal = AccidentPrice.costOf(combination, BigDecimal(points), institution, date)
+        val cost: BigDecimal = AccidentPrice.costOf(combination, BigDecimal(points), feeAmount, institution, date)
         var rate = 10
         var burden: BigDecimal = BigDecimal.ZERO
         var counter: BigDecimal = BigDecimal.ZERO
@@ -160,7 +160,7 @@ object PatientBurdens {
         val from = until.toJstDate().withDayOfMonth(1).atJst()
         return materials.rows.filter { it.at >= from && it.at <= until }.groupBy { it.accountingId to it.unit.insuranceCombinationId }
             .map { (key, rows) ->
-                Entry(key.first, rows.first().at, materials.combinations.getValue(key.second), rows.sumOf { it.unit.points * it.unit.times }, rows.any { it.unit.categoryCode == PastCalculations.FIRST_VISIT }, materials.institution)
+                Entry(key.first, rows.first().at, materials.combinations.getValue(key.second), rows.sumOf { it.unit.points * it.unit.times }, rows.fold(BigDecimal.ZERO) { sum, it -> sum + it.unit.feeAmount * BigDecimal(it.unit.times) }, rows.any { it.unit.categoryCode == PastCalculations.FIRST_VISIT }, materials.institution)
             }.sortedWith(compareBy({ it.at.toInstant() }, { it.accountingId }, { it.combination.id }))
     }
 

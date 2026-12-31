@@ -139,11 +139,13 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
     }
 
     /** 包括を判定し、点数を計算した結果 */
-    protected class Calculated(val units: List<UnitWithItems>, val masters: ItemMasters, val present: List<CountedProcedure>, val engine: RuleEngine)
+    protected class Calculated(val units: List<UnitWithItems>, val masters: ItemMasters, val present: List<CountedProcedure>, val engine: RuleEngine, val fees: AccidentFees?)
 
     /** [otherBundle] は、ルールのほかに項目を包括するもの（DPC） */
     protected fun calculate(engine: RuleEngine, otherBundle: (UnitWithItems, CalculationItem, ItemMasters) -> CalculationItemBundledBy? = { _, _, _ -> null }): Calculated {
-        val before = units()
+        val stored = units()
+        val fees = AccidentFees.of(stored, date)
+        val before = fees?.replace(stored, ItemMasters.of(stored.flatMap { it.items })) ?: stored
         val masters = ItemMasters.of(before.flatMap { it.items })
         val present = presentIn(before, masters)
         val bundles = engine.bundles(present)
@@ -155,13 +157,14 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
                 },
             )
         }
-        val points = PointCalculator(masters, engine.adjustments(present), SpecialPrices.of(before.flatMap { it.items }, masters.medicines, date), AccidentRates.of(before.map { it.unit }, dayNumber)).pointsOf(bundled)
+        val calculator = PointCalculator(masters, engine.adjustments(present), SpecialPrices.of(before.flatMap { it.items }, masters.medicines, date), AccidentRates.of(before.map { it.unit }, dayNumber))
+        val points = calculator.pointsOf(bundled)
         val units = bundled.map { target ->
-            val unit = target.unit.copy(points = points.getValue(target.unit.id), isAutoCalculated = target.items.isNotEmpty() && target.items.all { it.origin == CalculationItemOrigin.自動 })
+            val unit = target.unit.copy(points = points.getValue(target.unit.id), isAutoCalculated = target.items.isNotEmpty() && target.items.all { it.origin == CalculationItemOrigin.自動 }, feeAmount = AccidentFees.yenOf(target.items.filter { calculator.isCounted(target.unit, it) }).setScale(2))
             if (unit != target.unit) CalculationUnitTable.overwrite(unit)
             target.copy(unit = unit)
         }
-        return Calculated(units, masters, present, engine)
+        return Calculated(units, masters, present, engine, fees)
     }
 
     /** 照射、輸血、リハビリの費用が、いまの記録から求めたものと違うか。照射と輸血はほかのオーダーと合わせて数えるので、後から実施した分で変わることがある */
@@ -177,6 +180,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         val masters = calculated.masters
         val items = calculated.units.flatMap { it.items }
         addAll(masterProblems(items, masters))
+        calculated.fees?.let { addAll(it.problems(calculated.units, masters, date)) }
         val unconsented = items.filter { it.unitPrice == null }.mapNotNull { it.nonInsuredServiceId }.map(masters.services::getValue).filter { it.needsConsent }.distinct()
         if (unconsented.isNotEmpty()) {
             val consented = UninsuredConsents.collectibleOn(patient.id, date).map { it.nonInsuredServiceId }
@@ -197,7 +201,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         val medicines = catalog.medicinesOn(masters.medicines.values.map { it.code }, date).mapValues { it.value.id }
         val equipment = catalog.equipmentOn(masters.equipment.values.map { it.code }, date).mapValues { it.value.id }
         return items.mapNotNull { item ->
-            val code = masters.codeOf(item)
+            val code = masters.originalCodeOf(item)
             val (used, current) = when {
                 item.medicalProcedureMasterId != null -> item.medicalProcedureMasterId to procedures[code]
                 item.medicineMasterId != null -> item.medicineMasterId to medicines[code]

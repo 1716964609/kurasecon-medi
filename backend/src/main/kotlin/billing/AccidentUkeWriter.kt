@@ -85,15 +85,15 @@ class AccidentUkeWriter(private val institution: MedicalInstitution, private val
         val converted = AccidentPrice.yen(BigDecimal(content.totalPoints), header.isTaxExempt)
         val meals = if (isInpatient) content.meals else emptyList()
         val mealAmount = meals.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount }
-        val total = converted + mealAmount
+        val feeAmount = content.lines.fold(BigDecimal.ZERO) { sum, it -> sum + it.feeAmount }
+        val total = converted + feeAmount + mealAmount
         amount += total
         record(
             "RR", "${month.claimCount}", if (insurance.accidentType == PatientAccidentInsuranceAccidentType.業務災害) "1" else "3", if (isInpatient) "2" else "3", null, insurance.laborInsuranceNumber ?: UNKNOWN_NUMBER,
             insurance.injuredOn!!.format(DAY), AccidentContinuation.valueOf(month.newOrContinued).code, AccidentOutcome.valueOf(month.outcome).code, month.periodStart.format(DAY), month.periodEnd.format(DAY),
             "${month.actualDays ?: content.receipt.actualDays}", UkeText.wide(PatientRules.toKatakana(content.patient.kana).trim().replace(SPACES, " "), 20), insurance.businessName?.let { UkeText.wide(it, 20) },
             insurance.businessAddress?.let { UkeText.wide(it, 40) }, UkeText.wide(progressOf(content).lines().joinToString(" "), 50), "${content.totalPoints}", UkeText.number(converted),
-            // 労災だけの金額の項目は、まだ扱わない
-            "0", "${meals.filterNot { it.name in UkeWriter.NOT_MEALS }.sumOf { it.count }}".takeIf { isInpatient }, UkeText.number(mealAmount).takeIf { isInpatient }, UkeText.number(total),
+            UkeText.number(feeAmount), "${meals.filterNot { it.kind in UkeWriter.NOT_MEALS }.sumOf { it.count }}".takeIf { isInpatient }, UkeText.number(mealAmount).takeIf { isInpatient }, UkeText.number(total),
         )
     }
 
@@ -110,18 +110,23 @@ class AccidentUkeWriter(private val institution: MedicalInstitution, private val
         val (comments, items) = line.items.partition { it.isComment }
         val counts = line.days.associate { it.date.dayOfMonth to "${it.count}" }
         val days = List(6) { null } + (1..31).map { counts[it] }
+        // 金額の項目は、点数の代わりに、金額を書く（BR-368）
+        val lastWithPoints = items.indexOfLast { !it.isYen }
         items.forEachIndexed { i, item ->
             val category = line.categoryCode.takeIf { i == 0 }
-            val points = "${line.points}".takeIf { i == items.lastIndex }
+            val points = "${line.points}".takeIf { i == lastWithPoints }
             val quantity = UkeText.number(item.quantity)
             when {
-                item.item.medicalProcedureMasterId != null -> record(listOf("RI", category, item.code, quantity.takeIf { it != "1" }, points, null, "${line.times}") + days)
+                item.isYen -> record(listOf("RI", category, item.code, quantity.takeIf { it != "1" }, null, UkeText.number(item.item.unitPrice!! * item.quantity), "${line.times}") + days)
+                item.item.medicalProcedureMasterId != null || item.item.accidentFeeItemId != null -> record(listOf("RI", category, item.code, quantity.takeIf { it != "1" }, points, null, "${line.times}") + days)
                 item.item.medicineMasterId != null -> record(listOf("IY", category, null, item.code, quantity, points, "${line.times}") + days)
                 else -> record(listOf("TO", category, null, item.code, quantity, points, "${line.times}", null, null, null, null) + days)
             }
         }
         comments.forEachIndexed { i, comment -> record("CO", line.categoryCode.takeIf { items.isEmpty() && i == 0 }, null, comment.code, comment.commentValue?.let { UkeText.wide(it, UkeWriter.COMMENT) }) }
     }
+
+    private val ReceiptItem.isYen get() = item.accidentFeeItemId != null && item.unitPrice != null
 
     private fun remarks(remarks: List<ReceiptRemarksColumn>) {
         val masters = CommentMasterTable.listByIds(remarks.mapNotNull { it.commentMasterId }.toSet())

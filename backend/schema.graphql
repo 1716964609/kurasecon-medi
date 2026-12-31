@@ -42,6 +42,41 @@ type AbolishedCodeInSet {
   orderSet: OrderSet!
 }
 
+"労災と自賠責だけの項目。健康保険の点数表にない金額と点数を持つ。"
+type AccidentFeeItem {
+  "使う制度"
+  appliesTo: AccidentFeeItemAppliesTo!
+  "根拠となる文書と項目"
+  basis: String!
+  "診療識別"
+  categoryCode: String!
+  "項目の番号。自院の中で決める"
+  code: String!
+  id: Long!
+  "値が上限かどうか。上限なら、実際の額を会計で入力する"
+  isUpperLimit: Boolean!
+  "算定できる日数の上限"
+  maxDays: Int
+  "1 回の事故または 1 回の労災で算定できる回数の上限"
+  maxTimes: Int
+  "名称"
+  name: String!
+  "代わりに算定する、健康保険の区分番号。食事では、食事の費用の種類（BR-302）"
+  replacesSectionCode: String
+  "自賠責の明細書の欄。労災だけの項目では空"
+  statementColumn: StatementColumn
+  "自賠責で加算率を掛けるか"
+  usesTechnicalRate: Boolean!
+  "適用開始日"
+  validFrom: Date!
+  "適用終了日"
+  validTo: Date
+  "金額または点数。上限のある項目では上限"
+  value: Decimal!
+  "値の意味。金額には 1 点の単価を掛けない（BR-301）"
+  valueType: AccidentFeeItemValueType!
+}
+
 "労災保険の診療月ごとの内容。"
 type AccidentInsuranceMonth {
   "診療実日数"
@@ -350,6 +385,8 @@ type CalculationHistoryView {
 
 "算定単位の中の 1 項目。"
 type CalculationItem {
+  "労災と自賠責だけの項目。健康保険の項目の代わりに算定するときは、元の項目への参照も残す（BR-302）"
+  accidentFeeItemId: Long
   "何に包括されているか"
   bundledBy: CalculationItemBundledBy
   "算定単位"
@@ -379,12 +416,14 @@ type CalculationItem {
   ratePercent: Int
   "特別の料金の種類。あれば、保険の点数は残りの価格で計算する"
   specialCharge: CalculationItemSpecialCharge
-  "取り込んだときの単価（税込）。室料差額と食事に使い、後で単価が変わっても変えない（BR-187）"
+  "取り込んだときの単価（税込）。室料差額、食事、労災と自賠責の金額の項目に使い、後で単価が変わっても変えない（BR-187）"
   unitPrice: Decimal
 }
 
 type CalculationItemView {
   code: String
+  "労災と自賠責の金額の項目の額（円）。1 回の額 × 数量 × 回数。点数の項目では空（BR-301）"
+  feeAmount: Decimal
   "包括などで、点数に入れないか"
   isExcluded: Boolean!
   item: CalculationItem!
@@ -448,6 +487,8 @@ type CalculationUnit {
   costInvocationId: Long
   "診療科"
   departmentId: Long
+  "労災と自賠責の、金額の項目の 1 回の額。点数には含まない（BR-301）"
+  feeAmount: Decimal!
   id: Long!
   "適用する保険"
   insuranceCombinationId: Long!
@@ -2525,6 +2566,8 @@ type Mutation {
   cancelSession(id: Long!): Boolean!
   "UC-024 A1：転棟または転室の予定を削除する"
   cancelTransfer(id: Long!): Boolean!
+  "UC-078：項目の内容を、適用日から変える。前の版は残る（NFR-035）"
+  changeAccidentFeeItem(effectiveFrom: Date!, id: Long!, input: AccidentFeeItemInput!): AccidentFeeItem!
   "UC-047：会計依頼を変更する"
   changeAccountingRequest(change: OrderChangeInput!, id: Long!, input: AccountingRequestInput!): OrderView!
   "UC-019 BR-037：負担割合を、適用日から手動で変える。それより前の会計は古い割合のまま"
@@ -2695,6 +2738,8 @@ type Mutation {
   draftSummary(from: Date!, kind: AiDraftKind!, patientId: Long!, to: Date!): AiDraftView!
   "UC-065 A2：1 日の項目を、まとめて変える。ほかの日は変わらない"
   editCalendarDay(additions: [CalculationUnitInput!], calendarId: Long!, changes: [CalendarUnitChangeInput!], date: Date!): CostCalendarDay!
+  "UC-078 A1：項目の使用を終える。終了日までは使える"
+  endAccidentFeeItem(id: Long!, lastDay: Date!): AccidentFeeItem!
   "UC-010：診療科の使用を終える。終了日までは使える"
   endDepartment(id: Long!, lastDay: Date!): Department!
   "UC-010：用法の使用を終える。終了日までは使える"
@@ -2869,6 +2914,8 @@ type Mutation {
   refreshLogin(refreshToken: String!): LoginRefresh!
   "UC-056：導入する前から受理されている届出を、台帳に入れる"
   registerAcceptedStandard(input: AcceptedStandardInput!): FacilityStandard!
+  "UC-078：労災と自賠責だけの項目を登録する"
+  registerAccidentFeeItem(input: AccidentFeeItemInput!): AccidentFeeItem!
   "UC-019：労災保険を登録する。番号は後で補える（A1）"
   registerAccidentInsurance(input: AccidentInsuranceInput!, patientId: Long!): PatientAccidentInsurance!
   "UC-005：算定ルールを「準備中」の版に登録する"
@@ -4636,6 +4683,10 @@ type QualificationStatus {
 }
 
 type Query {
+  "UC-078 A2：この日以後に計算済みで、計算し直しが必要な労災と自賠責の会計"
+  accidentAccountingsToRecalculate(since: Date!): [AccountingToRecalculate!]!
+  "UC-078：労災と自賠責だけの項目。その日（省けば今日）に使えるもの。includesAll なら、すべての版"
+  accidentFeeItems(includesAll: Boolean, on: Date): [AccidentFeeItem!]!
   "UC-072 手順 1：患者の労災保険と、月ごとの登録"
   accidentInsuranceMonths(patientId: Long!): [AccidentInsuranceView!]!
   "UC-043 A1：セットの中の会計項目"
@@ -5144,6 +5195,8 @@ type ReceiptLine {
   categoryCode: String!
   "算定した日と、その日の回数"
   days: [DailyCount!]!
+  "労災の、金額の項目の 1 か月の額（BR-368）"
+  feeAmount: Decimal!
   insuranceCombinationId: Long!
   items: [ReceiptItem!]!
   "1 回の点数"
@@ -5718,6 +5771,8 @@ type ScoreTableRevision {
 }
 
 type SectionPoints {
+  "労災と自賠責の、金額の項目の額"
+  feeAmount: Decimal!
   points: Int!
   "点数表の部（C-025）"
   section: String!
@@ -5918,6 +5973,8 @@ type StatementDocument {
 }
 
 type StatementLine {
+  "労災と自賠責の、金額の項目の 1 回の額"
+  feeAmount: Decimal!
   "薬には数量を付ける"
   names: [String!]!
   points: Int!
@@ -6379,6 +6436,12 @@ type WristbandView {
 
 "次のどれか：初診、転医始診、継続、再発"
 scalar AccidentContinuation
+
+"次のどれか：労災、自賠責、両方"
+scalar AccidentFeeItemAppliesTo
+
+"次のどれか：金額、点数"
+scalar AccidentFeeItemValueType
 
 "次のどれか：入外共通、外来、入院"
 scalar AccidentInsuranceMonthScope
@@ -6896,6 +6959,9 @@ scalar StaffPermissionPermission
 "次のどれか：医師、職員"
 scalar StaffRole
 
+"次のどれか：技術、薬剤等、診察、その他、食事"
+scalar StatementColumn
+
 "次のどれか：外来、入院"
 scalar SymptomDescriptionScope
 
@@ -6948,6 +7014,29 @@ input AcceptedStandardInput {
   validFrom: Date!
   validTo: Date
   wardId: Long
+}
+
+input AccidentFeeItemInput {
+  appliesTo: AccidentFeeItemAppliesTo!
+  basis: String!
+  "診療識別（2 桁）"
+  categoryCode: String!
+  code: String!
+  isUpperLimit: Boolean
+  maxDays: Int
+  maxTimes: Int
+  name: String!
+  "代わりに算定する、健康保険の区分番号。食事では「食事（Ⅰ）」「特別食」などの種類（BR-302）"
+  replacesSectionCode: String
+  "労災だけの項目では省ける"
+  statementColumn: StatementColumn
+  usesTechnicalRate: Boolean
+  "登録するときの適用開始日。変えるときは effectiveFrom を使う"
+  validFrom: Date
+  validTo: Date
+  "金額（円）または点数。上限のある項目では上限"
+  value: Decimal!
+  valueType: AccidentFeeItemValueType!
 }
 
 input AccidentInsuranceInput {
@@ -7025,8 +7114,10 @@ input BurdenRuleInput {
   timeCondition: PublicSubsidyBurdenRuleTimeCondition
 }
 
-"会計に足す項目。診療行為、医薬品、器材、コメント、保険外診療のうち、一つだけを入れる"
+"会計に足す項目。診療行為、医薬品、器材、コメント、保険外診療、労災と自賠責だけの項目のうち、一つだけを入れる"
 input CalculationItemInput {
+  "労災と自賠責だけの項目の番号（UC-078）"
+  accidentFeeCode: String
   commentCode: String
   "コメントに記入する値"
   commentValue: String
@@ -7035,6 +7126,8 @@ input CalculationItemInput {
   nonInsuredServiceId: Long
   procedureCode: String
   quantity: Decimal
+  "労災と自賠責だけの項目のうち、上限のあるものの、実際の 1 回の額"
+  unitPrice: Decimal
 }
 
 input CalculationRuleInput {
