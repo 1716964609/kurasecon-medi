@@ -42,11 +42,12 @@ data class AutoInsurerInput(
 
 private fun String?.clean() = this?.trim()?.ifEmpty { null }
 
-class TrafficAccidentQuery : Query {
+class TrafficAccidentQuery(private val totals: AccidentTotals) : Query {
     @GraphQLDescription("UC-080：患者の交通事故。新しい順")
     fun patientTrafficAccidents(patientId: Long): List<TrafficAccidentView> {
         PatientTable.get(patientId)
-        return TrafficAccidents.view(TrafficAccidents.of(patientId))
+        val accidents = TrafficAccidents.of(patientId)
+        return TrafficAccidents.view(accidents, totals.of(accidents.map { it.id }))
     }
 
     @GraphQLDescription("UC-080：保険会社と共済組合。includesAll なら、使わなくなったものも返す")

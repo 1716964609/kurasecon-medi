@@ -40,7 +40,7 @@ data class InpatientCharge(
     @GraphQLDescription("DPC の包括の点数を含む") val points: Int,
     @GraphQLDescription("DPC の包括の点数と、退院月の調整") val dpcPoints: Int,
     @GraphQLDescription("医療費（10 割）") val medicalCost: BigDecimal,
-    @GraphQLDescription("医療保険の負担割合（割）。医療保険がなければ 10、労災は 0") val burdenRate: Int,
+    @GraphQLDescription("医療保険の負担割合（割）。医療保険がなければ 10、労災と、保険会社が払う自賠責は 0") val burdenRate: Int,
     @GraphQLDescription("診療月の高額療養費の上限額。限度額適用の登録がなければ空") val limitAmount: BigDecimal?,
     @GraphQLDescription("上限額で、自己負担を減らしたか") val isLimited: Boolean,
     val subsidies: List<SubsidyCharge>,
@@ -48,6 +48,7 @@ data class InpatientCharge(
     @GraphQLDescription("食事と生活療養の費用") val mealCost: BigDecimal,
     @GraphQLDescription("食事と生活療養の標準負担額") val mealAmount: BigDecimal,
     @GraphQLDescription("保険外の金額（税込）") val privateAmount: BigDecimal,
+    @GraphQLDescription("事故の組合せのとき、A～D と払う人（UC-082）。自賠責の食事は D に入れ、mealCost と mealAmount は 0 にする。月の途中で支払方法が変わると、組合せが同じでも分けて返す") val accident: AccidentCharge? = null,
 )
 
 /** 1 か月の負担額と、計算できなかった理由 */
@@ -67,7 +68,7 @@ object InpatientBurdens {
     const val LONG_TERM = "（長期入院該当）"
 
     /** 一つのカレンダーの、一つの保険組合せの分 */
-    private class Entry(val calendar: CostCalendar, val stay: Hospitalization, val combination: InsuranceCombination, val units: List<UnitWithItems>, val days: Map<Long, List<CalculationDailyCount>>, val dpcPoints: Int, institution: MedicalInstitution) {
+    private class Entry(val calendar: CostCalendar, val stay: Hospitalization, val combination: InsuranceCombination, val units: List<UnitWithItems>, val days: Map<Long, List<CalculationDailyCount>>, val dpcPoints: Int, institution: MedicalInstitution, val liability: LiabilityCosts) {
         private val insured = units.filter { it.unit.categoryCode != Categories.NON_INSURED && it.unit.categoryCode != Categories.MEAL }
         val points = insured.sumOf { it.unit.points * it.unit.times } + dpcPoints
         /** 日ごとの点数。DPC の包括の点数は、費用のある日に等しく分ける */
@@ -78,7 +79,9 @@ object InpatientBurdens {
 
         /** この組合せを使った最後の日。負担割合と所得区分は、この日のものを使う */
         val date: LocalDate = units.flatMap { days[it.unit.id].orEmpty() }.maxOfOrNull { it.serviceDate } ?: YearMonth.parse(calendar.yearMonth).atEndOfMonth()
-        val cost: BigDecimal = AccidentPrice.costOf(combination, BigDecimal(points), insured.fold(BigDecimal.ZERO) { sum, it -> sum + it.unit.feeAmount * BigDecimal(it.unit.times) }, institution, date)
+        val accident: AccidentCharge? = liability.chargeOf(combination, units, date)
+        val isLiability = liability.isLiability(combination)
+        val cost: BigDecimal = if (isLiability) accident?.amounts?.total ?: BigDecimal.ZERO else AccidentPrice.costOf(combination, BigDecimal(points), insured.fold(BigDecimal.ZERO) { sum, it -> sum + it.unit.feeAmount * BigDecimal(it.unit.times) }, institution, date)
         var rate = 10
         var burden: BigDecimal = BigDecimal.ZERO
         var counter: BigDecimal = BigDecimal.ZERO
@@ -101,7 +104,7 @@ object InpatientBurdens {
         applyLimits(patient, entries, month, problems)
         entries.forEach {
             it.insuredBurden = it.burden
-            it.counter = Calculators.roundToTen(it.burden)
+            it.counter = if (it.isLiability) it.burden else Calculators.roundToTen(it.burden)
         }
         val links = InsuranceCombinationSubsidyTable.list { InsuranceCombinationSubsidyTable.insuranceCombinationId inList entries.map { it.combination.id }.toSet() }
             .groupBy({ it.insuranceCombinationId }, { it.patientPublicSubsidyId })
@@ -115,7 +118,7 @@ object InpatientBurdens {
             val used = links[entry.combination.id].orEmpty().map { id -> systems.getValue(subsidies.first { it.id == id }.publicSubsidyId) }
             InpatientCharge(
                 entry.combination.id, entry.combination.name, entry.points, entry.dpcPoints, entry.cost, entry.rate, entry.limit, entry.isLimited, entry.subsidies, entry.counter,
-                CostCalendarViews.mealAmountOf(entry.units), meals.of(entry.units, entry.days, masters, entry.combination, used), Invoices.privateAmountOf(entry.units, masters),
+                if (entry.isLiability) BigDecimal.ZERO else CostCalendarViews.mealAmountOf(entry.units), if (entry.isLiability) BigDecimal.ZERO else meals.of(entry.units, entry.days, masters, entry.combination, used), Invoices.privateAmountOf(entry.units, masters), entry.accident,
             )
         }
         return InpatientBurden(charges, problems.distinct(), own.map { ReceiptBurden(it.combination.id, it.date, it.insuredBurden, it.isLimited, it.collected) })
@@ -130,18 +133,35 @@ object InpatientBurdens {
         val bundled = DpcCodings.pointsIn(stays.map { it.id }, calendar.yearMonth)
         val combinations = InsuranceCombinations.of(patient.id).map { it.record }.associateBy { it.id }
         val institution = MedicalInstitutionTable.get(institutionId())
+        val month = YearMonth.parse(calendar.yearMonth)
+        val liability = LiabilityCosts(units.map { combinations.getValue(it.unit.insuranceCombinationId) }.distinct(), units, month.atDay(1), month.atEndOfMonth())
         return stays.mapNotNull { stay -> calendars[stay.id]?.let { stay to it } }.flatMap { (stay, own) ->
             val groups = units.filter { it.unit.costCalendarId == own.id }.groupBy { it.unit.insuranceCombinationId }
             val points = bundled[stay.id] ?: 0
             val dpcCombination = if (points == 0) null else combinationForDpc(stay, own, groups.keys, combinations.values)
-            (groups.keys + setOfNotNull(dpcCombination)).sorted().map { id -> Entry(own, stay, combinations.getValue(id), groups[id].orEmpty(), days, if (id == dpcCombination) points else 0, institution) }
+            (groups.keys + setOfNotNull(dpcCombination)).sorted().flatMap { id ->
+                val combination = combinations.getValue(id)
+                partsOf(combination, groups[id].orEmpty(), days, liability).mapIndexed { i, (part, counts) -> Entry(own, stay, combination, part, counts, if (id == dpcCombination && i == 0) points else 0, institution, liability) }
+            }
+        }
+    }
+
+    /** 一括対応と窓口で全額は同じ組合せを使うので、月の途中で変わると、払う人ごとに日を分ける（BR-325、BR-355） */
+    private fun partsOf(combination: InsuranceCombination, units: List<UnitWithItems>, days: Map<Long, List<CalculationDailyCount>>, liability: LiabilityCosts): List<Pair<List<UnitWithItems>, Map<Long, List<CalculationDailyCount>>>> {
+        val dates = units.flatMap { days[it.unit.id].orEmpty() }.filter { it.count > 0 }.map { it.serviceDate }.distinct().sorted()
+        val routes = if (combination.patientTrafficAccidentId == null) emptyList() else dates.groupBy { liability.routeOn(combination, it)?.id }.values.toList()
+        if (routes.size <= 1) return listOf(units to days)
+        return routes.map { own ->
+            val counts = units.associate { target -> target.unit.id to days[target.unit.id].orEmpty().filter { it.serviceDate in own } }.filterValues { all -> all.any { it.count > 0 } }
+            units.filter { it.unit.id in counts }.map { it.copy(unit = it.unit.copy(times = counts.getValue(it.unit.id).sumOf { day -> day.count })) } to counts
         }
     }
 
     /** DPC の包括の点数は、その月の最後の日の保険で請求する。まだ何も取り込んでいなければ、組合せがないこともある */
     private fun combinationForDpc(stay: Hospitalization, calendar: CostCalendar, used: Set<Long>, all: Collection<InsuranceCombination>): Long? {
         val end = YearMonth.parse(calendar.yearMonth).atEndOfMonth()
-        return Hospitalizations.insuranceOn(stay.id, listOfNotNull(stay.dischargedOn, end).min())?.id ?: used.firstOrNull()
+        val rows = Hospitalizations.insurancesOf(listOf(stay.id))[stay.id].orEmpty()
+        return DpcCodings.insuranceFor(rows, AccidentAccountings.liabilityOf(rows.map { it.insuranceCombinationId }), listOfNotNull(stay.dischargedOn, end).min()) ?: used.firstOrNull()
             ?: all.firstOrNull { it.isWithoutInsurance }?.id
     }
 
@@ -150,8 +170,9 @@ object InpatientBurdens {
         val exemptions = PatientLimitRules.exemptionsOf(patient.id)
         for (entry in entries) {
             val insurance = entry.combination.patientHealthInsuranceId?.let(insurances::getValue)
+            val accidentRate = entry.liability.burdenRateOf(entry.combination, entry.date)
             entry.rate = when {
-                entry.combination.patientAccidentInsuranceId != null -> 0
+                accidentRate != null -> accidentRate
                 insurance == null -> 10
                 PatientLimitRules.isBurdenZeroOn(exemptions, entry.date) -> 0
                 else -> HealthInsurances.burdenRateOn(insurance, patient.birthDate, entry.date)

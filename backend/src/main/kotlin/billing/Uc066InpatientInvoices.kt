@@ -119,7 +119,12 @@ object InpatientInvoices {
         val burden = InpatientBurdens.of(PatientTable.get(stay.patientId), calendar)
         requireBillable(calendar, stay, burden)
         MonthlyBurdenAmountTable.list { MonthlyBurdenAmountTable.costCalendarId eq calendarId }.forEach { MonthlyBurdenAmountTable.remove(it.id) }
-        MonthlyBurdenAmountTable.addAll(burden.charges.map { MonthlyBurdenAmount(0, calendarId, it.insuranceCombinationId, it.points, it.insuranceAmount, it.mealAmount, it.privateAmount) })
+        MonthlyBurdenAmountTable.addAll(
+            burden.charges.groupBy { it.insuranceCombinationId }.map { (id, all) ->
+                fun sum(amount: (InpatientCharge) -> BigDecimal) = all.fold(BigDecimal.ZERO) { total, it -> total + amount(it) }
+                MonthlyBurdenAmount(0, calendarId, id, all.sumOf { it.points }, sum { it.insuranceAmount }, sum { it.mealAmount }, sum { it.privateAmount })
+            },
+        )
         return InvoiceTable.add(
             Invoice(
                 0, stay.patientId, null, calendarId, AppClock.today(), burden.points, burden.insuranceAmount, burden.mealAmount, burden.privateAmount, BigDecimal.ZERO,

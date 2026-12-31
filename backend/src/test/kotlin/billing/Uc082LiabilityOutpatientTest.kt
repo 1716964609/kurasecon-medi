@@ -173,4 +173,18 @@ class Uc082LiabilityOutpatientTest : HenryTest() {
         val view = add(visit(), fee("R02"))
         assertTrue(with(scene) { view.messages("赤") }.any { "計算基準が登録されていない" in it })
     }
+
+    @Test
+    fun `BR-328 累計は、受診ごとの額を合わせ、事故でない分を含めない`(): Unit = with(LiabilityScene(this)) {
+        val session = visit()
+        add(session, fee("R02"))
+        fun total() = clerk.query("patientTrafficAccidents", "patientId" to patient, select = "calculatedTotal").rows.single().text("calculatedTotal")!!.toBigDecimal().toInt()
+        assertEquals(1716, total())
+        scene.act("addCalculationUnit", "sessionAccountingId" to id(session), "input" to mapOf("items" to listOf(mapOf("procedureCode" to "6")), "insuranceCombinationId" to clinic.combination(patient, "協会")))
+        assertEquals(1716, total())
+        val second = visit("2026-06-16T10:00:00+09:00")
+        add(second, fee("R02"))
+        assertEquals(1716 * 2, total())
+        assertContains(clinic().admin.refusedQuery("patientTrafficAccidents", "patientId" to patient, select = "calculatedTotal").reasons.single(), "見つかりません")
+    }
 }

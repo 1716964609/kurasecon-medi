@@ -373,10 +373,14 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         )
     }
 
+    private val liability by lazy { AccidentAccountings.liabilityOf(units().map { it.unit.insuranceCombinationId }) }
+
     /** DPC の点数に含まれる項目 */
     private fun dpcBundle(target: UnitWithItems, item: CalculationItem, masters: ItemMasters): CalculationItemBundledBy? {
         if (dpcState != DpcDayState.包括 || target.unit.categoryCode in setOf(Categories.NON_INSURED, Categories.MEAL) || item.commentMasterId != null) return null
         if (target.unit.costInvocationId != null && synced.values.any { it.invocation.id == target.unit.costInvocationId && it.key.id in sources.dischargeOrders && it.key.kind == CostInvocationSourceKind.オーダー }) return null
+        // 事故の分は、出来高で計算する（BR-329）
+        if (target.unit.insuranceCombinationId in liability) return null
         // 薬と器材は、一緒に行った行為と同じ扱いにする
         val procedure = masters.procedureOf(item) ?: target.items.firstNotNullOfOrNull(masters::procedureOf)
         val isBundled = if (procedure != null) DpcScope.isBundled(procedure) else DpcScope.isBundled(target.unit.categoryCode)

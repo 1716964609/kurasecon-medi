@@ -18,6 +18,7 @@ import com.sunlightjetrans.henrypoc.common.validate
 import com.sunlightjetrans.henrypoc.karte.DiseaseView
 import com.sunlightjetrans.henrypoc.karte.Diseases
 import com.sunlightjetrans.henrypoc.karte.Hospitalization
+import com.sunlightjetrans.henrypoc.karte.HospitalizationInsurance
 import com.sunlightjetrans.henrypoc.karte.HospitalizationStatus
 import com.sunlightjetrans.henrypoc.karte.HospitalizationTable
 import com.sunlightjetrans.henrypoc.karte.Hospitalizations
@@ -271,14 +272,28 @@ object DpcCodings {
         val isSameSeries = before != null && if (diseases == null) wasSameSeries else isSameDisease(before, diseases)
         val last = maxOf(stay.admittedOn!!, endOf(stay, isFinal))
         val own = datesBetween(stay.admittedOn, last)
-        val (dpcDates, careDates) = datesByWard(stay, own)
-        val first = dpcDates.minOrNull() ?: return null
+        val (inDpc, inCare) = datesByWard(stay, own)
+        val first = inDpc.minOrNull() ?: return null
+        // 自賠責で入院している日は、出来高で計算する（BR-329）。起算日は、病棟に入った日のまま変えない
+        val liability = liabilityDates(stay, own)
+        val (dpcDates, careDates) = (inDpc - liability) to (inCare - liability)
+        if (dpcDates.isEmpty()) return null
         val start = if (isSameSeries) before.periodStart else first
         val earlier = if (isSameSeries) stays.filter { it.dischargedOn != null && it.dischargedOn >= start } else emptyList()
         val earlierDates = earlier.flatMap { datesBetween(maxOf(it.admittedOn!!, start), it.dischargedOn!!) }.toSet()
         val numbers = (earlierDates + own.filter { isSameSeries || it >= start }).sorted().withIndex().associate { (index, date) -> date to index + 1 }
         return DpcDayCount(start, isSameSeries, earlier + stay, numbers, dpcDates - earlierDates, careDates - earlierDates)
     }
+
+    private fun liabilityDates(stay: Hospitalization, dates: List<LocalDate>): Set<LocalDate> {
+        val rows = Hospitalizations.insurancesOf(listOf(stay.id))[stay.id].orEmpty()
+        val liability = AccidentAccountings.liabilityOf(rows.map { it.insuranceCombinationId })
+        return if (liability.isEmpty()) emptySet() else dates.filter { date -> with(Hospitalizations) { rows.currentOn(date) }?.insuranceCombinationId in liability }.toSet()
+    }
+
+    /** 包括の点数を請求する保険。その月の最後の日のもの。自賠責は出来高なので、その前の保険にする（BR-329） */
+    fun insuranceFor(rows: List<HospitalizationInsurance>, liability: Set<Long>, date: LocalDate): Long? =
+        with(Hospitalizations) { rows.filter { it.insuranceCombinationId !in liability }.currentOn(date) }?.insuranceCombinationId
 
     private fun datesBetween(from: LocalDate, to: LocalDate): List<LocalDate> = generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.toList()
 

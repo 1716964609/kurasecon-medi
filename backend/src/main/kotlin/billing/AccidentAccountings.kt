@@ -1,6 +1,7 @@
 package com.sunlightjetrans.henrypoc.billing
 
 import com.sunlightjetrans.henrypoc.common.JobHandler
+import com.sunlightjetrans.henrypoc.karte.HospitalizationTable
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
 import com.sunlightjetrans.henrypoc.karte.PatientTrafficAccidentTable
 import com.sunlightjetrans.henrypoc.karte.TrafficAccidents
@@ -21,6 +22,10 @@ object AccidentAccountings {
         return combinations.mapNotNull { combination -> routes[combination.patientTrafficAccidentId!!]?.let { combination.id to it.insuranceCombinationId } }.toMap()
     }
 
+    /** 自賠責の基準で計算する組合せ。医療保険と労災を含むものは入らない */
+    fun liabilityOf(combinationIds: Collection<Long>): Set<Long> =
+        InsuranceCombinationTable.listByIds(combinationIds.toSet()).values.filter { AccidentSystem.of(it) == AccidentSystem.自賠責 }.map { it.id }.toSet()
+
     /**
      * 事故の分がある会計を、その日の支払方法の組合せに移して計算し直す。
      * 一括精算した会計と、ロックしたカレンダーは変えない。先に、職員が外す
@@ -40,6 +45,8 @@ object AccidentAccountings {
                 own.flatMap { dates[it.id].orEmpty() }.filter { it.count > 0 }.map { it.serviceDate }.distinct().sorted().forEach { date -> day(date) { followPaymentRoute() } }
             }
         }
+        // 自賠責だけの日は包括にしないので、DPC の日数が変わることがある（BR-329）
+        HospitalizationTable.listByIds(calendars.values.map { it.hospitalizationId }.toSet()).values.sortedBy { it.id }.forEach(DpcCodings::review)
     }
 }
 

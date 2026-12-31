@@ -4,6 +4,7 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.actor
 import com.sunlightjetrans.henrypoc.common.reject
+import java.math.BigDecimal
 import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -31,6 +32,7 @@ data class PaymentRouteView(
 @GraphQLDescription("患者の交通事故と、それにひも付くもの")
 data class TrafficAccidentView(
     val accident: PatientTrafficAccident,
+    @GraphQLDescription("自院がこれまでに計算した診療費の合計。支払方法を問わず、文書料は含まない。ほかの医療機関の分と休業損害などは分からないので、限度額の残りは示さない（BR-328、C-042）。事故を直す操作の戻り値では空") val calculatedTotal: BigDecimal?,
     val insurers: List<AccidentInsurerView>,
     @GraphQLDescription("支払方法の期間。古い順（BR-316）") val routes: List<PaymentRouteView>,
     @GraphQLDescription("診療の情報を渡すことへの同意。古い順（BR-319）") val consents: List<DisclosureConsentView>,
@@ -54,7 +56,7 @@ object TrafficAccidents {
 
     fun isAtWork(relation: PatientTrafficAccidentWorkRelation) = relation == PatientTrafficAccidentWorkRelation.仕事中 || relation == PatientTrafficAccidentWorkRelation.通勤中
 
-    fun view(accidents: List<PatientTrafficAccident>): List<TrafficAccidentView> {
+    fun view(accidents: List<PatientTrafficAccident>, totals: Map<Long, BigDecimal> = emptyMap()): List<TrafficAccidentView> {
         val ids = accidents.map { it.id }
         val routes = routesOf(ids)
         val insurers = insurersOf(ids)
@@ -66,7 +68,7 @@ object TrafficAccidents {
         return accidents.map { accident ->
             val own = routes[accident.id].orEmpty()
             TrafficAccidentView(
-                accident, insurers.filter { it.accidentInsurer.patientTrafficAccidentId == accident.id },
+                accident, totals[accident.id], insurers.filter { it.accidentInsurer.patientTrafficAccidentId == accident.id },
                 own.map { PaymentRouteView(it, combinations.getValue(it.insuranceCombinationId).name, it.trafficAccidentInsurerId?.let(names::getValue), it.explainedBy?.let(staff::getValue)?.name) },
                 consents.filter { it.patientTrafficAccidentId == accident.id }.map { DisclosureConsentView(it, AccidentConsents.documentsOf(it), names.getValue(it.trafficAccidentInsurerId), staff.getValue(it.explainedBy).name) },
                 contacts.filter { it.patientTrafficAccidentId == accident.id }.map { InsurerContactView(it, it.trafficAccidentInsurerId?.let(names::getValue), staff.getValue(it.staffId).name) },

@@ -1806,7 +1806,9 @@ type InpatientBilling {
 
 "入院 1 か月の、保険組合せごとの費用と自己負担額"
 type InpatientCharge {
-  "医療保険の負担割合（割）。医療保険がなければ 10、労災は 0"
+  "事故の組合せのとき、A～D と払う人（UC-082）。自賠責の食事は D に入れ、mealCost と mealAmount は 0 にする。月の途中で支払方法が変わると、組合せが同じでも分けて返す"
+  accident: AccidentCharge
+  "医療保険の負担割合（割）。医療保険がなければ 10、労災と、保険会社が払う自賠責は 0"
   burdenRate: Int!
   "DPC の包括の点数と、退院月の調整"
   dpcPoints: Int!
@@ -6481,6 +6483,8 @@ type TrafficAccidentRow {
 "患者の交通事故と、それにひも付くもの"
 type TrafficAccidentView {
   accident: PatientTrafficAccident!
+  "自院がこれまでに計算した診療費の合計。支払方法を問わず、文書料は含まない。ほかの医療機関の分と休業損害などは分からないので、限度額の残りは示さない（BR-328、C-042）。事故を直す操作の戻り値では空"
+  calculatedTotal: Decimal
   "診療の情報を渡すことへの同意。古い順（BR-319）"
   consents: [DisclosureConsentView!]!
   "保険会社との連絡。新しい順"

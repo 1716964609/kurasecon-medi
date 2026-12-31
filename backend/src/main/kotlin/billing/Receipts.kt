@@ -75,10 +75,11 @@ object ReceiptLedger {
         val stays = HospitalizationTable.list { HospitalizationTable.id inList calendars.map { it.hospitalizationId } }.filter { patientId == null || it.patientId == patientId }.associateBy { it.id }
         val points = DpcCodings.pointsIn(stays.keys, month.toString()).filterValues { it != 0 }
         val insurances = Hospitalizations.insurancesOf(points.keys)
+        val liability = AccidentAccountings.liabilityOf(insurances.values.flatten().map { it.insuranceCombinationId })
         return points.mapNotNull { (id, amount) ->
             val stay = stays.getValue(id)
             val date = listOfNotNull(stay.dischargedOn, month.atEndOfMonth()).min()
-            with(Hospitalizations) { insurances[id].orEmpty().currentOn(date) }?.let { LedgerDay(stay.patientId, it.insuranceCombinationId, ReceiptScope.入院, date, amount.toLong(), false) }
+            DpcCodings.insuranceFor(insurances[id].orEmpty(), liability, date)?.let { LedgerDay(stay.patientId, it, ReceiptScope.入院, date, amount.toLong(), false) }
         }
     }
 }

@@ -16,6 +16,7 @@ import com.sunlightjetrans.henrypoc.billing.ClaimScene
 import com.sunlightjetrans.henrypoc.billing.DPC
 import com.sunlightjetrans.henrypoc.billing.DpcScene
 import com.sunlightjetrans.henrypoc.billing.InpatientScene
+import com.sunlightjetrans.henrypoc.billing.LiabilityScene
 import com.sunlightjetrans.henrypoc.billing.NOTICE
 import com.sunlightjetrans.henrypoc.billing.NoticeScene
 import com.sunlightjetrans.henrypoc.billing.OutpatientScene
@@ -1089,6 +1090,20 @@ class QueryCountTest : HenryTest() {
         val before = billings.run()
         lines(start((1..3).map { finished() })).assertConstant(few)
         billings.assertConstant(before)
+    }
+
+    @Test
+    fun `NFR-005 UC-082 事故の会計、コストカレンダー、累計`(): Unit = with(LiabilityScene(this)) {
+        at("2026-06-20T10:00")
+        val session = visit()
+        add(session, fee("R02"))
+        val accounting = clerk.reading("sessionAccounting", "sessionId" to session, select = "charges { insuranceName accident { payer amounts { total } } } units { items { item { statementColumn } } }")
+        val totals = clerk.reading("patientTrafficAccidents", "patientId" to patient, select = "calculatedTotal accident { id }")
+        assertConstant(accounting, totals) { count ->
+            add(session, fee("R03"))
+            add(session, mapOf("procedureCode" to "${count % 3 + 6}"))
+            add(visit("2026-06-${15 + count}T1$count:30:00+09:00"), fee("R02"))
+        }
     }
 
     @Test
