@@ -50,10 +50,8 @@ object InvoiceLists {
         val sessions = SessionTable.list { (SessionTable.scheduledAt greaterEq from.atJst()) and (SessionTable.scheduledAt less to.plusDays(1).atJst()) }
         val accountings = SessionAccountingTable.list { SessionAccountingTable.sessionId inList sessions.map { it.id } }.associateBy { it.sessionId }
         val ids = accountings.values.map { it.id }
-        val invoices = Invoices.view(InvoiceTable.list { (InvoiceTable.sessionAccountingId inList ids) and (InvoiceTable.status neq InvoiceStatus.取消済) }).associateBy { it.invoice.sessionAccountingId }
-        val red = AccountingProblemReportTable.list {
-            (AccountingProblemReportTable.sessionAccountingId inList ids) and (AccountingProblemReportTable.severity eq AccountingProblemReportSeverity.`赤（確定できない）`)
-        }.groupingBy { it.sessionAccountingId }.eachCount()
+        val invoices = invoicesOf(ids)
+        val red = redProblemsOf(ids)
         val patients = PatientTable.listByIds(sessions.map { it.patientId })
         // 診察が終わっていない受診は、会計があるもの（診察に戻したもの）だけを出す
         return sessions.filter { it.id in accountings || it.status == SessionStatus.会計待 || it.status == SessionStatus.会計済 }.map { session ->
@@ -63,7 +61,16 @@ object InvoiceLists {
         }.filter { states == null || it.state in states }.sortedWith(compareBy({ it.session.scheduledAt }, { it.session.id }))
     }
 
-    private fun stateOf(accounting: SessionAccounting?, invoice: InvoiceView?) = when {
+    /** 会計の番号ごとの、取り消していない請求 */
+    fun invoicesOf(accountingIds: List<Long>): Map<Long?, InvoiceView> =
+        Invoices.view(InvoiceTable.list { (InvoiceTable.sessionAccountingId inList accountingIds) and (InvoiceTable.status neq InvoiceStatus.取消済) }).associateBy { it.invoice.sessionAccountingId }
+
+    /** 会計の番号ごとの、赤い問題の数 */
+    fun redProblemsOf(accountingIds: List<Long>): Map<Long?, Int> = AccountingProblemReportTable.list {
+        (AccountingProblemReportTable.sessionAccountingId inList accountingIds) and (AccountingProblemReportTable.severity eq AccountingProblemReportSeverity.`赤（確定できない）`)
+    }.groupingBy { it.sessionAccountingId }.eachCount()
+
+    fun stateOf(accounting: SessionAccounting?, invoice: InvoiceView?) = when {
         accounting?.status == SessionAccountingStatus.要再確定 -> OutpatientBillingState.要再確定
         invoice == null || accounting?.status != SessionAccountingStatus.確定 -> OutpatientBillingState.未確定
         else -> when (InpatientPayments.stateOf(invoice)) {

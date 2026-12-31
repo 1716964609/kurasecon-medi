@@ -3861,6 +3861,30 @@ type PatientAccidentInsurance {
   patientId: Long!
 }
 
+"患者 1 人の外来会計の一覧の 1 行。1 回の受診に当たる"
+type PatientAccounting {
+  "まだ会計を開いていなければ空"
+  accounting: SessionAccounting
+  "まだ確定していなければ空"
+  invoice: InvoiceView
+  "保険診療、保険外、特別の料金の合計。sessionAccounting の patientAmount と同じ額。会計を開いていなければ空"
+  patientAmount: Decimal
+  "赤い問題の数。残っていれば確定できない"
+  redProblems: Int!
+  session: Session!
+  "診察が終わる前で、会計もなければ空。outpatientBillings と同じ状態"
+  state: OutpatientBillingState
+  "会計を開いていなければ空"
+  totalPoints: Int
+}
+
+type PatientAccountings {
+  "新しい順"
+  accountings: [PatientAccounting!]!
+  "続きがあるか。あれば、最後の受診の日時と番号を after に渡す"
+  hasMore: Boolean!
+}
+
 "氏名の横に出す注意。感染症は、周りの人に見えないように、あることだけを示す（BR-223）"
 type PatientAlerts {
   "今日有効なアレルギーの物質名"
@@ -4837,6 +4861,8 @@ type Query {
   pastOutpatientRecords(before: DateTime!, sessionId: Long!): [ClinicalDocument!]!
   "UC-014：患者画面の基本情報"
   patient(id: Long!): PatientView!
+  "UC-058 BR-282：患者 1 人の外来の受診と、その会計の状態、点数、患者の負担額、赤い問題の数、請求。受診の新しい順。limit は 100 件まで"
+  patientAccountings(after: SessionPositionInput, limit: Int, patientId: Long!): PatientAccountings!
   "UC-049 BR-127：リストバンドまたはベッドネームのバーコードから、その患者の認証画面を開く"
   patientByWristband(code: String!): WristbandView!
   "UC-075：患者のカレンダー。期間は 14 日まで（BR-225）。投与の記録は、administer、skipTask、cancelAdministration を使う（A6）"

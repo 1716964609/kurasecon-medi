@@ -19,6 +19,7 @@ import com.sunlightjetrans.henrypoc.karte.PatientTable
 import com.sunlightjetrans.henrypoc.karte.PublicSubsidyTable
 import java.time.LocalDate
 import java.time.Month
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
@@ -233,11 +234,14 @@ object OtcSimilars {
     /** 薬のコードで、その日の対象薬を探す。薬価の改定で番号が変わった薬も、同じコードなら同じ薬とする */
     fun targetsOn(codes: Collection<String>, date: LocalDate): Map<String, OtcSimilarMedicine> {
         if (date < STARTS_ON) return emptyMap()
+        return versionsOf(codes) { isValidOn(OtcSimilarMedicineTable.effectiveFrom, OtcSimilarMedicineTable.effectiveTo, date) }.toMap()
+    }
+
+    /** 期間の違う版も含めた、薬のコードと対象薬 */
+    fun versionsOf(codes: Collection<String>, condition: () -> Op<Boolean> = { Op.TRUE }): List<Pair<String, OtcSimilarMedicine>> {
         val wanted = codes.toSet()
         val codeOf = MedicineMasterTable.list { MedicineMasterTable.code inList wanted }.associate { it.id to it.code }
-        return OtcSimilarMedicineTable.list {
-            (OtcSimilarMedicineTable.medicineMasterId inList codeOf.keys) and isValidOn(OtcSimilarMedicineTable.effectiveFrom, OtcSimilarMedicineTable.effectiveTo, date)
-        }.associateBy { codeOf.getValue(it.medicineMasterId) }
+        return OtcSimilarMedicineTable.list { (OtcSimilarMedicineTable.medicineMasterId inList codeOf.keys) and condition() }.map { codeOf.getValue(it.medicineMasterId) to it }
     }
 
     /** [judgements] は、薬を保存した順に並べる */

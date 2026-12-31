@@ -957,6 +957,7 @@ class QueryCountTest : HenryTest() {
             clerk.reading("sessionPayments", "sessionId" to session, select = "pastUnpaid payments { methodName receiverName payment { amount } }"),
             clerk.reading("outpatientBillings", "from" to "2026-06-15", "to" to "2026-06-15", select = "patient { name } state redProblems invoice { amount }"),
             clerk.reading("patientInvoices", "patientId" to patient, select = "state invoice { amount } session { id } calendar { id }"),
+            clerk.reading("patientAccountings", "patientId" to patient, select = "accountings { session { id } state totalPoints patientAmount redProblems invoice { amount } } hasMore"),
             clerk.reading("pendingMachinePayments", select = "patient { name } invoice { amount } sentAmount"),
             clerk.reading("outpatientDocuments", "sessionId" to session, select = "statement { lines { section names } } prescriptions { doctorName lines } medicineInformation { $sheet } medicineNotebook { $sheet }"),
         ) {

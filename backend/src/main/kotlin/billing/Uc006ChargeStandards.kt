@@ -25,6 +25,7 @@ import com.sunlightjetrans.henrypoc.order.OtcSimilarMedicineTable
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
@@ -95,11 +96,13 @@ private fun longListedTimeline(codes: MedicineCodes) = Timeline(
 
 /** 薬のコードで、その日に有効な特別の料金を探す。薬価の改定で番号が変わった薬も、同じコードなら同じ薬とする */
 object SpecialChargeMedicines {
-    fun longListedOn(codes: Collection<String>, date: LocalDate): Map<String, LongListedMedicine> {
+    fun longListedOn(codes: Collection<String>, date: LocalDate): Map<String, LongListedMedicine> =
+        versionsOf(codes) { isValidOn(LongListedMedicineTable.effectiveFrom, LongListedMedicineTable.effectiveTo, date) }.toMap()
+
+    /** 期間の違う版も含めた、薬のコードと長期収載品 */
+    fun versionsOf(codes: Collection<String>, condition: () -> Op<Boolean> = { Op.TRUE }): List<Pair<String, LongListedMedicine>> {
         val medicines = medicineCodes(codes)
-        return LongListedMedicineTable.list {
-            (LongListedMedicineTable.medicineMasterId inList medicines.keys) and isValidOn(LongListedMedicineTable.effectiveFrom, LongListedMedicineTable.effectiveTo, date)
-        }.associateBy { medicines.getValue(it.medicineMasterId) }
+        return LongListedMedicineTable.list { (LongListedMedicineTable.medicineMasterId inList medicines.keys) and condition() }.map { medicines.getValue(it.medicineMasterId) to it }
     }
 
     private fun medicineCodes(codes: Collection<String>) = MedicineMasterTable.list { MedicineMasterTable.code inList codes.toSet() }.associate { it.id to it.code }

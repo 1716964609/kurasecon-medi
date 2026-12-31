@@ -1,6 +1,7 @@
 package com.sunlightjetrans.henrypoc.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.atJst
 import com.sunlightjetrans.henrypoc.common.institutionId
 import com.sunlightjetrans.henrypoc.common.isValidOn
@@ -13,6 +14,7 @@ import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombinations
 import com.sunlightjetrans.henrypoc.karte.MedicalInstitution
 import com.sunlightjetrans.henrypoc.karte.MedicalInstitutionTable
+import com.sunlightjetrans.henrypoc.karte.OtherInstitutionPayment
 import com.sunlightjetrans.henrypoc.karte.Patient
 import com.sunlightjetrans.henrypoc.karte.PatientCeilingAmountApplication
 import com.sunlightjetrans.henrypoc.karte.PatientHealthInsuranceTable
@@ -20,6 +22,7 @@ import com.sunlightjetrans.henrypoc.karte.PatientLimitRules
 import com.sunlightjetrans.henrypoc.karte.PatientPublicSubsidyTable
 import com.sunlightjetrans.henrypoc.karte.PatientSubsidies
 import com.sunlightjetrans.henrypoc.karte.PublicSubsidyTable
+import com.sunlightjetrans.henrypoc.karte.Session
 import com.sunlightjetrans.henrypoc.karte.SessionTable
 import com.sunlightjetrans.henrypoc.karte.SubsidyBurden
 import com.sunlightjetrans.henrypoc.karte.SubsidyVisit
@@ -32,7 +35,9 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.innerJoin
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
 data class SubsidyCharge(
@@ -75,74 +80,114 @@ object PatientBurdens {
         val collected = mutableMapOf<Long, BigDecimal>()
     }
 
+    private class Row(val at: OffsetDateTime, val accountingId: Long, val unit: CalculationUnit)
+
+    /** 計算の材料。期間の分をまとめて 1 回だけ読み、受診ごとの計算では読まない（NFR-005） */
+    private class Materials(val patient: Patient, from: LocalDate, until: OffsetDateTime) {
+        val rows = CalculationUnitTable.innerJoin(SessionAccountingTable, { sessionAccountingId }, { id }).innerJoin(SessionTable, { SessionAccountingTable.sessionId }, { id })
+            .selectAll().where { (SessionTable.patientId eq patient.id) and (SessionTable.scheduledAt greaterEq from.atJst()) and (SessionTable.scheduledAt lessEq until) }
+            .map { Row(it[SessionTable.scheduledAt], it[SessionAccountingTable.id], CalculationUnitTable.read(it)) }.filter { it.unit.categoryCode != Categories.NON_INSURED }
+        val combinations = InsuranceCombinationTable.listByIds(rows.map { it.unit.insuranceCombinationId })
+        val institution = MedicalInstitutionTable.get(institutionId())
+        val insurances = PatientHealthInsuranceTable.listByIds(combinations.values.mapNotNull { it.patientHealthInsuranceId })
+        val exemptions = PatientLimitRules.exemptionsOf(patient.id)
+        val applications = PatientLimitRules.ceilingsOf(patient.id)
+        private val limits = if (applications.isEmpty()) emptyList() else CopaymentLimitTable.list {
+            (CopaymentLimitTable.effectiveFrom lessEq until.toJstDate()) and (CopaymentLimitTable.effectiveTo.isNull() or (CopaymentLimitTable.effectiveTo greaterEq from))
+        }
+        private val links = InsuranceCombinationSubsidyTable.list { InsuranceCombinationSubsidyTable.insuranceCombinationId inList combinations.keys }
+        private val subsidyIds = links.groupBy({ it.insuranceCombinationId }, { it.patientPublicSubsidyId })
+
+        /** 適用の順 */
+        val subsidies: List<UsedSubsidy>
+
+        init {
+            val held = InsuranceCombinations.inOrder(PatientPublicSubsidyTable.listByIds(links.map { it.patientPublicSubsidyId }).values.toList())
+            val names = PublicSubsidyTable.listByIds(held.map { it.publicSubsidyId })
+            subsidies = held.map { UsedSubsidy(it.id, names.getValue(it.publicSubsidyId).name, SubsidyBurden.of(it, isInpatient = false), PatientSubsidies.paymentsElsewhere(it.id)) }
+        }
+
+        fun limitsOn(date: LocalDate) = limits.filter { date in Period(it.effectiveFrom, it.effectiveTo) }
+        fun uses(combination: InsuranceCombination, subsidyId: Long) = subsidyId in subsidyIds[combination.id].orEmpty()
+    }
+
+    private class UsedSubsidy(val id: Long, val name: String, val burden: SubsidyBurden, val elsewhere: List<OtherInstitutionPayment>)
+
     fun of(patient: Patient, accountingId: Long): List<InsuranceCharge> {
-        val entries = calculate(patient, SessionTable.get(SessionAccountingTable.get(accountingId).sessionId).scheduledAt)
-        return entries.filter { it.accountingId == accountingId }.map {
-            InsuranceCharge(it.combination.id, it.combination.name, it.points, it.cost, it.rate, it.isLimited, it.subsidies, it.counter)
+        val session = SessionTable.get(SessionAccountingTable.get(accountingId).sessionId)
+        return of(patient, mapOf(accountingId to session)).getValue(accountingId)
+    }
+
+    /** 会計の番号ごとの負担額。どの会計も、その月の初めからその受診までで計算する */
+    fun of(patient: Patient, sessions: Map<Long, Session>): Map<Long, List<InsuranceCharge>> {
+        if (sessions.isEmpty()) return emptyMap()
+        val times = sessions.values.map { it.scheduledAt }
+        val materials = Materials(patient, times.minBy { it.toInstant() }.toJstDate().withDayOfMonth(1), times.maxBy { it.toInstant() })
+        return sessions.mapValues { (accountingId, session) ->
+            calculate(materials, session.scheduledAt).filter { it.accountingId == accountingId }.map {
+                InsuranceCharge(it.combination.id, it.combination.name, it.points, it.cost, it.rate, it.isLimited, it.subsidies, it.counter)
+            }
         }
     }
 
-    private fun calculate(patient: Patient, until: OffsetDateTime): List<Entry> {
-        val entries = entriesUntil(patient.id, until)
-        applyInsurance(patient, entries)
-        applyLimits(patient, entries)
+    private fun calculate(patient: Patient, month: YearMonth): List<Entry> {
+        val until = month.plusMonths(1).atDay(1).atJst().minusNanos(1000)
+        return calculate(Materials(patient, month.atDay(1), until), until)
+    }
+
+    private fun calculate(materials: Materials, until: OffsetDateTime): List<Entry> {
+        val entries = entriesUntil(materials, until)
+        applyInsurance(materials, entries)
+        applyLimits(materials, entries)
         entries.forEach {
             it.insured = it.burden
             it.counter = Calculators.roundToTen(it.burden)
         }
-        applySubsidies(entries)
+        applySubsidies(materials, entries)
         return entries
     }
 
     /** その月の外来の、受診と保険組合せごとの負担額（UC-069） */
     fun monthly(patient: Patient, month: YearMonth): List<ReceiptBurden> =
-        calculate(patient, month.plusMonths(1).atDay(1).atJst().minusNanos(1000)).map { ReceiptBurden(it.combination.id, it.date, it.insured, it.isLimited, it.collected) }
+        calculate(patient, month).map { ReceiptBurden(it.combination.id, it.date, it.insured, it.isLimited, it.collected) }
 
     /** その月の外来で、公費ごとに受け取った額。入院と同じ上限を使う公費（BR-040、入外通算）の計算に使う */
     fun collectedIn(patient: Patient, month: YearMonth): Map<Long, List<Pair<LocalDate, BigDecimal>>> =
-        calculate(patient, month.plusMonths(1).atDay(1).atJst().minusNanos(1000)).flatMap { entry -> entry.collected.map { (id, amount) -> id to (entry.date to amount) } }.groupBy({ it.first }, { it.second })
+        calculate(patient, month).flatMap { entry -> entry.collected.map { (id, amount) -> id to (entry.date to amount) } }.groupBy({ it.first }, { it.second })
 
     /** その月の、この日時までの会計。古い順 */
-    private fun entriesUntil(patientId: Long, until: OffsetDateTime): List<Entry> {
-        val rows = CalculationUnitTable.innerJoin(SessionAccountingTable, { sessionAccountingId }, { id }).innerJoin(SessionTable, { SessionAccountingTable.sessionId }, { id })
-            .selectAll().where {
-                (SessionTable.patientId eq patientId) and (SessionTable.scheduledAt greaterEq until.toJstDate().withDayOfMonth(1).atJst()) and (SessionTable.scheduledAt lessEq until)
-            }.map { Triple(it[SessionTable.scheduledAt], CalculationUnitTable.read(it), it[SessionAccountingTable.id]) }
-        val combinations = InsuranceCombinationTable.listByIds(rows.map { it.second.insuranceCombinationId })
-        val institution = MedicalInstitutionTable.get(institutionId())
-        return rows.filter { it.second.categoryCode != Categories.NON_INSURED }.groupBy { Triple(it.first.toInstant(), it.third, it.second.insuranceCombinationId) }
-            .map { (key, units) ->
-                Entry(key.second, units.first().first, combinations.getValue(key.third), units.sumOf { it.second.points * it.second.times }, units.any { it.second.categoryCode == PastCalculations.FIRST_VISIT }, institution)
+    private fun entriesUntil(materials: Materials, until: OffsetDateTime): List<Entry> {
+        val from = until.toJstDate().withDayOfMonth(1).atJst()
+        return materials.rows.filter { it.at >= from && it.at <= until }.groupBy { it.accountingId to it.unit.insuranceCombinationId }
+            .map { (key, rows) ->
+                Entry(key.first, rows.first().at, materials.combinations.getValue(key.second), rows.sumOf { it.unit.points * it.unit.times }, rows.any { it.unit.categoryCode == PastCalculations.FIRST_VISIT }, materials.institution)
             }.sortedWith(compareBy({ it.at.toInstant() }, { it.accountingId }, { it.combination.id }))
     }
 
-    private fun applyInsurance(patient: Patient, entries: List<Entry>) {
-        val insurances = PatientHealthInsuranceTable.listByIds(entries.mapNotNull { it.combination.patientHealthInsuranceId })
-        val exemptions = PatientLimitRules.exemptionsOf(patient.id)
+    private fun applyInsurance(materials: Materials, entries: List<Entry>) {
         for (entry in entries) {
-            val insurance = entry.combination.patientHealthInsuranceId?.let(insurances::getValue)
+            val insurance = entry.combination.patientHealthInsuranceId?.let(materials.insurances::getValue)
             entry.rate = when {
                 entry.combination.patientAccidentInsuranceId != null -> 0
                 insurance == null -> 10
-                PatientLimitRules.isBurdenZeroOn(exemptions, entry.date) -> 0
-                else -> HealthInsurances.burdenRateOn(insurance, patient.birthDate, entry.date)
+                PatientLimitRules.isBurdenZeroOn(materials.exemptions, entry.date) -> 0
+                else -> HealthInsurances.burdenRateOn(insurance, materials.patient.birthDate, entry.date)
             }
             entry.burden = entry.cost * BigDecimal(entry.rate).movePointLeft(1)
         }
     }
 
     /** 限度額適用認定があるとき、同じ月の外来の負担を上限までにする */
-    private fun applyLimits(patient: Patient, entries: List<Entry>) {
-        val applications = PatientLimitRules.ceilingsOf(patient.id)
-        if (applications.isEmpty()) return
+    private fun applyLimits(materials: Materials, entries: List<Entry>) {
+        if (materials.applications.isEmpty()) return
         val insured = entries.filter { it.combination.patientHealthInsuranceId != null }
         val date = insured.lastOrNull()?.date ?: return
-        val limits = CopaymentLimitTable.list { isValidOn(CopaymentLimitTable.effectiveFrom, CopaymentLimitTable.effectiveTo, date) }
+        val limits = materials.limitsOn(date)
         var cost = BigDecimal.ZERO
         var paid = BigDecimal.ZERO
         for (entry in insured) {
             cost += entry.cost
-            limitOf(patient, applications, limits, entry.date)?.let { (limit, isMultiple) ->
+            limitOf(materials.patient, materials.applications, limits, entry.date)?.let { (limit, isMultiple) ->
                 val most = limit.outpatientAmount ?: Calculators.highCostLimit(limit, cost, isMultiple)
                 val left = (most - paid).max(BigDecimal.ZERO)
                 if (entry.burden > left) {
@@ -173,20 +218,14 @@ object PatientBurdens {
     }
 
     /** 公費を適用の順に使う。後の公費には、端数を請求用に処理した額を渡す */
-    private fun applySubsidies(entries: List<Entry>) {
-        val links = InsuranceCombinationSubsidyTable.list { InsuranceCombinationSubsidyTable.insuranceCombinationId inList entries.map { it.combination.id }.toSet() }
-        if (links.isEmpty()) return
-        val idsOf = links.groupBy({ it.insuranceCombinationId }, { it.patientPublicSubsidyId })
-        val subsidies = InsuranceCombinations.inOrder(PatientPublicSubsidyTable.listByIds(links.map { it.patientPublicSubsidyId }).values.toList())
-        val names = PublicSubsidyTable.listByIds(subsidies.map { it.publicSubsidyId })
-        for (subsidy in subsidies) {
-            val burden = SubsidyBurden.of(subsidy, isInpatient = false)
-            val name = names.getValue(subsidy.publicSubsidyId).name
-            val (used, unused) = entries.filter { subsidy.id in idsOf[it.combination.id].orEmpty() }.partition { burden.hasBenefit(visitOf(it), it.rate) }
+    private fun applySubsidies(materials: Materials, entries: List<Entry>) {
+        val lastDate = entries.lastOrNull()?.date ?: return
+        for (subsidy in materials.subsidies) {
+            val name = subsidy.name
+            val (used, unused) = entries.filter { materials.uses(it.combination, subsidy.id) }.partition { subsidy.burden.hasBenefit(visitOf(it), it.rate) }
             unused.forEach { it.subsidies += SubsidyCharge(name, false, it.counter) }
-            val lastDate = entries.last().date
-            val elsewhere = PatientSubsidies.paymentsElsewhere(subsidy.id).filter { it.paidOn <= lastDate }.map { it.paidOn to it.amount }
-            used.zip(burden.calculate(used.map(::visitOf), elsewhere)).forEach { (entry, amount) ->
+            val elsewhere = subsidy.elsewhere.filter { it.paidOn <= lastDate }.map { it.paidOn to it.amount }
+            used.zip(subsidy.burden.calculate(used.map(::visitOf), elsewhere)).forEach { (entry, amount) ->
                 entry.burden = amount.claim
                 entry.counter = amount.counter
                 entry.subsidies += SubsidyCharge(name, true, amount.counter)

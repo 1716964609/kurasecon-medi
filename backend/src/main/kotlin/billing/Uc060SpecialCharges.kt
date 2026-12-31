@@ -3,6 +3,7 @@ package com.sunlightjetrans.henrypoc.billing
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.karte.PatientTable
 import com.sunlightjetrans.henrypoc.order.MedicineMaster
@@ -12,6 +13,7 @@ import com.sunlightjetrans.henrypoc.order.OrderScope
 import com.sunlightjetrans.henrypoc.order.OrderTable
 import com.sunlightjetrans.henrypoc.order.OrderViews
 import com.sunlightjetrans.henrypoc.order.OtcSimilarJudgementResult
+import com.sunlightjetrans.henrypoc.order.OtcSimilarMedicine
 import com.sunlightjetrans.henrypoc.order.OtcSimilars
 import com.sunlightjetrans.henrypoc.order.RpItemView
 import java.math.BigDecimal
@@ -41,20 +43,39 @@ class SpecialPrices private constructor(private val prices: Map<Pair<Calculation
         else -> null
     }?.takeIf { (it to code) in prices }
 
+    /** 日付の違う会計をまとめて計算するときの価格。マスターを、日付ごとに読まない（NFR-005） */
+    class History(items: Collection<CalculationItem>, private val medicines: Map<Long, MedicineMaster>) {
+        private val codes = codesOf(items, medicines)
+        private val otcSimilars = if (codes.isEmpty()) emptyList() else OtcSimilars.versionsOf(codes)
+        private val longListed = if (codes.isEmpty()) emptyList() else SpecialChargeMedicines.versionsOf(codes)
+
+        fun on(date: LocalDate) = SpecialPrices(
+            pricesOf(
+                otcSimilars.filter { (_, it) -> date >= OtcSimilars.STARTS_ON && date in Period(it.effectiveFrom, it.effectiveTo) }.toMap(),
+                longListed.filter { (_, it) -> date in Period(it.effectiveFrom, it.effectiveTo) }.toMap(),
+            ),
+        ) { medicines.getValue(it).code }
+    }
+
     companion object {
         val NONE = SpecialPrices(emptyMap()) { "" }
 
+        private fun codesOf(items: Collection<CalculationItem>, medicines: Map<Long, MedicineMaster>) =
+            items.filter { it.specialCharge != null }.mapNotNull { it.medicineMasterId }.map { medicines.getValue(it).code }.toSet()
+
         /** 保存した項目のうち、特別の料金がかかるものの価格 */
         fun of(items: Collection<CalculationItem>, medicines: Map<Long, MedicineMaster>, date: LocalDate): SpecialPrices {
-            val codes = items.filter { it.specialCharge != null }.mapNotNull { it.medicineMasterId }.map { medicines.getValue(it).code }.toSet()
+            val codes = codesOf(items, medicines)
             return if (codes.isEmpty()) NONE else SpecialPrices(pricesOn(codes, date)) { medicines.getValue(it).code }
         }
 
         fun on(codes: Set<String>, date: LocalDate): SpecialPrices = SpecialPrices(pricesOn(codes, date)) { "" }
 
-        private fun pricesOn(codes: Set<String>, date: LocalDate) =
-            OtcSimilars.targetsOn(codes, date).map { (code, it) -> (CalculationItemSpecialCharge.一部保険外療養 to code) to Price(it.quarterPrice, it.insuredPrice) }.toMap() +
-                SpecialChargeMedicines.longListedOn(codes, date).map { (code, it) -> (CalculationItemSpecialCharge.長期収載品 to code) to Price(it.halfDifference, it.insuredPrice) }
+        private fun pricesOn(codes: Set<String>, date: LocalDate) = pricesOf(OtcSimilars.targetsOn(codes, date), SpecialChargeMedicines.longListedOn(codes, date))
+
+        private fun pricesOf(otcSimilars: Map<String, OtcSimilarMedicine>, longListed: Map<String, LongListedMedicine>) =
+            otcSimilars.map { (code, it) -> (CalculationItemSpecialCharge.一部保険外療養 to code) to Price(it.quarterPrice, it.insuredPrice) }.toMap() +
+                longListed.map { (code, it) -> (CalculationItemSpecialCharge.長期収載品 to code) to Price(it.halfDifference, it.insuredPrice) }
     }
 }
 
@@ -70,8 +91,7 @@ data class SpecialChargeView(
 
 object OutpatientSpecialCharges {
     /** 処方ごと、種類ごとに合計してから端数処理する（A2、C-029）。包括されて点数にならない薬では徴収しない（A3） */
-    fun of(units: List<UnitWithItems>, masters: ItemMasters, date: LocalDate): List<SpecialChargeView> {
-        val prices = SpecialPrices.of(units.flatMap { it.items }, masters.medicines, date)
+    fun of(units: List<UnitWithItems>, masters: ItemMasters, date: LocalDate, prices: SpecialPrices = SpecialPrices.of(units.flatMap { it.items }, masters.medicines, date)): List<SpecialChargeView> {
         val calculator = PointCalculator(masters, emptyMap())
         val lines = units.flatMap { target -> target.items.filter { calculator.isCounted(target.unit, it) }.mapNotNull { item -> prices.of(item)?.let { Triple(target.unit, item, it) } } }
         return lines.groupBy { (unit, item) -> unit.costInvocationId to PartialUninsuredChargeKind.valueOf(item.specialCharge!!.name) }.map { (key, all) ->

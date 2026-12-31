@@ -27,21 +27,26 @@ data class PatientSessions(
     @GraphQLDescription("続きがあるか。あれば、最後の受付の日時と番号を after に渡す") val hasMore: Boolean,
 )
 
-private object SessionHistory {
+object SessionHistory {
     private const val MAX_LIMIT = 100
 
-    fun of(patientId: Long, after: SessionPositionInput?, limit: Int): PatientSessions {
+    /** 新しい順の受付と、続きがあるか */
+    fun page(patientId: Long, after: SessionPositionInput?, limit: Int): Pair<List<Session>, Boolean> {
         val size = limit.coerceIn(1, MAX_LIMIT)
         // 続きがあるかを知るために、1 件多く読む
         val found = SessionTable.newest(SessionTable.scheduledAt, size + 1) {
             val mine = SessionTable.patientId eq patientId
             if (after == null) mine else mine and ((SessionTable.scheduledAt less after.scheduledAt) or ((SessionTable.scheduledAt eq after.scheduledAt) and (SessionTable.id less after.id)))
         }
-        val shown = found.take(size)
+        return found.take(size) to (found.size > size)
+    }
+
+    fun of(patientId: Long, after: SessionPositionInput?, limit: Int): PatientSessions {
+        val (shown, hasMore) = page(patientId, after, limit)
         val purposes = VisitPurposeTable.listByIds(shown.map { it.visitPurposeId })
         val doctors = StaffTable.listByIds(shown.map { it.doctorId })
         val recorded = recordedAmong(shown.map { it.id })
-        return PatientSessions(shown.map { PatientSession(it, purposes.getValue(it.visitPurposeId), doctors.getValue(it.doctorId), it.id in recorded) }, found.size > size)
+        return PatientSessions(shown.map { PatientSession(it, purposes.getValue(it.visitPurposeId), doctors.getValue(it.doctorId), it.id in recorded) }, hasMore)
     }
 
     /** 外来診療録がある受付。本文は読まない */

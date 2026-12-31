@@ -88,6 +88,27 @@ data class SessionAccountingView(
     @GraphQLDescription("確定して作った請求。まだなければ空（UC-059）") val invoice: InvoiceView?,
 )
 
+/** 一つの外来会計の、点数と患者の負担額 */
+class OutpatientAmounts private constructor(val charges: List<InsuranceCharge>, val privateAmount: BigDecimal, val specialCharges: List<SpecialChargeView>) {
+    val totalPoints = charges.sumOf { it.points }
+    val insuranceAmount: BigDecimal = charges.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount }
+    val patientAmount: BigDecimal = specialCharges.fold(insuranceAmount + privateAmount) { sum, it -> sum + it.total }
+
+    companion object {
+        /** 会計の番号ごとの金額。[units] と [masters] は、すべての会計の分をまとめて渡す */
+        fun of(patient: Patient, sessions: Map<Long, Session>, units: List<UnitWithItems>, masters: ItemMasters): Map<Long, OutpatientAmounts> {
+            val charges = PatientBurdens.of(patient, sessions)
+            val prices = SpecialPrices.History(units.flatMap { it.items }, masters.medicines)
+            val unitsOf = units.groupBy { it.unit.sessionAccountingId }
+            return sessions.mapValues { (id, session) ->
+                val mine = unitsOf[id].orEmpty()
+                val date = session.scheduledAt.toJstDate()
+                OutpatientAmounts(charges.getValue(id), Invoices.privateAmountOf(mine, masters), OutpatientSpecialCharges.of(mine, masters, date, prices.on(date)))
+            }
+        }
+    }
+}
+
 object OutpatientAccountingViews {
     fun of(accounting: SessionAccounting): SessionAccountingView {
         val session = SessionTable.get(accounting.sessionId)
@@ -98,11 +119,8 @@ object OutpatientAccountingViews {
         val insurances = InsuranceCombinationTable.listByIds(units.map { it.unit.insuranceCombinationId })
         val pending = PendingOrders.of(session)
         val problems = AccountingProblemReportTable.list { AccountingProblemReportTable.sessionAccountingId eq accounting.id }.sortedWith(compareBy({ it.isDismissed }, { it.severity }, { it.id }))
-        val charges = PatientBurdens.of(patient, accounting.id)
-        val private = Invoices.privateAmountOf(units, masters)
+        val amounts = OutpatientAmounts.of(patient, mapOf(accounting.id to session), units, masters).getValue(accounting.id)
         val invoice = Invoices.ofAccounting(accounting.id)?.let { Invoices.view(listOf(it)).single() }
-        val insured = charges.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount }
-        val specials = OutpatientSpecialCharges.of(units, masters, session.scheduledAt.toJstDate())
         return SessionAccountingView(
             accounting, session, patient,
             units.map { target ->
@@ -112,8 +130,8 @@ object OutpatientAccountingViews {
                     target.unit.points * target.unit.times, target.unit.costInvocationId?.let(pending.sources::get), target.isCommentOnly,
                 )
             },
-            pending.unimported, pending.conflicts, problems, charges, charges.sumOf { it.points }, insured, private,
-            specials, specials.fold(insured + private) { sum, it -> sum + it.total },
+            pending.unimported, pending.conflicts, problems, amounts.charges, amounts.totalPoints, amounts.insuranceAmount, amounts.privateAmount,
+            amounts.specialCharges, amounts.patientAmount,
             session.countsAsVisitDay && units.any { !it.isCommentOnly },
             pending.isEmpty && problems.none { it.severity == AccountingProblemReportSeverity.`赤（確定できない）` }, invoice,
         )
