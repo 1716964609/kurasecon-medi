@@ -4,8 +4,10 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.kurasecon.medi.common.Period
+import com.sunlightjetrans.kurasecon.medi.common.Topic
 import com.sunlightjetrans.kurasecon.medi.common.actor
 import com.sunlightjetrans.kurasecon.medi.common.contains
+import com.sunlightjetrans.kurasecon.medi.common.enqueue
 import com.sunlightjetrans.kurasecon.medi.common.reject
 import com.sunlightjetrans.kurasecon.medi.common.validate
 import java.time.LocalDate
@@ -129,6 +131,7 @@ object Diseases {
     /** 破棄して病名がなくなったら false */
     fun decide(id: Long, isApproved: Boolean, previous: String?): Boolean {
         val disease = PatientDiseaseTable.lock(id)
+        enqueue(Topic.傷病名の変更, disease.patientId)
         if (isApproved) {
             PatientDiseaseTable.save(disease.copy(status = PatientDiseaseStatus.承認済))
             return true
@@ -148,6 +151,7 @@ object Diseases {
     private fun snapshot(disease: PatientDisease) = json.writeValueAsString(Snapshot(disease, modifiersOf(disease.id)))
 
     private fun confirm(disease: PatientDisease, doctorId: Long?, previous: String?) {
+        enqueue(Topic.傷病名の変更, disease.patientId)
         if (actor().isDoctor) {
             Confirmations.openOfDisease(disease.id)?.let { Confirmations.close(it, ConfirmationRequestStatus.承認済) }
             return

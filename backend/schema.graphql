@@ -3731,6 +3731,8 @@ type Mutation {
   printLabels(date: Date, kind: BarcodeLabelKind!, patientId: Long!, taskIds: [Long!]): [LabelSheet!]!
   "UC-027 A2：過去の診療録を、今日の診療録の後ろに複製する"
   quoteRecord(clinicalDocumentId: Long!, sessionId: Long!): ClinicalDocument!
+  "UC-091 A2：自分の職種では答えられない入院の手がかりを、別の職種に振り分け直す"
+  reassignCalculationHint(id: Long!, responsibleRole: ResponsibleRole!): CalculationHintView!
   "UC-055：遅れて入った記録を反映するために、ある月の結果を計算し直す"
   recalculateFacilityCriteria(yearMonth: String!): [StandardStatus!]!
   "UC-056 手順 2：届け出る施設基準の実績を計算し直す"
@@ -5857,6 +5859,8 @@ type Query {
   nursingProblems: [NursingProblem!]!
   "UC-002 BR-005：そのロールで選べる職種"
   occupations(role: StaffRole!): [String!]!
+  "UC-091 手順 4：入院の、表示中の手がかり。患者ごとに並べる。responsibleRole を省けば自分の職種で、医師なら自分が担当する患者だけ。算定ナビを使っていなければ空"
+  openCalculationHints(responsibleRole: ResponsibleRole, wardId: Long): [CalculationHintView!]!
   "UC-064 A2：医事課の処理を待っている、入院費用の競合"
   openInpatientCostConflicts: [InpatientCostConflict!]!
   order(id: Long!): OrderView!

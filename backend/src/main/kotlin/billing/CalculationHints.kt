@@ -75,6 +75,7 @@ object CalculationHints {
         val saved = CalculationHintTable.save(hint.copy(status = CalculationHintStatus.見送り, answer = answer, answeredBy = actor().staffId, answeredAt = AppClock.now()))
         // 会計がもうあれば、「行っていない」という答えを問題の報告に加える（BR-431）
         if (saved.sessionId != null && answer == CalculationHintAnswer.行っていない && OutpatientAccountings.ofSession(saved.sessionId) != null) enqueue(Topic.外来会計の内容変更, saved.sessionId)
+        if (saved.hospitalizationId != null && answer == CalculationHintAnswer.行っていない) enqueue(Topic.入院の手がかりへの答え, saved.id)
         return saved
     }
 }

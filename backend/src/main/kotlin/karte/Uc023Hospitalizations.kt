@@ -58,7 +58,7 @@ data class Bed(val wardId: Long, val roomId: Long?)
 
 object Hospitalizations {
     val STAYING = setOf(HospitalizationStatus.入院中, HospitalizationStatus.退院予定)
-    private val LOCATION_ORDER = compareBy<HospitalizationLocation, OffsetDateTime?>(nullsLast()) { it.movedAt }.thenBy { it.id }
+    val LOCATION_ORDER = compareBy<HospitalizationLocation, OffsetDateTime?>(nullsLast()) { it.movedAt }.thenBy { it.id }
     private val DEPARTMENT_ORDER = compareBy<HospitalizationDepartment, LocalDate?>(nullsLast()) { it.startDate }.thenBy { it.id }
 
     fun ofPatient(patientId: Long): List<Hospitalization> =

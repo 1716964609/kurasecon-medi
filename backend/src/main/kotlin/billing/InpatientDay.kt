@@ -403,7 +403,9 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         val calculated = calculate(engine(), ::dpcBundle)
         writeHistory(null)
         val old = AccountingProblemReportTable.list { (AccountingProblemReportTable.costCalendarId eq calendarId) and (AccountingProblemReportTable.serviceDate eq date) }
-        replaceProblems(old, problemsOf(calculated)) { severity, message -> AccountingProblemReport(0, null, calendarId, severity, message, date, false) }
+        val problems = problemsOf(calculated)
+        replaceProblems(old, problems) { severity, message -> AccountingProblemReport(0, null, calendarId, severity, message, date, false) }
+        if (usesHints) InpatientHints.sync(stay, date, problems, isImported = work.trigger in IMPORTS)
     }
 
     /** この日の、入院の算定履歴を入れ直す。計算している間は、[except] のカレンダーの分を除いておく */
@@ -457,12 +459,12 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         if (insurance == null) add(BLUE to "入院の保険組合せがないので、自費として計算しています（BR-189）")
         sources.notes.forEach { add(YELLOW to it) }
         sources.infos.forEach { add(BLUE to it) }
-        addAll(wardProblems(units))
+        addAll(wardProblems(units, calculated.engine))
         addAll(mealProblems(units, calculated.masters))
         addAll(orderProblems(units))
     }
 
-    private fun wardProblems(units: List<UnitWithItems>): List<Problem> = buildList {
+    private fun wardProblems(units: List<UnitWithItems>, engine: RuleEngine): List<Problem> = buildList {
         if (synced[wardKey]?.openConflict != null) add(RED to "同じ日に入院が二つあります。入院料と室料差額を、どちらに計上するかを選んでください")
         if (ownsWard && units.none { it.unit.categoryCode in WARD_FEES }) add(YELLOW to "入院料が算定されていません。病棟の種別、届出、評価を確かめてください")
         if (isBeyondCommunityCare) add(YELLOW to "地域包括ケアの $COMMUNITY_CARE_DAYS 日を超えています（$dayNumber 日目）。入院料を確かめてください（BR-181）")
@@ -471,7 +473,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         }
         if (ward?.wardType == WardWardType.療養) {
             val lacking = listOf("医療区分", "ADL 区分").filter { it !in evaluations }
-            if (lacking.isNotEmpty()) add(YELLOW to "${lacking.joinToString("と")}の評価がないので、入院料を決められません（BR-068）")
+            if (lacking.isNotEmpty()) add(Problem(YELLOW, "${lacking.joinToString("と")}の評価がないので、入院料を決められません（BR-068）", if (ownsWard) engine.evaluationFinding(lacking) else null))
         }
         if (dpcState == DpcDayState.未決定) add(YELLOW to "DPC の分類が決まっていないので、出来高で計算しています")
         if (ownsWard && units.flatMap { it.items }.none(::isRoomCharge)) roomCharge.problem?.let { add(YELLOW to it) }
@@ -539,6 +541,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         private const val COMMUNITY_CARE_DAYS = 60
         private const val LONG_STAY_DAYS = 90
         private const val WARD_CATEGORY = "9"
+        private val IMPORTS = setOf(AccountingRevisionTrigger.自動取り込み, AccountingRevisionTrigger.手動取り込み)
         private val FIXED_CATEGORIES = setOf(Categories.NON_INSURED, Categories.MEAL)
         private const val SPECIFIC_WARD_FEE = "92"
         private val WARD_FEES = setOf("90", SPECIFIC_WARD_FEE)

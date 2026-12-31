@@ -16,6 +16,8 @@ val billingModule = module {
     single { RecordRequirementMutation() } bind Mutation::class
     single { CalculationHintQuery() } bind Query::class
     single { CalculationHintMutation() } bind Mutation::class
+    single { InpatientHintQuery() } bind Query::class
+    single { InpatientHintMutation() } bind Mutation::class
     single { CalculationInquiryQuery() } bind Query::class
     single { CalculationInquiryMutation() } bind Mutation::class
     single { OrderCostRuleQuery() } bind Query::class

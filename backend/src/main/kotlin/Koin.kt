@@ -16,11 +16,15 @@ import com.sunlightjetrans.kurasecon.medi.billing.recalculateInpatientCosts
 import com.sunlightjetrans.kurasecon.medi.billing.recordAdministrationCost
 import com.sunlightjetrans.kurasecon.medi.billing.requestInpatientCosts
 import com.sunlightjetrans.kurasecon.medi.billing.requestOutpatientCosts
+import com.sunlightjetrans.kurasecon.medi.billing.reviewAnsweredHint
 import com.sunlightjetrans.kurasecon.medi.billing.reviewDpcCoding
+import com.sunlightjetrans.kurasecon.medi.billing.reviewInpatientHints
 import com.sunlightjetrans.kurasecon.medi.billing.reviewInpatientInvoices
 import com.sunlightjetrans.kurasecon.medi.billing.reviewInpatientOrder
 import com.sunlightjetrans.kurasecon.medi.billing.reviewOutpatientAccounting
+import com.sunlightjetrans.kurasecon.medi.billing.reviewPatientHints
 import com.sunlightjetrans.kurasecon.medi.billing.reviewPatientInvoices
+import com.sunlightjetrans.kurasecon.medi.billing.reviewRewrittenRecords
 import com.sunlightjetrans.kurasecon.medi.billing.suspendHeldReceipts
 import com.sunlightjetrans.kurasecon.medi.billing.writeOutsideVisitRemarks
 import com.sunlightjetrans.kurasecon.medi.billing.writePrescriptionRemarks
@@ -85,7 +89,10 @@ private fun outsideModule(config: ApplicationConfig) = module {
                 Topic.診察終了 to listOf(requestOutpatientCosts),
                 Topic.外来会計の内容変更 to listOf(reviewOutpatientAccounting),
                 Topic.オーダーの内容変更 to listOf(writePrescriptionRemarks, reviewInpatientOrder),
-                Topic.入院の内容変更 to listOf(adjustMealsToDischarge, prepareCostCalendar, reviewDpcCoding, writeOutsideVisitRemarks, reviewInpatientInvoices),
+                Topic.入院の内容変更 to listOf(adjustMealsToDischarge, prepareCostCalendar, reviewDpcCoding, writeOutsideVisitRemarks, reviewInpatientInvoices, reviewInpatientHints),
+                Topic.入院の記録の変更 to listOf(reviewRewrittenRecords),
+                Topic.傷病名の変更 to listOf(reviewPatientHints),
+                Topic.入院の手がかりへの答え to listOf(reviewAnsweredHint),
                 Topic.投与の実施 to listOf(recordAdministrationCost),
                 Topic.施設基準の毎月の確認 to listOf(checkFacilityCriteria),
                 Topic.入院費用の毎日の取り込み to listOf(requestInpatientCosts),

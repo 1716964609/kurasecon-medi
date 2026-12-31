@@ -62,7 +62,7 @@ object InpatientAccountings {
         serialize("calendar:$calendarId")
         val calendar = requireUnlocked(calendarId)
         val before = snapshot(calendarId)
-        return Work(calendar).block().also {
+        return Work(calendar, trigger).block().also {
             val after = snapshot(calendarId)
             if (after != before) {
                 AccountingRevisions.add(null, trigger, before, after, calendarId)
@@ -97,7 +97,7 @@ object InpatientAccountings {
     }
 
     /** 一つのカレンダーを直す間だけ使う。日によって変わる病棟、診療科、保険を、まとめて読んでおく */
-    class Work(val calendar: CostCalendar) {
+    class Work(val calendar: CostCalendar, val trigger: AccountingRevisionTrigger? = null) {
         val stay = HospitalizationTable.get(calendar.hospitalizationId)
         val patient = PatientTable.get(stay.patientId)
         val catalog = MasterCatalog()

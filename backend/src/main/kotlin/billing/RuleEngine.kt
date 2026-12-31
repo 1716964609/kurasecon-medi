@@ -75,7 +75,16 @@ class RuleEngine(
 
     /** BR-404：病名の候補は示さない */
     private fun diseaseFinding(rule: Rule, target: CountedProcedure) =
-        finding(rule, target.code, "病名", "この${if (target.categoryCode.startsWith(EXAMINATION)) "検査" else "項目"}に対応する傷病名が登録されていません。診断したものがあれば登録してください")
+        finding(rule, target.code, DISEASE, "この${if (target.categoryCode.startsWith(EXAMINATION)) "検査" else "項目"}に対応する傷病名が登録されていません。診断したものがあれば登録してください")
+
+    /** 入院料を決める評価の不足（UC-091 手順 1）。根拠は、[lacking] だけが足りない入院料のルール。どの入院料になるかは決まっていないので、項目は示さない */
+    fun evaluationFinding(lacking: List<String>): Finding? {
+        if (records == null) return null
+        val rule = rulesFor(emptySet()).filter { it.record.ruleType == CalculationRuleRuleType.加算 && !it.record.source.isNullOrBlank() }.sortedBy { it.record.id }
+            .firstOrNull { rule -> rule.requirement.unmet(facts).let { unmet -> unmet.isNotEmpty() && unmet.all { it.name in lacking } } } ?: return null
+        val message = "${lacking.joinToString("と")}の評価が見つかりません。評価した結果があれば記録してください"
+        return Finding(CalculationHintKind.請求できないおそれ, null, EVALUATION, message, rule.record.source!!, ResponsibleRole.看護師, rule.record.id)
+    }
 
     private fun factsOf(code: String, present: Collection<CountedProcedure>, past: PastCalculations): Map<String, Set<String>> {
         val performed = facts["実施"].orEmpty() + present.map { it.code }
@@ -278,11 +287,14 @@ class RuleEngine(
         }.mapNotNull { rule -> related[rule.related]?.let { rule.code to it } }.groupBy({ it.first }, { it.second })
     }
 
-    private companion object {
-        const val EXAMINATION = "6"
-        const val RECORD = "記録"
-        val DISEASES = setOf("病名", "病名コード")
-        val ACTS = setOf("実施", RECORD)
+    companion object {
+        /** 足りない条件を表す言葉 */
+        const val DISEASE = "病名"
+        const val EVALUATION = "評価"
+        private const val EXAMINATION = "6"
+        private const val RECORD = "記録"
+        private val DISEASES = setOf("病名", "病名コード")
+        private val ACTS = setOf("実施", RECORD)
     }
 
     private fun bundledBy(category: String) = when {

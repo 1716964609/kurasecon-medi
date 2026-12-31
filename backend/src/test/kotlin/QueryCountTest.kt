@@ -23,6 +23,7 @@ import com.sunlightjetrans.kurasecon.medi.billing.HintScene
 import com.sunlightjetrans.kurasecon.medi.billing.INQUIRY
 import com.sunlightjetrans.kurasecon.medi.billing.INSURER_CLAIM
 import com.sunlightjetrans.kurasecon.medi.billing.INSURER_PAYMENT
+import com.sunlightjetrans.kurasecon.medi.billing.InpatientHintScene
 import com.sunlightjetrans.kurasecon.medi.billing.InpatientScene
 import com.sunlightjetrans.kurasecon.medi.billing.InquiryScene
 import com.sunlightjetrans.kurasecon.medi.billing.LiabilityScene
@@ -1321,6 +1322,17 @@ class QueryCountTest : KuraseconTest() {
         val receipts = claims.receipts().map { it["receipt"].recordId }
         assertConstant(clerk.reading("claimWithdrawals", select = "request { id } receipt { id } patient { name } claimMonth payer")) {
             clerk.mutate("createClaimWithdrawal", "receiptId" to receipts[it - 1], "reason" to "架空の理由", select = "id")
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-091 病棟の手がかりの一覧の SQL は、患者が増えても増えない`(): Unit = with(InpatientHintScene(this)) {
+        assertConstant(nurse.reading("openCalculationHints", "wardId" to base.ward, select = HINT), doctor.reading("openCalculationHints", select = HINT)) {
+            at("2026-06-${15 + it}T10:00")
+            val stay = base.admit(clinic.patient("架空 患者$it"), "2026-06-${15 + it}", room = clinic.room(base.ward, "20$it"))
+            base.treat(stay, "6", "7", on = "2026-06-${15 + it}")
+            at("2026-06-${16 + it}T09:00")
+            base.import(stay, "2026-06-${15 + it}", "2026-06-${15 + it}")
         }
     }
 

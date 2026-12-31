@@ -396,7 +396,7 @@ object Measurements {
         old.forEach { MeasurementValueTable.remove(it.id) }
         MeasurementValueTable.addAll(values.map { it.copy(measurementRecordId = id) })
         val saved = MeasurementRecordTable.save(record.copy(recordedAt = at, updatedBy = actor().staffId, updatedAt = AppClock.now()))
-        notifyBilling(listOf(record, saved))
+        notifyBilling(listOf(record, saved), Topic.入院の記録の変更)
         return view(listOf(saved)).single()
     }
 
@@ -404,7 +404,7 @@ object Measurements {
     fun delete(id: Long): MeasurementView {
         val record = lockExisting(id)
         val saved = MeasurementRecordTable.save(record.copy(isDeleted = true, updatedBy = actor().staffId, updatedAt = AppClock.now()))
-        notifyBilling(listOf(saved))
+        notifyBilling(listOf(saved), Topic.入院の記録の変更)
         return view(listOf(saved)).single()
     }
 
@@ -425,12 +425,12 @@ object Measurements {
     }
 
     /** BR-068：ADL と医療区分の評価は、入院料に関わる */
-    private fun notifyBilling(records: List<MeasurementRecord>) {
+    private fun notifyBilling(records: List<MeasurementRecord>, vararg more: Topic) {
         val category = MeasurementCategoryTable.get(records.first().measurementCategoryId)
         if (!category.isStandard || category.name != ADL) return
         val stays = HospitalizationTable.list { HospitalizationTable.patientId inList records.map { it.patientId } }.groupBy { it.patientId }
         records.mapNotNull { record -> stays[record.patientId].orEmpty().firstOrNull { Hospitalizations.isStayingOn(it, record.recordedAt.toJstDate()) }?.id }
-            .distinct().forEach { enqueue(Topic.入院の内容変更, it) }
+            .distinct().forEach { stayId -> (listOf(Topic.入院の内容変更) + more).forEach { enqueue(it, stayId) } }
     }
 
     fun view(records: List<MeasurementRecord>): List<MeasurementView> {

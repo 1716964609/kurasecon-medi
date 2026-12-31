@@ -74,7 +74,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
     protected abstract fun notDoneHints(): List<CalculationHint>
 
     /** 算定ナビを使い始めているか。使っていなければ、会計の結果は使う前と変わらない（NFR-056） */
-    private val usesHints by lazy { HintStart.isStartedOn(date) }
+    protected val usesHints by lazy { HintStart.isStartedOn(date) }
     protected val records by lazy { if (usesHints) recordTexts() else null }
 
     /** 「行っていない」と答えた項目。自動では付けない（BR-431） */

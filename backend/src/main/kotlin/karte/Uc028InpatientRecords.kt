@@ -91,6 +91,7 @@ class InpatientRecordMutation : Mutation {
         )
         OutpatientRecords.revise(saved)
         enqueue(Topic.入院の内容変更, hospitalization.id)
+        enqueue(Topic.入院の記録の変更, hospitalization.id)
         return view(saved)
     }
 
@@ -100,6 +101,7 @@ class InpatientRecordMutation : Mutation {
         val saved = ClinicalDocumentTable.save(old.copy(status = ClinicalDocumentStatus.削除済))
         OutpatientRecords.revise(saved)
         enqueue(Topic.入院の内容変更, hospitalization.id)
+        enqueue(Topic.入院の記録の変更, hospitalization.id)
         return view(saved)
     }
 

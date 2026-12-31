@@ -18,7 +18,7 @@ const val CALENDAR = "calendar { id yearMonth isLocked } rows { unit { id points
 const val INPATIENT_INVOICE = "invoice { amount balance invoice { id status issuedOn totalPoints insuranceAmount mealAmount privateAmount overriddenAmount } } burdens { totalPoints insuranceBurden mealBurden privateBurden }"
 
 /** [hasOrderCosts] なら、照射、輸血、リハビリの対応も登録する。架空の点数表とルールを持つ病院の入院。点数と薬価は、すべて架空の値。食事の金額だけは C-035 の値 */
-class InpatientScene(private val test: KuraseconTest, hasOrderCosts: Boolean = false, extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) {
+class InpatientScene(private val test: KuraseconTest, hasOrderCosts: Boolean = false, extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }, prepare: (User, Long) -> Unit = { _, _ -> }) {
     val clinic: Clinic = test.clinic()
     val clerk: User = clinic.admin
     val doctor: User = clinic.doctor()
@@ -46,6 +46,7 @@ class InpatientScene(private val test: KuraseconTest, hasOrderCosts: Boolean = f
         ) + extraRules(revision)
         rules.forEach { clerk.mutate("registerCalculationRule", "input" to it, select = "id") }
         if (hasOrderCosts) OrderCostMasters.register(clerk, revision)
+        prepare(clerk, revision)
         Masters.confirm(clerk, revision, "6", 70)
     }
 
@@ -100,10 +101,10 @@ class InpatientScene(private val test: KuraseconTest, hasOrderCosts: Boolean = f
         return task
     }
 
-    fun evaluate(patient: Long, medical: Int, adl: Int) {
+    fun evaluate(patient: Long, medical: Int, adl: Int, at: String? = null) {
         val category = clerk.query("measurementCategories", select = "category { id name } items { item { id name } }").rows.first { it["category"].text("name") == "ADL と医療区分" }
         val values = category["items"].rows.map { mapOf("measurementItemId" to it["item"].recordId, "value" to if (it["item"].text("name") == "医療区分") "$medical" else "$adl") }
-        nurse.mutate("saveMeasurement", "patientId" to patient, "input" to mapOf("measurementCategoryId" to category["category"].recordId, "values" to values), select = "recordedBy")
+        nurse.mutate("saveMeasurement", "patientId" to patient, "input" to mapOf("measurementCategoryId" to category["category"].recordId, "values" to values, "recordedAt" to at), select = "recordedBy")
     }
 
     private val service by lazy {
