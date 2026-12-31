@@ -8,6 +8,7 @@ import com.sunlightjetrans.kurasecon.medi.karte.HospitalizationTable
 import com.sunlightjetrans.kurasecon.medi.karte.Hospitalizations
 import com.sunlightjetrans.kurasecon.medi.karte.Hospitalizations.at
 import com.sunlightjetrans.kurasecon.medi.karte.Hospitalizations.on
+import com.sunlightjetrans.kurasecon.medi.karte.LicensedBeds
 import com.sunlightjetrans.kurasecon.medi.karte.PatientTable
 import java.time.LocalDate
 import java.time.YearMonth
@@ -100,6 +101,7 @@ object InpatientAccountings {
         val stay = HospitalizationTable.get(calendar.hospitalizationId)
         val patient = PatientTable.get(stay.patientId)
         val catalog = MasterCatalog()
+        val licensedBeds by lazy { LicensedBeds() }
         private val locations = Hospitalizations.locations(stay.id)
         private val departments = Hospitalizations.departments(stay.id)
 

@@ -18,6 +18,8 @@ import com.sunlightjetrans.kurasecon.medi.billing.Certificates
 import com.sunlightjetrans.kurasecon.medi.billing.ClaimScene
 import com.sunlightjetrans.kurasecon.medi.billing.DPC
 import com.sunlightjetrans.kurasecon.medi.billing.DpcScene
+import com.sunlightjetrans.kurasecon.medi.billing.HINT
+import com.sunlightjetrans.kurasecon.medi.billing.HintScene
 import com.sunlightjetrans.kurasecon.medi.billing.INSURER_CLAIM
 import com.sunlightjetrans.kurasecon.medi.billing.INSURER_PAYMENT
 import com.sunlightjetrans.kurasecon.medi.billing.InpatientScene
@@ -1317,6 +1319,24 @@ class QueryCountTest : KuraseconTest() {
         val receipts = claims.receipts().map { it["receipt"].recordId }
         assertConstant(clerk.reading("claimWithdrawals", select = "request { id } receipt { id } patient { name } claimMonth payer")) {
             clerk.mutate("createClaimWithdrawal", "receiptId" to receipts[it - 1], "reason" to "架空の理由", select = "id")
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-090 手がかりの一覧の SQL は、手がかりが増えても増えない`(): Unit = with(HintScene(this)) {
+        val patient = clinic.patient()
+        val session = visit(patient)
+        assertConstant(doctor.reading("calculationHints", "sessionId" to session, select = HINT)) { i ->
+            when (i) {
+                1 -> request(session, mapOf("procedureCode" to "25"))
+                2 -> request(session, mapOf("procedureCode" to "23"), mapOf("procedureCode" to "23"))
+                3 -> {
+                    disease(patient, "11")
+                    request(session, mapOf("procedureCode" to "21"))
+                }
+                else -> inject(session, "09:00")
+            }
+            answer(hints(session).first { it.text("canAnswer") == "true" }, "当てはまらない")
         }
     }
 }

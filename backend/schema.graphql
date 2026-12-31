@@ -592,6 +592,8 @@ type AccountingItemSearch {
 type AccountingProblemReport {
   "コストカレンダー"
   costCalendarId: Long
+  "同じ内容の手がかりと、確認の依頼を並べるための文字列。CALCULATION_HINT の hintKey と同じ（UC-090）"
+  hintKey: String
   id: Long!
   "解決済みの印があるか"
   isDismissed: Boolean!
@@ -893,6 +895,63 @@ type BundledItem {
   calculationUnitId: Long!
   containers: [String!]!
   name: String!
+}
+
+"画面に示した手がかりの 1 件と、それへの答え。"
+type CalculationHint {
+  "見送りの答え（BR-408）"
+  answer: CalculationHintAnswer
+  "答えた日時"
+  answeredAt: DateTime
+  "答えた職員"
+  answeredBy: Long
+  "根拠の算定ルール"
+  calculationRuleId: Long
+  "同じ手がかりを見分ける文字列（BR-409）。問題の報告の hintKey と同じ"
+  hintKey: String!
+  "入院"
+  hospitalizationId: Long
+  id: Long!
+  "種類（BR-402）"
+  kind: CalculationHintKind!
+  "続いているときの、最後の日（UC-091 A3）"
+  lastServiceDate: Date
+  "示した文。後でルールが変わっても変えない"
+  message: String!
+  "患者"
+  patientId: Long!
+  "項目の診療行為のコード。医薬品の自院の手がかりでは空"
+  procedureCode: String
+  "足りない記載"
+  recordRequirementId: Long
+  "解消した日時"
+  resolvedAt: DateTime
+  "振り分けた職種"
+  responsibleRole: ResponsibleRole!
+  "診療日。続いているときは、最初の日"
+  serviceDate: Date!
+  "外来の受診"
+  sessionId: Long
+  "重要度"
+  severity: AccountingProblemReportSeverity!
+  "初めて示した日時"
+  shownAt: DateTime!
+  "示した根拠"
+  source: String!
+  "状態"
+  status: CalculationHintStatus!
+}
+
+"手がかりの 1 件を、画面に示す形にしたもの"
+type CalculationHintView {
+  "答えた職員の名前"
+  answeredByName: String
+  "いまの職員が見送りを選べるか（UC-090 A5）"
+  canAnswer: Boolean!
+  hint: CalculationHint!
+  "項目の名前"
+  itemName: String
+  patient: Patient!
 }
 
 "過去にいつ何を算定したか。回数制限の判定に使う。ドメイン図の CalculationHistory。"
@@ -3037,6 +3096,8 @@ type MedicalInstitution {
   administratorName: String
   "直近 1 年間の救急搬送の受入件数。入院しなかった場合を含む。看護必要度の指数に使う（BR-139）"
   annualAmbulanceCount: Int
+  "算定ナビを使い始める日。空なら使わない（NFR-056）"
+  hintStartedOn: Date
   id: Long!
   "医療機関番号"
   institutionCode: String!
@@ -3198,6 +3259,8 @@ type Mutation {
   administer(labelCode: String!, taskId: Long!, wristbandCode: String!): TaskView!
   "UC-049 A1：スキャンできないときに、患者番号と Rp 番号を手で入れて、実施を記録する"
   administerManually(input: ManualAdministrationInput!, taskId: Long!): TaskView!
+  "UC-090 A1、UC-091 A1：答えを選んで、手がかりを見送る（BR-408）"
+  answerCalculationHint(answer: CalculationHintAnswer!, id: Long!): CalculationHintView!
   "UC-045：展開して直した内容を、まとめて登録する。外来の記録には編集ロックが必要。入院の記録には分類を選ぶ"
   applyOrderSet(clinicalDocumentTypeId: Long, header: OrderHeaderInput!, items: [OrderSetItemInput!]!, orderSetId: Long!): AppliedOrderSet!
   "UC-017 BR-032：職員が差異を確認した後で、保険情報を更新する"
@@ -3618,6 +3681,8 @@ type Mutation {
   recordStatementSent(id: Long!, on: Date!): AccidentStatement!
   "UC-057 手順 4：署名した同意書（患者のファイル）と同意日を保存する。日付を省けば今日"
   recordUninsuredConsent(consentedOn: Date, ids: [Long!]!, patientFileId: Long!): [UninsuredConsentView!]!
+  "UC-090 手順 2・3・6：いまの内容で会計を試算し、手がかりを直す。診療録、オーダー、傷病名を保存した後に、画面が呼ぶ。会計には何も残さない"
+  refreshCalculationHints(sessionId: Long!): SessionHints!
   "UC-003 A4：更新用のトークンで、アクセストークンを新しくする。前のアクセストークンが切れていても使える（BR-274）"
   refreshLogin(refreshToken: String!): LoginRefresh!
   "UC-056：導入する前から受理されている届出を、台帳に入れる"
@@ -5534,6 +5599,8 @@ type Query {
   availableWards(on: Date!): [WardWithRooms!]!
   "UC-062：患者の一括精算。新しい順。取り消したものも含む"
   batchSettlements(patientId: Long!): [BatchSettlement!]!
+  "UC-090 手順 8、UC-091 手順 5：1 回の受診、または 1 回の入院の手がかり。解消と見送りも含む。算定ナビを使っていなければ空"
+  calculationHints(hospitalizationId: Long, sessionId: Long): [CalculationHintView!]!
   "UC-059 BR-159：患者の算定履歴。確定した会計だけ。1 年まで"
   calculationHistories(from: Date!, patientId: Long!, to: Date!): [CalculationHistoryView!]!
   "UC-005：版に登録されたルール"
@@ -6835,6 +6902,16 @@ type SessionAccountingView {
   units: [CalculationUnitView!]!
 }
 
+"外来の 1 回の受診の、算定の手がかり（UC-090）"
+type SessionHints {
+  "示してよい順（BR-407）。解消と見送りも含む"
+  hints: [CalculationHintView!]!
+  "いまの内容で調べられたか。false なら「今は調べられません」と示す（A4）"
+  isAvailable: Boolean!
+  "この診療日に、算定ナビを使っているか。使っていなければ、欄を出さない（NFR-056）"
+  isEnabled: Boolean!
+}
+
 type SessionView {
   "氏名の横に出す、アレルギーと感染症の注意（BR-223）"
   alerts: PatientAlerts!
@@ -7667,6 +7744,15 @@ scalar BalanceKind
 
 "次のどれか：注射ラベル、リストバンド、ベッドネーム"
 scalar BarcodeLabelKind
+
+"次のどれか：行っていない、当てはまらない、書いてある、このまま進める"
+scalar CalculationHintAnswer
+
+"次のどれか：記録の不足、請求できないおそれ、算定漏れのおそれ"
+scalar CalculationHintKind
+
+"次のどれか：表示中、解消、見送り"
+scalar CalculationHintStatus
 
 "次のどれか：外来、入院"
 scalar CalculationHistoryScope
@@ -9144,6 +9230,8 @@ input MedicalInstitutionInput {
   administratorName: String
   "直近 1 年間の救急搬送の受入件数。入院しなかった場合を含む（UC-054 BR-139）"
   annualAmbulanceCount: Int
+  "算定ナビを使い始める日。空なら使わない。日を消すと、すぐに止まる（UC-095 A3、NFR-056）"
+  hintStartedOn: Date
   institutionCode: String!
   "リフィル処方を使うか（UC-034 BR-084）"
   isRefillEnabled: Boolean

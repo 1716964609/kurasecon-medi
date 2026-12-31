@@ -14,6 +14,7 @@ import com.sunlightjetrans.kurasecon.medi.karte.DepartmentTable
 import com.sunlightjetrans.kurasecon.medi.karte.Diseases
 import com.sunlightjetrans.kurasecon.medi.karte.Hospitalizations
 import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinations
+import com.sunlightjetrans.kurasecon.medi.karte.LicensedBeds
 import com.sunlightjetrans.kurasecon.medi.karte.OutpatientRecords
 import com.sunlightjetrans.kurasecon.medi.karte.PatientDiseaseScope
 import com.sunlightjetrans.kurasecon.medi.karte.PatientDiseaseStatus
@@ -93,13 +94,33 @@ object OutpatientAccountings {
         if (session.status !in FINISHED) reject("診察が終わってから、会計を開いてください")
         val old = ofSession(session.id)
         if (old != null && trigger == CostSyncRequestTrigger.手動) return old
-        val accounting = old ?: SessionAccountingTable.add(SessionAccounting(0, session.id, SessionAccountingStatus.未確定, null, visitKindOf(session)))
+        val accounting = old ?: create(session)
         val request = requestFor(session, trigger)
         edit(accounting.id, AccountingRevisionTrigger.自動取り込み) {
             importNew(request)
             refreshAutomatic()
         }
         return accounting
+    }
+
+    private fun create(session: Session) = SessionAccountingTable.add(SessionAccounting(0, session.id, SessionAccountingStatus.未確定, null, visitKindOf(session)))
+
+    /**
+     * 会計を試しに計算し、見つけた問題を返す。会計を開くとき（[open]、[edit]）と同じ取り込みと計算を通す（NFR-051）。
+     * 会計の表に書き込むので、必ず rehearse の中で呼ぶ
+     */
+    fun calculateForTrial(session: Session): List<Problem> {
+        serialize("accounting:${session.id}")
+        val existing = ofSession(session.id)
+        return Work(existing ?: create(session)).run {
+            if (existing == null) {
+                importNew(requestFor(session, CostSyncRequestTrigger.診察終了))
+                refreshAutomatic()
+            } else {
+                detectChanges()
+            }
+            finish()
+        }
     }
 
     private fun requestFor(session: Session, trigger: CostSyncRequestTrigger): CostSyncRequest {
@@ -234,6 +255,7 @@ object OutpatientAccountings {
 
         val accountingId get() = accounting.id
         private val notations by lazy { FacilityStandards.notationsOn(date, null) }
+        private val licensedBeds by lazy { LicensedBeds().countOn(date) }
         private val orderCosts = OrderCosts(catalog, date, patient) { notations }
 
         override fun units() = unitsOf(accounting.id)
@@ -413,8 +435,14 @@ object OutpatientAccountings {
             return OrderViews.of((orders + injected).distinctBy { it.id })
         }
 
+        private fun documents() = ClinicalDocumentTable.list { (ClinicalDocumentTable.sessionId eq session.id) and (ClinicalDocumentTable.status eq ClinicalDocumentStatus.承認済) }
+
+        override fun recordTexts() = RecordTexts(documents())
+
+        override fun notDoneHints() = CalculationHintTable.list { (CalculationHintTable.sessionId eq session.id) and (CalculationHintTable.answer eq CalculationHintAnswer.行っていない) }
+
         private fun factsOf(views: List<OrderView>): Map<String, Set<String>> {
-            val types = ClinicalDocumentTable.list { (ClinicalDocumentTable.sessionId eq session.id) and (ClinicalDocumentTable.status eq ClinicalDocumentStatus.承認済) }.map { it.clinicalDocumentTypeId }
+            val types = documents().map { it.clinicalDocumentTypeId }
             val firstVisit = if (accounting.visitKind == SessionAccountingVisitKind.初診) date else PastCalculations.lastFirstVisit(patient.id, date, accounting.id)
             return diseaseFacts(diseasesOf(PatientDiseaseScope.入院)) + orderFacts(views, types) + mapOf(
                 "診察" to setOf(accounting.visitKind.name).minus(SessionAccountingVisitKind.なし.name),
@@ -422,21 +450,24 @@ object OutpatientAccountings {
                 "施設基準" to notations,
                 "診療科" to setOfNotNull(departmentId()?.let { DepartmentTable.get(it).name }, VisitPurposeTable.get(session.visitPurposeId).name),
                 "初診からの日数" to setOfNotNull(firstVisit?.let { ChronoUnit.DAYS.between(it, date).toString() }),
+                "許可病床数" to setOf(licensedBeds.toString()),
             )
         }
 
-        private fun engine(views: List<OrderView>) = RuleEngine(catalog, date, patient.id, accounting.id, patient.birthDate?.let { Ages.yearsOn(it, date) }, factsOf(views))
+        private fun engine(views: List<OrderView>) = RuleEngine(catalog, date, patient.id, accounting.id, patient.birthDate?.let { Ages.yearsOn(it, date) }, factsOf(views), records)
 
         /** 自動で付けた項目（★）を付け直す */
         fun refreshAutomatic() = refreshAutomatic { engine(importedViews()) }
 
         /** 包括の判定、点数の計算、問題の報告。直した後は、いつも最後に呼ぶ */
-        fun finish() {
+        fun finish(): List<Problem> {
             resolveCanceled()
             val views = importedViews()
             val calculated = calculate(engine(views))
             val old = AccountingProblemReportTable.list { AccountingProblemReportTable.sessionAccountingId eq accounting.id }
-            replaceProblems(old, problemsOf(calculated, views)) { severity, message -> AccountingProblemReport(0, accounting.id, null, severity, message, date, false) }
+            val found = problemsOf(calculated, views)
+            replaceProblems(old, found) { severity, message -> AccountingProblemReport(0, accounting.id, null, severity, message, date, false) }
+            return found
         }
 
         /** BR-150：取り消されたオーダーの項目を、すべて手で削除した */

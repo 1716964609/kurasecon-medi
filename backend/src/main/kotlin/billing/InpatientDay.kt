@@ -35,6 +35,7 @@ import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.innerJoin
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
 /**
@@ -352,13 +353,21 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     /** BR-182：90 日を超え、例外でないとき */
     private val isOver90Days = dayNumber > LONG_STAY_DAYS && !stay.isOver90DaysExempt
 
-    private fun engine(): RuleEngine = RuleEngine(catalog, date, patient.id, NO_ACCOUNTING, patient.birthDate?.let { Ages.yearsOn(it, date) }, facts())
+    private fun engine(): RuleEngine = RuleEngine(catalog, date, patient.id, NO_ACCOUNTING, patient.birthDate?.let { Ages.yearsOn(it, date) }, facts(), records)
+
+    private fun documents() = ClinicalDocumentTable.list {
+        (ClinicalDocumentTable.hospitalizationId eq stay.id) and (ClinicalDocumentTable.status eq ClinicalDocumentStatus.承認済) and (ClinicalDocumentTable.performedAt greaterEq date.atJst()) and
+            (ClinicalDocumentTable.performedAt less date.plusDays(1).atJst())
+    }
+
+    override fun recordTexts() = RecordTexts(documents())
+
+    /** 続いている手がかりへの答えは、続いた日のすべてに当てはまる（UC-091 A3） */
+    override fun notDoneHints() = CalculationHintTable.list { (CalculationHintTable.hospitalizationId eq stay.id) and (CalculationHintTable.answer eq CalculationHintAnswer.行っていない) and (CalculationHintTable.serviceDate lessEq date) }
+        .filter { date <= (it.lastServiceDate ?: it.serviceDate) }
 
     private fun facts(): Map<String, Set<String>> {
-        val documents = ClinicalDocumentTable.list {
-            (ClinicalDocumentTable.hospitalizationId eq stay.id) and (ClinicalDocumentTable.status eq ClinicalDocumentStatus.承認済) and (ClinicalDocumentTable.performedAt greaterEq date.atJst()) and
-                (ClinicalDocumentTable.performedAt less date.plusDays(1).atJst())
-        }
+        val documents = documents()
         val taken = synced.filterValues { it.openConflict == null && it.resolution != CostSyncConflictResolution.取り込まない }.keys
         val orders = sources.sources.filter { it.key in taken }.map { it.order.id }.toSet()
         return diseaseFacts(diseasesOf(PatientDiseaseScope.外来)) + orderFacts(sources.views.filter { it.order.id in orders }, documents.map { it.clinicalDocumentTypeId }) + mapOf(
@@ -370,6 +379,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
             "医療区分" to setOfNotNull(evaluations["医療区分"]),
             "ADL 区分" to setOfNotNull(evaluations["ADL 区分"]),
             "90 日ルール" to setOf(if (isOver90Days) "対象" else "対象外"),
+            "許可病床数" to setOf(work.licensedBeds.countOn(date).toString()),
         )
     }
 

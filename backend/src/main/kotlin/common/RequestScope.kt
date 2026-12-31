@@ -30,8 +30,12 @@ private val currentActor = ThreadLocal<Actor?>()
 fun actor(): Actor = currentActor.get() ?: reject("ログインが必要です", code = ErrorCode.UNAUTHENTICATED)
 fun actorOrNull(): Actor? = currentActor.get()
 
+private val isRehearsing = ThreadLocal<Boolean?>()
+
 /** 取り消せない処理は、トランザクションが確定した後に行う */
 fun afterCommit(action: () -> Unit) {
+    // 登録はセーブポイントまで戻しても消えないので、試すだけの処理の中では断る
+    check(isRehearsing.get() != true) { "試すだけの処理の中で、確定した後の処理を登録しようとした" }
     TransactionManager.current().registerInterceptor(object : StatementInterceptor {
         override fun afterCommit(transaction: Transaction) = action()
     })
@@ -56,6 +60,26 @@ private fun JdbcTransaction.setLocal(name: String, value: String) {
 }
 
 private fun JdbcTransaction.useInstitution(id: Long?) = setLocal("app.medical_institution_id", id?.toString().orEmpty())
+
+/** [block] を試しに動かし、結果を読んだら、データベースへの書き込みをすべて元に戻す。失敗しても、いまのトランザクションは続けられる */
+fun <T> rehearse(block: () -> T): T {
+    val connection = TransactionManager.current().connection
+    val savepoint = connection.setSavepoint("rehearsal")
+    val previous = isRehearsing.get()
+    isRehearsing.set(true)
+    try {
+        return block()
+    } finally {
+        isRehearsing.set(previous)
+        connection.rollback(savepoint)
+    }
+}
+
+/** 1 本の SQL と、ロックを待つ時間に上限を付ける。[rehearse] の中で使うと、終わったときに元に戻る */
+fun limitWaiting(statementMillis: Int, lockMillis: Int) = TransactionManager.current().run {
+    setLocal("statement_timeout", "$statementMillis")
+    setLocal("lock_timeout", "$lockMillis")
+}
 
 /** 1 回のリクエストを一つのトランザクションで処理する。認証も同じトランザクションの中で行う */
 fun <T> requestTransaction(authenticate: () -> Actor?, block: JdbcTransaction.() -> T): T = inTopLevelTransaction {
@@ -102,3 +126,9 @@ fun serialize(key: String) {
         listOf(VarCharColumnType() to key, LongColumnType() to (institutionId() % Int.MAX_VALUE)),
     ) { it.next() }
 }
+
+/** [serialize] と同じ順番待ちに入る。ほかの処理が先に入っていれば、待たずに false を返す */
+fun tryToSerialize(key: String): Boolean = TransactionManager.current().exec(
+    "SELECT pg_try_advisory_xact_lock(hashtext(?), ?::int)",
+    listOf(VarCharColumnType() to key, LongColumnType() to (institutionId() % Int.MAX_VALUE)),
+) { it.next() && it.getBoolean(1) } == true

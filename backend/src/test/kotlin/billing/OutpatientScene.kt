@@ -17,7 +17,11 @@ const val ACCOUNTING = "accounting { id status visitKind } units { unit { id tim
     "problems { id severity message isDismissed } charges { insuranceName points burdenRate isLimited amount subsidies { name hasBenefit burden } accident { method payer technicalPoints medicinePoints amounts { technical medicine examination other total } } } totalPoints insuranceAmount privateAmount countsAsVisitDay canConfirm"
 
 /** [hasOrderCosts] なら、照射と輸血の対応も登録する。架空の点数表とルールを持つ医療機関で、外来の会計をする場面。点数と薬価は、すべて架空の値 */
-class OutpatientScene(private val test: KuraseconTest, hasOrderCosts: Boolean = false, extraProcedures: List<Map<String, Any?>> = emptyList(), extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() }) {
+open class OutpatientScene(
+    private val test: KuraseconTest, hasOrderCosts: Boolean = false, extraProcedures: List<Map<String, Any?>> = emptyList(), extraDiseases: List<Map<String, Any?>> = emptyList(),
+    /** 版を確定する前に、ほかのものを登録する */
+    prepare: (User, Long) -> Unit = { _, _ -> }, extraRules: (Long) -> List<Map<String, Any?>> = { emptyList() },
+) {
     val clinic: Clinic = test.clinic()
     val clerk: User = clinic.admin
     val doctor: User = clinic.doctor()
@@ -31,7 +35,7 @@ class OutpatientScene(private val test: KuraseconTest, hasOrderCosts: Boolean = 
             ) + if (hasOrderCosts) OrderCostMasters.procedures else emptyList()) + extraProcedures,
             "medicines" to (1..8).map { medicine("$it", price = "16.50") } +
                 listOf(medicine("9", price = "16.50", form = "注射"), medicine("10", price = "11.90", form = "外用", more = arrayOf("unit" to "g")), medicine("11", "架空の先発品", price = "100.00")),
-            "diseases" to listOf(disease("1", "架空の特定疾患", "isSpecificDisease" to true), disease("2", "架空のかぜ")),
+            "diseases" to listOf(disease("1", "架空の特定疾患", "isSpecificDisease" to true), disease("2", "架空のかぜ")) + extraDiseases,
             "comments" to listOf(mapOf("code" to "1", "text" to "架空のコメント", "needsValue" to true)) + if (hasOrderCosts) OrderCostMasters.comments else emptyList(),
         )
         val rules = listOf(
@@ -43,6 +47,7 @@ class OutpatientScene(private val test: KuraseconTest, hasOrderCosts: Boolean = 
         ) + extraRules(revision)
         rules.forEach { clerk.mutate("registerCalculationRule", "input" to it, select = "id") }
         if (hasOrderCosts) OrderCostMasters.register(clerk, revision)
+        prepare(clerk, revision)
         Masters.confirm(clerk, revision, "1", 100)
     }
 
@@ -57,8 +62,8 @@ class OutpatientScene(private val test: KuraseconTest, hasOrderCosts: Boolean = 
         clinic.session(patient, doctor, at, purpose).also { doctor.mutate("openOutpatientRecord", "sessionId" to it, select = "session { id }") }
 
     /** 診療録を書いて送信し、裏側の取り込みを終える */
-    fun finish(session: Long) {
-        doctor.mutate("saveOutpatientRecord", "sessionId" to session, "input" to mapOf("content" to "架空の診療録"), select = "id")
+    fun finish(session: Long, content: String = "架空の診療録") {
+        doctor.mutate("saveOutpatientRecord", "sessionId" to session, "input" to mapOf("content" to content), select = "id")
         doctor.mutate("finishConsultation", "sessionId" to session, select = "session { id }")
         test.drainQueue()
     }

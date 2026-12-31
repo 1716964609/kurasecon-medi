@@ -27,6 +27,7 @@ data class MedicalInstitution(
     @GraphQLDescription("直近 1 年間の救急搬送の受入件数。入院しなかった場合を含む。看護必要度の指数に使う（BR-139）") val annualAmbulanceCount: Int? = null,
     @GraphQLDescription("外来の会計で最初に印刷する帳票。読点で区切る（UC-061）") val outpatientDocuments: String,
     @GraphQLDescription("0 円の入院の請求書を印刷しないか（BR-191）") val skipsZeroInvoice: Boolean,
+    @GraphQLDescription("算定ナビを使い始める日。空なら使わない（NFR-056）") val hintStartedOn: LocalDate? = null,
 )
 
 object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_institution", "医療機関そのもの") {
@@ -43,6 +44,7 @@ object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_instit
     val annualAmbulanceCount = integer("annual_ambulance_count").nullable()
     val outpatientDocuments = varchar("outpatient_documents", 200)
     val skipsZeroInvoice = bool("skips_zero_invoice")
+    val hintStartedOn = date("hint_started_on").nullable()
 
     override fun idOf(record: MedicalInstitution) = record.id
     override fun read(row: ResultRow) = MedicalInstitution(
@@ -60,6 +62,7 @@ object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_instit
         row[annualAmbulanceCount],
         row[outpatientDocuments],
         row[skipsZeroInvoice],
+        row[hintStartedOn],
     )
     override fun write(to: UpdateBuilder<*>, record: MedicalInstitution) {
         to[institutionCode] = record.institutionCode
@@ -75,6 +78,7 @@ object MedicalInstitutionTable : RecordTable<MedicalInstitution>("medical_instit
         to[annualAmbulanceCount] = record.annualAmbulanceCount
         to[outpatientDocuments] = record.outpatientDocuments
         to[skipsZeroInvoice] = record.skipsZeroInvoice
+        to[hintStartedOn] = record.hintStartedOn
     }
 }
 

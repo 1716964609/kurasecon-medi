@@ -87,6 +87,27 @@ object TestApp {
         items.forEachIndexed { i, (kind, content) -> sql.execute("INSERT INTO order_set_item (order_set_id, item_kind, content, sort_order) VALUES ($orderSetId, ${quote(kind)}, ${quote(content)}, ${i + 1})") }
     }
 
+    /** 表ごとの、行数と内容から作った値。ある操作が、どの表を変えたかを調べるために使う */
+    fun contents(institutionId: Long): Map<String, String> = buildMap {
+        connect { sql ->
+            sql.execute("SELECT set_config('app.medical_institution_id', '$institutionId', false)")
+            for (table in tables.split(", ")) sql.executeQuery("SELECT count(*) || ':' || coalesce(md5(string_agg(t::text, '|' ORDER BY t::text)), '') FROM $table t").use { rows ->
+                rows.next()
+                put(table, rows.getString(1))
+            }
+        }
+    }
+
+    /** [key] の順番待ちを、ほかの処理が先に使っている間に、[block] を行う */
+    fun <T> whileSerialized(institutionId: Long, key: String, block: () -> T): T {
+        var result: Result<T>? = null
+        connect { sql ->
+            sql.execute("SELECT pg_advisory_lock(hashtext('$key'), $institutionId)")
+            result = runCatching(block)
+        }
+        return result!!.getOrThrow()
+    }
+
     fun send(document: String, token: String? = null, institutionId: Long? = null): JsonNode = runBlocking {
         val response = client.post("/graphql") {
             token?.let { header("Authorization", "Bearer $it") }

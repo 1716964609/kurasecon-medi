@@ -28,7 +28,11 @@ import com.sunlightjetrans.kurasecon.medi.order.RpView
 import java.math.BigDecimal
 import java.time.LocalDate
 
-typealias Problem = Pair<AccountingProblemReportSeverity, String>
+/** 会計で見つけた問題。[finding] があれば、診察と病棟の手がかりにもなる。[hintKey] は、同じ手がかりへの答えを並べるために使う */
+data class Problem(val severity: AccountingProblemReportSeverity, val message: String, val finding: Finding? = null, val hintKey: String? = finding?.key)
+
+/** 手がかりにならない問題を、短く書く */
+infix fun AccountingProblemReportSeverity.to(message: String) = Problem(this, message)
 
 /** ある日の会計を直すときの、外来と入院に共通の部分。計算の順序は、費用の取得、包括の判定、点数の計算（BR-153） */
 abstract class AccountingWork(val patient: Patient, val date: LocalDate, val catalog: MasterCatalog) {
@@ -62,6 +66,19 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
 
     /** 条件を満たしても、自動では付けない行為がある */
     protected open fun allowsAutomatic(procedure: MedicalProcedureMaster) = true
+
+    /** この日の、承認された記録の本文 */
+    protected abstract fun recordTexts(): RecordTexts
+
+    /** この日の手がかりのうち、「行っていない」と答えたもの */
+    protected abstract fun notDoneHints(): List<CalculationHint>
+
+    /** 算定ナビを使い始めているか。使っていなければ、会計の結果は使う前と変わらない（NFR-056） */
+    private val usesHints by lazy { HintStart.isStartedOn(date) }
+    protected val records by lazy { if (usesHints) recordTexts() else null }
+
+    /** 「行っていない」と答えた項目。自動では付けない（BR-431） */
+    private val notDone: Map<String, CalculationHint> by lazy { if (usesHints) notDoneHints().filter { it.procedureCode != null }.associateBy { it.procedureCode!! } else emptyMap() }
 
     fun removeItems(items: List<CalculationItem>) {
         items.forEach { CalculationItemTable.remove(it.id) }
@@ -122,7 +139,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             val present = presentIn(units, masters)
             replaceProcedures(rules, units, masters, present)
             val suggestions = rules.suggestions(present)
-            val procedures = catalog.proceduresOn(suggestions.map { it.code }, date).filterValues(::allowsAutomatic)
+            val procedures = catalog.proceduresOn(suggestions.map { it.code }, date).filterValues { allowsAutomatic(it) && it.code !in notDone }
             val found = suggestions.filter { it.code in procedures }
             if (found.isEmpty()) return
             for (suggestion in found) add(suggestion, procedures.getValue(suggestion.code), units, masters)
@@ -206,14 +223,39 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             val consented = UninsuredConsents.collectibleOn(patient.id, date).map { it.nonInsuredServiceId }
             unconsented.filter { it.id !in consented }.forEach { add(RED to "「${it.name}」の同意がないので、徴収できません") }
         }
+        val claimed = claimedCodes(calculated)
         for ((code, judgement) in calculated.engine.judgeAll(calculated.present)) {
             val name = calculated.present.first { it.code == code }.name
-            judgement.problems.forEach { add(YELLOW to "「$name」：$it") }
+            (judgement.problems + judgement.lacks).forEach { add(Problem(YELLOW, "「$name」：${it.message}", it.finding.takeIf { code in claimed })) }
             judgement.notes.forEach { add(BLUE to "「$name」：$it") }
+            notDone[code]?.let { add(Problem(YELLOW, "「$name」：${answererOf(it)}が『行っていない』と答えました（BR-431）", hintKey = it.hintKey)) }
         }
-        val suggested = catalog.proceduresOn(calculated.engine.suggestions(calculated.present).map { it.code }, date).values
-        suggested.filter(::allowsAutomatic).forEach { add(BLUE to "算定漏れのおそれ：「${it.name}」の条件を満たしています") }
+        addAll(omissionProblems(calculated))
         items.filter { it.origin == CalculationItemOrigin.手動 && it.commentMasterId == null }.map(masters::nameOf).distinct().forEach { add(BLUE to "「$it」は会計で追加した項目です。診療録に記載があるか確かめてください（BR-149）") }
+    }
+
+    /** 手がかりを出してよい項目。包括されるものと、労災と自賠責の分は出さない（BR-412） */
+    private fun claimedCodes(calculated: Calculated): Set<String> = calculated.units.filter { !isAccident(calculated, it.unit.insuranceCombinationId) }
+        .flatMap { target -> target.items.filter { PointCalculator.isCounted(target.unit, it) }.mapNotNull { calculated.masters.procedureOf(it)?.code } }.toSet()
+
+    private fun isAccident(calculated: Calculated, combinationId: Long) = calculated.fees?.combinations?.get(combinationId)?.let(AccidentSystem::of) != null
+
+    /** 外来の手がかりに答えられるのは医師だけ（UC-090 A5） */
+    private fun answererOf(hint: CalculationHint) = if (hint.sessionId != null) ResponsibleRole.医師 else hint.responsibleRole
+
+    private fun omissionProblems(calculated: Calculated): List<Problem> = buildList {
+        val suggested = calculated.engine.suggestions(calculated.present).map { it.code }
+        val omitted = calculated.engine.omissions(calculated.present)
+        val isAccident = omitted.isNotEmpty() && isAccident(calculated, combinationForAutomatic(calculated.units))
+        for ((code, procedure) in catalog.proceduresOn(suggested + (omitted.keys - suggested.toSet()), date).filterValues(::allowsAutomatic)) {
+            val answered = notDone[code]
+            if (answered != null) {
+                if (code in suggested) add(Problem(BLUE, "「${procedure.name}」は、${answererOf(answered)}が『行っていない』と答えたので、自動では算定していません（BR-431）", hintKey = answered.hintKey))
+                continue
+            }
+            val finding = omitted[code]?.takeIf { !isAccident }
+            add(Problem(BLUE, if (code in suggested) "算定漏れのおそれ：「${procedure.name}」の条件を満たしています" else "算定漏れのおそれ：${omitted.getValue(code).message}", finding))
+        }
     }
 
     /** 支払方法が未定、計算基準がない、事故の分か決められない（BR-320、UC-082 手順 2） */
@@ -276,9 +318,10 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
 
         /** 問題を作り直す。前と同じ内容なら、解決済みの印を残す（BR-151） */
         fun replaceProblems(old: List<AccountingProblemReport>, found: List<Problem>, create: (AccountingProblemReportSeverity, String) -> AccountingProblemReport) {
-            val messages = found.map { (severity, message) -> severity to message.take(MAX_MESSAGE) }.toSet()
-            old.filter { (it.severity to it.message) !in messages }.forEach { AccountingProblemReportTable.remove(it.id) }
-            AccountingProblemReportTable.addAll((messages - old.map { it.severity to it.message }.toSet()).map { (severity, message) -> create(severity, message) })
+            fun contentOf(report: AccountingProblemReport) = Triple(report.severity, report.message, report.hintKey)
+            val new = found.map { Triple(it.severity, it.message.take(MAX_MESSAGE), it.hintKey) }.toSet()
+            old.filter { contentOf(it) !in new }.forEach { AccountingProblemReportTable.remove(it.id) }
+            AccountingProblemReportTable.addAll((new - old.map(::contentOf).toSet()).map { (severity, message, key) -> create(severity, message).copy(hintKey = key) })
         }
     }
 }

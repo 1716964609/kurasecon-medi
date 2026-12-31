@@ -7,6 +7,7 @@ import com.sunlightjetrans.kurasecon.medi.common.AppClock
 import com.sunlightjetrans.kurasecon.medi.common.JobHandler
 import com.sunlightjetrans.kurasecon.medi.common.actor
 import com.sunlightjetrans.kurasecon.medi.common.parseYearMonth
+import com.sunlightjetrans.kurasecon.medi.common.rehearse
 import com.sunlightjetrans.kurasecon.medi.common.reject
 import com.sunlightjetrans.kurasecon.medi.common.serialize
 import com.sunlightjetrans.kurasecon.medi.common.validate
@@ -25,7 +26,6 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.neq
-import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 
 enum class InpatientBillingState {
     /** 月の途中で、まだ請求できない */
@@ -198,9 +198,7 @@ object InpatientInvoices {
             check(stay.status != HospitalizationStatus.退院済 || through <= stay.dischargedOn) { "退院日より後の概算は計算できません" }
             check(through <= maxOf(start, AppClock.today()).plusDays(MAX_ESTIMATE_DAYS)) { "概算できるのは、$MAX_ESTIMATE_DAYS 日先までです" }
         }
-        val connection = TransactionManager.current().connection
-        val savepoint = connection.setSavepoint("estimate")
-        try {
+        return rehearse {
             val assumed = if (stay.status == HospitalizationStatus.退院済) stay else stay.copy(status = HospitalizationStatus.退院済, dischargedOn = through, dischargedAt = null).also(HospitalizationTable::overwrite)
             val missing = InpatientAccountings.stayingDates(assumed, start, through) - InpatientAccountings.importedDates(stay.patientId, start, through)
             val months = generateSequence(YearMonth.from(start)) { it.plusMonths(1) }.takeWhile { it <= YearMonth.from(through) }.toList()
@@ -213,9 +211,7 @@ object InpatientInvoices {
             }
             val patient = PatientTable.get(stay.patientId)
             val estimates = months.map { month -> InpatientBurdens.of(patient, InpatientAccountings.calendarOf(assumed, month)).let { MonthlyEstimate(month.toString(), it.points, it.charges, it.total, it.problems) } }
-            return InpatientEstimate(through, estimates, estimates.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount })
-        } finally {
-            connection.rollback(savepoint)
+            InpatientEstimate(through, estimates, estimates.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount })
         }
     }
 

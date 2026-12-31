@@ -39,6 +39,7 @@ data class MedicalInstitutionInput(
     @GraphQLDescription("直近 1 年間の救急搬送の受入件数。入院しなかった場合を含む（UC-054 BR-139）") val annualAmbulanceCount: Int? = null,
     @GraphQLDescription("外来の会計で最初に印刷する帳票（UC-061）") val outpatientDocuments: List<OutpatientDocumentKind> = OutpatientDocumentKind.entries,
     @GraphQLDescription("0 円の入院の請求書を印刷しないか（UC-066 BR-191）") val skipsZeroInvoice: Boolean = false,
+    @GraphQLDescription("算定ナビを使い始める日。空なら使わない。日を消すと、すぐに止まる（UC-095 A3、NFR-056）") val hintStartedOn: LocalDate? = null,
 )
 
 @GraphQLDescription("外来の会計で患者に渡す帳票")
@@ -75,6 +76,14 @@ val Room.period get() = Period(validFrom, validTo)
 /** 同じ病棟、同じ病室の版をまとめる番号。最初の版の番号（BR-277） */
 val Ward.placeId get() = firstVersionId ?: id
 val Room.placeId get() = firstVersionId ?: id
+
+/** 許可病床数の代わりに使う、その日に有効な病棟の病床数の合計（BR-433） */
+class LicensedBeds {
+    private val wards = WardTable.listAll().associateBy { it.id }
+    private val rooms = RoomTable.listAll()
+
+    fun countOn(date: LocalDate): Int = rooms.filter { date in it.period && date in wards.getValue(it.wardId).period }.sumOf { it.bedCount }
+}
 
 /** 病棟と病室。内容を変えるときは上書きせず、適用日から新しい 1 件を作る（NFR-035） */
 object WardCatalog {
@@ -296,7 +305,7 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
 
     private fun MedicalInstitutionInput.toRecord(id: Long) = MedicalInstitution(
         id, institutionCode, name, address, phoneNumber, accidentInsuranceCode, isTaxExempt, taxExemptFrom, administratorName, isRefillEnabled, overdueAfterMinutes, annualAmbulanceCount,
-        outpatientDocuments.distinct().joinToString(DOCUMENT_SEPARATOR), skipsZeroInvoice,
+        outpatientDocuments.distinct().joinToString(DOCUMENT_SEPARATOR), skipsZeroInvoice, hintStartedOn,
     )
 
     private fun nextInstitutionId(): Long = TransactionManager.current().exec(

@@ -401,6 +401,7 @@ data class AccountingProblemReport(
     @GraphQLDescription("内容") val message: String,
     @GraphQLDescription("日付") val serviceDate: LocalDate? = null,
     @GraphQLDescription("解決済みの印があるか") val isDismissed: Boolean,
+    @GraphQLDescription("同じ内容の手がかりと、確認の依頼を並べるための文字列。CALCULATION_HINT の hintKey と同じ（UC-090）") val hintKey: String? = null,
 )
 
 object AccountingProblemReportTable : RecordTable<AccountingProblemReport>("accounting_problem_report", "会計の問題の報告") {
@@ -410,6 +411,7 @@ object AccountingProblemReportTable : RecordTable<AccountingProblemReport>("acco
     val message = varchar("message", 500)
     val serviceDate = date("service_date").nullable()
     val isDismissed = bool("is_dismissed")
+    val hintKey = varchar("hint_key", 300).nullable()
 
     override fun idOf(record: AccountingProblemReport) = record.id
     override fun read(row: ResultRow) = AccountingProblemReport(
@@ -420,6 +422,7 @@ object AccountingProblemReportTable : RecordTable<AccountingProblemReport>("acco
         row[message],
         row[serviceDate],
         row[isDismissed],
+        row[hintKey],
     )
     override fun write(to: UpdateBuilder<*>, record: AccountingProblemReport) {
         to[sessionAccountingId] = record.sessionAccountingId
@@ -428,6 +431,7 @@ object AccountingProblemReportTable : RecordTable<AccountingProblemReport>("acco
         to[message] = record.message
         to[serviceDate] = record.serviceDate
         to[isDismissed] = record.isDismissed
+        to[hintKey] = record.hintKey
     }
 }
 
