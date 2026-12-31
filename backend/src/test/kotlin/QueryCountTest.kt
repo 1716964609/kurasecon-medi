@@ -43,11 +43,15 @@ import com.sunlightjetrans.kurasecon.medi.billing.ThirdPartyScene
 import com.sunlightjetrans.kurasecon.medi.billing.hintSetting
 import com.sunlightjetrans.kurasecon.medi.karte.Accidents
 import com.sunlightjetrans.kurasecon.medi.karte.EXPLANATION_FORM
+import com.sunlightjetrans.kurasecon.medi.karte.EXPLANATION_RECORD
 import com.sunlightjetrans.kurasecon.medi.karte.PATIENT_LANGUAGE
 import com.sunlightjetrans.kurasecon.medi.karte.TRAFFIC_ACCIDENT
 import com.sunlightjetrans.kurasecon.medi.karte.addName
+import com.sunlightjetrans.kurasecon.medi.karte.answer
+import com.sunlightjetrans.kurasecon.medi.karte.explain
 import com.sunlightjetrans.kurasecon.medi.karte.saveForm
 import com.sunlightjetrans.kurasecon.medi.karte.speak
+import com.sunlightjetrans.kurasecon.medi.karte.usableForm
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -131,6 +135,23 @@ class QueryCountTest : KuraseconTest() {
     fun `NFR-005 UC-102 説明文書`() {
         val clinic = clinic()
         assertConstant(clinic.admin.reading("explanationForms", select = EXPLANATION_FORM)) { clinic.admin.saveForm("架空の説明$it") }
+    }
+
+    @Test
+    fun `NFR-005 UC-101 患者の説明の記録と、同意していない説明`() {
+        val clinic = clinic()
+        val doctor = clinic.doctor()
+        val patient = clinic.patient()
+        clinic.admin.speak(patient, "英語")
+        val session = clinic.session(patient, doctor)
+        assertConstant(
+            doctor.reading("explanationRecords", "patientId" to patient, select = EXPLANATION_RECORD), doctor.reading("patientLanguages", "patientIds" to listOf(patient), select = PATIENT_LANGUAGE),
+            doctor.reading("explanationForms", select = EXPLANATION_FORM),
+        ) {
+            val record = doctor.explain(patient, session, clinic.usableForm("架空の説明$it"))["record"].recordId
+            doctor.answer(record, "decision" to "同意しない", "decisionReason" to "架空の理由")
+            doctor.mutate("confirmExplanation", "id" to record, select = "formName")
+        }
     }
 
     @Test

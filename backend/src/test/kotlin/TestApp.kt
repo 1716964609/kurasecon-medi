@@ -79,6 +79,16 @@ object TestApp {
     /** 処理の失敗を起こすため、一つの表だけを空にする */
     fun empty(table: String) = connect { it.execute("TRUNCATE $table") }
 
+    /** アプリを通さずに、一つの医療機関の範囲で SQL を実行し、変えた行の数を返す */
+    fun execute(institutionId: Long, statement: String): Int {
+        var changed = 0
+        connect { sql ->
+            sql.execute("SELECT set_config('app.medical_institution_id', '$institutionId', false)")
+            changed = sql.executeUpdate(statement)
+        }
+        return changed
+    }
+
     /** 検査（BR-278）ができる前に登録されたセットのように、中身を検査せずに置き換える */
     fun replaceSetItems(institutionId: Long, orderSetId: Long, items: List<Pair<String, String>>) = connect { sql ->
         fun quote(text: String) = "'${text.replace("'", "''")}'"

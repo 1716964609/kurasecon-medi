@@ -215,6 +215,7 @@ fun interface HospitalizationUsage {
 val recordsOfHospitalization = HospitalizationUsage { id ->
     listOfNotNull(
         "入院の診療記録があります。診療記録のある入院は取り消せません".takeIf { ClinicalDocumentTable.exists { ClinicalDocumentTable.hospitalizationId eq id } },
+        "説明の記録があります。説明の記録のある入院は取り消せません".takeIf { ExplanationRecordTable.exists { ExplanationRecordTable.hospitalizationId eq id } },
         "他院の受診の記録が残っています。先に、他院の受診を削除してください".takeIf { OutsideVisitTable.exists { OutsideVisitTable.hospitalizationId eq id } },
     )
 }

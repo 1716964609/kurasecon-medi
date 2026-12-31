@@ -1939,6 +1939,70 @@ type ExplanationFormView {
   usedCount: Int!
 }
 
+"一回の説明の記録。確定した後は変えられない（UC-101）。"
+type ExplanationRecord {
+  "書き足した内容"
+  addedText: String
+  "直した理由"
+  correctionReason: String
+  "患者の答え"
+  decision: ExplanationRecordDecision
+  "同意しない理由、伝えたほかの方法。または、理解を確かめられなかった理由"
+  decisionReason: String
+  "終えた日時"
+  endedAt: DateTime
+  "説明した医師"
+  explainedBy: Long!
+  "使った説明文書"
+  explanationFormId: Long!
+  "入院"
+  hospitalizationId: Long
+  id: Long!
+  "訳した人（BR-468）"
+  interpretation: ExplanationRecordInterpretation!
+  "医療通訳を使わなかった理由"
+  interpretationReason: String
+  "訳した人の氏名か、会社と番号"
+  interpreterName: String
+  "後から記録したか（BR-470）"
+  isLateEntry: Boolean!
+  "使った言語"
+  language: String!
+  "説明した相手（本人、または関係と氏名）"
+  listener: String!
+  "患者"
+  patientId: Long!
+  "患者の答え（BR-471）"
+  patientWords: String
+  "直す前の記録"
+  previousRecordId: Long
+  "外来受診"
+  sessionId: Long
+  "見せた日本語の文の写し"
+  shownJapanese: String!
+  "見せた、ほかの言語の文の写し"
+  shownTranslation: String
+  "署名の画像"
+  signatureFileId: Long
+  "始めた日時"
+  startedAt: DateTime!
+  "状態"
+  status: ExplanationRecordStatus!
+  "理解の確認。下書きの間は空のことがある"
+  understanding: ExplanationRecordUnderstanding
+}
+
+type ExplanationRecordView {
+  formName: String!
+  formVersion: Int!
+  isImportant: Boolean!
+  "まだ空の項目（BR-467）"
+  missing: [String!]!
+  "理解を確かめる質問"
+  questions: [String!]!
+  record: ExplanationRecord!
+}
+
 "変更の届出の結果"
 type FacilityChange {
   "前の入院料。終了日が入る"
@@ -3690,6 +3754,8 @@ type Mutation {
   confirmClaimFile(id: Long!): ClaimFileView!
   "UC-063：退院するときに、主治医がもう一度確認して確定する。前の月までの差額は、退院月に計上する（BR-176）"
   confirmDpcCoding(classificationCode: String, hospitalizationId: Long!): DpcCodingView!
+  "UC-101 手順 9・10：確定する。PDF を患者のファイルに保存し、診療録に見出しを足す"
+  confirmExplanation(id: Long!): ExplanationRecordView!
   "UC-066 手順 5：金額を確認した請求を確定する"
   confirmInpatientInvoices(invoiceIds: [Long!]!): [InpatientInvoiceView!]!
   "UC-017：保険証などを目で見て確認したことを記録する"
@@ -3720,6 +3786,8 @@ type Mutation {
   copyFromPreviousMonth(calculationUnitIds: [Long!]!, calendarId: Long!): CostCalendarView!
   "UC-027 A2：過去のオーダーを、今日の分に複製する。今日使えない薬や項目があれば断る。編集ロックは要らない（BR-057）"
   copyOrder(header: OrderHeaderInput!, orderId: Long!): OrderView!
+  "UC-101 A6：確定した記録を直すための、新しい下書きを作る。前の記録は、新しいほうを確定したときに「訂正済」にする"
+  correctExplanation(id: Long!, reason: String!): ExplanationRecordView!
   "UC-053：算入できない時間（BR-135）を直し、計算し直す。nightMinutes は、除いた後の夜勤の分数"
   correctNursingShift(excludedMinutes: Int!, id: Long!, nightMinutes: Int!): WardStaffingView!
   "UC-073、FR-128：通知とは別に、受理された請求の取下げを作成する"
@@ -3776,6 +3844,8 @@ type Mutation {
   deleteStaffAccount(staffId: Long!): Staff!
   "UC-032 A2：使えない下書きを破棄する。診療録には入らない"
   discardAiDraft(id: Long!): AiDraftView!
+  "UC-101：下書きを捨てる"
+  discardExplanation(id: Long!): Boolean!
   "UC-047：ある日から中止する。rpNumber を渡すと、その Rp だけを止める（A3）"
   discontinueOrder(from: Date!, id: Long!, reason: String, rpNumber: Int): OrderView!
   "UC-058 BR-151：黄と青の問題に、解決済みの印を付ける。赤には付けられない"
@@ -4160,6 +4230,8 @@ type Mutation {
   saveCareInsurance(id: Long, input: CareInsuranceInput!, patientId: Long!): PatientCareInsurance!
   "UC-021：限度額適用認定を登録する。id を渡すと、その 1 件を直す"
   saveCeilingAmount(id: Long, input: CeilingAmountInput!, patientId: Long!): PatientCeilingAmountApplication!
+  "UC-101 手順 5～8：下書きに、患者の答えを書く"
+  saveExplanation(id: Long!, input: ExplanationAnswerInput!): ExplanationRecordView!
   "UC-102 手順 2～5、A2：説明文書を登録する。id を省けば新しい文書、承認待ちの版を渡せばその版を直し、承認した版を渡せば次の版を作る"
   saveExplanationForm(id: Long, input: ExplanationFormInput!): ExplanationFormView!
   "UC-056 BR-145：POST /files で送った届出書と添付資料の写しを、届出に付ける"
@@ -4222,6 +4294,8 @@ type Mutation {
   startAccidentClaimFiles(claimMonth: String!, scope: UkeFileScope): [ClaimFileView!]!
   "UC-069 手順 1～3：請求ファイルを、裏側で作り始める。進み具合は claimFile で見る。エラーのあるレセプトは入れずに、一覧にする（A2）"
   startClaimFile(claimMonth: String!, payer: UkeFilePayer!, purpose: UkeFilePurpose!, scope: UkeFileScope): ClaimFileView!
+  "UC-101 手順 1～4：説明を始める。始めた日時は、サーバーの時計で記録する"
+  startExplanation(input: ExplanationStartInput!): ExplanationRecordView!
   "UC-066 A2：選んだ患者の請求を、1 件ずつ作成する。進み具合は invoiceBatch で見る"
   startInpatientInvoiceBatch(costCalendarIds: [Long!]!): InvoiceBatchView!
   "UC-067 A2：選んだ請求の、残りの全額を領収する。支払方法を省けば、入院の初期値。進み具合は invoiceBatch で見る"
@@ -6012,6 +6086,8 @@ type Query {
   expandOrderSet(orderSetId: Long!, patientId: Long, startDate: Date): ExpandedOrderSet!
   "UC-102：説明文書のすべての版。名前の順、同じ名前では新しい版から"
   explanationForms: [ExplanationFormView!]!
+  "UC-101：患者の説明の記録。下書きと訂正済も含む。新しい順"
+  explanationRecords(patientId: Long!): [ExplanationRecordView!]!
   "UC-056 手順 3：様式に書き写す内容を、CSV の文字列で出力する"
   exportFacilityFiling(id: Long!): String!
   "UC-053：確定した様式9 を、CSV の文字列で出力する"
@@ -8267,6 +8343,18 @@ scalar ExplanationFormTextOrigin
 "次のどれか：下書き、承認済、日本語と不一致"
 scalar ExplanationFormTextStatus
 
+"次のどれか：同意する、同意しない、考えたい"
+scalar ExplanationRecordDecision
+
+"次のどれか：医療通訳（対面）、医療通訳（電話）、医療通訳（ビデオ）、院内の職員、家族や知人、翻訳機器、通訳なし"
+scalar ExplanationRecordInterpretation
+
+"次のどれか：下書き、確定、訂正済"
+scalar ExplanationRecordStatus
+
+"次のどれか：確かめた、確かめられなかった"
+scalar ExplanationRecordUnderstanding
+
 "次のどれか：以上、以下、未満"
 scalar FacilityCriterionComparison
 
@@ -9230,6 +9318,15 @@ input ExpectedAmountInput {
   item: String!
 }
 
+input ExplanationAnswerInput {
+  addedText: String
+  decision: ExplanationRecordDecision
+  decisionReason: String
+  patientWords: String
+  signatureFileId: Long
+  understanding: ExplanationRecordUnderstanding
+}
+
 input ExplanationFormInput {
   isImportant: Boolean!
   name: String!
@@ -9245,6 +9342,19 @@ input ExplanationFormTextInput {
   content: String!
   language: String!
   origin: ExplanationFormTextOrigin!
+}
+
+input ExplanationStartInput {
+  explanationFormId: Long!
+  hospitalizationId: Long
+  interpretation: ExplanationRecordInterpretation!
+  interpretationReason: String
+  interpreterName: String
+  isLateEntry: Boolean!
+  language: String!
+  listener: String!
+  patientId: Long!
+  sessionId: Long
 }
 
 input FacilityCriterionInput {

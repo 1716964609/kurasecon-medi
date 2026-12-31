@@ -75,7 +75,8 @@ object ExplanationForms {
 
     fun view(forms: List<ExplanationForm>): List<ExplanationFormView> {
         val texts = textsOf(forms.map { it.id })
-        return forms.map { form -> texts.getValue(form.id).let { ExplanationFormView(form, it, stateOf(form), 0, problemsOf(form, it)) } }
+        val used = Explanations.usedCounts(forms.map { it.id })
+        return forms.map { form -> texts.getValue(form.id).let { ExplanationFormView(form, it, stateOf(form), used[form.id] ?: 0, problemsOf(form, it)) } }
     }
 
     private fun versionsOf(name: String): List<ExplanationForm> = ExplanationFormTable.list { ExplanationFormTable.name eq name }.sortedBy { it.version }

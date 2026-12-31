@@ -151,11 +151,12 @@ object PatientLanguages {
         if (patientIds.isEmpty()) return emptyList()
         val rows = with(PatientLanguageColumns) { select(id, spokenLanguage, needsInterpreter, careRequest).where { id inList patientIds }.associateBy { it[id] } }
         val names = PatientNotations.of(rows.keys)
+        val unagreed = Explanations.unagreed(rows.keys)
         val suggested = PatientNotations.suggestedNames(rows.keys.toList())
         return patientIds.mapNotNull { id ->
             rows[id]?.let {
                 PatientLanguage(
-                    id, it[PatientLanguageColumns.spokenLanguage], it[PatientLanguageColumns.needsInterpreter], it[PatientLanguageColumns.careRequest], names[id].orEmpty(), suggested[id], emptyList(),
+                    id, it[PatientLanguageColumns.spokenLanguage], it[PatientLanguageColumns.needsInterpreter], it[PatientLanguageColumns.careRequest], names[id].orEmpty(), suggested[id], unagreed[id].orEmpty(),
                 )
             }
         }
