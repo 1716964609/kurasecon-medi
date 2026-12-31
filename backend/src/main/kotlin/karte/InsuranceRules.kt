@@ -125,6 +125,11 @@ object InsuranceCombinations {
         }
     }
 
+    /** 会計の初期値：公費を含まない医療保険、公費を含むもの、自費の順に選ぶ */
+    fun defaultOf(usable: List<Combination>): Combination? =
+        usable.firstOrNull { it.record.patientHealthInsuranceId != null && it.record.patientTrafficAccidentId == null && it.subsidyIds.isEmpty() } ?: usable.firstOrNull { it.subsidyIds.isNotEmpty() }
+            ?: usable.firstOrNull { it.record.isWithoutInsurance }
+
     fun requireUsable(combinationId: Long, patientId: Long, date: LocalDate): InsuranceCombination {
         val record = InsuranceCombinationTable.get(combinationId)
         if (record.patientId != patientId) reject("ほかの患者の保険組合せです")

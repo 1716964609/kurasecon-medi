@@ -5221,6 +5221,12 @@ type PrescriptionSheet {
   institutionAddress: String!
   institutionName: String!
   institutionPhoneNumber: String!
+  "被保険者証などの番号"
+  insuranceNumber: String
+  "被保険者証などの記号"
+  insuranceSymbol: String
+  "保険者番号。処方日に使った保険組合せのもの。自賠責、労災、自費では、保険と公費の項目を空にする（BR-086、BR-364）"
+  insurerNumber: String
   issuedOn: Date!
   lines: [String!]!
   "麻薬を含むときだけ印字する（BR-080）"
@@ -5231,12 +5237,24 @@ type PrescriptionSheet {
   patientName: String!
   "リフィルで使える回数（BR-084）"
   refillCount: Int
+  "本人か家族か"
+  relationship: PatientHealthInsuranceRelationship
   "備考欄。自賠責の組合せで出した処方では、最初に「自賠責」と印字する（BR-364）"
   remarks: [String!]!
+  "公費。適用の順序で並べる"
+  subsidies: [PrescriptionSubsidy!]!
   "「処方箋」。電子で発行したときは「処方内容（控え）」"
   title: String!
   "使用期間の最後の日。交付日から数えて 4 日（BR-086）"
   validUntil: Date!
+}
+
+"処方箋に印字する公費（BR-086）"
+type PrescriptionSubsidy {
+  "負担者番号"
+  payerNumber: String!
+  "受給者番号"
+  recipientNumber: String
 }
 
 "前回の判断と理由"

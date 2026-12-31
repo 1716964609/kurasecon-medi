@@ -986,7 +986,7 @@ class QueryCountTest : HenryTest() {
             clerk.reading("patientInvoices", "patientId" to patient, select = "state invoice { amount } session { id } calendar { id }"),
             clerk.reading("patientAccountings", "patientId" to patient, select = "accountings { session { id } state totalPoints patientAmount redProblems invoice { amount } } hasMore"),
             clerk.reading("pendingMachinePayments", select = "patient { name } invoice { amount } sentAmount"),
-            clerk.reading("outpatientDocuments", "sessionId" to session, select = "statement { lines { section names } } prescriptions { doctorName lines } medicineInformation { $sheet } medicineNotebook { $sheet }"),
+            clerk.reading("outpatientDocuments", "sessionId" to session, select = "statement { lines { section names } } prescriptions { doctorName lines insurerNumber subsidies { payerNumber } } medicineInformation { $sheet } medicineNotebook { $sheet }"),
         ) {
             prescribe(session, rp(it))
             prescribe(session, rp(it + 1), dispensing = "院外")

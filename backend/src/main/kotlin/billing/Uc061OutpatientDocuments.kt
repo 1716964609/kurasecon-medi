@@ -99,7 +99,7 @@ object OutpatientDocumentBuilder {
             kinds,
             if (OutpatientDocumentKind.領収書 in kinds) receiptOf(header, accounting!!, invoice!!) else null,
             if (OutpatientDocumentKind.明細書 in kinds) statementOf(header, accounting!!, invoice!!) else null,
-            if (OutpatientDocumentKind.処方箋 in kinds) Prescriptions.sheets(outside) else emptyList(),
+            if (OutpatientDocumentKind.処方箋 in kinds) Prescriptions.sheets(outside, OutpatientAccountings.accountedInsurance) else emptyList(),
             medicines.takeIf { OutpatientDocumentKind.薬剤情報 in kinds }, medicines.takeIf { OutpatientDocumentKind.お薬手帳のシール in kinds },
         )
     }

@@ -25,6 +25,7 @@ import com.sunlightjetrans.henrypoc.karte.Sessions
 import com.sunlightjetrans.henrypoc.karte.StaffTable
 import com.sunlightjetrans.henrypoc.karte.UnverifiedQualifications
 import com.sunlightjetrans.henrypoc.karte.VisitPurposeTable
+import com.sunlightjetrans.henrypoc.order.AccountedInsurance
 import com.sunlightjetrans.henrypoc.order.AdministrationRecord
 import com.sunlightjetrans.henrypoc.order.AdministrationRecordResult
 import com.sunlightjetrans.henrypoc.order.AdministrationRecordTable
@@ -52,6 +53,7 @@ import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.core.neq
 
 /** 受付のオーダーと、最後に取り込んだときの記録 */
 class OrderSync(
@@ -75,6 +77,13 @@ object OutpatientAccountings {
     private val FINISHED = setOf(SessionStatus.会計待, SessionStatus.会計済)
 
     fun ofSession(sessionId: Long): SessionAccounting? = SessionAccountingTable.list { SessionAccountingTable.sessionId eq sessionId }.singleOrNull()
+
+    /** 処方箋に印字する保険のために、保険診療の分が一つの組合せだけの会計を示す（BR-086） */
+    val accountedInsurance = AccountedInsurance { sessionIds ->
+        val sessions = SessionAccountingTable.list { SessionAccountingTable.sessionId inList sessionIds }.associate { it.id to it.sessionId }
+        CalculationUnitTable.list { (CalculationUnitTable.sessionAccountingId inList sessions.keys) and (CalculationUnitTable.categoryCode neq Categories.NON_INSURED) }
+            .groupBy({ sessions.getValue(it.sessionAccountingId!!) }, { it.insuranceCombinationId }).mapNotNull { (session, ids) -> ids.distinct().singleOrNull()?.let { session to it } }.toMap()
+    }
 
     fun unitsOf(accountingId: Long): List<UnitWithItems> = CalculationUnits.withItems(CalculationUnitTable.list { CalculationUnitTable.sessionAccountingId eq accountingId })
 
@@ -234,11 +243,7 @@ object OutpatientAccountings {
         /** 前の受診と同じ組合せが使えればそれを、なければ医療保険だけの組合せを使う */
         override val defaultCombinationId: Long by lazy {
             if (InsuranceCombinations.of(patient.id).isEmpty()) InsuranceCombinations.sync(patient.id)
-            val usable = InsuranceCombinations.usable(InsuranceCombinations.of(patient.id), date)
-            (
-                usable.firstOrNull { it.record.patientHealthInsuranceId != null && it.record.patientTrafficAccidentId == null && it.subsidyIds.isEmpty() } ?: usable.firstOrNull { it.subsidyIds.isNotEmpty() }
-                    ?: usable.first { it.record.isWithoutInsurance }
-                ).record.id
+            InsuranceCombinations.defaultOf(InsuranceCombinations.usable(InsuranceCombinations.of(patient.id), date))!!.record.id
         }
 
         override fun combinationForAutomatic(units: List<UnitWithItems>) = units.firstOrNull { it.unit.categoryCode != Categories.NON_INSURED }?.unit?.insuranceCombinationId ?: defaultCombinationId

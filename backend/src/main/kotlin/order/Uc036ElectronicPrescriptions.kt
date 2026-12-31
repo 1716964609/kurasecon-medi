@@ -22,7 +22,7 @@ data class PrescriptionIssue(
 )
 
 /** 電子処方箋の登録、登録し直し、取消 */
-class ElectronicPrescriptions(private val hpki: HpkiAuthenticator, private val service: ElectronicPrescriptionService) {
+class ElectronicPrescriptions(private val hpki: HpkiAuthenticator, private val service: ElectronicPrescriptionService, private val accounted: AccountedInsurance) {
     fun authenticate(pin: String): OffsetDateTime {
         requireDoctor("HPKI 認証")
         if (!hpki.verify(actor().staffId, pin)) reject("HPKI 認証に失敗しました")
@@ -73,13 +73,13 @@ class ElectronicPrescriptions(private val hpki: HpkiAuthenticator, private val s
         if (rps.any { it.rp.dispensing != OrderRpDispensing.院外 }) reject("処方箋を発行できるのは、院外の処方だけです")
         val isElectronic = wanted == ElectronicPrescriptionIssueType.電子
         if (isElectronic) requireSignable(order)
-        val sheet = Prescriptions.sheet(view)
+        val sheet = Prescriptions.sheet(view, accounted)
         if (wanted == ElectronicPrescriptionIssueType.`紙（引換番号なし）`) return onPaper(order, null)
         return when (val result = service.register(PrescriptionRegistration(sheet, rps.flatMap { it.items }, isElectronic))) {
             is RegistrationResult.Registered -> {
                 val signer = order.doctorId.takeIf { isElectronic }
                 val saved = ElectronicPrescriptionTable.add(ElectronicPrescription(0, order.id, wanted, result.exchangeNumber, signer, AppClock.now(), ElectronicPrescriptionStatus.登録済))
-                PrescriptionIssue(saved, null, Prescriptions.sheet(view))
+                PrescriptionIssue(saved, null, Prescriptions.sheet(view, accounted))
             }
             is RegistrationResult.Unsupported -> onPaper(order, "登録できない薬を含むので、紙（引換番号なし）に変えました：${result.medicineNames.joinToString("、")}")
             RegistrationResult.Interrupted -> onPaper(order, "登録の途中で取り消したので、紙（引換番号なし）に変えました")
@@ -92,7 +92,7 @@ class ElectronicPrescriptions(private val hpki: HpkiAuthenticator, private val s
         val saved = ElectronicPrescriptionTable.add(
             ElectronicPrescription(0, order.id, ElectronicPrescriptionIssueType.`紙（引換番号なし）`, status = ElectronicPrescriptionStatus.登録済),
         )
-        return PrescriptionIssue(saved, notice, Prescriptions.sheet(OrderViews.of(order)))
+        return PrescriptionIssue(saved, notice, Prescriptions.sheet(OrderViews.of(order), accounted))
     }
 
     private fun requireSignable(order: Order) {

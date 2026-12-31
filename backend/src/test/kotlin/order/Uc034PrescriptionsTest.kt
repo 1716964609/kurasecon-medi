@@ -195,6 +195,40 @@ class Uc034PrescriptionsTest : HenryTest() {
     }
 
     @Test
+    fun `BR-086 処方日に使った保険組合せの、保険者番号、記号、番号、本人か家族か、公費を印字する`() {
+        val clinic = prepared()
+        val doctor = clinic.doctor()
+        val patient = clinic.patient()
+        clinic.insurance(patient, 3, "number" to "111", "relationship" to "家族", "validFrom" to "2026-04-01", "validTo" to "2026-06-15")
+        clinic.insurance(patient, 3, "number" to "222", "validFrom" to "2026-06-16")
+        val burden = mapOf("scope" to "外来", "calculationType" to "負担なし", "counterRounding" to "10円未満四捨五入", "claimRounding" to "1円未満四捨五入")
+        val subsidy = mapOf("name" to "架空の助成", "issuer" to "架空", "appliesToOutpatient" to true, "appliesToInpatient" to true, "validFrom" to "2026-04-01", "burdenRules" to listOf(burden))
+        val id = clinic.admin.mutate("registerPublicSubsidy", "input" to subsidy, select = "subsidy { id }")["subsidy"].recordId
+        clinic.admin.mutate("registerPatientSubsidy", "patientId" to patient, "input" to mapOf("publicSubsidyId" to id, "payerNumber" to "99999997", "recipientNumber" to "9999991", "validFrom" to "2026-04-01"), select = "patientSubsidy { id }")
+        val header = clinic.outpatient(doctor, patient)
+        val medicine = clinic.medicine("1")
+        fun printed(header: Map<String, Any?>): Pair<List<String?>, List<Pair<String?, String?>>> {
+            val order = doctor.order(header, input(rp(item(medicine))))["order"].recordId
+            val sheet = doctor.query("prescriptionSheet", "orderId" to order, select = "insurerNumber insuranceSymbol insuranceNumber relationship subsidies { payerNumber recipientNumber }")
+            return listOf("insurerNumber", "insuranceSymbol", "insuranceNumber", "relationship").map(sheet::text) to sheet["subsidies"].rows.map { it.text("payerNumber") to it.text("recipientNumber") }.toList()
+        }
+        val health = listOf<String?>("99999997", "架空", "111", "家族")
+        val nothing = List<String?>(4) { null }
+        // 選んでいなければ、会計の初期値と同じ、処方日に有効な医療保険だけの組合せ
+        assertEquals(health to emptyList(), printed(header))
+        assertEquals(health to listOf<Pair<String?, String?>>("99999997" to "9999991"), printed(header + ("insuranceCombinationId" to clinic.combination(patient, "協会 + 架空の助成", "2026-06-15"))))
+        assertEquals(nothing to emptyList(), printed(header + ("insuranceCombinationId" to clinic.combination(patient, "自費", "2026-06-15"))))
+        // 保険を登録していない患者
+        assertEquals(nothing to emptyList(), printed(clinic.outpatient(doctor, clinic.patient())))
+        // 入院では、その日の入院の保険。入院したときは主保険が入り、途中で変えられる
+        val stay = clinic.admit(patient, doctor)
+        val inpatient = mapOf<String, Any?>("hospitalizationId" to stay, "startDate" to "2026-06-16")
+        assertEquals(health to emptyList(), printed(inpatient + ("startDate" to "2026-06-15")))
+        clinic.admin.mutate("setHospitalizationInsurance", "hospitalizationId" to stay, "insuranceCombinationId" to clinic.combination(patient, "協会", "2026-06-16"), "startDate" to "2026-06-16", select = "hospitalization { id }")
+        assertEquals(listOf<String?>("99999997", "架空", "222", "本人"), printed(inpatient).first)
+    }
+
+    @Test
     fun `BR-086 使用期間は 4 日とし、63 枚を超える貼付剤と日数の上限を超える投与には理由が必要である`() {
         val clinic = prepared()
         val doctor = clinic.doctor()

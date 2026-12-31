@@ -20,11 +20,10 @@ import tools.jackson.databind.JsonNode
 /** 薬と、電子処方箋管理サービスは、すべて架空のもの */
 class Uc036ElectronicPrescriptionsTest : HenryTest() {
     private val service get() = TestApp.koin.get<SimulatedElectronicPrescriptionService>()
-    private val select = "prescription { id issueType exchangeNumber status signedBy registeredAt } notice sheet { title exchangeNumber lines }"
+    private val select = "prescription { id issueType exchangeNumber status signedBy registeredAt } notice sheet { title exchangeNumber lines insurerNumber insuranceSymbol insuranceNumber relationship }"
 
-    private inner class Scene(val clinic: Clinic, val doctor: User) {
-        val medicine = clinic.medicine("1", "架空錠")
-        val header = mapOf<String, Any?>("sessionId" to clinic.session(clinic.patient(), doctor, "${AppClock.today()}T10:00:00+09:00"))
+    private inner class Scene(val clinic: Clinic, val doctor: User, patient: Long = clinic.patient(), val medicine: Long = clinic.medicine("1", "架空錠")) {
+        val header = mapOf<String, Any?>("sessionId" to clinic.session(patient, doctor, "${AppClock.today()}T10:00:00+09:00"))
         fun order(user: User = doctor, dispensing: String = "院外", select: String = "order { id }"): JsonNode {
             val rp = mapOf("dosageForm" to "内用", "usageNote" to "毎食後", "days" to 7, "items" to listOf(mapOf("facilityMedicineId" to medicine, "dose" to "3")))
             return user.mutate("orderPrescription", "header" to header + ("doctorId" to doctor.staffId), "input" to mapOf("dispensing" to dispensing, "rps" to listOf(rp)), select = select)
@@ -49,6 +48,15 @@ class Uc036ElectronicPrescriptionsTest : HenryTest() {
         assertEquals(listOf<String?>("電子", "登録済", "${doctor.staffId}"), listOf("issueType", "status", "signedBy").map(prescription::text))
         assertEquals(setOf(prescription.text("exchangeNumber")), service.registered.toSet<String?>(), "薬局が受け取れる")
         assertEquals("処方内容（控え）" to prescription.text("exchangeNumber"), issued["sheet"].let { it.text("title") to it.text("exchangeNumber") })
+    }
+
+    @Test
+    fun `BR-086 UC-036 発行した処方箋と控えにも、保険の番号が入る`() = with(scene()) {
+        val patient = clinic.patient()
+        clinic.insurance(patient)
+        val insured = Scene(clinic, doctor, patient, medicine)
+        val sheet = insured.issue(insured.order()["order"].recordId, "紙（引換番号あり）")["sheet"]
+        assertEquals(listOf<String?>("99999997", "架空", "1", "本人"), listOf("insurerNumber", "insuranceSymbol", "insuranceNumber", "relationship").map(sheet::text))
     }
 
     @Test

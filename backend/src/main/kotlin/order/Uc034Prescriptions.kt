@@ -8,8 +8,8 @@ import com.sunlightjetrans.henrypoc.common.Problems
 import com.sunlightjetrans.henrypoc.common.actor
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.karte.Hospitalizations
-import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
 import com.sunlightjetrans.henrypoc.karte.MedicalInstitutionTable
+import com.sunlightjetrans.henrypoc.karte.PatientHealthInsuranceRelationship
 import com.sunlightjetrans.henrypoc.karte.PatientTable
 import com.sunlightjetrans.henrypoc.karte.StaffTable
 import java.math.BigDecimal
@@ -165,7 +165,15 @@ data class PrescriptionSheet(
     @GraphQLDescription("リフィルで使える回数（BR-084）") val refillCount: Int?,
     val lines: List<String>,
     @GraphQLDescription("備考欄。自賠責の組合せで出した処方では、最初に「自賠責」と印字する（BR-364）") val remarks: List<String>,
-)
+    @GraphQLDescription("保険者番号。処方日に使った保険組合せのもの。自賠責、労災、自費では、保険と公費の項目を空にする（BR-086、BR-364）") val insurerNumber: String?,
+    @GraphQLDescription("被保険者証などの記号") val insuranceSymbol: String?,
+    @GraphQLDescription("被保険者証などの番号") val insuranceNumber: String?,
+    @GraphQLDescription("本人か家族か") val relationship: PatientHealthInsuranceRelationship?,
+    @GraphQLDescription("公費。適用の順序で並べる") val subsidies: List<PrescriptionSubsidy>,
+) {
+    /** 氏名と番号をログに出さない（NFR-022） */
+    override fun toString() = "PrescriptionSheet"
+}
 
 object Prescriptions {
     fun defaultsFor(hospitalizationId: Long, startDate: LocalDate?): PrescriptionDefaults {
@@ -174,15 +182,15 @@ object Prescriptions {
         return RegularPrescriptions.defaultsFor(location.wardId, startDate, now)
     }
 
-    fun sheet(view: OrderView): PrescriptionSheet = sheets(listOf(view)).single()
+    fun sheet(view: OrderView, accounted: AccountedInsurance): PrescriptionSheet = sheets(listOf(view), accounted).single()
 
-    fun sheets(views: List<OrderView>): List<PrescriptionSheet> {
+    fun sheets(views: List<OrderView>, accounted: AccountedInsurance): List<PrescriptionSheet> {
         for ((issuedOn, all) in views.groupBy { checkPrintable(it) }) OtcSimilars.requireJudged(all.flatMap { (it.content as Prescription).rps }, issuedOn)
         val institution = MedicalInstitutionTable.get(actor().medicalInstitutionId)
         val patients = PatientTable.listByIds(views.map { it.order.patientId })
         val doctors = StaffTable.listByIds(views.map { it.order.doctorId })
         val issues = ElectronicPrescriptions.activeOf(views.map { it.order.id })
-        val liability = InsuranceCombinationTable.listByIds(views.mapNotNull { it.order.insuranceCombinationId }.toSet()).values.filter { it.isAutoLiability }.map { it.id }.toSet()
+        val insurances = PrescriptionInsurances.of(views.map { it.order }, accounted)
         return views.map { view ->
             val order = view.order
             val rps = (view.content as Prescription).rps
@@ -191,12 +199,14 @@ object Prescriptions {
             val hasNarcotic = rps.any { rp -> rp.items.any { it.isNarcotic } }
             val issue = issues[order.id]
             val issuedOn = order.startDate!!
+            val insurance = insurances.getValue(order.id)
             PrescriptionSheet(
                 if (issue?.issueType == ElectronicPrescriptionIssueType.電子) "処方内容（控え）" else "処方箋", issue?.exchangeNumber,
                 institution.name, institution.address, institution.phoneNumber, patient.name, patient.birthDate, patient.address.takeIf { hasNarcotic }, doctor.name,
                 doctor.narcoticLicenseNumber.takeIf { hasNarcotic }, issuedOn, issuedOn.plusDays(3), order.refillCount, rps.flatMap(::linesOf),
                 // 健康保険では調剤できないことを、薬局に知らせる（BR-364）
-                listOfNotNull("自賠責".takeIf { order.insuranceCombinationId in liability }) + rps.flatMap(::remarksOf),
+                listOfNotNull("自賠責".takeIf { insurance.combination?.isAutoLiability == true }) + rps.flatMap(::remarksOf),
+                insurance.health?.insurerNumber, insurance.health?.symbol, insurance.health?.number, insurance.health?.relationship, insurance.subsidies,
             )
         }
     }
@@ -229,7 +239,7 @@ object Prescriptions {
         }
 }
 
-class PrescriptionQuery : Query {
+class PrescriptionQuery(private val accounted: AccountedInsurance) : Query {
     @GraphQLDescription("UC-034：自院で使える薬を探す。3 文字以上を入力する（BR-081）")
     fun searchMedicines(keyword: String, on: LocalDate? = null): List<UsableMedicine> {
         if (keyword.trim().length < 3) reject("3 文字以上を入力してください", "BR-081")
@@ -243,7 +253,7 @@ class PrescriptionQuery : Query {
     }
 
     @GraphQLDescription("UC-034 BR-086：処方箋に印字する内容")
-    fun prescriptionSheet(orderId: Long): PrescriptionSheet = Prescriptions.sheet(OrderViews.of(OrderTable.get(orderId)))
+    fun prescriptionSheet(orderId: Long): PrescriptionSheet = Prescriptions.sheet(OrderViews.of(OrderTable.get(orderId)), accounted)
 }
 
 class PrescriptionMutation : Mutation {
