@@ -1,6 +1,7 @@
 package com.sunlightjetrans.henrypoc.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.RecordTable
 import com.sunlightjetrans.henrypoc.common.serialize
 import com.sunlightjetrans.henrypoc.karte.HealthInsurances
@@ -10,10 +11,13 @@ import com.sunlightjetrans.henrypoc.karte.InsuranceCombination
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationSubsidyTable
 import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
 import com.sunlightjetrans.henrypoc.karte.Patient
+import com.sunlightjetrans.henrypoc.karte.PatientDisease
 import com.sunlightjetrans.henrypoc.karte.PatientHealthInsurance
 import com.sunlightjetrans.henrypoc.karte.PatientHealthInsuranceInsuranceSystem
 import com.sunlightjetrans.henrypoc.karte.PatientHealthInsuranceTable
 import com.sunlightjetrans.henrypoc.karte.PatientTable
+import com.sunlightjetrans.henrypoc.karte.TrafficAccidents
+import com.sunlightjetrans.henrypoc.karte.period
 import java.time.LocalDate
 import java.time.YearMonth
 import org.jetbrains.exposed.v1.core.LongColumnType
@@ -80,7 +84,17 @@ object ReceiptLedger {
 }
 
 /** レセプトを分ける単位。同じ医療保険なら、公費が違っても一つにまとめる */
-data class ClaimKey(val patientId: Long, val healthInsuranceId: Long?, val accidentInsuranceId: Long?)
+data class ClaimKey(
+    val patientId: Long, val healthInsuranceId: Long?, val accidentInsuranceId: Long?,
+    /** 事故だけの組合せ。医療保険か労災があれば、そのレセプトに入れるので空（BR-365） */
+    val trafficAccidentId: Long? = null,
+) {
+    companion object {
+        fun of(combination: InsuranceCombination) = with(combination) {
+            ClaimKey(patientId, patientHealthInsuranceId, patientAccidentInsuranceId, patientTrafficAccidentId.takeIf { patientHealthInsuranceId == null && patientAccidentInsuranceId == null })
+        }
+    }
+}
 
 /** 保険組合せと、それを請求するレセプトの対応 */
 class ClaimGroups(combinationIds: Collection<Long>) {
@@ -91,10 +105,14 @@ class ClaimGroups(combinationIds: Collection<Long>) {
         .sortedBy { it.priority }.groupBy({ it.insuranceCombinationId }, { it.patientPublicSubsidyId })
     val insurances: Map<Long, PatientHealthInsurance> = PatientHealthInsuranceTable.listByIds(combinations.values.mapNotNull { it.patientHealthInsuranceId })
 
-    fun keyOf(combinationId: Long): ClaimKey = combinations.getValue(combinationId).let { ClaimKey(it.patientId, it.patientHealthInsuranceId, it.patientAccidentInsuranceId) }
+    fun keyOf(combinationId: Long): ClaimKey = ClaimKey.of(combinations.getValue(combinationId))
 
     /** BR-201、BR-211：病名や摘要に選んだ保険が、[key] のレセプトのものか。選んでいなければ、労災のほかのすべてに載せる */
     fun isFor(chosen: Long?, key: ClaimKey): Boolean = if (chosen == null) key.accidentInsuranceId == null else keyOf(chosen) == key
+
+    /** BR-367：事故による病名は、診療した期間に、その事故を含む組合せで請求するレセプトのすべてに載せる */
+    fun isFor(disease: PatientDisease, key: ClaimKey, receipt: Receipt, accidents: AccidentClaimKeys): Boolean =
+        if (disease.patientTrafficAccidentId == null) isFor(disease.insuranceCombinationId, key) else accidents.isClaimedBy(disease.patientTrafficAccidentId, key, receipt.periodStart, receipt.periodEnd)
 
     /** 自費と特別療養費は、レセプトにしない（UC-019 A2） */
     fun isClaimed(combinationId: Long): Boolean {
@@ -116,6 +134,14 @@ class ClaimGroups(combinationIds: Collection<Long>) {
 
     /** レセプトを代表する組合せ。公費の最も多いもの */
     fun representativeOf(combinationIds: Collection<Long>): Long = combinationIds.distinct().sortedWith(compareBy({ -(subsidyIds[it]?.size ?: 0) }, { it })).first()
+}
+
+/** 病名にひも付いた事故を、どのレセプトで請求するか。支払方法の期間ごとに決まる */
+class AccidentClaimKeys(diseases: Collection<PatientDisease>) {
+    private val routes = TrafficAccidents.routesOf(diseases.mapNotNull { it.patientTrafficAccidentId }.toSet())
+    private val keys = InsuranceCombinationTable.listByIds(routes.values.flatten().map { it.insuranceCombinationId }.toSet()).mapValues { ClaimKey.of(it.value) }
+
+    fun isClaimedBy(accidentId: Long, key: ClaimKey, from: LocalDate, to: LocalDate) = routes[accidentId].orEmpty().any { it.period.overlaps(Period(from, to)) && keys[it.insuranceCombinationId] == key }
 }
 
 @GraphQLDescription("レセプト一覧の 1 行（UC-068 手順 2）")

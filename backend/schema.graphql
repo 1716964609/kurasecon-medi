@@ -106,6 +106,12 @@ type AccidentInsuranceView {
   months: [AccidentInsuranceMonth!]!
 }
 
+type AccidentInsurerView {
+  accidentInsurer: TrafficAccidentInsurer!
+  "保険会社"
+  autoInsurer: AutoInsurer!
+}
+
 "前月から求めた、当月の登録の案（A3）"
 type AccidentMonthSuggestion {
   claimCount: Int!
@@ -115,6 +121,41 @@ type AccidentMonthSuggestion {
   periodStart: Date!
   scope: AccidentInsuranceMonthScope!
   yearMonth: String!
+}
+
+"診療費の支払方法。事故の中の期間ごとに 1 件を持つ。"
+type AccidentPaymentRoute {
+  "健康保険の一部負担金を払う人"
+  copaymentPayer: AccidentPaymentRouteCopaymentPayer
+  "保険会社が認めた傷病と部位"
+  coveredRange: String
+  "終了日。続いていれば空"
+  endDate: Date
+  "終わった理由の補足"
+  endNote: String
+  "終わった理由"
+  endReason: AccidentPaymentRouteEndReason
+  "説明した職員"
+  explainedBy: Long
+  "途中で止まることがあると患者に説明した日（BR-318）"
+  explainedOn: Date
+  id: Long!
+  "傷病届を出した日"
+  illnessReportOn: Date
+  "第三者行為による傷病届の状況。健康保険だけで使う"
+  illnessReportStatus: AccidentPaymentRouteIllnessReportStatus
+  "会計で使う保険組合せ"
+  insuranceCombinationId: Long!
+  "支払方法"
+  method: AccidentPaymentRouteMethod!
+  "事故"
+  patientTrafficAccidentId: Long!
+  "登録した職員"
+  registeredBy: Long!
+  "開始日"
+  startDate: Date!
+  "支払う保険会社。一括対応では必ず要る"
+  trafficAccidentInsurerId: Long
 }
 
 type AccountingConfirmation {
@@ -320,6 +361,25 @@ type ApprovedCount {
   "診療録と傷病名の確認"
   confirmations: Int!
   orders: Int!
+}
+
+"保険会社と共済組合。"
+type AutoInsurer {
+  "住所"
+  address: String
+  "送付先の部署"
+  department: String
+  id: Long!
+  "医療機関"
+  medicalInstitutionId: Long!
+  "名称"
+  name: String!
+  "電話番号"
+  phoneNumber: String
+  "郵便番号"
+  postalCode: String
+  "使わなくなった日"
+  validTo: Date
 }
 
 "明細書の欄の例外。都道府県医師会の取り決めが、初期値（BR-308）と違う項目だけを持つ。"
@@ -1824,6 +1884,8 @@ type InsuranceCombination {
   patientHealthInsuranceId: Long
   "患者"
   patientId: Long!
+  "事故。事故だけなら自賠責の基準、医療保険もあれば第三者行為、労災もあれば労災で計算する"
+  patientTrafficAccidentId: Long
 }
 
 "保険、公費、限度額などを確認した記録。"
@@ -2562,6 +2624,8 @@ type Mutation {
   acceptOrders(ids: [Long!]!): [OrderView!]!
   "UC-002：最初のワンタイムパスワードを確かめ、アカウントを有効にする"
   activateAccount(email: String!, otp: String!): Boolean!
+  "UC-080 手順 5：事故に保険会社を足す。一つの事故に複数あってよい"
+  addAccidentInsurer(accidentId: Long!, input: AccidentInsurerInput!): TrafficAccidentView!
   "UC-058 手順 5：算定単位に項目を足す"
   addCalculationItems(calculationUnitId: Long!, items: [CalculationItemInput!]!): SessionAccountingView!
   "UC-058 手順 5：算定単位を足す"
@@ -2622,8 +2686,12 @@ type Mutation {
   cancelTransfer(id: Long!): Boolean!
   "UC-078：項目の内容を、適用日から変える。前の版は残る（NFR-035）"
   changeAccidentFeeItem(effectiveFrom: Date!, id: Long!, input: AccidentFeeItemInput!): AccidentFeeItem!
+  "UC-080 手順 5：事故の保険会社の、受付番号や担当者を直す"
+  changeAccidentInsurer(id: Long!, input: AccidentInsurerInput!): TrafficAccidentView!
   "UC-047：会計依頼を変更する"
   changeAccountingRequest(change: OrderChangeInput!, id: Long!, input: AccountingRequestInput!): OrderView!
+  "UC-080：保険会社の連絡先を直す。使わなくなったときは validTo を入れる"
+  changeAutoInsurer(id: Long!, input: AutoInsurerInput!): AutoInsurer!
   "UC-019 BR-037：負担割合を、適用日から手動で変える。それより前の会計は古い割合のまま"
   changeBurdenRate(burdenRate: Int!, effectiveFrom: Date!, id: Long!): SavedHealthInsurance!
   "UC-065 手順 5：日ごとの回数を変える。まだ算定していない日にも足せる"
@@ -2668,6 +2736,8 @@ type Mutation {
   changeRegularPrescriptionDate(date: Date!, deadlineAt: DateTime, id: Long!): RegularPrescriptionDate!
   "UC-001：病室の病床数や差額を、適用日から変える。元の内容は適用日の前日で終わる"
   changeRoom(effectiveFrom: Date!, input: RoomInput!, roomId: Long!): Room!
+  "UC-080 A4、A5：事故の内容を直す。治療の終わりは変えない"
+  changeTrafficAccident(id: Long!, input: TrafficAccidentInput!): TrafficAccidentView!
   "UC-047：輸血を変更する"
   changeTransfusion(change: OrderChangeInput!, id: Long!, input: TransfusionInput!): OrderView!
   "UC-058：初診と再診を直し、自動の算定をやり直す"
@@ -2972,6 +3042,8 @@ type Mutation {
   registerAccidentFeeItem(input: AccidentFeeItemInput!): AccidentFeeItem!
   "UC-019：労災保険を登録する。番号は後で補える（A1）"
   registerAccidentInsurance(input: AccidentInsuranceInput!, patientId: Long!): PatientAccidentInsurance!
+  "UC-080 A3：保険会社を登録する"
+  registerAutoInsurer(input: AutoInsurerInput!): AutoInsurer!
   "UC-079：計算基準を登録する。前の基準は前日で終わり、欄の例外は引き継ぐ"
   registerAutoLiabilityStandard(effectiveFrom: Date!, input: AutoLiabilityStandardInput!): AutoLiabilityStandardView!
   "UC-005：算定ルールを「準備中」の版に登録する"
@@ -3058,6 +3130,8 @@ type Mutation {
   registerSpecialNote(input: SpecialNoteInput!, patientId: Long!): ReceiptSpecialNote!
   "UC-068 A1：症状詳記の四つの項目を登録する（BR-200）"
   registerSymptomDescriptions(input: SymptomDescriptionInput!, patientId: Long!): [SymptomDescription!]!
+  "UC-080：事故を登録し、支払方法を「確認中」にする。仕事中か通勤中の事故で労災保険を選ぶと「労災」にする（A1）。同じ事故日の事故があれば、acceptsSameDate を付けたときだけ別の事故として登録する（A4）"
+  registerTrafficAccident(acceptsSameDate: Boolean, accidentInsuranceId: Long, input: TrafficAccidentInput!, insurers: [AccidentInsurerInput!], patientId: Long!): TrafficAccidentView!
   "UC-018 A1 BR-255：過去の資格または不詳の番号で、請求に使う仮の保険を登録する。資格を確認できたら、UC-017 で正しい保険に直す"
   registerUnverifiedInsurance(input: UnverifiedInsuranceInput!, patientId: Long!, yearMonth: String!): PatientHealthInsurance!
   "UC-010：来院目的を登録する"
@@ -4125,6 +4199,8 @@ type PatientDisease {
   outcome: PatientDiseaseOutcome
   "患者"
   patientId: Long!
+  "原因となった事故。その事故を含むすべての保険組合せの文書に載る（BR-367）"
+  patientTrafficAccidentId: Long
   "入外区分"
   scope: PatientDiseaseScope!
   "レセプトに載せるか"
@@ -4359,6 +4435,45 @@ type PatientSubsidyView {
   warnings: [String!]!
 }
 
+"患者の交通事故。事故 1 回につき 1 件とする。"
+type PatientTrafficAccident {
+  "事故日（受傷日）"
+  accidentDate: Date!
+  "時刻"
+  accidentTime: String
+  "相手の状況"
+  counterpart: PatientTrafficAccidentCounterpart!
+  "終わりの日を直した理由"
+  endChangedReason: String
+  "終わりを判断した医師"
+  endedBy: Long
+  "治癒、症状固定、転医、中止、死亡の日。治療中は空"
+  endedOn: Date
+  "自院の初診日"
+  firstVisitOn: Date!
+  id: Long!
+  "けがをした部位"
+  injuredSite: String
+  "備考。文書には載せない"
+  memo: String
+  "患者"
+  patientId: Long!
+  "場所"
+  place: String
+  "警察への届出"
+  policeReport: PatientTrafficAccidentPoliceReport!
+  "前の医療機関の初診日"
+  previousFirstVisitOn: Date
+  "前に治療した医療機関"
+  previousInstitution: String
+  "患者の状況"
+  situation: PatientTrafficAccidentSituation
+  "状態"
+  status: PatientTrafficAccidentStatus!
+  "仕事中または通勤中かどうか"
+  workRelation: PatientTrafficAccidentWorkRelation!
+}
+
 type PatientView {
   "年齢の表示（BR-027）。生年月日がなければ空"
   age: String
@@ -4419,6 +4534,16 @@ type PaymentMethod {
   validFrom: Date
   "終了日"
   validTo: Date
+}
+
+type PaymentRouteView {
+  "途中で止まることがあると説明した職員（BR-318）"
+  explainedByName: String
+  "会計で使う保険組合せの名称"
+  insuranceName: String!
+  "支払う保険会社の名称"
+  insurerName: String
+  route: AccidentPaymentRoute!
 }
 
 "請求と領収の画面"
@@ -4763,6 +4888,8 @@ type Query {
   allergyConfirmations(patientId: Long!): [PatientAllergyConfirmation!]!
   "UC-005 BR-010：行為とルールの種類について、判断する日に合うルール。日はルールごとに、診療日・入院日・開始日・手術日のどれかを使う"
   applicableRules(admissionDate: Date, procedureCode: String!, serviceDate: Date!, startDate: Date, surgeryDate: Date): [CalculationRule!]!
+  "UC-080：保険会社と共済組合。includesAll なら、使わなくなったものも返す"
+  autoInsurers(includesAll: Boolean): [AutoInsurer!]!
   "UC-079：自院の自賠責の計算基準。すべての期間を、新しい順に返す"
   autoLiabilityStandards: [AutoLiabilityStandardView!]!
   "UC-071 手順 1：審査支払機関に置いてある返戻ファイル。ダウンロードできるのは 3 か月以内だけ（BR-207）"
@@ -5004,6 +5131,8 @@ type Query {
   patientSessions(after: SessionPositionInput, limit: Int, patientId: Long!): PatientSessions!
   "UC-020：患者の公費"
   patientSubsidies(patientId: Long!): [PatientSubsidyView!]!
+  "UC-080：患者の交通事故。新しい順"
+  patientTrafficAccidents(patientId: Long!): [TrafficAccidentView!]!
   "UC-014：患者一覧。患者番号、氏名、読みの一部で探せる"
   patients(limit: Int, search: String): [PatientView!]!
   "UC-010：支払方法。その日（省けば今日）に使えるものだけを返す"
@@ -6198,6 +6327,35 @@ type TimelineValue {
   value: String!
 }
 
+"事故に関わる保険会社。一つの事故に複数あってよい。"
+type TrafficAccidentInsurer {
+  "保険会社"
+  autoInsurerId: Long!
+  "事故の受付番号"
+  claimNumber: String
+  "担当者"
+  contactPerson: String
+  "担当者の電話番号"
+  contactPhone: String
+  id: Long!
+  "事故"
+  patientTrafficAccidentId: Long!
+  "証券番号または証明書番号"
+  policyNumber: String
+  "役割"
+  role: TrafficAccidentInsurerRole!
+}
+
+"患者の交通事故と、それにひも付くもの"
+type TrafficAccidentView {
+  accident: PatientTrafficAccident!
+  insurers: [AccidentInsurerView!]!
+  "登録の内容から分かる、確かめること（BR-312、BR-313）"
+  notices: [String!]!
+  "支払方法の期間。古い順（BR-316）"
+  routes: [PaymentRouteView!]!
+}
+
 type TransfusionContent {
   "実施までに手配すること（BR-111）"
   arrangements: [String!]!
@@ -6546,6 +6704,18 @@ scalar AccidentInsuranceMonthScope
 
 "次のどれか：治ゆ、継続、転医、中止、死亡"
 scalar AccidentOutcome
+
+"次のどれか：患者、保険会社"
+scalar AccidentPaymentRouteCopaymentPayer
+
+"次のどれか：決定、保険会社がやめた、患者が希望した、登録を間違えた、治療が終わった、その他"
+scalar AccidentPaymentRouteEndReason
+
+"次のどれか：未提出、提出済"
+scalar AccidentPaymentRouteIllnessReportStatus
+
+"次のどれか：確認中、一括対応、窓口で全額、健康保険、労災"
+scalar AccidentPaymentRouteMethod
 
 "次のどれか：赤（確定できない）、黄（請求に問題のおそれ）、青（要確認）"
 scalar AccountingProblemReportSeverity
@@ -6937,6 +7107,21 @@ scalar PatientPregnancyAnswerPregnancy
 "次のどれか：男、女、不明"
 scalar PatientSex
 
+"次のどれか：保険あり、保険なし、逃げた、相手がいない、不明"
+scalar PatientTrafficAccidentCounterpart
+
+"次のどれか：人身事故、物損事故、届出なし、不明"
+scalar PatientTrafficAccidentPoliceReport
+
+"次のどれか：歩行中、自転車、運転中、同乗中、その他"
+scalar PatientTrafficAccidentSituation
+
+"次のどれか：治療中、治癒、症状固定、転医、中止、死亡"
+scalar PatientTrafficAccidentStatus
+
+"次のどれか：仕事中、通勤中、どちらでもない、不明"
+scalar PatientTrafficAccidentWorkRelation
+
 "次のどれか：退院証明書、本人・家族、電話で照会"
 scalar PriorHospitalizationSource
 
@@ -7069,6 +7254,9 @@ scalar SymptomDescriptionScope
 "次のどれか：未投与、予定日超過、実施済、スキップ"
 scalar TaskStatus
 
+"次のどれか：相手の任意保険、相手の自賠責、患者の人身傷害保険"
+scalar TrafficAccidentInsurerRole
+
 "次のどれか：社会保険、国民健康保険、労災"
 scalar UkeFilePayer
 
@@ -7152,6 +7340,17 @@ input AccidentInsuranceInput {
   memo: String
 }
 
+input AccidentInsurerInput {
+  autoInsurerId: Long!
+  "事故の受付番号"
+  claimNumber: String
+  contactPerson: String
+  contactPhone: String
+  "証券番号または証明書番号"
+  policyNumber: String
+  role: TrafficAccidentInsurerRole!
+}
+
 input AccidentMonthInput {
   "省けば、会計の内容から数える"
   actualDays: Int
@@ -7191,6 +7390,17 @@ input AllergyInput {
   "原因の物質。候補から選ぶか、自由に書く"
   name: String!
   startedOn: Date!
+}
+
+input AutoInsurerInput {
+  address: String
+  "送付先の部署"
+  department: String
+  name: String!
+  phoneNumber: String
+  postalCode: String
+  "使わなくなった日。この日までは選べる"
+  validTo: Date
 }
 
 input AutoLiabilityStandardInput {
@@ -7427,6 +7637,8 @@ input DiseaseInput {
   scope: PatientDiseaseScope!
   showsOnReceipt: Boolean
   startDate: Date!
+  "原因となった事故。その事故を含むすべての保険組合せの文書に載り、支払方法を切り替えても作り直さない（BR-367）"
+  trafficAccidentId: Long
 }
 
 input DiseaseModifierInput {
@@ -8642,6 +8854,25 @@ input SymptomDescriptionInput {
   "主な治療行為の経過"
   progress: String!
   scope: SymptomDescriptionScope!
+}
+
+"交通事故の内容。加害者の氏名、住所、車両番号は登録しない（BR-314）"
+input TrafficAccidentInput {
+  accidentDate: Date!
+  "時刻（例：18:30）"
+  accidentTime: String
+  counterpart: PatientTrafficAccidentCounterpart
+  "自院の初診日。省けば今日"
+  firstVisitOn: Date
+  injuredSite: String
+  "備考。文書には載せない"
+  memo: String
+  place: String
+  policeReport: PatientTrafficAccidentPoliceReport
+  previousFirstVisitOn: Date
+  previousInstitution: String
+  situation: PatientTrafficAccidentSituation
+  workRelation: PatientTrafficAccidentWorkRelation!
 }
 
 input TransferInput {

@@ -142,7 +142,7 @@ object InpatientBurdens {
     private fun combinationForDpc(stay: Hospitalization, calendar: CostCalendar, used: Set<Long>, all: Collection<InsuranceCombination>): Long? {
         val end = YearMonth.parse(calendar.yearMonth).atEndOfMonth()
         return Hospitalizations.insuranceOn(stay.id, listOfNotNull(stay.dischargedOn, end).min())?.id ?: used.firstOrNull()
-            ?: all.firstOrNull { it.patientHealthInsuranceId == null && it.patientAccidentInsuranceId == null }?.id
+            ?: all.firstOrNull { it.isWithoutInsurance }?.id
     }
 
     private fun applyInsurance(patient: Patient, entries: List<Entry>) {

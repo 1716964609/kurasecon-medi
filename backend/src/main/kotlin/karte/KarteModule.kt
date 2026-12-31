@@ -67,5 +67,7 @@ val karteModule = module {
     single { AiDraftMutation(get(), get()) } bind Mutation::class
     single { PatientListQuery() } bind Query::class
     single { WardStatusQuery() } bind Query::class
+    single { TrafficAccidentQuery() } bind Query::class
+    single { TrafficAccidentMutation() } bind Mutation::class
     single { WardStatusMutation() } bind Mutation::class
 }

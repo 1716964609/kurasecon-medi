@@ -1,0 +1,106 @@
+package com.sunlightjetrans.henrypoc.karte
+
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.sunlightjetrans.henrypoc.common.Period
+import com.sunlightjetrans.henrypoc.common.actor
+import com.sunlightjetrans.henrypoc.common.reject
+import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
+
+val AccidentPaymentRoute.period get() = Period(startDate, endDate)
+
+data class AccidentInsurerView(val accidentInsurer: TrafficAccidentInsurer, @GraphQLDescription("保険会社") val autoInsurer: AutoInsurer)
+
+data class PaymentRouteView(
+    val route: AccidentPaymentRoute, @GraphQLDescription("会計で使う保険組合せの名称") val insuranceName: String,
+    @GraphQLDescription("支払う保険会社の名称") val insurerName: String?, @GraphQLDescription("途中で止まることがあると説明した職員（BR-318）") val explainedByName: String?,
+)
+
+@GraphQLDescription("患者の交通事故と、それにひも付くもの")
+data class TrafficAccidentView(
+    val accident: PatientTrafficAccident,
+    val insurers: List<AccidentInsurerView>,
+    @GraphQLDescription("支払方法の期間。古い順（BR-316）") val routes: List<PaymentRouteView>,
+    @GraphQLDescription("登録の内容から分かる、確かめること（BR-312、BR-313）") val notices: List<String>,
+)
+
+/** 患者の交通事故と、支払方法の期間 */
+object TrafficAccidents {
+    fun of(patientId: Long): List<PatientTrafficAccident> = PatientTrafficAccidentTable.list { PatientTrafficAccidentTable.patientId eq patientId }.sortedWith(compareByDescending<PatientTrafficAccident> { it.accidentDate }.thenByDescending { it.id })
+
+    /** 事故ごとの、支払方法の期間。古い順 */
+    fun routesOf(accidentIds: Collection<Long>): Map<Long, List<AccidentPaymentRoute>> =
+        if (accidentIds.isEmpty()) emptyMap() else AccidentPaymentRouteTable.list { AccidentPaymentRouteTable.patientTrafficAccidentId inList accidentIds }.sortedBy { it.startDate }.groupBy { it.patientTrafficAccidentId }
+
+    fun insurersOf(accidentIds: Collection<Long>): List<AccidentInsurerView> {
+        val insurers = TrafficAccidentInsurerTable.list { TrafficAccidentInsurerTable.patientTrafficAccidentId inList accidentIds }
+        val companies = AutoInsurerTable.listByIds(insurers.map { it.autoInsurerId }.toSet())
+        return insurers.map { AccidentInsurerView(it, companies.getValue(it.autoInsurerId)) }
+    }
+
+    fun isAtWork(relation: PatientTrafficAccidentWorkRelation) = relation == PatientTrafficAccidentWorkRelation.仕事中 || relation == PatientTrafficAccidentWorkRelation.通勤中
+
+    fun view(accidents: List<PatientTrafficAccident>): List<TrafficAccidentView> {
+        val ids = accidents.map { it.id }
+        val routes = routesOf(ids)
+        val insurers = insurersOf(ids)
+        val names = insurers.associate { it.accidentInsurer.id to it.autoInsurer.name }
+        val combinations = InsuranceCombinationTable.listByIds(routes.values.flatten().map { it.insuranceCombinationId }.toSet())
+        val staff = StaffTable.listByIds(routes.values.flatten().mapNotNull { it.explainedBy }.toSet())
+        return accidents.map { accident ->
+            val own = routes[accident.id].orEmpty()
+            TrafficAccidentView(
+                accident, insurers.filter { it.accidentInsurer.patientTrafficAccidentId == accident.id },
+                own.map { PaymentRouteView(it, combinations.getValue(it.insuranceCombinationId).name, it.trafficAccidentInsurerId?.let(names::getValue), it.explainedBy?.let(staff::getValue)?.name) },
+                noticesOf(accident, own),
+            )
+        }
+    }
+
+    private fun noticesOf(accident: PatientTrafficAccident, routes: List<AccidentPaymentRoute>): List<String> = listOfNotNull(
+        when (accident.workRelation) {
+            PatientTrafficAccidentWorkRelation.仕事中, PatientTrafficAccidentWorkRelation.通勤中 ->
+                "${accident.workRelation}の事故なので、健康保険は使えません" + if (routes.any { it.method == AccidentPaymentRouteMethod.労災 }) "" else "。労災を使うときは、労災保険を登録してください"
+            PatientTrafficAccidentWorkRelation.不明 -> "仕事中か通勤中かが分かるまで、健康保険を選べません"
+            PatientTrafficAccidentWorkRelation.どちらでもない -> null
+        },
+        "相手がいない事故には、相手の自賠責を使えません".takeIf { accident.counterpart == PatientTrafficAccidentCounterpart.相手がいない },
+        "患者自身の人身傷害保険と、健康保険を使えるかを確かめてください".takeIf { accident.counterpart in WITHOUT_INSURER },
+    )
+
+    private val WITHOUT_INSURER = setOf(PatientTrafficAccidentCounterpart.保険なし, PatientTrafficAccidentCounterpart.逃げた, PatientTrafficAccidentCounterpart.相手がいない)
+
+    /** 会計で選ぶ保険組合せ。なければ作る。事故だけなら「自賠責（事故日）」 */
+    fun combinationFor(accident: PatientTrafficAccident, insurance: PatientHealthInsurance? = null, workers: PatientAccidentInsurance? = null): InsuranceCombination {
+        val name = nameOf(accident, insurance, workers)
+        val existing = InsuranceCombinationTable.list { InsuranceCombinationTable.patientTrafficAccidentId eq accident.id }.firstOrNull { it.patientHealthInsuranceId == insurance?.id && it.patientAccidentInsuranceId == workers?.id }
+        return existing ?: InsuranceCombinationTable.add(InsuranceCombination(0, accident.patientId, insurance?.id, workers?.id, name, accident.id))
+    }
+
+    private fun nameOf(accident: PatientTrafficAccident, insurance: PatientHealthInsurance?, workers: PatientAccidentInsurance?) =
+        if (insurance == null && workers == null) "自賠責（${accident.accidentDate}）" else "${insurance?.insuranceSystem?.name ?: "労災"} + 交通事故（${accident.accidentDate}）"
+
+    /** 事故日を直したら、組合せの表示名も直す */
+    fun renameCombinations(accident: PatientTrafficAccident) {
+        val combinations = InsuranceCombinationTable.list { InsuranceCombinationTable.patientTrafficAccidentId eq accident.id }
+        val insurances = PatientHealthInsuranceTable.listByIds(combinations.mapNotNull { it.patientHealthInsuranceId }.toSet())
+        val workers = PatientAccidentInsuranceTable.listByIds(combinations.mapNotNull { it.patientAccidentInsuranceId }.toSet())
+        combinations.forEach { InsuranceCombinationTable.overwrite(it.copy(name = nameOf(accident, it.patientHealthInsuranceId?.let(insurances::getValue), it.patientAccidentInsuranceId?.let(workers::getValue)))) }
+    }
+
+    fun newRoute(accident: PatientTrafficAccident, method: AccidentPaymentRouteMethod, combination: InsuranceCombination, start: LocalDate) =
+        AccidentPaymentRoute(0, accident.id, method, combination.id, startDate = start, registeredBy = actor().staffId)
+
+    /** 仕事中と通勤中の事故で使う、患者の労災保険 */
+    fun requireWorkersInsurance(accident: PatientTrafficAccident, id: Long): PatientAccidentInsurance {
+        val insurance = PatientAccidentInsuranceTable.get(id)
+        if (insurance.patientId != accident.patientId) reject("ほかの患者の労災保険です")
+        if (!isAtWork(accident.workRelation)) reject("労災は、仕事中か通勤中の事故だけで選べます", "BR-312")
+        return insurance
+    }
+
+    fun insurerOf(accidentId: Long, id: Long): TrafficAccidentInsurer =
+        TrafficAccidentInsurerTable.list { (TrafficAccidentInsurerTable.id eq id) and (TrafficAccidentInsurerTable.patientTrafficAccidentId eq accidentId) }.singleOrNull() ?: reject("この事故に登録した保険会社を選んでください")
+}

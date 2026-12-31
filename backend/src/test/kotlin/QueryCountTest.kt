@@ -7,17 +7,19 @@ import ch.qos.logback.core.AppenderBase
 import com.sunlightjetrans.henrypoc.Masters.disease
 import com.sunlightjetrans.henrypoc.Masters.medicine
 import com.sunlightjetrans.henrypoc.Masters.procedure
+import com.sunlightjetrans.henrypoc.billing.ACCIDENT_MONTH
 import com.sunlightjetrans.henrypoc.billing.ACCOUNTING
+import com.sunlightjetrans.henrypoc.billing.AccidentScene
+import com.sunlightjetrans.henrypoc.billing.CALENDAR
+import com.sunlightjetrans.henrypoc.billing.ClaimScene
 import com.sunlightjetrans.henrypoc.billing.DPC
 import com.sunlightjetrans.henrypoc.billing.DpcScene
-import com.sunlightjetrans.henrypoc.billing.CALENDAR
-import com.sunlightjetrans.henrypoc.billing.ACCIDENT_MONTH
-import com.sunlightjetrans.henrypoc.billing.AccidentScene
-import com.sunlightjetrans.henrypoc.billing.ClaimScene
 import com.sunlightjetrans.henrypoc.billing.InpatientScene
 import com.sunlightjetrans.henrypoc.billing.NOTICE
 import com.sunlightjetrans.henrypoc.billing.NoticeScene
 import com.sunlightjetrans.henrypoc.billing.OutpatientScene
+import com.sunlightjetrans.henrypoc.karte.Accidents
+import com.sunlightjetrans.henrypoc.karte.TRAFFIC_ACCIDENT
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -82,6 +84,15 @@ class QueryCountTest : HenryTest() {
     fun `NFR-005 UC-014 患者の一覧と詳細`() {
         val clinic = clinic()
         assertConstant(clinic.admin.reading("patients", select = "patient { id name } hasSameName age")) { clinic.patient() }
+    }
+
+    @Test
+    fun `NFR-005 UC-080 患者の交通事故`() {
+        val clinic = clinic()
+        val patient = clinic.patient()
+        assertConstant(clinic.admin.reading("patientTrafficAccidents", "patientId" to patient, select = TRAFFIC_ACCIDENT)) {
+            Accidents.register(clinic.admin, patient, "accidentDate" to "2026-06-0$it", insurers = listOf(Accidents.link(Accidents.insurer(clinic.admin, "架空損害保険 $it"))))
+        }
     }
 
     @Test

@@ -235,8 +235,8 @@ object OutpatientAccountings {
             if (InsuranceCombinations.of(patient.id).isEmpty()) InsuranceCombinations.sync(patient.id)
             val usable = InsuranceCombinations.usable(InsuranceCombinations.of(patient.id), date)
             (
-                usable.firstOrNull { it.record.patientHealthInsuranceId != null && it.subsidyIds.isEmpty() } ?: usable.firstOrNull { it.subsidyIds.isNotEmpty() }
-                    ?: usable.first { it.record.patientHealthInsuranceId == null && it.record.patientAccidentInsuranceId == null }
+                usable.firstOrNull { it.record.patientHealthInsuranceId != null && it.record.patientTrafficAccidentId == null && it.subsidyIds.isEmpty() } ?: usable.firstOrNull { it.subsidyIds.isNotEmpty() }
+                    ?: usable.first { it.record.isWithoutInsurance }
                 ).record.id
         }
 

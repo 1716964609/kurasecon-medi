@@ -116,7 +116,10 @@ object InsuranceCombinations {
     fun usable(combinations: List<Combination>, date: LocalDate): List<Combination> {
         val insurances = PatientHealthInsuranceTable.listByIds(combinations.mapNotNull { it.record.patientHealthInsuranceId })
         val subsidies = PatientPublicSubsidyTable.listByIds(combinations.flatMap { it.subsidyIds })
+        val routes = TrafficAccidents.routesOf(combinations.mapNotNull { it.record.patientTrafficAccidentId }.toSet())
         return combinations.filter { combination ->
+            // 事故を含む組合せは、その組合せを使う支払方法の期間にだけ選べる（BR-316）
+            combination.record.patientTrafficAccidentId.let { it == null || routes[it].orEmpty().any { route -> route.insuranceCombinationId == combination.record.id && date in route.period } } &&
             combination.record.patientHealthInsuranceId.let { it == null || date in insurances.getValue(it).period } &&
                 combination.subsidyIds.all { date in subsidies.getValue(it).period }
         }
@@ -138,7 +141,7 @@ object InsuranceCombinations {
     }
 
     fun sync(patientId: Long) {
-        val existing = of(patientId).map { Triple(it.record.patientHealthInsuranceId, it.record.patientAccidentInsuranceId, it.subsidyIds) }.toMutableSet()
+        val existing = of(patientId).filter { it.record.patientTrafficAccidentId == null }.map { Triple(it.record.patientHealthInsuranceId, it.record.patientAccidentInsuranceId, it.subsidyIds) }.toMutableSet()
         val insurances = HealthInsurances.of(patientId)
         val accidents = PatientAccidentInsuranceTable.list { PatientAccidentInsuranceTable.patientId eq patientId }
         val subsidies = PatientPublicSubsidyTable.list { PatientPublicSubsidyTable.patientId eq patientId }

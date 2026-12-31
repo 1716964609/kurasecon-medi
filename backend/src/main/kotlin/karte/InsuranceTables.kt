@@ -366,13 +366,18 @@ data class InsuranceCombination(
     @GraphQLDescription("主保険") val patientHealthInsuranceId: Long? = null,
     @GraphQLDescription("労災") val patientAccidentInsuranceId: Long? = null,
     @GraphQLDescription("表示名（例：「協会 + マル障」）") val name: String,
-)
+    @GraphQLDescription("事故。事故だけなら自賠責の基準、医療保険もあれば第三者行為、労災もあれば労災で計算する") val patientTrafficAccidentId: Long? = null,
+) {
+    /** 保険も事故も含まない */
+    internal val isWithoutInsurance get() = patientHealthInsuranceId == null && patientAccidentInsuranceId == null && patientTrafficAccidentId == null
+}
 
 object InsuranceCombinationTable : RecordTable<InsuranceCombination>("insurance_combination", "1 回の会計で使う保険と公費の組合せ") {
     val patientId = long("patient_id")
     val patientHealthInsuranceId = long("patient_health_insurance_id").nullable()
     val patientAccidentInsuranceId = long("patient_accident_insurance_id").nullable()
     val name = varchar("name", 200)
+    val patientTrafficAccidentId = long("patient_traffic_accident_id").nullable()
 
     override fun idOf(record: InsuranceCombination) = record.id
     override fun read(row: ResultRow) = InsuranceCombination(
@@ -381,12 +386,14 @@ object InsuranceCombinationTable : RecordTable<InsuranceCombination>("insurance_
         row[patientHealthInsuranceId],
         row[patientAccidentInsuranceId],
         row[name],
+        row[patientTrafficAccidentId],
     )
     override fun write(to: UpdateBuilder<*>, record: InsuranceCombination) {
         to[patientId] = record.patientId
         to[patientHealthInsuranceId] = record.patientHealthInsuranceId
         to[patientAccidentInsuranceId] = record.patientAccidentInsuranceId
         to[name] = record.name
+        to[patientTrafficAccidentId] = record.patientTrafficAccidentId
     }
 }
 

@@ -137,7 +137,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     }
 
     private fun selfPay(): Long? =
-        InsuranceCombinations.of(patient.id).firstOrNull { it.record.patientHealthInsuranceId == null && it.record.patientAccidentInsuranceId == null && it.subsidyIds.isEmpty() }?.record?.id
+        InsuranceCombinations.of(patient.id).firstOrNull { it.record.isWithoutInsurance && it.subsidyIds.isEmpty() }?.record?.id
 
     override fun combinationForAutomatic(units: List<UnitWithItems>) = defaultCombinationId
 

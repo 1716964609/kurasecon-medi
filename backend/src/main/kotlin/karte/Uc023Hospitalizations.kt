@@ -354,7 +354,7 @@ class HospitalizationMutation(private val usages: List<HospitalizationUsage>) : 
         val date = record.admittedOn!!
         val insurance = HealthInsurances.of(record.patientId).firstOrNull { date in it.period } ?: return
         val combination = InsuranceCombinations.of(record.patientId)
-            .first { it.record.patientHealthInsuranceId == insurance.id && it.record.patientAccidentInsuranceId == null && it.subsidyIds.isEmpty() }
+            .first { it.record.patientHealthInsuranceId == insurance.id && it.record.patientAccidentInsuranceId == null && it.record.patientTrafficAccidentId == null && it.subsidyIds.isEmpty() }
         HospitalizationInsuranceTable.add(HospitalizationInsurance(0, record.id, combination.record.id, date))
     }
 }

@@ -229,6 +229,7 @@ data class PatientDisease(
     @GraphQLDescription("職務上の傷病かどうか（標準仕様 別紙4）") val isWorkRelated: PatientDiseaseIsWorkRelated? = null,
     @GraphQLDescription("特定の保険のレセプトだけに載せる") val insuranceCombinationId: Long? = null,
     @GraphQLDescription("状態") val status: PatientDiseaseStatus,
+    @GraphQLDescription("原因となった事故。その事故を含むすべての保険組合せの文書に載る（BR-367）") val patientTrafficAccidentId: Long? = null,
 )
 
 object PatientDiseaseTable : RecordTable<PatientDisease>("patient_disease", "患者の傷病名") {
@@ -248,6 +249,7 @@ object PatientDiseaseTable : RecordTable<PatientDisease>("patient_disease", "患
     val isWorkRelated = enumerationByName("is_work_related", 10, PatientDiseaseIsWorkRelated::class).nullable()
     val insuranceCombinationId = long("insurance_combination_id").nullable()
     val status = enumerationByName("status", 20, PatientDiseaseStatus::class)
+    val patientTrafficAccidentId = long("patient_traffic_accident_id").nullable()
 
     override fun idOf(record: PatientDisease) = record.id
     override fun read(row: ResultRow) = PatientDisease(
@@ -268,6 +270,7 @@ object PatientDiseaseTable : RecordTable<PatientDisease>("patient_disease", "患
         row[isWorkRelated],
         row[insuranceCombinationId],
         row[status],
+        row[patientTrafficAccidentId],
     )
     override fun write(to: UpdateBuilder<*>, record: PatientDisease) {
         to[patientId] = record.patientId
@@ -286,6 +289,7 @@ object PatientDiseaseTable : RecordTable<PatientDisease>("patient_disease", "患
         to[isWorkRelated] = record.isWorkRelated
         to[insuranceCombinationId] = record.insuranceCombinationId
         to[status] = record.status
+        to[patientTrafficAccidentId] = record.patientTrafficAccidentId
     }
 }
 

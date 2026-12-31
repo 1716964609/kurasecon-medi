@@ -31,6 +31,7 @@ data class DiseaseInput(
     val dpcRole: PatientDiseaseDpcRole? = null,
     val isForStatistics: Boolean? = null,
     val isWorkRelated: PatientDiseaseIsWorkRelated? = null,
+    @GraphQLDescription("原因となった事故。その事故を含むすべての保険組合せの文書に載り、支払方法を切り替えても作り直さない（BR-367）") val trafficAccidentId: Long? = null,
 )
 
 data class ComposedDisease(@GraphQLDescription("修飾語を付けた名称") val displayName: String, val icd10Code: String?)
@@ -77,11 +78,12 @@ object Diseases {
             check((input.outcome == null) == (input.endDate == null)) { "転帰と転帰日は、両方を入力してください" }
             check(input.endDate == null || input.endDate >= input.startDate) { "転帰日が、開始日より前です" }
             check(input.insuranceCombinationId == null || InsuranceCombinationTable.get(input.insuranceCombinationId).patientId == patientId, "BR-064") { "ほかの患者の保険組合せです" }
+            check(input.trafficAccidentId == null || PatientTrafficAccidentTable.get(input.trafficAccidentId).patientId == patientId, "BR-367") { "ほかの患者の事故です" }
         }
         return PatientDisease(
             id, patientId, master.id, displayName(master, input.modifiers, input.isSuspected), input.isMain, input.isSuspected, input.scope, input.dpcRole,
             input.managementFee, input.startDate, input.endDate, input.outcome, input.showsOnReceipt, input.isForStatistics, input.isWorkRelated,
-            input.insuranceCombinationId, if (actor().isDoctor) PatientDiseaseStatus.承認済 else PatientDiseaseStatus.未承認,
+            input.insuranceCombinationId, if (actor().isDoctor) PatientDiseaseStatus.承認済 else PatientDiseaseStatus.未承認, input.trafficAccidentId,
         )
     }
 
@@ -203,6 +205,7 @@ class DiseaseMutation : Mutation {
         val source = PatientDiseaseTable.lock(id)
         val old = InsuranceCombinations.requireUsable(oldCombinationId, source.patientId, changedOn.minusDays(1))
         val new = InsuranceCombinations.requireUsable(newCombinationId, source.patientId, changedOn)
+        if (source.patientTrafficAccidentId != null) reject("事故による病名は、支払方法を切り替えても分けずに使えます", "BR-367")
         validate {
             check(
                 old.patientHealthInsuranceId != new.patientHealthInsuranceId || old.patientAccidentInsuranceId != new.patientAccidentInsuranceId, "BR-065",

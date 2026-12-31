@@ -2,6 +2,7 @@ package com.sunlightjetrans.henrypoc.billing
 
 import com.sunlightjetrans.henrypoc.HenryTest
 import com.sunlightjetrans.henrypoc.User
+import com.sunlightjetrans.henrypoc.karte.Accidents
 import com.sunlightjetrans.henrypoc.recordId
 import com.sunlightjetrans.henrypoc.rows
 import com.sunlightjetrans.henrypoc.text
@@ -255,6 +256,20 @@ class Uc068ReceiptReviewTest : HenryTest() {
         assertEquals(Triple(listOf("健保", "全部"), listOf("健保", "全部"), listOf("架空のかぜ")), contents.getValue("協会").shown())
         // 労災のレセプトには、労災を選んだものだけを載せる（BR-211）
         assertEquals(Triple(listOf("労災"), listOf("労災"), listOf("架空の特定疾患")), contents.getValue("労災").shown())
+    }
+
+    @Test
+    fun `BR-367 事故の病名は、その事故を含む組合せのレセプトだけに載せ、健康保険のレセプトには載せない`(): Unit = with(Desk()) {
+        val patient = patient()
+        val workers = clerk.mutate("registerAccidentInsurance", "patientId" to patient, "input" to mapOf("kind" to "短期給付"), select = "id").recordId
+        val view = Accidents.register(clerk, patient, "workRelation" to "仕事中", accidentInsurance = workers)
+        val session = treat(patient)
+        val combination = view["routes"].rows.single()["route"]["insuranceCombinationId"].asLong()
+        scene.act("addCalculationUnit", "sessionAccountingId" to accounting(session), "input" to mapOf("items" to listOf(mapOf("procedureCode" to "6")), "insuranceCombinationId" to combination))
+        scene.disease(patient)
+        scene.doctor.mutate("registerPatientDisease", "patientId" to patient, "input" to mapOf("diseaseCode" to "1", "scope" to "外来", "startDate" to "2026-06-15", "trafficAccidentId" to view["accident"].recordId), select = "disease { id }")
+        val shown = clerk.receipts()["receipts"].rows.associate { row -> row.text("insuranceName")!! to clerk.preview(row["receipt"].recordId)["content"]["diseases"].rows.map { it["disease"].text("displayName") } }
+        assertEquals(mapOf<String, List<String?>>("協会" to listOf("架空のかぜ"), "労災 + 交通事故（2026-06-10）" to listOf("架空の特定疾患")), shown)
     }
 
     @Test

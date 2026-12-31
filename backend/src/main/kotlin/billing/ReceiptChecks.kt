@@ -66,10 +66,11 @@ object ReceiptChecks {
         val groups = ClaimGroups(own.map { it.insuranceCombinationId } + shown.mapNotNull { it.insuranceCombinationId })
         val findings = MonthlyChecks(YearMonth.parse(month), own.map { it.patientId }.toSet().singleOrNull()).all().groupBy { it.patientId to it.scope }
         val diseases = shown.groupBy { it.patientId }
+        val accidents = AccidentClaimKeys(shown)
         own.map { receipt ->
             val key = groups.keyOf(receipt.insuranceCombinationId)
             val found = findings[receipt.patientId to receipt.scope].orEmpty().filter { (it.key == null || it.key == key) && (it.date == null || it.date in receipt.periodStart..receipt.periodEnd) }.map { it.problem }
-            receipt.id to (found + ownProblems(receipt, key, diseases[receipt.patientId].orEmpty().filter { groups.isFor(it.insuranceCombinationId, key) })).distinct().sortedBy { it.kind }
+            receipt.id to (found + ownProblems(receipt, key, diseases[receipt.patientId].orEmpty().filter { groups.isFor(it, key, receipt, accidents) })).distinct().sortedBy { it.kind }
         }
     }.toMap()
 
