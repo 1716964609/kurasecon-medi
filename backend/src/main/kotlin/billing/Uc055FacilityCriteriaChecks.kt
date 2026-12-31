@@ -16,6 +16,7 @@ import com.sunlightjetrans.henrypoc.karte.MASTER_EDIT
 import com.sunlightjetrans.henrypoc.karte.StaffTable
 import com.sunlightjetrans.henrypoc.karte.Ward
 import com.sunlightjetrans.henrypoc.karte.WardTable
+import com.sunlightjetrans.henrypoc.karte.placeId
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
@@ -93,7 +94,7 @@ object FacilityChecks {
     fun run(today: LocalDate) {
         val month = YearMonth.from(today).minusMonths(1).toString()
         serialize("facility-criteria")
-        WardTable.listAll().filter(NursingNeeds::isTarget).distinctBy { it.name }.forEach { NursingNeeds.store(it, month) }
+        WardTable.listAll().filter(NursingNeeds::isTarget).distinctBy { it.placeId }.forEach { NursingNeeds.store(it, month) }
         FacilityCriteria.calculateAll(month)
         FacilityTasks.prepare(today)
     }

@@ -20,8 +20,8 @@ class WardTurnover(val patientDays: Int, val entered: Int, val left: Int)
 
 /** 病棟の入院患者数。その日の終わり（24 時）に病棟にいた患者を数え、退院した日は数えない */
 object WardCensus {
-    /** 内容を変えて新しい 1 件になった病棟も、同じ名前なら同じ病棟とみなす */
-    fun sameWards(ward: Ward): List<Ward> = WardTable.list { WardTable.name eq ward.name }
+    /** 内容を変えて新しい 1 件になった病棟も、名前を変えても同じ病棟とみなす（BR-277） */
+    fun sameWards(ward: Ward): List<Ward> = WardTable.list { (WardTable.id eq ward.placeId) or (WardTable.firstVersionId eq ward.placeId) }
 
     /** 期間の中に入院していた患者 */
     fun staysBetween(from: LocalDate, to: LocalDate): List<Hospitalization> = HospitalizationTable.list {

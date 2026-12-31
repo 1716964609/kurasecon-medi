@@ -110,4 +110,15 @@ class DataMigrationTest {
         migrate("70")
         assertEquals(listOf("09:30"), rows(1, "SELECT to_char(edited_at AT TIME ZONE 'Asia/Tokyo', 'HH24:MI') FROM confirmation_request"))
     }
+
+    @Test
+    fun `BR-277 V73 前からある病棟と病室の版は、同じ名前どうしでつながる`() {
+        migrate("72")
+        fun ward(id: Int, name: String, from: String, to: String) = "INSERT INTO ward (id, medical_institution_id, name, is_community_care, ward_type, is_dpc, valid_from, valid_to) VALUES ($id, 1, '$name', false, '一般', false, $from, $to)"
+        fun room(id: Int, ward: Int, name: String, from: String) = "INSERT INTO room (id, ward_id, name, bed_count, valid_from) VALUES ($id, $ward, '$name', 1, $from)"
+        insert(1, ward(1, "架空", "NULL", "'2026-05-31'"), ward(2, "架空", "'2026-06-01'", "NULL"), ward(3, "別の架空", "NULL", "NULL"), room(1, 1, "101", "NULL"), room(2, 2, "101", "'2026-06-01'"), room(3, 3, "101", "NULL"))
+        migrate("73")
+        assertEquals(listOf("1|-", "2|1", "3|-"), rows(1, "SELECT id, first_version_id FROM ward ORDER BY id"))
+        assertEquals(listOf("1|-", "2|1", "3|-"), rows(1, "SELECT id, first_version_id FROM room ORDER BY id"))
+    }
 }

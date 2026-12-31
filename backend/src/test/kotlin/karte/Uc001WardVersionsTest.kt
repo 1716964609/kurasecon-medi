@@ -26,8 +26,8 @@ class Uc001WardVersionsTest : HenryTest() {
         val new by lazy { change("2026-06-15") }
         val newRoom by lazy { roomOf(new) }
 
-        fun change(from: String): Long = clinic.admin.mutate(
-            "changeWard", "wardId" to old, "effectiveFrom" to from, "input" to mapOf("name" to "架空病棟", "wardType" to "一般", "isCommunityCare" to false, "isDpc" to true), select = "id",
+        fun change(from: String, name: String = "架空病棟", id: Long = old): Long = clinic.admin.mutate(
+            "changeWard", "wardId" to id, "effectiveFrom" to from, "input" to mapOf("name" to name, "wardType" to "一般", "isCommunityCare" to false, "isDpc" to true), select = "id",
         ).recordId
         fun roomOf(ward: Long) = clinic.admin.query("hospitalSettings", select = "wards { rooms { id wardId } }")["wards"].rows.flatMap { it["rooms"].rows }.first { it["wardId"].asLong() == ward }.recordId
         fun view(id: Long = stay) = clinic.admin.query("hospitalization", "id" to id, select = select)
@@ -77,6 +77,28 @@ class Uc001WardVersionsTest : HenryTest() {
     private fun Scene.injection(): Map<String, Any?> {
         Masters.register(clinic.admin, "2026-06-01", "medicines" to listOf(Masters.medicine("61", form = "注射")))
         return clinic.injectionInput(clinic.medicine("61", form = "注射", unit = "mL"))
+    }
+
+    @Test
+    fun `BR-277 UC-001 UC-077 病棟と病室の名前を変えても、入院中の患者は同じ病棟と病室にいる`(): Unit = with(Scene()) {
+        val renamed = change("2026-06-15", "架空の新しい病棟")
+        val moved = roomOf(renamed)
+        val room = clinic.admin.mutate("changeRoom", "roomId" to moved, "effectiveFrom" to "2026-06-16", "input" to mapOf("name" to "501", "bedCount" to 2), select = "id").recordId
+        assertEquals(listOf(renamed, moved), view().let { listOf(it["ward"].recordId, it["room"].recordId) })
+        at("2026-06-16T09:00")
+        assertEquals(room, view()["room"].recordId)
+        for (ward in listOf(renamed, old)) assertEquals(listOf(stay), clinic.places("wardId" to ward))
+        val status = clinic.admin.query("wardStatus", "wardId" to renamed, select = "wards { rooms { room { id name } patients { hospitalizationId } } }")["wards"][0]["rooms"].rows.single()
+        assertEquals("501" to listOf(stay), status["room"].text("name") to status["patients"].rows.map { it["hospitalizationId"].asLong() })
+        // 前の名前で新しく登録した病棟は、別の病棟になる
+        assertEquals(emptyList(), clinic.places("wardId" to clinic.admin.mutate("registerWard", "input" to mapOf("name" to "架空病棟", "wardType" to "一般", "isCommunityCare" to false, "validFrom" to "2026-06-15"), select = "id").recordId))
+    }
+
+    @Test
+    fun `BR-277 UC-001 先に始まる内容があるとき、名前を変えて期間を重ねることはできない`(): Unit = with(Scene()) {
+        change("2026-07-01")
+        val input = mapOf("name" to "架空の別の名前", "wardType" to "一般", "isCommunityCare" to false)
+        clinic.admin.refused("changeWard", "wardId" to old, "effectiveFrom" to "2026-06-20", "input" to input, select = "id")
     }
 
     @Test

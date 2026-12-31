@@ -21,6 +21,7 @@ import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
 
@@ -71,6 +72,10 @@ data class HospitalSettings(val medicalInstitution: MedicalInstitution, val ward
 val Ward.period get() = Period(validFrom, validTo)
 val Room.period get() = Period(validFrom, validTo)
 
+/** 同じ病棟、同じ病室の版をまとめる番号。最初の版の番号（BR-277） */
+val Ward.placeId get() = firstVersionId ?: id
+val Room.placeId get() = firstVersionId ?: id
+
 /** 病棟と病室。内容を変えるときは上書きせず、適用日から新しい 1 件を作る（NFR-035） */
 object WardCatalog {
     fun wards(): List<Ward> = WardTable.listAll()
@@ -93,42 +98,40 @@ object WardCatalog {
 
     /** 同じ病室の、すべての版の番号 */
     fun sameRoomIds(roomId: Long): Set<Long> = RoomTable.get(roomId).let { room ->
-        RoomTable.list { (RoomTable.wardId inList sameWardIds(room.wardId)) and (RoomTable.name eq room.name) }.map { it.id }.toSet()
+        RoomTable.list { (RoomTable.id eq room.placeId) or (RoomTable.firstVersionId eq room.placeId) }.map { it.id }.toSet()
     }
 }
 
 /**
- * 病棟と病室の内容を変えると新しい 1 件になるが、入院は前の 1 件を指し続ける。同じ名前なら同じ場所とみなし、その日の内容を返す（BR-277）。
+ * 病棟と病室の内容を変えると新しい 1 件になるが、入院は前の 1 件を指し続ける。同じ場所の版の中から、その日の内容を返す（BR-277）。
  * いくつの入院でも、決まった本数の SQL で読む。
  */
 class PlaceVersions private constructor(private val wards: Map<Long, Ward>, private val rooms: Map<Long, Room>) {
-    private val wardsByName = wards.values.groupBy { it.name }
-    private val roomsByPlace = rooms.values.groupBy(::placeOf)
-
-    private fun placeOf(room: Room) = wards.getValue(room.wardId).name to room.name
+    private val wardsByPlace = wards.values.groupBy { it.placeId }
+    private val roomsByPlace = rooms.values.groupBy { it.placeId }
 
     /** その日に有効な版がなければ、渡した番号の内容を返す */
-    fun wardOn(wardId: Long, on: LocalDate): Ward = wards.getValue(wardId).let { ward -> if (on in ward.period) ward else wardsByName.getValue(ward.name).firstOrNull { on in it.period } ?: ward }
+    fun wardOn(wardId: Long, on: LocalDate): Ward = wards.getValue(wardId).let { ward -> if (on in ward.period) ward else wardsByPlace.getValue(ward.placeId).firstOrNull { on in it.period } ?: ward }
 
-    fun roomOn(roomId: Long, on: LocalDate): Room = rooms.getValue(roomId).let { room -> if (on in room.period) room else roomsByPlace.getValue(placeOf(room)).firstOrNull { on in it.period } ?: room }
+    fun roomOn(roomId: Long, on: LocalDate): Room = rooms.getValue(roomId).let { room -> if (on in room.period) room else roomsByPlace.getValue(room.placeId).firstOrNull { on in it.period } ?: room }
 
     /** 調べた病室の、すべての版の番号 */
     val roomIds: Set<Long> get() = rooms.keys
-    fun isSameRoom(a: Long, b: Long) = placeOf(rooms.getValue(a)) == placeOf(rooms.getValue(b))
+    fun isSameRoom(a: Long, b: Long) = rooms.getValue(a).placeId == rooms.getValue(b).placeId
     fun nameOf(roomId: Long): String = rooms.getValue(roomId).name
 
     /** 期間の中で有効だった版。始まりの早い順 */
     fun wardsBetween(wardId: Long, period: Period): List<Ward> = wards.getValue(wardId).let { ward ->
-        wardsByName.getValue(ward.name).filter { it.period.overlaps(period) }.sortedBy { it.validFrom ?: LocalDate.MIN }.ifEmpty { listOf(ward) }
+        wardsByPlace.getValue(ward.placeId).filter { it.period.overlaps(period) }.sortedBy { it.validFrom ?: LocalDate.MIN }.ifEmpty { listOf(ward) }
     }
 
     companion object {
         fun of(wardIds: Collection<Long>, roomIds: Collection<Long>): PlaceVersions {
-            val rooms = RoomTable.listByIds(roomIds).values
-            val named = WardTable.listByIds(wardIds + rooms.map { it.wardId }).values
-            val wards = if (named.isEmpty()) emptyList() else WardTable.list { WardTable.name inList named.map { it.name }.toSet() }
-            val sameRooms = if (rooms.isEmpty()) emptyList() else RoomTable.list { (RoomTable.wardId inList wards.map { it.id }) and (RoomTable.name inList rooms.map { it.name }.toSet()) }
-            return PlaceVersions(wards.associateBy { it.id }, sameRooms.associateBy { it.id })
+            val rooms = RoomTable.listByIds(roomIds).values.map { it.placeId }.toSet()
+            val sameRooms = if (rooms.isEmpty()) emptyList() else RoomTable.list { (RoomTable.id inList rooms) or (RoomTable.firstVersionId inList rooms) }
+            val wards = WardTable.listByIds(wardIds).values.map { it.placeId }.toSet()
+            val sameWards = if (wards.isEmpty()) emptyList() else WardTable.list { (WardTable.id inList wards) or (WardTable.firstVersionId inList wards) }
+            return PlaceVersions(sameWards.associateBy { it.id }, sameRooms.associateBy { it.id })
         }
     }
 }
@@ -199,12 +202,16 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
         requireLaterThanStart(old.validFrom, effectiveFrom)
         val rooms = RoomTable.list { RoomTable.wardId eq wardId }.filter { it.validTo == null || it.validTo >= effectiveFrom }
         WardTable.save(old.copy(validTo = effectiveFrom.minusDays(1)))
-        val new = addWard(input.copy(validFrom = effectiveFrom))
+        val new = addWard(input.copy(validFrom = effectiveFrom), old)
         for (room in rooms) {
             val isStarted = room.validFrom == null || room.validFrom < effectiveFrom
-            if (isStarted) RoomTable.save(room.copy(validTo = effectiveFrom.minusDays(1)))
-            RoomTable.add(room.copy(id = 0, wardId = new.id, validFrom = if (isStarted) effectiveFrom else room.validFrom))
-            if (!isStarted) RoomTable.remove(room.id)
+            if (isStarted) {
+                RoomTable.save(room.copy(validTo = effectiveFrom.minusDays(1)))
+                RoomTable.add(room.copy(id = 0, wardId = new.id, validFrom = effectiveFrom, firstVersionId = room.placeId))
+            } else {
+                // まだ始まっていない版は、番号を変えずに新しい病棟へ移す
+                RoomTable.save(room.copy(wardId = new.id))
+            }
         }
         return new
     }
@@ -232,7 +239,7 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
         val old = RoomTable.lock(roomId)
         requireLaterThanStart(old.validFrom, effectiveFrom)
         RoomTable.save(old.copy(validTo = effectiveFrom.minusDays(1)))
-        return addRoom(old.wardId, input.copy(validFrom = effectiveFrom))
+        return addRoom(old.wardId, input.copy(validFrom = effectiveFrom), old)
     }
 
     @GraphQLDescription("UC-001 A1：病室の使用を停止する。終了日の翌日から患者を入れない")
@@ -243,7 +250,7 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
         return RoomTable.save(room.copy(validTo = lastDay))
     }
 
-    private fun addWard(input: WardInput): Ward {
+    private fun addWard(input: WardInput, previous: Ward? = null): Ward {
         val period = Period(input.validFrom, input.validTo)
         validate {
             check(input.name.isNotBlank()) { "病棟名を入力してください" }
@@ -251,13 +258,14 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
             check(WardTable.list { WardTable.name eq input.name }.none { it.period.overlaps(period) }) {
                 "同じ名前の病棟と期間が重なります"
             }
+            check(previous == null || WardCensus.sameWards(previous).none { it.period.overlaps(period) }) { "この病棟には、適用日より後に始まる内容がすでにあります" }
         }
         return WardTable.add(
-            Ward(0, institutionId(), input.name, input.isCommunityCare, input.wardType, input.isDpc, input.validFrom, input.validTo),
+            Ward(0, institutionId(), input.name, input.isCommunityCare, input.wardType, input.isDpc, input.validFrom, input.validTo, previous?.placeId),
         )
     }
 
-    private fun addRoom(wardId: Long, input: RoomInput): Room {
+    private fun addRoom(wardId: Long, input: RoomInput, previous: Room? = null): Room {
         val ward = WardTable.lock(wardId)
         val period = Period(input.validFrom, input.validTo)
         validate {
@@ -268,9 +276,10 @@ class HospitalSettingsMutation(private val setupKey: SetupKey, private val ident
             check(period.overlaps(ward.period)) { "病室の期間が、病棟の期間と重なりません" }
             val sameName = RoomTable.list { (RoomTable.wardId eq wardId) and (RoomTable.name eq input.name) }
             check(sameName.none { it.period.overlaps(period) }) { "同じ名前の病室と期間が重なります" }
+            check(previous == null || RoomTable.getAll(WardCatalog.sameRoomIds(previous.id).toList()).none { it.period.overlaps(period) }) { "この病室には、適用日より後に始まる内容がすでにあります" }
         }
         return RoomTable.add(
-            Room(0, wardId, input.name, input.bedCount, input.areaPerBed, input.roomCharge, input.memo, input.validFrom, input.validTo),
+            Room(0, wardId, input.name, input.bedCount, input.areaPerBed, input.roomCharge, input.memo, input.validFrom, input.validTo, previous?.placeId),
         )
     }
 

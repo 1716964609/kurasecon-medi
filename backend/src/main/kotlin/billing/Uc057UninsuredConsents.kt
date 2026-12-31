@@ -14,14 +14,16 @@ import com.sunlightjetrans.henrypoc.karte.Hospitalization
 import com.sunlightjetrans.henrypoc.karte.HospitalizationTable
 import com.sunlightjetrans.henrypoc.karte.PatientFileTable
 import com.sunlightjetrans.henrypoc.karte.PatientTable
+import com.sunlightjetrans.henrypoc.karte.PlaceVersions
 import com.sunlightjetrans.henrypoc.karte.Room
 import com.sunlightjetrans.henrypoc.karte.RoomTable
 import com.sunlightjetrans.henrypoc.karte.StaffTable
+import com.sunlightjetrans.henrypoc.karte.WardCatalog
 import com.sunlightjetrans.henrypoc.karte.period
+import com.sunlightjetrans.henrypoc.karte.placeId
 import com.sunlightjetrans.henrypoc.order.NonInsuredService
 import com.sunlightjetrans.henrypoc.order.NonInsuredServiceSelectiveKind
 import com.sunlightjetrans.henrypoc.order.NonInsuredServiceTable
-import com.sunlightjetrans.henrypoc.karte.WardCatalog
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -192,12 +194,12 @@ object UninsuredConsents {
         val agreed = NonInsuredServiceTable.listByIds(consents.map { it.nonInsuredServiceId })
         val current = NonInsuredServiceTable.list { (NonInsuredServiceTable.name inList agreed.values.map { it.name }.distinct()) and isValidOn(NonInsuredServiceTable.validFrom, NonInsuredServiceTable.validTo, date) }.associateBy { it.name }
         val agreedRooms = RoomTable.listByIds(consents.mapNotNull { it.roomId })
-        val currentRooms = RoomTable.list { (RoomTable.wardId inList agreedRooms.values.map { it.wardId }.distinct()) and isValidOn(RoomTable.validFrom, RoomTable.validTo, date) }.associateBy { it.wardId to it.name }
+        val currentRooms = PlaceVersions.of(emptyList(), agreedRooms.keys)
         return consents.associate { consent ->
             val before = agreed.getValue(consent.nonInsuredServiceId)
             val now = current[before.name]
             val oldRoom = consent.roomId?.let(agreedRooms::getValue)
-            val newRoom = oldRoom?.let { currentRooms[it.wardId to it.name] }
+            val newRoom = oldRoom?.let { currentRooms.roomOn(it.id, date) }?.takeIf { date in it.period }
             val isSame = now != null && now.category == before.category && now.selectiveKind == before.selectiveKind && (oldRoom == null || (newRoom != null && newRoom.bedCount == oldRoom.bedCount)) &&
                 amountOf(now, newRoom).compareTo(consent.amount) == 0
             consent.id to when {
@@ -217,11 +219,11 @@ object UninsuredConsents {
         return consents.filter { states.getValue(it.id) == UninsuredConsentState.同意済 }
     }
 
-    /** その日に使える、差額ベッドの同意。病室は、版が変わっても同じ名前なら同じとみなす */
+    /** その日に使える、差額ベッドの同意。病室は、版が変わっても同じ病室とみなす */
     fun forRoomOn(stay: Hospitalization, room: Room, date: LocalDate): UninsuredConsent? {
         val consents = collectibleOn(stay.patientId, date).filter { it.hospitalizationId == stay.id && it.roomId != null }
         val rooms = RoomTable.listByIds(consents.mapNotNull { it.roomId })
-        return consents.lastOrNull { consent -> rooms.getValue(consent.roomId!!).let { it.name == room.name && (it.wardId == room.wardId || WardCatalog.wardOn(it.wardId, date).id == room.wardId) } }
+        return consents.lastOrNull { consent -> rooms.getValue(consent.roomId!!).placeId == room.placeId }
     }
 
     /** 手順 3：同意書。患者が署名する */

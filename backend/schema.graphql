@@ -5610,6 +5610,8 @@ type Room {
   areaPerBed: Decimal
   "病床数"
   bedCount: Int!
+  "最初の版の番号。最初の版では空。内容や名前を変えても、同じ病室の版はこの番号が同じになる（BR-277）"
+  firstVersionId: Long
   id: Long!
   "病室の備考"
   memo: String
@@ -6209,6 +6211,8 @@ type VisitPurpose {
 
 "病棟。"
 type Ward {
+  "最初の版の番号。最初の版では空。内容や名前を変えても、同じ病棟の版はこの番号が同じになる（BR-277）"
+  firstVersionId: Long
   id: Long!
   "地域包括ケアの対象かどうか"
   isCommunityCare: Boolean!

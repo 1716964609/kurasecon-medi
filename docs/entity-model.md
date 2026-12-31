@@ -415,6 +415,7 @@ erDiagram
 | is_dpc | DPC の対象病棟かどうか ※ | Boolean | 1 | Not Null |
 | valid_from | 開始日 | Date | - | Optional |
 | valid_to | 終了日 | Date | - | Optional |
+| first_version_id | 最初の版の番号。最初の版では空。同じ病棟の版をまとめる（BR-277） ※ | Long | 19 | Optional, Foreign Key (WARD.id) |
 
 ### ROOM
 
@@ -433,6 +434,7 @@ erDiagram
 | memo | 病室の備考 | String | 500 | Optional |
 | valid_from | 開始日 | Date | - | Optional |
 | valid_to | 終了日 | Date | - | Optional |
+| first_version_id | 最初の版の番号。最初の版では空。同じ病室の版をまとめる（BR-277） ※ | Long | 19 | Optional, Foreign Key (ROOM.id) |
 
 ### STAFF
 

@@ -91,6 +91,7 @@ data class Ward(
     @GraphQLDescription("DPC の対象病棟かどうか") val isDpc: Boolean,
     @GraphQLDescription("開始日") val validFrom: LocalDate? = null,
     @GraphQLDescription("終了日") val validTo: LocalDate? = null,
+    @GraphQLDescription("最初の版の番号。最初の版では空。内容や名前を変えても、同じ病棟の版はこの番号が同じになる（BR-277）") val firstVersionId: Long? = null,
 )
 
 object WardTable : RecordTable<Ward>("ward", "病棟") {
@@ -101,6 +102,7 @@ object WardTable : RecordTable<Ward>("ward", "病棟") {
     val isDpc = bool("is_dpc")
     val validFrom = date("valid_from").nullable()
     val validTo = date("valid_to").nullable()
+    val firstVersionId = long("first_version_id").nullable()
 
     override fun idOf(record: Ward) = record.id
     override fun read(row: ResultRow) = Ward(
@@ -112,6 +114,7 @@ object WardTable : RecordTable<Ward>("ward", "病棟") {
         row[isDpc],
         row[validFrom],
         row[validTo],
+        row[firstVersionId],
     )
     override fun write(to: UpdateBuilder<*>, record: Ward) {
         to[medicalInstitutionId] = record.medicalInstitutionId
@@ -121,6 +124,7 @@ object WardTable : RecordTable<Ward>("ward", "病棟") {
         to[isDpc] = record.isDpc
         to[validFrom] = record.validFrom
         to[validTo] = record.validTo
+        to[firstVersionId] = record.firstVersionId
     }
 }
 
@@ -135,6 +139,7 @@ data class Room(
     @GraphQLDescription("病室の備考") val memo: String? = null,
     @GraphQLDescription("開始日") val validFrom: LocalDate? = null,
     @GraphQLDescription("終了日") val validTo: LocalDate? = null,
+    @GraphQLDescription("最初の版の番号。最初の版では空。内容や名前を変えても、同じ病室の版はこの番号が同じになる（BR-277）") val firstVersionId: Long? = null,
 )
 
 object RoomTable : RecordTable<Room>("room", "病室") {
@@ -146,6 +151,7 @@ object RoomTable : RecordTable<Room>("room", "病室") {
     val memo = varchar("memo", 500).nullable()
     val validFrom = date("valid_from").nullable()
     val validTo = date("valid_to").nullable()
+    val firstVersionId = long("first_version_id").nullable()
 
     override fun idOf(record: Room) = record.id
     override fun read(row: ResultRow) = Room(
@@ -158,6 +164,7 @@ object RoomTable : RecordTable<Room>("room", "病室") {
         row[memo],
         row[validFrom],
         row[validTo],
+        row[firstVersionId],
     )
     override fun write(to: UpdateBuilder<*>, record: Room) {
         to[wardId] = record.wardId
@@ -168,6 +175,7 @@ object RoomTable : RecordTable<Room>("room", "病室") {
         to[memo] = record.memo
         to[validFrom] = record.validFrom
         to[validTo] = record.validTo
+        to[firstVersionId] = record.firstVersionId
     }
 }
 

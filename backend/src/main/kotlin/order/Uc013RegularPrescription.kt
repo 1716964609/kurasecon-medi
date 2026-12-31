@@ -49,8 +49,7 @@ object RegularPrescriptions {
 
     /** 病棟のルール。病棟の内容が変わった後も、同じ名前の病棟のルールを続けて使う */
     private fun schedulesOf(wardId: Long): List<RegularPrescriptionSchedule> {
-        val name = WardTable.get(wardId).name
-        val sameWards = WardTable.list { WardTable.name eq name }.map { it.id }
+        val sameWards = WardCatalog.sameWardIds(wardId)
         val ids = RegularPrescriptionScheduleWardTable.list { RegularPrescriptionScheduleWardTable.wardId inList sameWards }.map { it.regularPrescriptionScheduleId }
         return RegularPrescriptionScheduleTable.listByIds(ids).values.toList()
     }

@@ -91,8 +91,8 @@ private class WardBoard(private val date: LocalDate) {
         .sortedWith(compareBy(nullsLast<LocalDate>()) { d: HospitalizationDepartment -> d.startDate }.thenBy { it.id }).groupBy { it.hospitalizationId }
     private val patients = PatientTable.listByIds(stays.map { it.patientId })
 
-    /** 病棟と病室は、内容を変えると新しい 1 件になる。同じ名前なら、同じ場所とみなす */
-    private fun placeOf(room: Room) = allWards.getValue(room.wardId).name to room.name
+    /** 病棟と病室は、内容を変えると新しい 1 件になる。名前を変えても、同じ場所とみなす（BR-277） */
+    private fun placeOf(room: Room) = room.placeId
 
     /** BR-246：退院した日は数えない。未来の日付では、入院と退院の予定も当てはめる */
     private fun isPresent(stay: Hospitalization): Boolean {
@@ -108,7 +108,7 @@ private class WardBoard(private val date: LocalDate) {
 
     private fun locationOf(stay: Hospitalization) = locations[stay.id].orEmpty().lastOrNull { (it.isCompleted || isFuture) && it.movedAt != null && it.movedAt.isBefore(endOfDay) }
 
-    private val present: Map<Pair<String, String>, List<Pair<Hospitalization, HospitalizationLocation>>> = stays.filter(::isPresent)
+    private val present: Map<Long, List<Pair<Hospitalization, HospitalizationLocation>>> = stays.filter(::isPresent)
         .mapNotNull { stay -> locationOf(stay)?.takeIf { it.roomId != null }?.let { stay to it } }
         .groupBy { (_, location) -> placeOf(allRooms.getValue(location.roomId!!)) }
 
@@ -118,9 +118,9 @@ private class WardBoard(private val date: LocalDate) {
         val places = usable.map(::placeOf).toSet()
         val closed = present.filterKeys { it !in places }.values.map { allRooms.getValue(it.first().second.roomId!!) }
         val wards = allWards.values.filter { date in it.period }
-        val byName = (usable + closed).groupBy { allWards.getValue(it.wardId).name }
-        val closedWards = closed.map { allWards.getValue(it.wardId) }.filter { ward -> wards.none { it.name == ward.name } }.distinctBy { it.name }
-        (wards + closedWards).sortedBy { it.id }.associateWith { ward -> byName[ward.name].orEmpty().sortedWith(compareBy({ it.name }, { it.id })) }
+        val byWard = (usable + closed).groupBy { allWards.getValue(it.wardId).placeId }
+        val closedWards = closed.map { allWards.getValue(it.wardId) }.filter { ward -> wards.none { it.placeId == ward.placeId } }.distinctBy { it.placeId }
+        (wards + closedWards).sortedBy { it.id }.associateWith { ward -> byWard[ward.placeId].orEmpty().sortedWith(compareBy({ it.name }, { it.id })) }
     }
 
     private fun occupancy(ward: Ward): WardOccupancy {
@@ -137,7 +137,7 @@ private class WardBoard(private val date: LocalDate) {
     }
 
     fun status(selected: Ward?): WardStatus {
-        val wards = rooms.keys.filter { selected == null || it.name == selected.name }
+        val wards = rooms.keys.filter { selected == null || it.placeId == selected.placeId }
         val shown = wards.flatMap { rooms.getValue(it) }.flatMap { present[placeOf(it)].orEmpty() }.map { it.first }
         val current = shown.associate { stay -> stay.id to departments[stay.id].orEmpty().lastOrNull { (it.isCompleted || isFuture) && it.startDate != null && it.startDate <= date } }
         val departmentNames = DepartmentTable.listByIds(current.values.mapNotNull { it?.departmentId })
