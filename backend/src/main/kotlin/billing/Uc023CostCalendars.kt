@@ -44,6 +44,7 @@ class CostCalendarMutation : Mutation {
     fun deleteCostCalendar(id: Long): Boolean {
         if (CostCalendarTable.lock(id).isLocked) reject("ロックしたコストカレンダーは削除できません")
         if (InvoiceTable.exists { InvoiceTable.costCalendarId eq id }) reject("請求を作成したコストカレンダーは削除できません")
+        if (CalculationInquiryTable.exists { CalculationInquiryTable.costCalendarId eq id }) reject("医師への確認の記録があるコストカレンダーは削除できません")
         InpatientAccountings.removeUnits(CalculationUnitTable.list { CalculationUnitTable.costCalendarId eq id }.map { it.id })
         AccountingProblemReportTable.list { AccountingProblemReportTable.costCalendarId eq id }.forEach { AccountingProblemReportTable.remove(it.id) }
         AccountingRevisionTable.list { AccountingRevisionTable.costCalendarId eq id }.forEach { AccountingRevisionTable.remove(it.id) }
@@ -56,6 +57,7 @@ class CostCalendarMutation : Mutation {
 val costsOfHospitalization = HospitalizationUsage { id ->
     val months = CostCalendars.of(id).map { it.yearMonth }.sorted()
     listOfNotNull(
+        "算定の手がかりの記録があります。その記録のある入院は取り消せません".takeIf { CalculationHintTable.exists { CalculationHintTable.hospitalizationId eq id } },
         "コストカレンダー（${months.joinToString("、")}）が残っています。先に、医事課がコストカレンダーを削除してください".takeIf { months.isNotEmpty() },
         "DPC の分類を決めています。DPC の分類のある入院は取り消せません".takeIf { DpcCodingTable.exists { DpcCodingTable.hospitalizationId eq id } },
         "看護必要度の記録があります。看護必要度の記録のある入院は取り消せません".takeIf { NursingNeedAssessmentTable.exists { NursingNeedAssessmentTable.hospitalizationId eq id } },

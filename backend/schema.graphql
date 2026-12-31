@@ -972,6 +972,80 @@ type CalculationHistoryView {
   procedureName: String!
 }
 
+"医事課から医師への、算定の確認の依頼と返事の 1 往復。"
+type CalculationInquiry {
+  "答え"
+  answer: CalculationInquiryAnswer
+  "元になった手がかり"
+  calculationHintId: Long
+  "完了または取消の日時"
+  closedAt: DateTime
+  "コストカレンダー"
+  costCalendarId: Long
+  "答える医師"
+  doctorId: Long!
+  "返事の期限（BR-419）"
+  dueOn: Date!
+  id: Long!
+  "患者"
+  patientId: Long!
+  "もう一度聞いたときの、前の依頼（A3）"
+  previousInquiryId: Long
+  "質問の文"
+  question: String
+  "質問の種類（BR-417）"
+  questionType: CalculationInquiryQuestionType!
+  "答えた日時"
+  repliedAt: DateTime
+  "答えた医師"
+  repliedBy: Long
+  "答えの文"
+  reply: String
+  "頼んだ日時"
+  requestedAt: DateTime!
+  "頼んだ職員"
+  requestedBy: Long!
+  "診療日"
+  serviceDate: Date!
+  "外来会計"
+  sessionAccountingId: Long
+  "状態"
+  status: CalculationInquiryStatus!
+  "項目と足りない条件。送ったときの問題の報告を写す"
+  subject: String!
+}
+
+"依頼を送る前の下書き（UC-092 手順 2）"
+type CalculationInquiryDraft {
+  doctorId: Long!
+  dueOn: Date!
+  "選べる最後の日（BR-419）。締切を当てはめない月の分では空"
+  latestDueOn: Date
+  patient: Patient!
+  "この 3 か月に、同じ項目と条件で送った件数（A5）"
+  sentCount: Int!
+  serviceDate: Date!
+  source: String
+  subject: String!
+}
+
+"確認の依頼を、画面に示す形にしたもの"
+type CalculationInquiryView {
+  doctorName: String!
+  "入院"
+  hospitalizationId: Long
+  inquiry: CalculationInquiry!
+  "期限を過ぎた日数。過ぎていなければ 0"
+  overdueDays: Int!
+  patient: Patient!
+  repliedByName: String
+  requestedByName: String!
+  "外来の受診"
+  sessionId: Long
+  "元になった手がかりの根拠"
+  source: String
+}
+
 "算定単位の中の 1 項目。"
 type CalculationItem {
   "労災と自賠責だけの項目。健康保険の項目の代わりに算定するときは、元の項目への参照も残す（BR-302）"
@@ -3283,6 +3357,8 @@ type Mutation {
   cancelAllergyConfirmation(id: Long!): PatientPrecautions!
   "UC-062 A1：一括精算を取り消し、すべて未収に戻す"
   cancelBatchSettlement(id: Long!): BatchSettlement!
+  "UC-092 A4：要らなくなった依頼を取り消す"
+  cancelCalculationInquiry(id: Long!): CalculationInquiryView!
   "UC-024 A1：転科または担当医の変更の予定を削除する"
   cancelDepartmentChange(id: Long!): Boolean!
   "UC-051 A2：部門の受付を取り消す。実施した後なら、理由が要る"
@@ -3541,6 +3617,8 @@ type Mutation {
   excludeFromNursingNeed(date: Date!, hospitalizationId: Long!, reason: NursingNeedAssessmentExcludedReason!): NursingNeedRow!
   "UC-057 手順 3：患者に説明したことを記録する。同じ費用の前の同意は無効になる（A3）"
   explainUninsuredCharges(input: UninsuredExplanationInput!): [UninsuredConsentView!]!
+  "UC-092 手順 7：会計を直した後で、返事のあった依頼を完了にする"
+  finishCalculationInquiry(id: Long!): CalculationInquiryView!
   "UC-027：診察を終えて送信する。「会計待」になり、内容が会計に取り込まれる（BR-060）"
   finishConsultation(sessionId: Long!): OutpatientRecordView!
   "UC-002：権限を付与する"
@@ -3827,6 +3905,8 @@ type Mutation {
   renamePatientFileFolder(id: Long!, name: String!): PatientFileFolder!
   "UC-031 A2：問題が再び現れたので、計画を再開する。終了日時と理由は消える"
   reopenNursingPlan(id: Long!): NursingPlanView!
+  "UC-092 手順 5：頼まれた医師が答える。答えは診療録の代わりにならない（BR-418）"
+  replyCalculationInquiry(answer: CalculationInquiryAnswer!, id: Long!, reply: String): CalculationInquiryView!
   "UC-043：実施した処置、指導、器材などを会計に依頼する。職員が登録したものは、医師が承認した後に会計に入る"
   requestAccounting(header: OrderHeaderInput!, input: AccountingRequestInput!): OrderView!
   "UC-046 A3：内容が正しくないオーダーの修正を、職員に頼む"
@@ -3877,6 +3957,8 @@ type Mutation {
   saveResidualCertificate(accidentId: Long!, id: Long, input: ResidualCertificateInput!): ResidualCertificateView!
   "UC-030 A1：何人分もまとめて記録する。一つでも誤りがあれば、何も登録しない"
   saveWardMeasurements(measurementCategoryId: Long!, rows: [WardMeasurementRowInput!]!): [MeasurementView!]!
+  "UC-092 手順 3・A2・A3：医師に確認を頼む。もう一度聞くときは、前の依頼を渡す"
+  sendCalculationInquiry(input: CalculationInquiryInput!): CalculationInquiryView!
   "UC-061 A2：患者と金額を自動精算機に送る"
   sendToPaymentMachine(invoiceId: Long!): PaymentScreen!
   "UC-023 BR-052：入院の保険組合せを、開始日から変える。保険が変わっても自動では変わらないので、職員が選ぶ"
@@ -5603,6 +5685,10 @@ type Query {
   calculationHints(hospitalizationId: Long, sessionId: Long): [CalculationHintView!]!
   "UC-059 BR-159：患者の算定履歴。確定した会計だけ。1 年まで"
   calculationHistories(from: Date!, patientId: Long!, to: Date!): [CalculationHistoryView!]!
+  "UC-092 手順 4・6：確認の依頼。返事の期限の近い順。statuses を省けば、返事待ちと返事あり（会計を選んだときは、すべて）。終わった依頼は、新しい 200 件まで"
+  calculationInquiries(costCalendarId: Long, doctorId: Long, sessionAccountingId: Long, statuses: [CalculationInquiryStatus!]): [CalculationInquiryView!]!
+  "UC-092 手順 2：問題の報告から作る、依頼の下書き"
+  calculationInquiryDraft(problemReportId: Long!): CalculationInquiryDraft!
   "UC-005：版に登録されたルール"
   calculationRules(scoreTableRevisionId: Long!): [CalculationRule!]!
   "UC-006：その日に有効な、自己負担と特別の料金の基準"
@@ -7757,6 +7843,15 @@ scalar CalculationHintStatus
 "次のどれか：外来、入院"
 scalar CalculationHistoryScope
 
+"次のどれか：記録を直した、行っていない、当てはまらない、書いてある"
+scalar CalculationInquiryAnswer
+
+"次のどれか：行ったかどうか、診断したものがあるか、記録のどこにあるか、その他"
+scalar CalculationInquiryQuestionType
+
+"次のどれか：返事待ち、返事あり、完了、取消"
+scalar CalculationInquiryStatus
+
 "次のどれか：入院料、DPC、管理料、手術、なし"
 scalar CalculationItemBundledBy
 
@@ -8527,6 +8622,18 @@ input BurdenRuleInput {
   monthlyLimit: Decimal
   scope: PublicSubsidyBurdenRuleScope!
   timeCondition: PublicSubsidyBurdenRuleTimeCondition
+}
+
+input CalculationInquiryInput {
+  doctorId: Long!
+  dueOn: Date!
+  "もう一度聞くときの、前の依頼。返事待ちなら取消、返事ありなら完了にする"
+  previousInquiryId: Long
+  "問題の報告。もう一度聞くときは空"
+  problemReportId: Long
+  "質問の文。「その他」では必須"
+  question: String
+  questionType: CalculationInquiryQuestionType!
 }
 
 "会計に足す項目。診療行為、医薬品、器材、コメント、保険外診療、労災と自賠責だけの項目のうち、一つだけを入れる"

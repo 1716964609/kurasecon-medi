@@ -15,6 +15,7 @@ import com.sunlightjetrans.kurasecon.medi.karte.HospitalizationTable
 import com.sunlightjetrans.kurasecon.medi.karte.PatientDiseaseStatus
 import com.sunlightjetrans.kurasecon.medi.karte.PatientDiseaseTable
 import com.sunlightjetrans.kurasecon.medi.karte.Session
+import com.sunlightjetrans.kurasecon.medi.karte.SessionStatus
 import com.sunlightjetrans.kurasecon.medi.karte.SessionTable
 import com.sunlightjetrans.kurasecon.medi.order.AdministrationRecord
 import com.sunlightjetrans.kurasecon.medi.order.AdministrationRecordResult
@@ -51,6 +52,8 @@ object SessionHintTrials {
     fun refresh(session: Session): SessionHints {
         val date = session.scheduledAt.toJstDate()
         if (!HintStart.isStartedOn(date)) return SessionHints(isEnabled = false, isAvailable = false, hints = emptyList())
+        // 診察が始まるまでは、調べるものがない。受付の取消（UC-016 A2）も妨げない
+        if (session.status == SessionStatus.受付) return SessionHints(isEnabled = true, isAvailable = false, hints = emptyList())
         // 前の試算が終わっていなければ、待たずにやめる（Q-410）
         val problems = if (tryToSerialize("hint:${session.id}")) tryOut(session) else null
         if (problems != null) {

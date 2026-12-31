@@ -451,6 +451,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     private fun problemsOf(calculated: Calculated): List<Problem> = buildList {
         val units = calculated.units
         addAll(commonProblems(calculated))
+        addAll(waitingInquiries(null, calendarId))
         val combinations = InsuranceCombinations.of(patient.id)
         addAll(insuranceProblems(units, combinations, InsuranceCombinations.usable(combinations, date)))
         if (insurance == null) add(BLUE to "入院の保険組合せがないので、自費として計算しています（BR-189）")

@@ -20,9 +20,11 @@ import com.sunlightjetrans.kurasecon.medi.billing.DPC
 import com.sunlightjetrans.kurasecon.medi.billing.DpcScene
 import com.sunlightjetrans.kurasecon.medi.billing.HINT
 import com.sunlightjetrans.kurasecon.medi.billing.HintScene
+import com.sunlightjetrans.kurasecon.medi.billing.INQUIRY
 import com.sunlightjetrans.kurasecon.medi.billing.INSURER_CLAIM
 import com.sunlightjetrans.kurasecon.medi.billing.INSURER_PAYMENT
 import com.sunlightjetrans.kurasecon.medi.billing.InpatientScene
+import com.sunlightjetrans.kurasecon.medi.billing.InquiryScene
 import com.sunlightjetrans.kurasecon.medi.billing.LiabilityScene
 import com.sunlightjetrans.kurasecon.medi.billing.NOTICE
 import com.sunlightjetrans.kurasecon.medi.billing.NoticeScene
@@ -1337,6 +1339,15 @@ class QueryCountTest : KuraseconTest() {
                 else -> inject(session, "09:00")
             }
             answer(hints(session).first { it.text("canAnswer") == "true" }, "当てはまらない")
+        }
+    }
+
+    @Test
+    fun `NFR-005 UC-092 確認の依頼の一覧の SQL は、依頼が増えても増えない`(): Unit = with(HintScene(this)) {
+        val inquiries = InquiryScene(this)
+        assertConstant(clerk.reading("calculationInquiries", "statuses" to listOf("返事待ち", "返事あり"), select = INQUIRY)) {
+            val sent = with(inquiries) { send("problemReportId" to problem(finished())).inquiryId }
+            inquiries.reply(sent)
         }
     }
 }

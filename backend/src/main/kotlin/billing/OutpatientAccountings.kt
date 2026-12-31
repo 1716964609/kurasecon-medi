@@ -483,6 +483,7 @@ object OutpatientAccountings {
             val units = calculated.units
             if (OutpatientRecords.of(session.id)?.status != ClinicalDocumentStatus.承認済) add(RED to "医師が承認した診療録がありません（BR-149）")
             addAll(commonProblems(calculated))
+            addAll(waitingInquiries(accounting.id, null))
             val combinations = InsuranceCombinations.of(patient.id)
             val usable = InsuranceCombinations.usable(combinations, date)
             val used = units.map { it.unit.insuranceCombinationId }.toSet()
