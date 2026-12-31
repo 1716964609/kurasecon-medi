@@ -1,9 +1,11 @@
 package com.sunlightjetrans.kurasecon.medi
 
 import com.sunlightjetrans.kurasecon.medi.common.FileStorage
+import com.sunlightjetrans.kurasecon.medi.common.JST
 import com.sunlightjetrans.kurasecon.medi.demo.DemoData
 import com.sunlightjetrans.kurasecon.medi.demo.Transport
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
+import java.time.OffsetDateTime
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -231,6 +233,42 @@ class DemoDataTest : KuraseconTest() {
             .flatMap { doctor.query("calculationHints", "sessionId" to it["session"].recordId, select = "hint { message }").rows }.map { it["hint"].text("message") }
         assertEquals(1, messages.count { it == "月 1 回までです。今月は算定済みです" })
         assertEquals(4, messages.size)
+    }
+
+    @Test
+    fun `UC-025 今日の受付の時刻は、朝から夕方までに散らばっている`() {
+        val demo = demo()
+        demo.load()
+        val times = demo.user("clerk@minato.example").query("sessions", "on" to TODAY, select = "session { scheduledAt }").rows.map { OffsetDateTime.parse(it["session"].text("scheduledAt")!!).atZoneSameInstant(JST).toLocalTime().toString() }
+        assertEquals(listOf("09:00", "10:30", "13:00", "14:30", "16:00", "17:00"), times.sorted())
+    }
+
+    @Test
+    fun `UC-099 から UC-104 患者 8 で、説明、海外の薬、費用の見込みを、何も登録せずに試せる`() {
+        val demo = demo()
+        demo.load()
+        val (doctor, clerk) = listOf("doctor2", "clerk").map { demo.user("$it@minato.example") }
+        val row = clerk.query("sessions", "on" to TODAY, select = "session { id } patient { id name }").rows.single { it["patient"].text("name") == "架空 患者8" }
+        val (session, patient) = row["session"].recordId to row["patient"].recordId
+        val language = clerk.query("patientLanguage", "patientId" to patient, select = "spokenLanguage needsInterpreter names { kind name }")
+        assertEquals("中国語（簡体）" to true, language.text("spokenLanguage") to language["needsInterpreter"].asBoolean())
+        assertEquals(listOf<String?>("ローマ字"), language["names"].rows.map { it.text("kind") }.toList())
+
+        val form = doctor.query("explanationForms", select = "form { id name isImportant approvedBy registeredBy questions } texts { language content status } state problems").rows.single()
+        assertEquals("架空の胃カメラの説明" to true, form["form"].text("name") to form["form"]["isImportant"].asBoolean())
+        assertEquals(listOf("日本語" to 3, "英語" to 3, "中国語（簡体）" to 3), form["texts"].rows.map { it.text("language")!! to it.text("content")!!.split("\n\n").size }.toList())
+        assertEquals(listOf(2, 0), listOf(form["form"].text("questions")!!.lines().size, form["problems"].size()))
+        val start = mapOf(
+            "patientId" to patient, "sessionId" to session, "explanationFormId" to form["form"].recordId, "language" to "中国語（簡体）",
+            "listener" to "本人", "interpretation" to "医療通訳（電話）", "interpreterName" to "架空の通訳", "isLateEntry" to false,
+        )
+        assertTrue(doctor.mutate("startExplanation", "input" to start, select = "record { id }")["record"].recordId > 0)
+
+        val medicine = clerk.query("patientForeignMedicines", "patientId" to patient, select = "record { status } matches { facilityMedicineName }").rows.single()
+        assertEquals("確認済", medicine["record"].text("status"))
+        assertEquals(listOf<String?>("架空の解熱鎮痛錠"), medicine["matches"].rows.map { it.text("facilityMedicineName") }.toList())
+        assertEquals(1, clerk.query("selfPayStandards", select = "id").size())
+        assertEquals(0, demo.user("clerk@yamanote.example").query("selfPayStandards", select = "id").size())
     }
 
     @Test

@@ -119,7 +119,8 @@ class DemoData(
                 "registerSession", "patientId" to patient, "input" to mapOf("visitPurposeId" to purposes[purpose], "doctorId" to doctorIds[doctor], "scheduledAt" to at(date, time)),
                 select = "session { id }",
             )["session"].recordId
-            val visits = outpatients.mapIndexed { i, patient -> visit(patient, i % 2, i % 2, today, "%02d:%02d".format(9 + i / 2, i % 2 * 30)) }
+            // 受付の一覧の待ち時間が一度に延びないように、朝から夕方までに散らす
+            val visits = outpatients.mapIndexed { i, patient -> visit(patient, i % 2, i % 2, today, VISIT_TIMES[i]) }
             visit(outpatients.first(), 0, 1, today.plusDays(7), "10:00")
 
             fun admission(patient: Long, doctor: Int, department: Int, on: LocalDate, ward: Long, room: Long, bed: Int) = clerk.mutate(
@@ -219,6 +220,7 @@ class DemoData(
                 val earlier = if (today.dayOfMonth == 1) today to "08:30" else today.minusDays(1) to "10:00"
                 hints.plan(target(3), visit(outpatients[3], 1, 0, earlier.first, earlier.second))
                 hints.omission(target(5))
+                DemoForeigners(admin, doctors[0], clerk, signIn("pharmacist@$domain"), today).fill(outpatients[3], masters.medicine("102"))
                 drainQueue()
             }
         }
@@ -318,6 +320,8 @@ class DemoData(
     private companion object {
         /** 先頭の 4 人は入院（3 人が入院中、1 人が予定）、ほかは外来 */
         const val INPATIENTS = 4
+
+        val VISIT_TIMES = listOf("09:00", "10:30", "13:00", "14:30", "16:00", "17:00")
 
         fun at(date: LocalDate, time: String): OffsetDateTime = date.atTime(LocalTime.parse(time)).atZone(JST).toOffsetDateTime()
 
