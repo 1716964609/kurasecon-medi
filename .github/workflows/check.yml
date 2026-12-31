@@ -127,4 +127,4 @@ jobs:
           persist-credentials: false
 
       - name: 履歴も含めて調べる
-        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact --no-banner
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact --verbose --no-banner

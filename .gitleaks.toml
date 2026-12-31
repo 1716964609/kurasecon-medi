@@ -1,0 +1,7 @@
+# 秘密の値の検査（.github/workflows/check.yml）の設定
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "RFC 6238 の付録 B にある、ワンタイムパスワードの公開の試験用の鍵。Uc003LoginTest が、公式の例と合うかを確かめるのに使う"
+regexes = ['''^GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ$''']
