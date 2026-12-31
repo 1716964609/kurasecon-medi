@@ -1,0 +1,52 @@
+upstream kurasecon_medi {
+    server 127.0.0.1:3000;
+    keepalive 8;
+}
+
+server {
+    listen [::]:443 ssl;
+    http2 on;
+    # CloudFront は、ここの証明書と同じ名前で呼ぶ。アプリには、利用者が開いた名前を渡す
+    server_name @ORIGIN@;
+    set $public_host @HOST@;
+    server_tokens off;
+
+    ssl_certificate     /etc/letsencrypt/live/@ORIGIN@/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/@ORIGIN@/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    # 患者の番号が入る URL を記録しない（NFR-022）
+    access_log off;
+
+    # 見本なので、大きなファイルは受け取らない。アプリの上限（20 MB）より少し大きくする
+    client_max_body_size 21m;
+
+    # CloudFront を通っていない接続を断る。値は origin-secret.conf にある
+    if ($kurasecon_medi_from_cloudfront = 0) {
+        return 403;
+    }
+
+    # 切り替えの間だけ、リリースのスクリプトがこのファイルを置く
+    if (-f /run/kurasecon/medi.closed) {
+        return 503;
+    }
+
+    error_page 502 503 504 @closed;
+
+    location @closed {
+        root /opt/kurasecon/pages;
+        add_header Retry-After 60 always;
+        add_header Cache-Control "no-store" always;
+        try_files /closed.html =503;
+    }
+
+    location /api/session {
+        limit_req zone=logins burst=10 nodelay;
+        include /etc/nginx/kurasecon/proxy.conf;
+    }
+
+    location / {
+        limit_req zone=requests burst=100 nodelay;
+        include /etc/nginx/kurasecon/proxy.conf;
+    }
+}

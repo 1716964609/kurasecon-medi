@@ -910,6 +910,8 @@ export type MedicalInstitutionInput = {
   administratorName?: string | null | undefined;
   /** 直近 1 年間の救急搬送の受入件数。入院しなかった場合を含む（UC-054 BR-139） */
   annualAmbulanceCount?: number | null | undefined;
+  /** 算定ナビを使い始める日。空なら使わない。日を消すと、すぐに止まる（UC-095 A3、NFR-056） */
+  hintStartedOn?: string | null | undefined;
   institutionCode: string;
   /** リフィル処方を使うか（UC-034 BR-084） */
   isRefillEnabled?: boolean | null | undefined;

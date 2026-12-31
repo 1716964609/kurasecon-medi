@@ -1,0 +1,13 @@
+# 戻した版が動いていることを確かめてから、入口を開ける
+[Unit]
+Description=Verify a recovered Kurasecon Medi release after start
+After=kurasecon-medi-recover.service kurasecon-medi-api.service kurasecon-medi-web.service
+Requires=kurasecon-medi-recover.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=300
+ExecStart=/usr/bin/python3 -B /opt/kurasecon/deploy/transaction.py after-start medi
+
+[Install]
+WantedBy=multi-user.target

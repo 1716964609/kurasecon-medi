@@ -1,0 +1,7 @@
+{
+  "name": "medi",
+  "units": ["kurasecon-medi-api.service", "kurasecon-medi-web.service"],
+  "ready": ["http://127.0.0.1:8080/health/ready", "http://127.0.0.1:3000/api/health/ready"],
+  "database": "kurasecon_medi",
+  "required_files": ["release.env", "backend/backend.jar", "frontend/server.js"]
+}

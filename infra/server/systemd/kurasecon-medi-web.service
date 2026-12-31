@@ -1,0 +1,34 @@
+[Unit]
+Description=Kurasecon Medi web (Next.js)
+After=network-online.target kurasecon-medi-api.service
+Wants=network-online.target kurasecon-medi-api.service
+RequiresMountsFor=/data
+ConditionPathExists=/opt/kurasecon/medi/current/release.env
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+User=kurasecon-medi
+Group=kurasecon-medi
+WorkingDirectory=/opt/kurasecon/medi/current/frontend
+Environment=LANG=C.UTF-8
+EnvironmentFile=/etc/kurasecon/medi.env
+EnvironmentFile=/opt/kurasecon/medi/current/release.env
+Environment=NODE_ENV=production HOSTNAME=127.0.0.1 PORT=3000 BACKEND_URL=http://127.0.0.1:8080
+ExecStart=/usr/bin/node --max-old-space-size=160 server.js
+SuccessExitStatus=143
+TimeoutStopSec=10
+Restart=on-failure
+RestartSec=5
+MemoryMax=320M
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

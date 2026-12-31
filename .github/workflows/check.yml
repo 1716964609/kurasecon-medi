@@ -1,0 +1,130 @@
+name: 検査
+
+# main へのリリースからも呼ばれる。ここが通らなければ、リリースしない
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: バックエンド
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: 空のデータベースを作る
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
+            -c "create role kurasecon_medi login" \
+            -c "create database kurasecon_medi_test owner kurasecon_medi"
+
+      # テストのほかに、schema.graphql が古くないかも調べる
+      - name: ビルドとテスト
+        working-directory: backend
+        run: ./gradlew build --console=plain
+
+      - name: 落ちたテストの記録を残す
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-tests
+          path: backend/build/reports/tests
+          retention-days: 7
+
+  frontend:
+    name: フロントエンド
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      # いまのスキーマから型を作り直して、画面の問い合わせが通るかを調べる
+      - run: npm run codegen
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm run check:guide
+
+  infra:
+    name: インフラ
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # サーバーの Python は 3.9 なので、同じ版で確かめる
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+
+      - name: リリースのスクリプト
+        run: python3 -B -m unittest discover -s infra/deploy/tests -v
+
+      - name: シェルスクリプト
+        run: shellcheck infra/server/*.sh infra/terraform/*.sh infra/terraform/base/*.sh
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~> 1.16"
+
+      - name: Terraform
+        run: |
+          terraform fmt -check -recursive infra/terraform
+          for directory in infra/terraform/*/; do
+            terraform -chdir="$directory" init -backend=false -input=false
+            terraform -chdir="$directory" validate
+          done
+
+  secrets:
+    name: 秘密の値
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 履歴も含めて調べる
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact --no-banner

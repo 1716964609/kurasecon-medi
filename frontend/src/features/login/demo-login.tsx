@@ -48,7 +48,7 @@ export function DemoLogin({
           <Popover.Popup className="rounded-xl bg-popover p-6 outline-none duration-150 data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-left-4 motion-reduce:animate-none">
             <StaffList
               title="だれとして試しますか"
-              description={`${occupations.length} つの職種から選べます。患者も点数も架空です。`}
+              description={`${occupations.length} つの職種から選べます。患者も点数も架空です。実在の人の情報は、入れないでください。`}
               disabled={disabled}
               choices={occupations.map((occupation) => ({
                 key: occupation,

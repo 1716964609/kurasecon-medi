@@ -1,0 +1,37 @@
+[Unit]
+Description=Kurasecon Medi API (Ktor)
+Requires=postgresql.service kurasecon-medi-recover.service
+After=network-online.target postgresql.service kurasecon-medi-recover.service
+Wants=network-online.target
+RequiresMountsFor=/data
+ConditionPathExists=/opt/kurasecon/medi/current/release.env
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+User=kurasecon-medi
+Group=kurasecon-medi
+WorkingDirectory=/opt/kurasecon/medi/current/backend
+Environment=LANG=C.UTF-8
+EnvironmentFile=/etc/kurasecon/medi.env
+EnvironmentFile=/opt/kurasecon/medi/current/release.env
+# 先に効くのは、ここにある JVM 自身の設定。MemoryMax は最後の柵（計画の 4.2）
+ExecStart=/usr/bin/java -Xms96m -Xmx256m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=64m -XX:MaxMetaspaceSize=192m -Xss512k -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Tokyo -jar backend.jar
+# JVM は SIGTERM を受けて正しく終わったときも 143 を返す
+SuccessExitStatus=143
+TimeoutStopSec=20
+Restart=on-failure
+RestartSec=5
+MemoryMax=700M
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/data/kurasecon/medi
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

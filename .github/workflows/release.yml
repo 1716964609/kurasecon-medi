@@ -1,0 +1,117 @@
+name: リリース
+
+on:
+  push:
+    branches: [main]
+    # 文書だけの変更では、リリースしない
+    paths-ignore: ["docs/**", "**.md", "infra/terraform/**", "infra/server/**"]
+
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 戻したい版の SHA。空なら、いまの main をリリースする
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# 途中で止めると、サーバーがどうなったか分からなくなるので、前のものが終わるのを待つ
+concurrency:
+  group: release-medi
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: inputs.sha == ''
+    uses: ./.github/workflows/check.yml
+
+  build:
+    name: ビルド
+    if: inputs.sha == ''
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: バックエンド
+        working-directory: backend
+        run: ./gradlew demoDistribution --console=plain
+
+      - name: フロントエンド
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: 一つにまとめる
+        run: infra/deploy/package.sh "$GITHUB_SHA" "$RUNNER_TEMP/release"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+          retention-days: 7
+
+  deploy:
+    name: 切り替え
+    needs: [check, build]
+    # AWS の準備ができるまでは、リポジトリの変数 RELEASE_ENABLED を入れず、ビルドまでで止める。
+    # 版を指定して戻すときは、検査もビルドもしない
+    if: always() && !cancelled() && vars.RELEASE_ENABLED == 'true' && github.ref == 'refs/heads/main' && (inputs.sha != '' || (needs.check.result == 'success' && needs.build.result == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: production
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      RELEASE_SHA: ${{ inputs.sha || github.sha }}
+      # 公開のログにアカウント番号とサーバーの番号を出さないため、変数ではなく secrets に入れる
+      RELEASE_BUCKET: ${{ secrets.RELEASE_BUCKET }}
+      INSTANCE_ID: ${{ secrets.INSTANCE_ID }}
+      DEPLOY_DOCUMENT: Kurasecon-Medi-Deploy
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: ビルドしたものを受け取る
+        if: inputs.sha == ''
+        uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: ap-northeast-1
+          role-to-assume: ${{ secrets.RELEASE_ROLE }}
+          role-session-name: medi-${{ github.run_id }}
+          mask-aws-account-id: true
+
+      - name: S3 に置く
+        if: inputs.sha == ''
+        run: python3 -B infra/deploy/release.py publish medi "$RELEASE_SHA" "$RUNNER_TEMP/release"
+
+      - name: サーバーに切り替えさせる
+        run: python3 -B infra/deploy/release.py deploy medi "$RELEASE_SHA"

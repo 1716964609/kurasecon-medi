@@ -3,8 +3,12 @@
  * 先に、loadDemoData で使ったパスワードを環境変数 KURASECON_DEMO_PASSWORD に入れておく。
  */
 import { readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
-const FOLDER = new URL("../../backend/local-data/", import.meta.url);
+/** サーバーでは、データを置くフォルダを環境変数で渡す */
+const FOLDER = process.env.KURASECON_LOCAL_DATA
+  ? pathToFileURL(`${process.env.KURASECON_LOCAL_DATA}/`)
+  : new URL("../../backend/local-data/", import.meta.url);
 const STAFF = [
   ["医師", "doctor1"],
   ["看護師", "nurse1"],
@@ -28,4 +32,4 @@ const staff = STAFF.map(([occupation, name]) => {
   return { occupation, email, otpKey: accounts.find((account) => account.email === email).otpSecret };
 });
 writeFileSync(new URL("demo-staff.json", FOLDER), JSON.stringify({ password, staff }, null, 2), { mode: 0o600 });
-console.log(`backend/local-data/demo-staff.json に、${staff.length} 人の職員を書きました`);
+console.log(`demo-staff.json に、${staff.length} 人の職員を書きました`);

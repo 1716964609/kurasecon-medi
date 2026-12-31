@@ -1,0 +1,10 @@
+[Unit]
+Description=Recreate the fictional demo data of Kurasecon Medi
+Requires=postgresql.service
+After=postgresql.service
+RequiresMountsFor=/data
+
+[Service]
+Type=oneshot
+TimeoutStartSec=900
+ExecStart=/usr/bin/python3 -B /opt/kurasecon/deploy/reset_demo.py medi

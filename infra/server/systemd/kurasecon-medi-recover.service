@@ -1,0 +1,12 @@
+# 切り替えの途中でサーバーが落ちていたら、アプリより先に、前の版とデータベースに戻す
+[Unit]
+Description=Recover an interrupted Kurasecon Medi release before start
+Requires=postgresql.service
+After=postgresql.service
+RequiresMountsFor=/data
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=600
+ExecStart=/usr/bin/python3 -B /opt/kurasecon/deploy/transaction.py before-start medi
