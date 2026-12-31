@@ -42,9 +42,11 @@ import com.sunlightjetrans.kurasecon.medi.billing.StatementScene
 import com.sunlightjetrans.kurasecon.medi.billing.ThirdPartyScene
 import com.sunlightjetrans.kurasecon.medi.billing.hintSetting
 import com.sunlightjetrans.kurasecon.medi.karte.Accidents
+import com.sunlightjetrans.kurasecon.medi.karte.EXPLANATION_FORM
 import com.sunlightjetrans.kurasecon.medi.karte.PATIENT_LANGUAGE
 import com.sunlightjetrans.kurasecon.medi.karte.TRAFFIC_ACCIDENT
 import com.sunlightjetrans.kurasecon.medi.karte.addName
+import com.sunlightjetrans.kurasecon.medi.karte.saveForm
 import com.sunlightjetrans.kurasecon.medi.karte.speak
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
@@ -123,6 +125,12 @@ class QueryCountTest : KuraseconTest() {
             clinic.admin.addName(patient, "KAKUU Taro")
             clinic.admin.speak(patient, "英語")
         }
+    }
+
+    @Test
+    fun `NFR-005 UC-102 説明文書`() {
+        val clinic = clinic()
+        assertConstant(clinic.admin.reading("explanationForms", select = EXPLANATION_FORM)) { clinic.admin.saveForm("架空の説明$it") }
     }
 
     @Test

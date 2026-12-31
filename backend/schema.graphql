@@ -1888,6 +1888,57 @@ type ExpandedSetItem {
   unusableCodes: [String!]!
 }
 
+"説明文書の一つの版。言語ごとの文は ExplanationFormText に置く（UC-102）。"
+type ExplanationForm {
+  "承認した医師"
+  approvedBy: Long
+  id: Long!
+  "大事な説明か（BR-469）"
+  isImportant: Boolean!
+  "医療機関"
+  medicalInstitutionId: Long!
+  "名前"
+  name: String!
+  "理解を確かめる質問。1 行に一つ、3 問まで"
+  questions: String
+  "登録した職員"
+  registeredBy: Long!
+  "開始日"
+  validFrom: Date!
+  "終了日"
+  validTo: Date
+  "版"
+  version: Int!
+}
+
+"説明文書の、一つの言語の文（UC-102）。"
+type ExplanationFormText {
+  "逆翻訳した日本語"
+  backTranslation: String
+  "文。段落は空の行で分ける"
+  content: String!
+  "説明文書"
+  explanationFormId: Long!
+  id: Long!
+  "言語"
+  language: String!
+  "出どころ（BR-477）"
+  origin: ExplanationFormTextOrigin!
+  "状態"
+  status: ExplanationFormTextStatus!
+}
+
+type ExplanationFormView {
+  form: ExplanationForm!
+  "承認の前に直すこと。段落の数が合わない言語など（手順 4）"
+  problems: [String!]!
+  state: ExplanationFormState!
+  "日本語を先に返す"
+  texts: [ExplanationFormText!]!
+  "この版を使った記録の数"
+  usedCount: Int!
+}
+
 "変更の届出の結果"
 type FacilityChange {
   "前の入院料。終了日が入る"
@@ -3499,6 +3550,8 @@ type Mutation {
   applyQualification(checkId: Long!): PatientHealthInsurance!
   "UC-046 A1、A2：オーダーと、診療録と傷病名の確認を、まとめて承認する"
   approveAll(confirmationRequestIds: [Long!]!, orderIds: [Long!]!): ApprovedCount!
+  "UC-102 手順 6、BR-478：医師が承認する。登録した人は承認できない"
+  approveExplanationForm(id: Long!): ExplanationFormView!
   "UC-046：職員が入力または取り消したオーダーを、担当医が承認する。まとめて選べる（A2）"
   approveOrders(ids: [Long!]!): [OrderView!]!
   "UC-054：B 項目を入力する。評価しなくてよい日でも、状態が変わったときは入力できる"
@@ -3699,6 +3752,8 @@ type Mutation {
   deleteClinicalDocumentType(id: Long!): Boolean!
   "UC-023 A3：入院を取り消す前に、医事課がコストカレンダーを削除する"
   deleteCostCalendar(id: Long!): Boolean!
+  "UC-102：承認待ちの版を消す"
+  deleteExplanationForm(id: Long!): Boolean!
   "UC-028 A2：入院記録を削除する。履歴では引き続き見られる"
   deleteInpatientRecord(id: Long!): InpatientRecordView!
   "UC-030 A6：間違えて登録した記録を削除する。履歴は残る"
@@ -4105,6 +4160,8 @@ type Mutation {
   saveCareInsurance(id: Long, input: CareInsuranceInput!, patientId: Long!): PatientCareInsurance!
   "UC-021：限度額適用認定を登録する。id を渡すと、その 1 件を直す"
   saveCeilingAmount(id: Long, input: CeilingAmountInput!, patientId: Long!): PatientCeilingAmountApplication!
+  "UC-102 手順 2～5、A2：説明文書を登録する。id を省けば新しい文書、承認待ちの版を渡せばその版を直し、承認した版を渡せば次の版を作る"
+  saveExplanationForm(id: Long, input: ExplanationFormInput!): ExplanationFormView!
   "UC-056 BR-145：POST /files で送った届出書と添付資料の写しを、届出に付ける"
   saveFacilityFilingCopy(id: Long!, storageKey: String!): FacilityStandard!
   "UC-095 手順 7：調整を保存し、翌日から使う。示すことにして、語句と職種を空にすると、国のルールのままに戻る"
@@ -5953,6 +6010,8 @@ type Query {
   estimateSubsidyBurden(patientSubsidyId: Long!, visits: [SubsidyVisitInput!]!): [SubsidyEstimate!]!
   "UC-045：セットを展開する。開始日に使えないコードも示す（A2）"
   expandOrderSet(orderSetId: Long!, patientId: Long, startDate: Date): ExpandedOrderSet!
+  "UC-102：説明文書のすべての版。名前の順、同じ名前では新しい版から"
+  explanationForms: [ExplanationFormView!]!
   "UC-056 手順 3：様式に書き写す内容を、CSV の文字列で出力する"
   exportFacilityFiling(id: Long!): String!
   "UC-053：確定した様式9 を、CSV の文字列で出力する"
@@ -8199,6 +8258,15 @@ scalar ElectronicPrescriptionStatus
 "次のどれか：診療行為の点数、一部保険外療養、長期収載品、高額療養費、食事の費用、DPC"
 scalar ExampleKind
 
+"次のどれか：承認待ち、開始前、使用中、終了"
+scalar ExplanationFormState
+
+"次のどれか：国の説明資料、専門家の翻訳、自院の日本語、機械翻訳"
+scalar ExplanationFormTextOrigin
+
+"次のどれか：下書き、承認済、日本語と不一致"
+scalar ExplanationFormTextStatus
+
 "次のどれか：以上、以下、未満"
 scalar FacilityCriterionComparison
 
@@ -9160,6 +9228,23 @@ input EquipmentRowInput {
 input ExpectedAmountInput {
   amount: Decimal!
   item: String!
+}
+
+input ExplanationFormInput {
+  isImportant: Boolean!
+  name: String!
+  "3 問まで"
+  questions: [String!]!
+  "日本語を必ず一つ含める（BR-476）"
+  texts: [ExplanationFormTextInput!]!
+  validFrom: Date!
+}
+
+input ExplanationFormTextInput {
+  backTranslation: String
+  content: String!
+  language: String!
+  origin: ExplanationFormTextOrigin!
 }
 
 input FacilityCriterionInput {
