@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 import tools.jackson.databind.JsonNode
 
 const val TRAFFIC_ACCIDENT = "accident { id accidentDate accidentTime firstVisitOn workRelation counterpart status previousInstitution } insurers { accidentInsurer { id role claimNumber contactPerson } autoInsurer { name } } " +
-    "routes { route { id method startDate endDate insuranceCombinationId coveredRange copaymentPayer illnessReportStatus illnessReportOn endReason } insuranceName insurerName explainedByName } notices"
+    "routes { route { id method startDate endDate insuranceCombinationId coveredRange copaymentPayer illnessReportStatus illnessReportOn endReason } insuranceName insurerName explainedByName } consents { consent { id revokedOn } documents insurerName explainedByName } contacts { contact { id kind content } insurerName staffName } notices"
 
 /** 交通事故の場面。事故、保険会社、患者は、すべて架空 */
 object Accidents {
@@ -21,6 +21,22 @@ object Accidents {
 
     fun register(user: User, patient: Long, vararg more: Pair<String, Any?>, insurers: List<Map<String, Any?>> = emptyList(), accidentInsurance: Long? = null): JsonNode =
         user.mutate("registerTrafficAccident", "patientId" to patient, "input" to input(*more), "insurers" to insurers, "accidentInsuranceId" to accidentInsurance, select = TRAFFIC_ACCIDENT)
+
+    fun file(user: User, patient: Long): Long =
+        user.mutate("savePatientFile", "patientId" to patient, "storageKey" to user.upload("架空の同意書".toByteArray(), "application/pdf").second.text("key"), "input" to mapOf("title" to "架空の同意書"), select = "id").recordId
+    fun consent(user: User, patient: Long, accident: Long, insurer: Long, vararg documents: String = arrayOf("診断書", "診療報酬明細書"), on: String = "2026-06-15"): JsonNode = user.mutate(
+        "registerDisclosureConsent", "accidentId" to accident,
+        "input" to mapOf("accidentInsurerId" to insurer, "documents" to documents.toList(), "consentedOn" to on, "signer" to "本人", "patientFileId" to file(user, patient)), select = TRAFFIC_ACCIDENT,
+    )
+    fun route(method: String, vararg more: Pair<String, Any?>) = mapOf<String, Any?>("method" to method) + more
+    fun decide(user: User, accident: Long, input: Map<String, Any?>, from: String? = null): JsonNode = user.mutate("decidePaymentRoute", "accidentId" to accident, "input" to input, "startDate" to from, select = TRAFFIC_ACCIDENT)
+
+    /** 保険会社を足し、同意を得て、一括対応にする */
+    fun lumpSum(user: User, patient: Long, accident: Long, from: String? = null, company: String = "架空損害保険"): JsonNode {
+        val insurer = user.mutate("addAccidentInsurer", "accidentId" to accident, "input" to link(insurer(user, company)), select = TRAFFIC_ACCIDENT)["insurers"].rows.last()["accidentInsurer"].recordId
+        consent(user, patient, accident, insurer)
+        return decide(user, accident, route("一括対応", "accidentInsurerId" to insurer, "explainedOn" to "2026-06-15", "coveredRange" to "架空の部位"), from)
+    }
 
     fun insurer(user: User, name: String = "架空損害保険"): Long = user.mutate("registerAutoInsurer", "input" to mapOf("name" to name, "phoneNumber" to "03-0000-0000"), select = "id").recordId
     fun link(company: Long, vararg more: Pair<String, Any?>) = mapOf<String, Any?>("autoInsurerId" to company, "role" to "相手の任意保険", "claimNumber" to "架空-1", "contactPerson" to "架空 担当") + more

@@ -1,0 +1,46 @@
+package com.sunlightjetrans.henrypoc.billing
+
+import com.sunlightjetrans.henrypoc.common.JobHandler
+import com.sunlightjetrans.henrypoc.karte.InsuranceCombinationTable
+import com.sunlightjetrans.henrypoc.karte.PatientTrafficAccidentTable
+import com.sunlightjetrans.henrypoc.karte.TrafficAccidents
+import com.sunlightjetrans.henrypoc.karte.period
+import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNotNull
+
+/** 会計の中の、事故の分。支払方法の変更を追いかける */
+object AccidentAccountings {
+    /** 患者の、事故を含む保険組合せから、その日の支払方法の組合せへ。支払方法が決まる前の日は、そのままにする */
+    fun currentCombinations(patientId: Long, date: LocalDate): Map<Long, Long> {
+        val combinations = InsuranceCombinationTable.list { (InsuranceCombinationTable.patientId eq patientId) and InsuranceCombinationTable.patientTrafficAccidentId.isNotNull() }
+        if (combinations.isEmpty()) return emptyMap()
+        val routes = TrafficAccidents.routesOf(combinations.map { it.patientTrafficAccidentId!! }.toSet()).mapValues { (_, all) -> all.firstOrNull { date in it.period } }
+        return combinations.mapNotNull { combination -> routes[combination.patientTrafficAccidentId!!]?.let { combination.id to it.insuranceCombinationId } }.toMap()
+    }
+
+    /**
+     * 事故の分がある会計を、その日の支払方法の組合せに移して計算し直す。
+     * 一括精算した会計と、ロックしたカレンダーは変えない。先に、職員が外す
+     */
+    fun follow(accidentId: Long) {
+        PatientTrafficAccidentTable.find(accidentId) ?: return
+        val combinations = InsuranceCombinationTable.list { InsuranceCombinationTable.patientTrafficAccidentId eq accidentId }.map { it.id }
+        val units = CalculationUnitTable.list { CalculationUnitTable.insuranceCombinationId inList combinations }
+        units.mapNotNull { it.sessionAccountingId }.distinct().sorted().filterNot(BatchSettlements::isSettled).forEach { id ->
+            OutpatientAccountings.edit(id, AccountingRevisionTrigger.自動算定) { followPaymentRoute() }
+        }
+        val dates = InpatientAccountings.countsOf(units.filter { it.costCalendarId != null }.map { it.id })
+        val calendars = CostCalendarTable.listByIds(units.mapNotNull { it.costCalendarId }.toSet())
+        for ((calendarId, own) in units.filter { it.costCalendarId != null }.groupBy { it.costCalendarId!! }.toSortedMap()) {
+            if (calendars.getValue(calendarId).isLocked) continue
+            InpatientAccountings.edit(calendarId, AccountingRevisionTrigger.自動算定) {
+                own.flatMap { dates[it.id].orEmpty() }.filter { it.count > 0 }.map { it.serviceDate }.distinct().sorted().forEach { date -> day(date) { followPaymentRoute() } }
+            }
+        }
+    }
+}
+
+val followPaymentRoute = JobHandler { id -> AccidentAccountings.follow(id) }

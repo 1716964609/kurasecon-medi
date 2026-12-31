@@ -288,7 +288,7 @@ object OutpatientAccountings {
             }
         }
 
-        private fun combinationFor(order: Order) = order.insuranceCombinationId ?: defaultCombinationId
+        private fun combinationFor(order: Order) = order.insuranceCombinationId?.let(::currentCombination) ?: defaultCombinationId
 
         private fun unitsFrom(invocationId: Long) = units().filter { it.unit.costInvocationId == invocationId }
 

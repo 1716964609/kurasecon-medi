@@ -13,6 +13,16 @@ val AccidentPaymentRoute.period get() = Period(startDate, endDate)
 
 data class AccidentInsurerView(val accidentInsurer: TrafficAccidentInsurer, @GraphQLDescription("保険会社") val autoInsurer: AutoInsurer)
 
+@GraphQLDescription("保険会社に渡す文書や情報の種類（BR-319）")
+enum class AccidentDocument { 診断書, 診療報酬明細書, 後遺障害診断書, 画像, 照会への回答 }
+
+data class DisclosureConsentView(
+    val consent: AccidentDisclosureConsent, @GraphQLDescription("渡してよい内容") val documents: List<AccidentDocument>,
+    @GraphQLDescription("渡す相手の保険会社") val insurerName: String, @GraphQLDescription("説明した職員") val explainedByName: String,
+)
+
+data class InsurerContactView(val contact: InsurerContact, @GraphQLDescription("保険会社の名称") val insurerName: String?, @GraphQLDescription("記録した職員") val staffName: String)
+
 data class PaymentRouteView(
     val route: AccidentPaymentRoute, @GraphQLDescription("会計で使う保険組合せの名称") val insuranceName: String,
     @GraphQLDescription("支払う保険会社の名称") val insurerName: String?, @GraphQLDescription("途中で止まることがあると説明した職員（BR-318）") val explainedByName: String?,
@@ -23,6 +33,8 @@ data class TrafficAccidentView(
     val accident: PatientTrafficAccident,
     val insurers: List<AccidentInsurerView>,
     @GraphQLDescription("支払方法の期間。古い順（BR-316）") val routes: List<PaymentRouteView>,
+    @GraphQLDescription("診療の情報を渡すことへの同意。古い順（BR-319）") val consents: List<DisclosureConsentView>,
+    @GraphQLDescription("保険会社との連絡。新しい順") val contacts: List<InsurerContactView>,
     @GraphQLDescription("登録の内容から分かる、確かめること（BR-312、BR-313）") val notices: List<String>,
 )
 
@@ -48,12 +60,16 @@ object TrafficAccidents {
         val insurers = insurersOf(ids)
         val names = insurers.associate { it.accidentInsurer.id to it.autoInsurer.name }
         val combinations = InsuranceCombinationTable.listByIds(routes.values.flatten().map { it.insuranceCombinationId }.toSet())
-        val staff = StaffTable.listByIds(routes.values.flatten().mapNotNull { it.explainedBy }.toSet())
+        val consents = AccidentConsents.ofAccidents(ids)
+        val contacts = InsurerContactTable.list { InsurerContactTable.patientTrafficAccidentId inList ids }.sortedWith(compareByDescending<InsurerContact> { it.contactedAt }.thenByDescending { it.id })
+        val staff = StaffTable.listByIds((routes.values.flatten().mapNotNull { it.explainedBy } + consents.map { it.explainedBy } + contacts.map { it.staffId }).toSet())
         return accidents.map { accident ->
             val own = routes[accident.id].orEmpty()
             TrafficAccidentView(
                 accident, insurers.filter { it.accidentInsurer.patientTrafficAccidentId == accident.id },
                 own.map { PaymentRouteView(it, combinations.getValue(it.insuranceCombinationId).name, it.trafficAccidentInsurerId?.let(names::getValue), it.explainedBy?.let(staff::getValue)?.name) },
+                consents.filter { it.patientTrafficAccidentId == accident.id }.map { DisclosureConsentView(it, AccidentConsents.documentsOf(it), names.getValue(it.trafficAccidentInsurerId), staff.getValue(it.explainedBy).name) },
+                contacts.filter { it.patientTrafficAccidentId == accident.id }.map { InsurerContactView(it, it.trafficAccidentInsurerId?.let(names::getValue), staff.getValue(it.staffId).name) },
                 noticesOf(accident, own),
             )
         }

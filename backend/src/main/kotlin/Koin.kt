@@ -1,13 +1,14 @@
 package com.sunlightjetrans.henrypoc
 
-import com.sunlightjetrans.henrypoc.billing.InpatientCostSyncs
 import com.sunlightjetrans.henrypoc.billing.ClaimFiles
+import com.sunlightjetrans.henrypoc.billing.InpatientCostSyncs
 import com.sunlightjetrans.henrypoc.billing.OnlineClaims
 import com.sunlightjetrans.henrypoc.billing.PaymentMachine
 import com.sunlightjetrans.henrypoc.billing.SimulatedOnlineClaims
 import com.sunlightjetrans.henrypoc.billing.SimulatedPaymentMachine
 import com.sunlightjetrans.henrypoc.billing.billingModule
 import com.sunlightjetrans.henrypoc.billing.checkFacilityCriteria
+import com.sunlightjetrans.henrypoc.billing.followPaymentRoute
 import com.sunlightjetrans.henrypoc.billing.importInpatientCosts
 import com.sunlightjetrans.henrypoc.billing.prepareCostCalendar
 import com.sunlightjetrans.henrypoc.billing.processInvoiceBatchItem
@@ -92,6 +93,7 @@ private fun outsideModule(config: ApplicationConfig) = module {
                 Topic.入院費用の再計算 to listOf(recalculateInpatientCosts, reviewInpatientInvoices),
                 Topic.患者の負担の変更 to listOf(reviewPatientInvoices),
                 Topic.患者の保険の変更 to listOf(suspendHeldReceipts),
+                Topic.事故の支払方法の変更 to listOf(followPaymentRoute),
                 Topic.入院一括処理 to listOf(processInvoiceBatchItem),
                 Topic.請求ファイル作成 to listOf(JobHandler { id -> get<ClaimFiles>().make(id) }),
             ),

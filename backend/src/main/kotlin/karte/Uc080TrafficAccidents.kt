@@ -90,7 +90,10 @@ class TrafficAccidentMutation : Mutation {
         // 最初の期間は、自院の初診日から始まる（BR-316）
         if (new.firstVisitOn != old.firstVisitOn) AccidentPaymentRouteTable.overwrite(routes.first().copy(startDate = new.firstVisitOn))
         if (new.accidentDate != old.accidentDate) TrafficAccidents.renameCombinations(new)
-        if (new.firstVisitOn != old.firstVisitOn) InsuranceChanges.changed(old.patientId)
+        if (new.firstVisitOn != old.firstVisitOn) {
+            InsuranceChanges.changed(old.patientId)
+            PaymentRoutes.changed(id)
+        }
         return view(id)
     }
 

@@ -19,6 +19,7 @@ val billingModule = module {
     single { AccidentFeeItemQuery() } bind Query::class
     single { AccidentFeeItemMutation() } bind Mutation::class
     single { AutoLiabilityStandardQuery() } bind Query::class
+    single { TrafficAccidentListQuery() } bind Query::class
     single { AutoLiabilityStandardMutation() } bind Mutation::class
     single { DpcMasterQuery() } bind Query::class
     single { DpcMasterMutation() } bind Mutation::class

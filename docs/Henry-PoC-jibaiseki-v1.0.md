@@ -149,9 +149,9 @@ flowchart TD
 |---|---|---|---|---|---|
 | FR-137 | 交通事故の登録 | 医事課職員として、どの診療がどの事故のものかをいつでも言えるようにするために、事故日、事故の状況、仕事中や通勤中かどうかを、事故ごとに登録したい。 | 高 | Implemented | UC-080 |
 | FR-138 | 保険会社の登録 | 医事課職員として、請求先を毎回書き写さずに済むように、保険会社、担当者、事故の受付番号を登録し、分かったときに後から足したい。 | 高 | Implemented | UC-080 |
-| FR-139 | 支払方法の決定 | 医事課職員として、だれに請求するかを間違えないために、一括対応、窓口で全額、健康保険、労災のどれかを、開始日と一緒に登録したい。 | 高 | Open | UC-081 |
-| FR-140 | 情報を渡す同意 | 医事課職員として、患者の知らないところで診療の情報を渡さないために、渡す相手と内容ごとに同意書を保存し、同意がなければ文書を出せないようにしたい。 | 高 | Open | UC-081 |
-| FR-141 | 保険会社との連絡の記録 | 医事課職員として、担当者が替わっても経緯が分かるようにするために、保険会社との電話や書面の内容を、事故ごとに時系列で残したい。 | 中 | Open | UC-081、UC-085 |
+| FR-139 | 支払方法の決定 | 医事課職員として、だれに請求するかを間違えないために、一括対応、窓口で全額、健康保険、労災のどれかを、開始日と一緒に登録したい。 | 高 | Implemented | UC-081 |
+| FR-140 | 情報を渡す同意 | 医事課職員として、患者の知らないところで診療の情報を渡さないために、渡す相手と内容ごとに同意書を保存し、同意がなければ文書を出せないようにしたい。 | 高 | Implemented | UC-081 |
+| FR-141 | 保険会社との連絡の記録 | 医事課職員として、担当者が替わっても経緯が分かるようにするために、保険会社との電話や書面の内容を、事故ごとに時系列で残したい。 | 中 | Implemented | UC-081、UC-085 |
 
 #### 計算
 
@@ -459,7 +459,7 @@ flowchart TD
 | 主アクター | 医事課職員 |
 | 協力者 | 患者、保険会社の担当者 |
 | ゴール | だれがいつから診療費を払うかが決まり、必要な同意がそろう |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-139 支払方法の決定、FR-140 情報を渡す同意、FR-141 保険会社との連絡の記録 |
 | 書き込むエンティティ | ACCIDENT_PAYMENT_ROUTE、ACCIDENT_DISCLOSURE_CONSENT、INSURER_CONTACT、TRAFFIC_ACCIDENT_INSURER、PATIENT_FILE |
 | 読み取るエンティティ | PATIENT_TRAFFIC_ACCIDENT、AUTO_INSURER、INSURANCE_COMBINATION |
@@ -1748,9 +1748,9 @@ erDiagram
 | FR-136 | 技術と薬剤等の区分 | UC-079 | AUTO_LIABILITY_ITEM_CLASS | レセコン | 提供済み |
 | FR-137 | 交通事故の登録 | UC-080 | PATIENT_TRAFFIC_ACCIDENT | カルテ | 提供済み |
 | FR-138 | 保険会社の登録 | UC-080 | AUTO_INSURER、TRAFFIC_ACCIDENT_INSURER | カルテ | 提供済み |
-| FR-139 | 支払方法の決定 | UC-081 | ACCIDENT_PAYMENT_ROUTE | カルテ | 未提供 |
-| FR-140 | 情報を渡す同意 | UC-081 | ACCIDENT_DISCLOSURE_CONSENT | カルテ | 未提供 |
-| FR-141 | 保険会社との連絡の記録 | UC-081、UC-085 | INSURER_CONTACT | カルテ | 未提供 |
+| FR-139 | 支払方法の決定 | UC-081 | ACCIDENT_PAYMENT_ROUTE | カルテ | 提供済み |
+| FR-140 | 情報を渡す同意 | UC-081 | ACCIDENT_DISCLOSURE_CONSENT | カルテ | 提供済み |
+| FR-141 | 保険会社との連絡の記録 | UC-081、UC-085 | INSURER_CONTACT | カルテ | 提供済み |
 | FR-142 | 事故とそれ以外を分ける | UC-082 | CALCULATION_UNIT、INSURANCE_COMBINATION | カルテ、レセコン | 限定的（受付か保険組合せで分ける） |
 | FR-143 | 自賠責の基準での計算 | UC-082 | CALCULATION_ITEM、ACCIDENT_FEE_ITEM、AUTO_LIABILITY_STANDARD | レセコン | 未提供（負担 0 円の仮の保険で会計だけを行う） |
 | FR-144 | 窓口の負担 | UC-082 | ACCIDENT_PAYMENT_ROUTE、INVOICE | カルテ、レセコン | 限定的（0 円だけ） |
@@ -1800,7 +1800,7 @@ BR-364～368 は、既存のユースケースに足す業務ルールである�
 |---|---|---|---|---|
 | ACCIDENT_PAYMENT_ROUTE | － | 確認中 | 医事課職員が事故を登録する | UC-080 |
 | ACCIDENT_PAYMENT_ROUTE | － | 労災 | 医事課職員が、仕事中または通勤中の事故を登録する | UC-080 |
-| ACCIDENT_PAYMENT_ROUTE | 確認中 | 一括対応、窓口で全額 | 医事課職員が支払方法を決める | UC-081 |
+| ACCIDENT_PAYMENT_ROUTE | 確認中 | 一括対応、窓口で全額、労災 | 医事課職員が支払方法を決める | UC-081 |
 | ACCIDENT_PAYMENT_ROUTE | 確認中 | 健康保険 | 医事課職員が、患者の希望を確かめて登録する | UC-087 |
 | ACCIDENT_PAYMENT_ROUTE | 一括対応、窓口で全額、健康保険 | 別の支払方法 | 医事課職員が切り替える日を決める | UC-088 |
 | PATIENT_TRAFFIC_ACCIDENT | － | 治療中 | 医事課職員が事故を登録する | UC-080 |

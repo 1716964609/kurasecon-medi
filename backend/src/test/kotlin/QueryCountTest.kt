@@ -7,6 +7,7 @@ import ch.qos.logback.core.AppenderBase
 import com.sunlightjetrans.henrypoc.Masters.disease
 import com.sunlightjetrans.henrypoc.Masters.medicine
 import com.sunlightjetrans.henrypoc.Masters.procedure
+import com.sunlightjetrans.henrypoc.billing.ACCIDENT_LIST
 import com.sunlightjetrans.henrypoc.billing.ACCIDENT_MONTH
 import com.sunlightjetrans.henrypoc.billing.ACCOUNTING
 import com.sunlightjetrans.henrypoc.billing.AccidentScene
@@ -87,11 +88,14 @@ class QueryCountTest : HenryTest() {
     }
 
     @Test
-    fun `NFR-005 UC-080 患者の交通事故`() {
+    fun `NFR-005 UC-080 UC-081 患者の交通事故と、事故の一覧`() {
         val clinic = clinic()
         val patient = clinic.patient()
-        assertConstant(clinic.admin.reading("patientTrafficAccidents", "patientId" to patient, select = TRAFFIC_ACCIDENT)) {
-            Accidents.register(clinic.admin, patient, "accidentDate" to "2026-06-0$it", insurers = listOf(Accidents.link(Accidents.insurer(clinic.admin, "架空損害保険 $it"))))
+        val readings = arrayOf(clinic.admin.reading("patientTrafficAccidents", "patientId" to patient, select = TRAFFIC_ACCIDENT), clinic.admin.reading("trafficAccidentList", select = ACCIDENT_LIST))
+        assertConstant(*readings) {
+            val accident = Accidents.register(clinic.admin, patient, "accidentDate" to "2026-06-0$it")["accident"].recordId
+            Accidents.lumpSum(clinic.admin, patient, accident, company = "架空損害保険 $it")
+            clinic.admin.mutate("recordInsurerContact", "accidentId" to accident, "input" to mapOf("direction" to "かけた", "kind" to "その他", "content" to "架空"), select = "notices")
         }
     }
 

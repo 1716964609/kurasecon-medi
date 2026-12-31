@@ -38,6 +38,17 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
     /** 自動で付ける算定単位の保険組合せ */
     protected abstract fun combinationForAutomatic(units: List<UnitWithItems>): Long
 
+    private val accidentCombinations: Map<Long, Long> by lazy { AccidentAccountings.currentCombinations(patient.id, date) }
+
+    /** 事故の組合せは、その日の支払方法のものに読み替える。オーダーを出した後に、支払方法が変わることがある（BR-355） */
+    protected fun currentCombination(id: Long): Long = accidentCombinations[id] ?: id
+
+    /** 事故の分を、その日の支払方法の組合せに移す */
+    fun followPaymentRoute() = units().forEach {
+        val current = currentCombination(it.unit.insuranceCombinationId)
+        if (current != it.unit.insuranceCombinationId) CalculationUnitTable.overwrite(it.unit.copy(insuranceCombinationId = current))
+    }
+
     /** 入院の何日目か。外来では空 */
     protected open val dayNumber: Int? = null
 

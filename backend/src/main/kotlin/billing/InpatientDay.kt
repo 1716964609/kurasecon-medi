@@ -188,7 +188,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         synced = InpatientSources.syncedOn(stay, date)
     }
 
-    private fun addSource(source: InpatientSource, invocation: CostInvocation) = source.drafts.forEach { addUnits(it, source.order.insuranceCombinationId ?: defaultCombinationId, invocation.id) }
+    private fun addSource(source: InpatientSource, invocation: CostInvocation) = source.drafts.forEach { addUnits(it, source.order.insuranceCombinationId?.let(::currentCombination) ?: defaultCombinationId, invocation.id) }
 
     /** 食事は、毎日の同じ費用をまとめられるように、算定単位に根拠の番号を付けない */
     private fun importMeals(request: CostSyncRequest, servings: List<MealServing>) {

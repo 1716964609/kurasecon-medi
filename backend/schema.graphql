@@ -42,6 +42,35 @@ type AbolishedCodeInSet {
   orderSet: OrderSet!
 }
 
+"診療の情報を保険会社に渡すことへの同意。"
+type AccidentDisclosureConsent {
+  "同意日"
+  consentedOn: Date!
+  "診断書を渡してよいか"
+  coversCertificate: Boolean!
+  "画像を渡してよいか"
+  coversImage: Boolean!
+  "照会に答えてよいか"
+  coversInquiry: Boolean!
+  "後遺障害診断書を渡してよいか"
+  coversResidualCertificate: Boolean!
+  "診療報酬明細書を渡してよいか"
+  coversStatement: Boolean!
+  "説明した職員"
+  explainedBy: Long!
+  id: Long!
+  "同意書"
+  patientFileId: Long!
+  "事故"
+  patientTrafficAccidentId: Long!
+  "取消日"
+  revokedOn: Date
+  "署名した人"
+  signer: AccidentDisclosureConsentSigner!
+  "渡す相手"
+  trafficAccidentInsurerId: Long!
+}
+
 "労災と自賠責だけの項目。健康保険の点数表にない金額と点数を持つ。"
 type AccidentFeeItem {
   "使う制度"
@@ -156,6 +185,13 @@ type AccidentPaymentRoute {
   startDate: Date!
   "支払う保険会社。一括対応では必ず要る"
   trafficAccidentInsurerId: Long
+}
+
+type AccidentTask {
+  "支払方法が未定の日数。始まりの日を 1 日目とする"
+  days: Int
+  kind: AccidentTaskKind!
+  message: String!
 }
 
 type AccountingConfirmation {
@@ -1035,6 +1071,16 @@ type DepartmentReception {
   status: DepartmentReceptionStatus!
 }
 
+type DisclosureConsentView {
+  consent: AccidentDisclosureConsent!
+  "渡してよい内容"
+  documents: [AccidentDocument!]!
+  "説明した職員"
+  explainedByName: String!
+  "渡す相手の保険会社"
+  insurerName: String!
+}
+
 "病名マスター。"
 type DiseaseMaster {
   "傷病名コード"
@@ -1911,6 +1957,33 @@ type InsurerCandidate {
   number: String
   symbol: String
   validFrom: Date
+}
+
+"保険会社との連絡の記録。追加だけができ、書き換えない。"
+type InsurerContact {
+  "連絡した日時"
+  contactedAt: DateTime!
+  "内容"
+  content: String!
+  "向き"
+  direction: InsurerContactDirection!
+  id: Long!
+  "種類"
+  kind: InsurerContactKind!
+  "事故"
+  patientTrafficAccidentId: Long!
+  "記録した職員"
+  staffId: Long!
+  "保険会社"
+  trafficAccidentInsurerId: Long
+}
+
+type InsurerContactView {
+  contact: InsurerContact!
+  "保険会社の名称"
+  insurerName: String
+  "記録した職員"
+  staffName: String!
 }
 
 "患者への請求。ドメイン図の SessionInvoice と HospitalizationInvoice に当たる。"
@@ -2814,6 +2887,8 @@ type Mutation {
   decideFacilityCriterion(decision: FacilityCriterionResultDecision!, facilityCriterionId: Long!, facilityStandardId: Long!, yearMonth: String!): FacilityCriterionResult!
   "UC-047 A1：日付未定のオーダーの実施日を決める。「有効」になる"
   decideOrderDate(date: Date!, id: Long!): OrderView!
+  "UC-081：「確認中」の期間を、input の支払方法に決める。startDate を省けば「確認中」の始まりから。それより後なら、前日までは「確認中」のまま残る"
+  decidePaymentRoute(accidentId: Long!, input: PaymentRouteInput!, startDate: Date): TrafficAccidentView!
   "UC-073 手順 3・4：変更箇所ごとの対応を決める。再審査と、修正して再請求（請求の取下げ）では、理由が要る"
   decideReviewAdjustment(decision: ReviewAdjustmentDecision!, id: Long!, reason: String): ReviewNoticeView!
   "UC-018：被保険者資格申立書の内容を記録し、「資格未確認」の印を付ける。会計は通常の負担割合で行う"
@@ -3024,6 +3099,8 @@ type Mutation {
   receiveAtDepartment(orderId: Long!): DepartmentOrderView!
   "UC-061 A2：自動精算機の支払結果を受け取り、領収を登録する"
   receivePaymentMachineResult(invoiceId: Long!): PaymentScreen!
+  "UC-081 手順 1・2：保険会社との連絡を記録する。書き換えはできない"
+  recordInsurerContact(accidentId: Long!, input: InsurerContactInput!): TrafficAccidentView!
   "UC-020 A2：ほかの医療機関で支払った自己負担額を記録し、当月の上限に算入する"
   recordOtherInstitutionPayment(amount: Decimal!, paidOn: Date!, patientSubsidyId: Long!): OtherInstitutionPayment!
   "UC-035 A5 BR-256：妊娠と授乳について確かめた回答を足す。前の回答は残る。間違いは、新しい回答を足して直す"
@@ -3050,6 +3127,8 @@ type Mutation {
   registerCalculationRule(input: CalculationRuleInput!): CalculationRule!
   "UC-010：診療科を登録する"
   registerDepartment(input: DepartmentInput!): Department!
+  "UC-081 手順 5・6：同意書を登録する。書いていない相手と内容には使えない（BR-319）"
+  registerDisclosureConsent(accidentId: Long!, input: DisclosureConsentInput!): TrafficAccidentView!
   "UC-010：用法を登録する"
   registerDosageUsage(input: DosageUsageInput!): DosageUsage!
   "UC-008：自院の係数を入力する。年の途中に係数だけを変えるときも同じ（A1）"
@@ -3190,6 +3269,8 @@ type Mutation {
   returnSimulatedReceipts(claimFileId: Long!, claims: [SimulatedReturnInput!]!): ReturnFileOffer!
   "UC-007 A1：制度の内容が変わった。古い制度に終了日を設定し、適用開始日から新しい制度を使う"
   revisePublicSubsidy(input: PublicSubsidyInput!, publicSubsidyId: Long!): SubsidyWithRules!
+  "UC-081 A5：同意の取消日を登録する。その日から、この同意では文書を渡せない"
+  revokeDisclosureConsent(id: Long!, on: Date!): TrafficAccidentView!
   "UC-002：権限を取り消す"
   revokePermission(permission: StaffPermissionPermission!, staffId: Long!): StaffWithPermissions!
   "UC-057：同意を取り消す。取消日から計上できない"
@@ -5137,6 +5218,8 @@ type Query {
   patients(limit: Int, search: String): [PatientView!]!
   "UC-010：支払方法。その日（省けば今日）に使えるものだけを返す"
   paymentMethods(includesAll: Boolean, on: Date): [PaymentMethod!]!
+  "UC-081 手順 4：その支払方法で保険会社に渡す文書と、いま有効な同意があるか"
+  paymentRouteDocuments(accidentInsurerId: Long!, method: AccidentPaymentRouteMethod!): [RequiredDocument!]!
   "UC-061 A2：自動精算機に送って、まだ領収を登録していない請求。送った順"
   pendingMachinePayments: [PendingMachinePayment!]!
   "UC-023、UC-025：入院予定、または退院予定の患者"
@@ -5239,6 +5322,8 @@ type Query {
   suggestAccidentInsuranceMonth(accidentInsuranceId: Long!, scope: AccidentInsuranceMonthScope, yearMonth: String!): AccidentMonthSuggestion!
   "UC-068 A1：患者の症状詳記"
   symptomDescriptions(patientId: Long!): [SymptomDescription!]!
+  "UC-081 A2：患者を横断した交通事故の一覧。登録の新しい順。methods で今の支払方法を、onlyWithTasks で確かめることが残るものを選ぶ。limit は 500 件まで"
+  trafficAccidentList(limit: Int, methods: [AccidentPaymentRouteMethod!], onlyWithTasks: Boolean, status: PatientTrafficAccidentStatus): TrafficAccidentList!
   "UC-044：血液型の確定と、同意書の保存を確かめる"
   transfusionReadiness(patientId: Long!): TransfusionReadiness!
   "UC-057 手順 2：患者から徴収できるかを検査し、説明する内容を返す"
@@ -5669,6 +5754,12 @@ type RehabilitationRecordView {
   "削除した記録でも、履歴として内容を返す"
   record: RehabilitationRecord!
   therapistName: String!
+}
+
+type RequiredDocument {
+  document: AccidentDocument!
+  "有効な同意があるか"
+  hasConsent: Boolean!
 }
 
 "審査支払機関からダウンロードした返戻ファイル。"
@@ -6346,9 +6437,30 @@ type TrafficAccidentInsurer {
   role: TrafficAccidentInsurerRole!
 }
 
+type TrafficAccidentList {
+  "登録の新しい順"
+  accidents: [TrafficAccidentRow!]!
+  "limit を超えて、まだあるか"
+  hasMore: Boolean!
+}
+
+"交通事故の一覧の 1 行（UC-081 A2）"
+type TrafficAccidentRow {
+  accident: PatientTrafficAccident!
+  patient: Patient!
+  "今の支払方法と、支払う保険会社"
+  route: PaymentRouteView!
+  "確かめること"
+  tasks: [AccidentTask!]!
+}
+
 "患者の交通事故と、それにひも付くもの"
 type TrafficAccidentView {
   accident: PatientTrafficAccident!
+  "診療の情報を渡すことへの同意。古い順（BR-319）"
+  consents: [DisclosureConsentView!]!
+  "保険会社との連絡。新しい順"
+  contacts: [InsurerContactView!]!
   insurers: [AccidentInsurerView!]!
   "登録の内容から分かる、確かめること（BR-312、BR-313）"
   notices: [String!]!
@@ -6693,6 +6805,12 @@ type WristbandView {
 "次のどれか：初診、転医始診、継続、再発"
 scalar AccidentContinuation
 
+"次のどれか：本人、家族、法定代理人"
+scalar AccidentDisclosureConsentSigner
+
+"次のどれか：診断書、診療報酬明細書、後遺障害診断書、画像、照会への回答"
+scalar AccidentDocument
+
 "次のどれか：労災、自賠責、両方"
 scalar AccidentFeeItemAppliesTo
 
@@ -6716,6 +6834,9 @@ scalar AccidentPaymentRouteIllnessReportStatus
 
 "次のどれか：確認中、一括対応、窓口で全額、健康保険、労災"
 scalar AccidentPaymentRouteMethod
+
+"次のどれか：支払方法が未定、仕事中か不明、同意書がない"
+scalar AccidentTaskKind
 
 "次のどれか：赤（確定できない）、黄（請求に問題のおそれ）、青（要確認）"
 scalar AccountingProblemReportSeverity
@@ -6914,6 +7035,12 @@ scalar InsuranceConfirmationMethod
 
 "次のどれか：保険証、公費、限度額、特定疾病、減免・猶予、介護保険"
 scalar InsuranceConfirmationTargetKind
+
+"次のどれか：受けた、かけた"
+scalar InsurerContactDirection
+
+"次のどれか：一括対応の開始、一括対応の終了、治療の照会、減額の申し入れ、入金の問い合わせ、その他"
+scalar InsurerContactKind
 
 "次のどれか：成功、失敗、未処理"
 scalar InvoiceBatchItemResult
@@ -7615,6 +7742,17 @@ input DepartmentInput {
   validTo: Date
 }
 
+input DisclosureConsentInput {
+  "渡す相手。事故に登録した保険会社"
+  accidentInsurerId: Long!
+  consentedOn: Date!
+  "渡してよい内容。一つ以上（BR-319）"
+  documents: [AccidentDocument!]!
+  "署名した同意書。患者ファイルに保存したもの"
+  patientFileId: Long!
+  signer: AccidentDisclosureConsentSigner!
+}
+
 input DiseaseInput {
   "傷病名コード"
   diseaseCode: String!
@@ -7918,6 +8056,15 @@ input InsurerConfirmationInput {
   relationship: PatientHealthInsuranceRelationship
   symbol: String
   validFrom: Date
+}
+
+input InsurerContactInput {
+  accidentInsurerId: Long
+  "連絡した日時。省けば今"
+  contactedAt: DateTime
+  content: String!
+  direction: InsurerContactDirection!
+  kind: InsurerContactKind!
 }
 
 input LabTestInput {
@@ -8415,6 +8562,20 @@ input PaymentMethodInput {
   sortOrder: Int!
   validFrom: Date
   validTo: Date
+}
+
+"新しい支払方法（UC-081、UC-087、UC-088）"
+input PaymentRouteInput {
+  "労災で使う、患者の労災保険"
+  accidentInsuranceId: Long
+  "支払う保険会社。一括対応では必ず要る"
+  accidentInsurerId: Long
+  "保険会社が認めた傷病と部位"
+  coveredRange: String
+  "途中で止まることがあると患者に説明した日。一括対応では必ず要る（BR-318）"
+  explainedOn: Date
+  "確認中のほかの四つから選ぶ（BR-315）"
+  method: AccidentPaymentRouteMethod!
 }
 
 "心電図、超音波などの生体検査"

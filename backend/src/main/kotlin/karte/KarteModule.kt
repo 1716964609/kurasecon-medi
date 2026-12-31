@@ -69,5 +69,7 @@ val karteModule = module {
     single { WardStatusQuery() } bind Query::class
     single { TrafficAccidentQuery() } bind Query::class
     single { TrafficAccidentMutation() } bind Mutation::class
+    single { PaymentRouteQuery() } bind Query::class
+    single { PaymentRouteMutation() } bind Mutation::class
     single { WardStatusMutation() } bind Mutation::class
 }
