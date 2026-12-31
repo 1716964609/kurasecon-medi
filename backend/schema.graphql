@@ -288,6 +288,44 @@ type AccidentInsurerView {
   autoInsurer: AutoInsurer!
 }
 
+type AccidentMissing {
+  "頼む相手"
+  assignee: String!
+  kind: AccidentMissingKind!
+  message: String!
+}
+
+"事故の、診療月、入外、支払方法の期間ごとの分。明細書があれば、その 1 枚が 1 行になる"
+type AccidentMonth {
+  actualDays: Int!
+  "A～D と合計。明細書を作っていなければ、いまの会計から計算した額。文書料を含む"
+  amounts: StatementAmounts!
+  "相手に請求する額"
+  billedAmount: Decimal!
+  "この期間の、確定した診断書"
+  certificate: AccidentCertificate
+  "請求後変更のとき、作り直した請求額から、前の請求額を引いた差額"
+  difference: Decimal
+  "支払う保険会社の名称"
+  insurerName: String
+  "診療中の月か。診療月が終わるか、治療か支払方法の期間が終わるまで、明細書は作れない"
+  isOngoing: Boolean!
+  "明細書を作るために、足りないもの。明細書があれば空（A1）"
+  missing: [AccidentMissing!]!
+  periodEnd: Date!
+  "明細書の対象の期間"
+  periodStart: Date!
+  "請求後変更のとき、いまの会計で作り直した請求額（UC-084 A2）"
+  revisedAmount: Decimal
+  "支払方法の期間"
+  route: AccidentPaymentRoute!
+  scope: ReceiptScope!
+  "作った明細書。取り消したものは含まない"
+  statement: AccidentStatement
+  "診療月。2 か月分の明細書では、初めの月"
+  treatmentMonth: String!
+}
+
 "前月から求めた、当月の登録の案（A3）"
 type AccidentMonthSuggestion {
   claimCount: Int!
@@ -332,6 +370,146 @@ type AccidentPaymentRoute {
   startDate: Date!
   "支払う保険会社。一括対応では必ず要る"
   trafficAccidentInsurerId: Long
+}
+
+"自賠責の診療報酬明細書。保険会社への請求と、患者に渡すものの両方に使う。確定したときの値をそのまま残す。"
+type AccidentStatement {
+  "一緒に出す診断書"
+  accidentCertificateId: Long
+  "支払方法の期間"
+  accidentPaymentRouteId: Long!
+  "診療実日数"
+  actualDays: Int!
+  "使った計算基準。健康保険で計算したものは空"
+  autoLiabilityStandardId: Long
+  "相手に請求する額。一部負担金の請求では、一部負担金と文書料だけ"
+  billedAmount: Decimal!
+  "確定した日時"
+  confirmedAt: DateTime
+  "確定した職員"
+  confirmedBy: Long
+  "入金予定日（BR-337）"
+  dueOn: Date
+  "診察の金額の合計。加算率を掛ける前"
+  examinationAmount: Decimal!
+  "C。端数を処理する前"
+  examinationTotal: Decimal!
+  id: Long!
+  "薬剤等の点数の合計"
+  medicinePoints: Int!
+  "B。端数を処理する前"
+  medicineTotal: Decimal!
+  "使った薬剤等の単価"
+  medicineUnitPrice: Decimal!
+  "確定した後に会計が変わったか（請求後変更）"
+  needsRevision: Boolean!
+  "D。端数を処理する前"
+  otherTotal: Decimal!
+  "発行した PDF"
+  patientFileId: Long
+  "事故"
+  patientTrafficAccidentId: Long!
+  "対象の期間の末日"
+  periodEnd: Date!
+  "対象の期間の初日"
+  periodStart: Date!
+  "目的"
+  purpose: AccidentStatementPurpose!
+  "置き換えた前の版"
+  replacesId: Long
+  "入外"
+  scope: ReceiptScope!
+  "送付日または交付日"
+  sentOn: Date
+  "差額の扱い（BR-341）、または過入の扱い（BR-345）"
+  shortfallHandling: AccidentStatementShortfallHandling
+  "差額を患者に請求したときの請求"
+  shortfallInvoiceId: Long
+  "差額または過入の理由"
+  shortfallReason: String
+  "状態"
+  status: AccidentStatementStatus!
+  "技術の点数の合計"
+  technicalPoints: Int!
+  "使った加算率（%）"
+  technicalRatePercent: Int!
+  "A。端数を処理する前"
+  technicalTotal: Decimal!
+  "使った技術の単価"
+  technicalUnitPrice: Decimal!
+  "合計。1 円未満を四捨五入した額"
+  totalAmount: Decimal!
+  "送り先。患者に交付するときは空"
+  trafficAccidentInsurerId: Long
+  "版"
+  version: Int!
+}
+
+"明細書に印刷する、送り先、患者、事故、病院。発行したときの内容（NFR-048）"
+type AccidentStatementHeader {
+  accidentDate: Date!
+  "事故の受付番号"
+  claimNumber: String
+  contactPerson: String
+  diseaseNames: [String!]!
+  institutionAddress: String!
+  institutionName: String!
+  institutionPhoneNumber: String!
+  patientBirthDate: Date
+  patientName: String!
+  patientNumber: String!
+  "証券番号または証明書番号"
+  policyNumber: String
+  recipientAddress: String
+  recipientDepartment: String
+  "送り先。患者に渡すものでは空"
+  recipientName: String
+  recipientPostalCode: String
+}
+
+"明細書の 1 行。"
+type AccidentStatementLine {
+  "明細書"
+  accidentStatementId: Long!
+  "1 回の金額。加算率を掛けた後の額で、診察だけは掛ける前の額。点数の行は空"
+  amount: Decimal
+  "診療識別（11 初診～97 食事）。文書料は空"
+  categoryCode: String
+  id: Long!
+  "名称"
+  name: String!
+  "1 回の点数。金額の行は空"
+  points: Int
+  "摘要（部位、薬の名前と量、倍率など）"
+  remark: String
+  "順序"
+  sortOrder: Int!
+  "欄"
+  statementColumn: AccidentStatementLineStatementColumn!
+  "回数、日数、または枚数"
+  times: Int!
+}
+
+"まとめて作ったときの、1 件ごとの結果（UC-084 A4）"
+type AccidentStatementResult {
+  paymentRouteId: Long!
+  periodStart: Date!
+  "作れなかった理由"
+  reasons: [String!]!
+  scope: ReceiptScope!
+  "作れなかったときは空"
+  statement: AccidentStatementView
+}
+
+type AccidentStatementView {
+  "A～D と合計。A～D は、示すためだけに四捨五入した額（BR-323）"
+  amounts: StatementAmounts!
+  header: AccidentStatementHeader!
+  lines: [AccidentStatementLine!]!
+  "足りないもの。空でなければ確定できない（A1）"
+  missing: [AccidentMissing!]!
+  "まだ確定していないものは、番号が 0 で、状態が「作成中」"
+  statement: AccidentStatement!
 }
 
 type AccidentTask {
@@ -2116,6 +2294,19 @@ type InsurerCandidate {
   validFrom: Date
 }
 
+"保険会社への請求の一覧の 1 行（UC-084 手順 2）"
+type InsurerClaim {
+  accident: PatientTrafficAccident!
+  "事故の受付番号"
+  claimNumber: String
+  "送り先"
+  insurer: AutoInsurer!
+  "診療月の翌月末を過ぎても、まだ送っていないか（BR-336）"
+  isLate: Boolean!
+  month: AccidentMonth!
+  patient: Patient!
+}
+
 "保険会社との連絡の記録。追加だけができ、書き換えない。"
 type InsurerContact {
   "連絡した日時"
@@ -2141,6 +2332,23 @@ type InsurerContactView {
   insurerName: String
   "記録した職員"
   staffName: String!
+}
+
+"保険会社に送る 1 通分（UC-084 手順 6）"
+type InsurerMailing {
+  "一緒に送る診断書"
+  certificates: [AccidentCertificateDocument!]!
+  institutionAddress: String!
+  institutionName: String!
+  institutionPhoneNumber: String!
+  recipientAddress: String
+  recipientDepartment: String
+  "送付状の宛先。明細書を確定したときの内容"
+  recipientName: String!
+  recipientPostalCode: String
+  statements: [AccidentStatementView!]!
+  "請求額の合計"
+  totalAmount: Decimal!
 }
 
 "患者への請求。ドメイン図の SessionInvoice と HospitalizationInvoice に当たる。"
@@ -2968,6 +3176,8 @@ type Mutation {
   changeRoom(effectiveFrom: Date!, input: RoomInput!, roomId: Long!): Room!
   "UC-082 A2：自賠責の項目の、明細書の欄を選び直す。計算し直しても、この欄のままになる。column を省くと、初期値に戻す。点数の項目は技術か薬剤等、金額の項目は診察、その他、食事から選ぶ。一つの算定単位の薬は、合わせて点数にするので、一緒に変わる"
   changeStatementColumn(calculationItemId: Long!, column: StatementColumn): Boolean!
+  "UC-084 BR-337：入金予定日を変える"
+  changeStatementDueDate(id: Long!, on: Date!): AccidentStatement!
   "UC-080 A4、A5：事故の内容を直す。治療の終わりは変えない"
   changeTrafficAccident(id: Long!, input: TrafficAccidentInput!): TrafficAccidentView!
   "UC-047：輸血を変更する"
@@ -2996,6 +3206,10 @@ type Mutation {
   completeTransfer(actual: TransferInput, id: Long!): HospitalizationView!
   "UC-083 手順 4～6：医師が診断書を確定し、PDF を患者ファイルに保存する。前の版は「差し替え済」になる"
   confirmAccidentCertificate(id: Long!): AccidentCertificateView!
+  "UC-084 手順 5・6：明細書を確定し、PDF を患者ファイルに保存する。replacesId を付けると、前の版は「取消済」になる（A2）"
+  confirmAccidentStatement(input: AccidentStatementInput!): AccidentStatementView!
+  "UC-084 A4：いくつもの明細書をまとめて確定する。作れなかったものは、理由を返して続ける"
+  confirmAccidentStatements(inputs: [AccidentStatementInput!]!): [AccidentStatementResult!]!
   "UC-032、UC-033：確認した下書きを、正式な記録として保存する。操作した職員が確認者になる（BR-073、BR-076）"
   confirmAiDraft(id: Long!, input: ConfirmDraftInput!): AiDraftView!
   "UC-074：聞き取った種類の、確認日時を記録する"
@@ -3270,6 +3484,8 @@ type Mutation {
   recordReassessmentResult(requestId: Long!, result: ReassessmentRequestResult!): ReassessmentRequest!
   "UC-052：リハビリの実施を記録する。療法士は、記録する本人になる"
   recordRehabilitation(input: RehabilitationRecordInput!, orderId: Long!): RehabilitationRecordView!
+  "UC-084 手順 7・8：保険会社への送付日を登録し、入金予定日を翌月末にする。患者に渡す明細書では、渡した日になる（UC-086 手順 6）"
+  recordStatementSent(id: Long!, on: Date!): AccidentStatement!
   "UC-057 手順 4：署名した同意書（患者のファイル）と同意日を保存する。日付を省けば今日"
   recordUninsuredConsent(consentedOn: Date, ids: [Long!]!, patientFileId: Long!): [UninsuredConsentView!]!
   "UC-003 A4：更新用のトークンで、アクセストークンを新しくする。前のアクセストークンが切れていても使える（BR-274）"
@@ -5120,6 +5336,10 @@ type Query {
   accidentFeeItems(includesAll: Boolean, on: Date): [AccidentFeeItem!]!
   "UC-072 手順 1：患者の労災保険と、月ごとの登録"
   accidentInsuranceMonths(patientId: Long!): [AccidentInsuranceView!]!
+  "UC-084：事故の、診療月、入外、支払方法の期間ごとの請求の状況。古い順。支払方法が確認中の分と、労災の分は含まない"
+  accidentMonths(accidentId: Long!): [AccidentMonth!]!
+  "UC-084 手順 6：印刷する明細書。確定したときの内容。保険会社に送るものは、有効な同意がなければ断る（BR-340）"
+  accidentStatement(id: Long!): AccidentStatementView!
   "UC-043 A1：セットの中の会計項目"
   accountingItemsOfSet(on: Date, orderSetId: Long!): [AccountingSetItem!]!
   "UC-059 BR-158：外来会計の変更履歴。新しい順"
@@ -5257,6 +5477,10 @@ type Query {
   insuranceCombinations(on: Date, patientId: Long!): [InsuranceCombination!]!
   "UC-017 BR-033：保険証などを確認した記録。新しい順に、最大で 100 件"
   insuranceConfirmations(patientId: Long!): [InsuranceConfirmation!]!
+  "UC-084 手順 1・2：保険会社への請求の一覧。送る前のものと、作った明細書を一緒に返す。treatmentMonth を省くと、この 12 か月の診療の分と、それより前の、まだ終わっていない請求を返す"
+  insurerClaims(autoInsurerId: Long, treatmentMonth: String): [InsurerClaim!]!
+  "UC-084 手順 6：送付状、明細書、診断書を、保険会社ごとにまとめて返す。一つでも有効な同意がなければ断る（BR-340）"
+  insurerMailings(statementIds: [Long!]!): [InsurerMailing!]!
   "UC-066 A2：一括処理の進み具合と、失敗した原因"
   invoiceBatch(id: Long!): InvoiceBatchView!
   "UC-067 手順 3：一つの請求の、請求と領収の画面"
@@ -5405,6 +5629,8 @@ type Query {
   prescriptionSheet(orderId: Long!): PrescriptionSheet!
   "UC-060、UC-034 A1：院内処方にかかる、一部保険外療養と長期収載品の特別の料金"
   prescriptionSpecialCharges(orderId: Long!): [SpecialChargeView!]!
+  "UC-084 手順 4：作る前の明細書を計算して示す。保存はしない"
+  previewAccidentStatement(input: AccidentStatementInput!): AccidentStatementView!
   "UC-004：国のファイルを検査し、前の版との差分を見る。まだ登録しない"
   previewNationalMasters(files: NationalMasterFilesInput!): ImportPreview!
   "UC-022：自院の入院履歴と、入力した他院の入院"
@@ -7002,6 +7228,9 @@ scalar AccidentFeeItemValueType
 "次のどれか：入外共通、外来、入院"
 scalar AccidentInsuranceMonthScope
 
+"次のどれか：会計が未確定、計算基準がない、診断書がない、診断書が下書き、同意書がない"
+scalar AccidentMissingKind
+
 "次のどれか：治ゆ、継続、転医、中止、死亡"
 scalar AccidentOutcome
 
@@ -7016,6 +7245,18 @@ scalar AccidentPaymentRouteIllnessReportStatus
 
 "次のどれか：確認中、一括対応、窓口で全額、健康保険、労災"
 scalar AccidentPaymentRouteMethod
+
+"次のどれか：技術、薬剤等、診察、その他、食事、文書料"
+scalar AccidentStatementLineStatementColumn
+
+"次のどれか：一括対応の請求、患者に交付、委任による請求、一部負担金の請求、第三者行為の写し"
+scalar AccidentStatementPurpose
+
+"次のどれか：再請求する、応じる、患者に請求する、次の請求に回す、保険会社に返す"
+scalar AccidentStatementShortfallHandling
+
+"次のどれか：作成中、確定、送付済、交付済、一部入金、入金済、取消済"
+scalar AccidentStatementStatus
 
 "次のどれか：支払方法が未定、仕事中か不明、同意書がない"
 scalar AccidentTaskKind
@@ -7704,6 +7945,18 @@ input AccidentMonthInput {
   "外来と入院で内容が違うときは、分けて登録する"
   scope: AccidentInsuranceMonthScope
   yearMonth: String!
+}
+
+"作る明細書。期間は、accidentMonths か insurerClaims が返したものを、そのまま渡す"
+input AccidentStatementInput {
+  "支払方法の期間"
+  paymentRouteId: Long!
+  periodEnd: Date!
+  "対象の期間。続いた 2 か月をまとめるのは、診断書も 2 か月分のときだけ（BR-335）"
+  periodStart: Date!
+  "作り直すとき、置き換える版。確定すると、その版は「取消済」になる（BR-339）"
+  replacesId: Long
+  scope: ReceiptScope!
 }
 
 "実施した処置、指導、器材など。開始日が実施日になる"

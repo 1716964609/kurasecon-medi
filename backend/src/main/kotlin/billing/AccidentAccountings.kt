@@ -31,7 +31,7 @@ object AccidentAccountings {
      * 一括精算した会計と、ロックしたカレンダーは変えない。先に、職員が外す
      */
     fun follow(accidentId: Long) {
-        PatientTrafficAccidentTable.find(accidentId) ?: return
+        val accident = PatientTrafficAccidentTable.find(accidentId) ?: return
         val combinations = InsuranceCombinationTable.list { InsuranceCombinationTable.patientTrafficAccidentId eq accidentId }.map { it.id }
         val units = CalculationUnitTable.list { CalculationUnitTable.insuranceCombinationId inList combinations }
         units.mapNotNull { it.sessionAccountingId }.distinct().sorted().filterNot(BatchSettlements::isSettled).forEach { id ->
@@ -47,6 +47,8 @@ object AccidentAccountings {
         }
         // 自賠責だけの日は包括にしないので、DPC の日数が変わることがある（BR-329）
         HospitalizationTable.listByIds(calendars.values.map { it.hospitalizationId }.toSet()).values.sortedBy { it.id }.forEach(DpcCodings::review)
+        // 期間が変わると、会計が同じでも、明細書の期間と合わなくなる
+        AccidentStatements.review(accident.patientId)
     }
 }
 

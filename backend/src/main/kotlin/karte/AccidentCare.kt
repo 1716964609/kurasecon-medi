@@ -3,7 +3,7 @@ package com.sunlightjetrans.henrypoc.karte
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.sunlightjetrans.henrypoc.common.AppClock
 import java.time.LocalDate
-import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 
 /** 事故の分がある受診の日。会計はレセコンが持つので、ここには口だけを置く（C-002） */
 fun interface AccidentVisitDates {
@@ -27,21 +27,26 @@ class AccidentCare(private val visits: AccidentVisitDates) {
         return AccidentCareDays(inpatient.firstOrNull(), inpatient.lastOrNull(), inpatient.size, outpatient.firstOrNull(), outpatient.lastOrNull(), outpatient.size, outpatient)
     }
 
-    private fun inpatientDates(accident: PatientTrafficAccident, from: LocalDate, to: LocalDate): Set<LocalDate> {
-        val stays = HospitalizationTable.list { HospitalizationTable.patientId eq accident.patientId }.filter { it.status in STAYED && it.admittedOn != null }
-        if (stays.isEmpty()) return emptySet()
-        val own = InsuranceCombinationTable.list { InsuranceCombinationTable.patientTrafficAccidentId eq accident.id }.map { it.id }.toSet()
-        val insurances = Hospitalizations.insurancesOf(stays.map { it.id })
-        return stays.flatMap { stay ->
-            val first = maxOf(stay.admittedOn!!, from)
-            // 退院予定の日は、まだ来ていないことがある
-            val last = listOfNotNull(stay.dischargedOn, AppClock.today(), to).min()
-            val rows = insurances[stay.id].orEmpty()
-            generateSequence(first) { it.plusDays(1) }.takeWhile { it <= last }.filter { date -> with(Hospitalizations) { rows.currentOn(date) }?.insuranceCombinationId in own }.toList()
-        }.toSet()
-    }
+    companion object {
+        private val STAYED = setOf(HospitalizationStatus.入院中, HospitalizationStatus.退院予定, HospitalizationStatus.退院済)
 
-    private companion object {
-        val STAYED = setOf(HospitalizationStatus.入院中, HospitalizationStatus.退院予定, HospitalizationStatus.退院済)
+        private fun inpatientDates(accident: PatientTrafficAccident, from: LocalDate, to: LocalDate) = inpatientDatesOf(listOf(accident), from, to).getValue(accident.id)
+
+        /** 事故の保険組合せで入院していた日。事故ごとに返す */
+        fun inpatientDatesOf(accidents: Collection<PatientTrafficAccident>, from: LocalDate, to: LocalDate): Map<Long, Set<LocalDate>> {
+            val stays = HospitalizationTable.list { HospitalizationTable.patientId inList accidents.map { it.patientId }.toSet() }.filter { it.status in STAYED && it.admittedOn != null }
+            if (stays.isEmpty()) return accidents.associate { it.id to emptySet() }
+            val combinations = InsuranceCombinationTable.list { InsuranceCombinationTable.patientTrafficAccidentId inList accidents.map { it.id } }.groupBy({ it.patientTrafficAccidentId!! }, { it.id })
+            val insurances = Hospitalizations.insurancesOf(stays.map { it.id })
+            return accidents.associate { accident ->
+                val own = combinations[accident.id].orEmpty().toSet()
+                accident.id to stays.filter { it.patientId == accident.patientId }.flatMap { stay ->
+                    // 退院予定の日は、まだ来ていないことがある
+                    val last = listOfNotNull(stay.dischargedOn, AppClock.today(), to).min()
+                    val rows = insurances[stay.id].orEmpty()
+                    generateSequence(maxOf(stay.admittedOn!!, from)) { it.plusDays(1) }.takeWhile { it <= last }.filter { date -> with(Hospitalizations) { rows.currentOn(date) }?.insuranceCombinationId in own }.toList()
+                }.toSet()
+            }
+        }
     }
 }

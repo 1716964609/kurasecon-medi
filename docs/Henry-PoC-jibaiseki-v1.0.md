@@ -167,8 +167,8 @@ flowchart TD
 | ID | タイトル | ユーザーストーリー | 優先度 | 状態 | ユースケース |
 |---|---|---|---|---|---|
 | FR-146 | 自賠責の診断書 | 医師として、毎月の診断書を短い時間で書くために、傷病名、入院期間、通院日数が入った下書きから始めたい。 | 高 | Implemented | UC-083 |
-| FR-147 | 診療報酬明細書 | 医事課職員として、手書きをなくすために、自賠責の様式の明細書を、会計の内容から月ごとに自動で作りたい。 | 高 | Open | UC-084 |
-| FR-148 | 送付の管理 | 医事課職員として、送り忘れを防ぐために、診療月ごとに、まだ作っていないもの、足りない書類、送付日、入金予定日を一覧で見たい。 | 高 | Open | UC-084 |
+| FR-147 | 診療報酬明細書 | 医事課職員として、手書きをなくすために、自賠責の様式の明細書を、会計の内容から月ごとに自動で作りたい。 | 高 | Implemented | UC-084 |
+| FR-148 | 送付の管理 | 医事課職員として、送り忘れを防ぐために、診療月ごとに、まだ作っていないもの、足りない書類、送付日、入金予定日を一覧で見たい。 | 高 | Implemented | UC-084 |
 | FR-149 | 保険会社からの入金 | 医事課職員として、患者の未収と混ぜずに管理するために、保険会社からの入金を明細書と突き合わせて登録したい。 | 高 | Open | UC-085 |
 | FR-150 | 減額と差額の扱い | 医事課職員として、減らされた理由と次の対応を残すために、差額ごとに、再請求する、応じる、患者に請求する、のどれかを選びたい。 | 高 | Open | UC-085 |
 | FR-151 | 入金の遅れ | 医事課長として、回収の漏れを防ぐために、入金予定日を過ぎた請求を、遅れた日数の順に見たい。 | 中 | Open | UC-085 |
@@ -692,7 +692,7 @@ flowchart TD
 | 領域 | レセプト・請求 |
 | 主アクター | 医事課職員 |
 | ゴール | 1 か月分の請求が、漏れなく保険会社に届く |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-147 診療報酬明細書、FR-148 送付の管理 |
 | 書き込むエンティティ | ACCIDENT_STATEMENT、ACCIDENT_STATEMENT_LINE、PATIENT_FILE |
 | 読み取るエンティティ | MEDICAL_INSTITUTION、PATIENT、PATIENT_TRAFFIC_ACCIDENT、AUTO_INSURER、TRAFFIC_ACCIDENT_INSURER、ACCIDENT_PAYMENT_ROUTE、ACCIDENT_DISCLOSURE_CONSENT、ACCIDENT_CERTIFICATE、PATIENT_DISEASE、SESSION_ACCOUNTING、COST_CALENDAR、CALCULATION_UNIT、CALCULATION_ITEM、AUTO_LIABILITY_STANDARD、NON_INSURED_SERVICE |
@@ -1634,9 +1634,11 @@ erDiagram
 | confirmed_by | 確定した職員 | Long | 19 | Optional, Foreign Key (STAFF.id) |
 | confirmed_at | 確定した日時 | DateTime | - | Optional |
 | patient_file_id | 発行した PDF | Long | 19 | Optional, Foreign Key (PATIENT_FILE.id) |
+| header | 発行したときの送り先、患者、事故、傷病名、病院の内容（JSON）。画面には項目に分けて返す（NFR-048） | String | - | Not Null |
 
 **Constraints**
 
+- 「作成中」は保存しない。確定するまでは、そのときの会計から計算して返す（Q-347）
 - 「確定」より後は、状態、送付日、入金予定日、差額の列のほかは変えられない（NFR-048）
 - 期間は、支払方法の期間の中に入る
 - 「取消済」を除き、同じ事故、同じ目的、同じ入外の期間は重ならない
@@ -1757,7 +1759,7 @@ erDiagram
 | FR-145 | 事故ごとの累計 | UC-082 | CALCULATION_UNIT、PATIENT_TRAFFIC_ACCIDENT | カルテ、レセコン | 提供済み |
 | FR-146 | 自賠責の診断書 | UC-083 | ACCIDENT_CERTIFICATE、ACCIDENT_CERTIFICATE_DISEASE | カルテ | 提供済み |
 | FR-147 | 診療報酬明細書 | UC-084 | ACCIDENT_STATEMENT、ACCIDENT_STATEMENT_LINE | レセコン | 未提供（手書き、旧レセコン、WebORCA） |
-| FR-148 | 送付の管理 | UC-084 | ACCIDENT_STATEMENT | レセコン | 未提供 |
+| FR-148 | 送付の管理 | UC-084 | ACCIDENT_STATEMENT | レセコン | 提供済み |
 | FR-149 | 保険会社からの入金 | UC-085 | INSURER_PAYMENT、INSURER_PAYMENT_ALLOCATION | レセコン | 未提供 |
 | FR-150 | 減額と差額の扱い | UC-085 | ACCIDENT_STATEMENT | レセコン | 未提供 |
 | FR-151 | 入金の遅れ | UC-085 | ACCIDENT_STATEMENT | レセコン | 未提供 |
@@ -1811,8 +1813,8 @@ BR-364～368 は、既存のユースケースに足す業務ルールである�
 | RESIDUAL_DISABILITY_CERTIFICATE | － | 下書き | 医師が作ることを選ぶ | UC-089 |
 | RESIDUAL_DISABILITY_CERTIFICATE | 下書き | 確定 | 医師が確認する | UC-089 |
 | RESIDUAL_DISABILITY_CERTIFICATE | 確定 | 差し替え済 | 医師が新しい版を確定する | UC-089 |
-| ACCIDENT_STATEMENT | － | 作成中 | 医事課職員が明細書を作る | UC-084、UC-086、UC-087 |
-| ACCIDENT_STATEMENT | 作成中 | 確定 | 医事課職員が内容を確認する | UC-084、UC-086、UC-087 |
+| ACCIDENT_STATEMENT | － | 作成中（保存しない。その場で計算して示す。Q-347） | 医事課職員が明細書を作る | UC-084、UC-086、UC-087 |
+| ACCIDENT_STATEMENT | －（作成中） | 確定 | 医事課職員が内容を確認する | UC-084、UC-086、UC-087 |
 | ACCIDENT_STATEMENT | 確定 | 送付済 | 医事課職員が保険会社への送付日を登録する | UC-084、UC-087 |
 | ACCIDENT_STATEMENT | 確定 | 交付済 | 医事課職員が患者に渡す | UC-086 |
 | ACCIDENT_STATEMENT | 送付済、一部入金 | 一部入金、入金済 | 医事課職員が入金を割り当てる | UC-085 |

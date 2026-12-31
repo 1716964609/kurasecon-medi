@@ -9,6 +9,7 @@ import com.sunlightjetrans.henrypoc.Masters.medicine
 import com.sunlightjetrans.henrypoc.Masters.procedure
 import com.sunlightjetrans.henrypoc.billing.ACCIDENT_LIST
 import com.sunlightjetrans.henrypoc.billing.ACCIDENT_MONTH
+import com.sunlightjetrans.henrypoc.billing.ACCIDENT_MONTH_ROW
 import com.sunlightjetrans.henrypoc.billing.ACCOUNTING
 import com.sunlightjetrans.henrypoc.billing.AccidentScene
 import com.sunlightjetrans.henrypoc.billing.CALENDAR
@@ -17,11 +18,13 @@ import com.sunlightjetrans.henrypoc.billing.Certificates
 import com.sunlightjetrans.henrypoc.billing.ClaimScene
 import com.sunlightjetrans.henrypoc.billing.DPC
 import com.sunlightjetrans.henrypoc.billing.DpcScene
+import com.sunlightjetrans.henrypoc.billing.INSURER_CLAIM
 import com.sunlightjetrans.henrypoc.billing.InpatientScene
 import com.sunlightjetrans.henrypoc.billing.LiabilityScene
 import com.sunlightjetrans.henrypoc.billing.NOTICE
 import com.sunlightjetrans.henrypoc.billing.NoticeScene
 import com.sunlightjetrans.henrypoc.billing.OutpatientScene
+import com.sunlightjetrans.henrypoc.billing.StatementScene
 import com.sunlightjetrans.henrypoc.karte.Accidents
 import com.sunlightjetrans.henrypoc.karte.TRAFFIC_ACCIDENT
 import java.util.concurrent.CopyOnWriteArrayList
@@ -1116,6 +1119,22 @@ class QueryCountTest : HenryTest() {
             base.clerk.reading("patientTrafficAccidents", "patientId" to base.patient, select = "certificates { $CERTIFICATE }"),
             doctor.reading("accidentCertificatesToConfirm", select = "patient { name } accident { id } certificate { $CERTIFICATE }"),
         ) { count -> save(input(disease, 0, "2026-0${count + 5}-15", "2026-0${count + 5}-20")) }
+    }
+
+    @Test
+    fun `NFR-005 UC-084 事故の月ごとの一覧と、保険会社への請求の一覧`(): Unit = with(StatementScene(this)) {
+        at("2026-12-31T10:00")
+        treated("2026-06-15")
+        certify(1)
+        confirm()
+        assertConstant(clerk.reading("accidentMonths", "accidentId" to base.accident, select = ACCIDENT_MONTH_ROW)) { treated("2026-${"%02d".format(it + 6)}-10") }
+        assertConstant(clerk.reading("insurerClaims", select = INSURER_CLAIM)) { count ->
+            val patient = base.clinic.patient()
+            val accident = Accidents.register(clerk, patient)["accident"].recordId
+            val route = Accidents.lumpSum(clerk, patient, accident, company = "架空の保険$count")["routes"].rows.single()["route"]
+            val session = base.scene.visit(patient, "2026-06-15T10:00:00+09:00").also { base.scene.finish(it) }
+            base.scene.act("addCalculationUnit", "sessionAccountingId" to base.id(session), "input" to mapOf("items" to listOf(base.fee("R02")), "insuranceCombinationId" to route["insuranceCombinationId"].asLong()))
+        }
     }
 
     @Test

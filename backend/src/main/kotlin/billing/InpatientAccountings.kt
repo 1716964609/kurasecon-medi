@@ -66,6 +66,7 @@ object InpatientAccountings {
             if (after != before) {
                 AccountingRevisions.add(null, trigger, before, after, calendarId)
                 InpatientInvoices.markChanged(calendar)
+                AccidentStatements.review(HospitalizationTable.get(calendar.hospitalizationId).patientId)
             }
         }
     }

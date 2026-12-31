@@ -107,13 +107,22 @@ object AutoLiabilityStandards {
         serialize("auto-liability-standard:${record.medicalInstitutionId}")
         val existing = AutoLiabilityStandardTable.listAll()
         if (existing.any { it.validFrom > record.validFrom }) reject("${record.validFrom} より後に始まる基準があります。同じ日に使える基準は一つだけです", "BR-305")
-        existing.firstOrNull { it.validFrom == record.validFrom }?.let { return AutoLiabilityStandardTable.save(record.copy(id = it.id)) }
+        existing.firstOrNull { it.validFrom == record.validFrom }?.let { same ->
+            requireUnused(same)
+            return AutoLiabilityStandardTable.save(record.copy(id = same.id))
+        }
         existing.filter { it.validTo == null || it.validTo >= record.validFrom }.forEach { AutoLiabilityStandardTable.overwrite(it.copy(validTo = record.validFrom.minusDays(1))) }
         return AutoLiabilityStandardTable.add(record).also { new ->
             // 前の基準の例外を引き継ぐ
             val last = existing.maxByOrNull { it.validFrom } ?: return@also
             AutoLiabilityItemClassTable.addAll(AutoLiabilityItemClassTable.list { AutoLiabilityItemClassTable.autoLiabilityStandardId eq last.id }.map { it.copy(id = 0, autoLiabilityStandardId = new.id) })
         }
+    }
+
+    /** 明細書に使った基準は、置き換えない（Q-325） */
+    private fun requireUnused(standard: AutoLiabilityStandard) {
+        val isUsed = AccidentStatementTable.exists { AccidentStatementTable.autoLiabilityStandardId eq standard.id }
+        if (isUsed) reject("${standard.validFrom} からの基準は、すでに明細書に使っています。別の適用開始日で登録してください", "BR-305")
     }
 
     fun setExceptions(standard: AutoLiabilityStandard, inputs: List<StatementColumnExceptionInput>) {

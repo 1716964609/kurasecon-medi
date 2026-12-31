@@ -119,6 +119,7 @@ object OutpatientAccountings {
                 val after = AccountingSnapshot.of(units())
                 if (after != before) AccountingRevisions.add(accountingId, trigger, before, after)
                 Invoices.markChanged(accountingId, isEdited = after != before)
+                if (after != before) AccidentStatements.review(SessionTable.get(accounting.sessionId).patientId)
             }
         }
     }

@@ -1,0 +1,329 @@
+package com.sunlightjetrans.henrypoc.billing
+
+import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.BusinessException
+import com.sunlightjetrans.henrypoc.common.ErrorCode
+import com.sunlightjetrans.henrypoc.common.FileStorage
+import com.sunlightjetrans.henrypoc.common.Period
+import com.sunlightjetrans.henrypoc.common.SimplePdf
+import com.sunlightjetrans.henrypoc.common.actor
+import com.sunlightjetrans.henrypoc.common.institutionId
+import com.sunlightjetrans.henrypoc.common.reject
+import com.sunlightjetrans.henrypoc.karte.AccidentCertificate
+import com.sunlightjetrans.henrypoc.karte.AccidentCertificateDiseaseTable
+import com.sunlightjetrans.henrypoc.karte.AccidentCertificateStatus
+import com.sunlightjetrans.henrypoc.karte.AccidentCertificates
+import com.sunlightjetrans.henrypoc.karte.AccidentConsents
+import com.sunlightjetrans.henrypoc.karte.AccidentDocument
+import com.sunlightjetrans.henrypoc.karte.AccidentPaymentRoute
+import com.sunlightjetrans.henrypoc.karte.AccidentPaymentRouteMethod
+import com.sunlightjetrans.henrypoc.karte.AccidentPaymentRouteTable
+import com.sunlightjetrans.henrypoc.karte.MedicalInstitutionTable
+import com.sunlightjetrans.henrypoc.karte.PatientFile
+import com.sunlightjetrans.henrypoc.karte.PatientFileTable
+import com.sunlightjetrans.henrypoc.karte.PatientTable
+import com.sunlightjetrans.henrypoc.karte.PatientTrafficAccident
+import com.sunlightjetrans.henrypoc.karte.PatientTrafficAccidentTable
+import com.sunlightjetrans.henrypoc.karte.TrafficAccidents
+import com.sunlightjetrans.henrypoc.karte.period
+import com.sunlightjetrans.henrypoc.order.NonInsuredService
+import com.sunlightjetrans.henrypoc.order.NonInsuredServiceTable
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDate
+import java.time.YearMonth
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.neq
+import tools.jackson.module.kotlin.jacksonObjectMapper
+import tools.jackson.module.kotlin.readValue
+
+@GraphQLDescription("作る明細書。期間は、accidentMonths か insurerClaims が返したものを、そのまま渡す")
+data class AccidentStatementInput(
+    @GraphQLDescription("支払方法の期間") val paymentRouteId: Long, val scope: ReceiptScope,
+    @GraphQLDescription("対象の期間。続いた 2 か月をまとめるのは、診断書も 2 か月分のときだけ（BR-335）") val periodStart: LocalDate, val periodEnd: LocalDate,
+    @GraphQLDescription("作り直すとき、置き換える版。確定すると、その版は「取消済」になる（BR-339）") val replacesId: Long? = null,
+)
+
+@GraphQLDescription("明細書に印刷する、送り先、患者、事故、病院。発行したときの内容（NFR-048）")
+data class AccidentStatementHeader(
+    @GraphQLDescription("送り先。患者に渡すものでは空") val recipientName: String?, val recipientDepartment: String?, val recipientPostalCode: String?, val recipientAddress: String?,
+    @GraphQLDescription("事故の受付番号") val claimNumber: String?, @GraphQLDescription("証券番号または証明書番号") val policyNumber: String?, val contactPerson: String?,
+    val patientNumber: String, val patientName: String, val patientBirthDate: LocalDate?, val accidentDate: LocalDate, val diseaseNames: List<String>,
+    val institutionName: String, val institutionAddress: String, val institutionPhoneNumber: String,
+)
+
+data class AccidentStatementView(
+    @GraphQLDescription("まだ確定していないものは、番号が 0 で、状態が「作成中」") val statement: AccidentStatement,
+    val lines: List<AccidentStatementLine>,
+    @GraphQLDescription("A～D と合計。A～D は、示すためだけに四捨五入した額（BR-323）") val amounts: StatementAmounts,
+    val header: AccidentStatementHeader,
+    @GraphQLDescription("足りないもの。空でなければ確定できない（A1）") val missing: List<AccidentMissing>,
+)
+
+@GraphQLDescription("まとめて作ったときの、1 件ごとの結果（UC-084 A4）")
+data class AccidentStatementResult(val paymentRouteId: Long, val scope: ReceiptScope, val periodStart: LocalDate, @GraphQLDescription("作れなかったときは空") val statement: AccidentStatementView?, @GraphQLDescription("作れなかった理由") val reasons: List<String>)
+
+private val json = jacksonObjectMapper()
+
+/** 作る前の明細書。まだ保存していない（7.4） */
+class StatementDraft(val sheet: AccidentSheet, val statement: AccidentStatement, val lines: List<AccidentStatementLine>, val missing: List<AccidentMissing>)
+
+/** いくつもの事故の、期間の分の明細書を計算する。使うものを、まとめて 1 回だけ読む（NFR-005） */
+class AccidentStatementWork(val accidents: Collection<PatientTrafficAccident>, from: LocalDate, to: LocalDate) {
+    private val ids = accidents.map { it.id }.toSet()
+    val costs = AccidentCosts(accidents, from, to)
+    val sheets: Map<Long, List<AccidentSheet>> = accidents.associate { it.id to costs.sheetsOf(it) }
+    /** 取り消していない明細書 */
+    val statements: List<AccidentStatement> = AccidentStatements.live(ids)
+    private val feeNames = if (statements.isEmpty()) emptyMap() else
+        AccidentStatementLineTable.list { (AccidentStatementLineTable.accidentStatementId inList statements.map { it.id }) and (AccidentStatementLineTable.statementColumn eq AccidentStatementLineStatementColumn.文書料) }.groupBy({ it.accidentStatementId }, { it.name })
+    private val checks by lazy { AccidentSheetChecks(sheets.values.flatten()) }
+    private val certificates by lazy { checks.certificates.values.flatten().associateBy { it.id } }
+    /** 文書料の、すべての版。金額が変わると版が増えるので、名称で選ぶ */
+    private val services: List<NonInsuredService> by lazy {
+        val chosen = NonInsuredServiceTable.listByIds(sheets.values.flatten().mapNotNull { it.standard }.flatMap { listOfNotNull(it.certificateServiceId, it.statementServiceId) }.toSet()).values
+        if (chosen.isEmpty()) emptyList() else NonInsuredServiceTable.list { NonInsuredServiceTable.name inList chosen.map { it.name }.distinct() }
+    }
+
+    fun routeOf(statement: AccidentStatement): AccidentPaymentRoute = costs.routes.getValue(statement.patientTrafficAccidentId).single { it.id == statement.accidentPaymentRouteId }
+
+    fun certificateFor(sheet: AccidentSheet) = checks.certificateFor(sheet)
+    fun isOngoing(sheet: AccidentSheet) = checks.isOngoing(sheet)
+
+    /** 前に作った明細書の期間の、いまの内容。支払方法が切り替わったら、残った期間の分。何も残らなければ空 */
+    fun currentOf(statement: AccidentStatement): AccidentSheet? {
+        val route = routeOf(statement)
+        val last = listOfNotNull(statement.periodEnd, route.endDate).min()
+        val first = maxOf(statement.periodStart, route.startDate)
+        return if (first > last) null else costs.sheet(accidents.single { it.id == statement.patientTrafficAccidentId }, route, statement.scope, first, last)
+    }
+
+    fun linesOf(sheet: AccidentSheet): List<AccidentStatementLine> = StatementLines(costs.masters, ratesOf(sheet)).of(sheet.units)
+
+    private fun ratesOf(sheet: AccidentSheet) = sheet.standard?.let { StatementRates(it) } ?: NO_RATES
+
+    /** 自院の基準で決めた料金を、発行した枚数に掛ける。同じ診断書を 2 枚の明細書に付けても、診断書料は 1 回だけ（BR-338） */
+    private fun documentLines(sheet: AccidentSheet, certificate: AccidentCertificate?, replacesId: Long?): List<AccidentStatementLine> {
+        val standard = sheet.standard ?: return emptyList()
+        fun line(serviceId: Long): AccidentStatementLine {
+            val chosen = services.single { it.id == serviceId }
+            val service = services.firstOrNull { it.name == chosen.name && sheet.to in Period(it.validFrom, it.validTo) } ?: chosen
+            return AccidentStatementLine(0, 0, null, AccidentStatementLineStatementColumn.文書料, service.name, null, service.priceWithTax.setScale(2, RoundingMode.HALF_UP), 1, null, 1)
+        }
+        val certificateLine = certificate?.let { line(standard.certificateServiceId) }
+        val isCharged = certificateLine != null && statements.any { other ->
+            other.id != replacesId && other.patientTrafficAccidentId == sheet.accident.id && certificateLine.name in feeNames[other.id].orEmpty() &&
+                other.accidentCertificateId?.let(certificates::get)?.let { Period(it.periodStart, it.periodEnd).overlaps(Period(certificate.periodStart, certificate.periodEnd)) } == true
+        }
+        return listOfNotNull(certificateLine.takeIf { !isCharged }, standard.statementServiceId?.let(::line))
+    }
+
+    fun draft(sheet: AccidentSheet, replaced: AccidentStatement? = null): StatementDraft {
+        val route = sheet.route
+        val purpose = AccidentStatements.purposeOf(route)
+        val insurerId = route.trafficAccidentInsurerId
+        val certificate = checks.certificateFor(sheet)
+        val rates = ratesOf(sheet)
+        val lines = (linesOf(sheet) + documentLines(sheet, certificate, replaced?.id)).mapIndexed { i, it -> it.copy(sortOrder = i + 1) }
+        val basis = StatementLines.basisOf(lines)
+        val totals = basis.totals(rates)
+        val statement = AccidentStatement(
+            0, sheet.accident.id, route.id, purpose, insurerId, (replaced?.version ?: 0) + 1, replaced?.id, sheet.scope, sheet.from, sheet.to, sheet.careDates.size, certificate?.id, sheet.standard?.id,
+            rates.technicalUnitPrice, rates.medicineUnitPrice, rates.technicalRatePercent, basis.technicalPoints, basis.medicinePoints, basis.examination, totals.technical, totals.medicine, totals.examination, totals.other,
+            totals.total, totals.total, AccidentStatementStatus.作成中, false, header = "",
+        )
+        return StatementDraft(sheet, statement, lines, checks.missingOf(sheet, insurerId))
+    }
+
+    private companion object {
+        /** 計算基準がまだないとき。金額は 0 円になり、確定できない */
+        val NO_RATES = StatementRates(BigDecimal.ZERO, BigDecimal.ZERO, 0)
+    }
+}
+
+/** 自賠責の診療報酬明細書（UC-084） */
+object AccidentStatements {
+    fun live(accidentIds: Collection<Long>): List<AccidentStatement> = if (accidentIds.isEmpty()) emptyList() else
+        AccidentStatementTable.list { (AccidentStatementTable.patientTrafficAccidentId inList accidentIds) and (AccidentStatementTable.status neq AccidentStatementStatus.取消済) }.sortedWith(compareBy({ it.periodStart }, { it.id }))
+
+    fun isSameSheet(statement: AccidentStatement, sheet: AccidentSheet) =
+        statement.accidentPaymentRouteId == sheet.route.id && statement.scope == sheet.scope && Period(statement.periodStart, statement.periodEnd).overlaps(Period(sheet.from, sheet.to))
+
+    /** 明細書を作る支払方法か */
+    fun canMake(route: AccidentPaymentRoute) = purposeFor(route) != null
+
+    fun purposeOf(route: AccidentPaymentRoute): AccidentStatementPurpose = purposeFor(route) ?: reject("支払方法が「${route.method}」の期間の明細書は作れません", "BR-334")
+
+    private fun purposeFor(route: AccidentPaymentRoute): AccidentStatementPurpose? = when (route.method) {
+        AccidentPaymentRouteMethod.一括対応 -> AccidentStatementPurpose.一括対応の請求
+        else -> null
+    }
+
+    fun amountsOf(statement: AccidentStatement) = StatementTotals(statement.technicalTotal, statement.medicineTotal, statement.examinationTotal, statement.otherTotal).rounded()
+
+    fun view(statements: List<AccidentStatement>): List<AccidentStatementView> {
+        val lines = if (statements.isEmpty()) emptyMap() else AccidentStatementLineTable.list { AccidentStatementLineTable.accidentStatementId inList statements.map { it.id } }.sortedBy { it.sortOrder }.groupBy { it.accidentStatementId }
+        return statements.map { AccidentStatementView(it, lines[it.id].orEmpty(), amountsOf(it), json.readValue<AccidentStatementHeader>(it.header), emptyList()) }
+    }
+
+    private class Prepared(val draft: StatementDraft, val replaced: AccidentStatement?, val header: AccidentStatementHeader) {
+        fun view() = AccidentStatementView(draft.statement, draft.lines, amountsOf(draft.statement), header, draft.missing)
+    }
+
+    fun preview(input: AccidentStatementInput): AccidentStatementView = prepare(input).view()
+
+    private fun prepare(input: AccidentStatementInput): Prepared {
+        val route = AccidentPaymentRouteTable.get(input.paymentRouteId)
+        val accident = PatientTrafficAccidentTable.get(route.patientTrafficAccidentId)
+        purposeOf(route)
+        if (input.periodStart > input.periodEnd) reject("期間の末日が、初日より前です")
+        if (input.periodStart !in route.period || input.periodEnd !in route.period) reject("期間を、支払方法の期間（${route.startDate}～${route.endDate ?: ""}）の中にしてください", "BR-335")
+        if (YearMonth.from(input.periodStart).plusMonths(1) < YearMonth.from(input.periodEnd)) reject("1 枚の明細書にまとめられるのは、続いた 2 か月までです", "BR-335")
+        val work = AccidentStatementWork(listOf(accident), YearMonth.from(input.periodStart).atDay(1), YearMonth.from(input.periodEnd).atEndOfMonth())
+        val replaced = input.replacesId?.let(AccidentStatementTable::get)
+        if (replaced != null) requireReplaceable(replaced, route, input)
+        requireWholePeriod(work, route, input)
+        val sheet = work.costs.sheet(accident, route, input.scope, input.periodStart, input.periodEnd)
+        if (sheet.units.isEmpty()) reject("この期間に、${input.scope}の事故の分の会計がありません")
+        val other = work.statements.firstOrNull { it.id != replaced?.id && isSameSheet(it, sheet) }
+        if (other != null) reject("${other.periodStart}～${other.periodEnd} の明細書が、すでにあります。会計が変わったときは、その明細書の新しい版を作ってください", "BR-339")
+        val draft = work.draft(sheet, replaced)
+        return Prepared(draft, replaced, headerOf(accident, draft.statement))
+    }
+
+    /** 1 か月分をすべて入れる。計算基準が月の途中で変わるときは、その日で分ける */
+    private fun requireWholePeriod(work: AccidentStatementWork, route: AccidentPaymentRoute, input: AccidentStatementInput) {
+        val first = work.costs.spanOf(route, input.periodStart)
+        val last = work.costs.spanOf(route, input.periodEnd)
+        if (input.periodStart != first.first || input.periodEnd != last.second) reject("期間を、${first.first}～${last.second} にしてください。明細書は、診療月ごとに作ります", "BR-335")
+        if (first == last) return
+        if (work.costs.standardOn(input.periodStart)?.id != work.costs.standardOn(input.periodEnd)?.id) reject("期間の途中で計算基準が変わるので、分けて作ってください", "BR-335")
+        val covers = AccidentCertificates.of(listOf(route.patientTrafficAccidentId)).any { it.periodStart <= first.second && it.periodEnd >= last.first && it.status == AccidentCertificateStatus.確定 }
+        if (!covers) reject("2 か月分をまとめられるのは、診断書も 2 か月分のときだけです", "BR-335")
+    }
+
+    private fun requireReplaceable(replaced: AccidentStatement, route: AccidentPaymentRoute, input: AccidentStatementInput) {
+        if (replaced.accidentPaymentRouteId != route.id || replaced.scope != input.scope) reject("置き換える明細書と、支払方法の期間か入外が違います", "BR-339")
+        when (replaced.status) {
+            AccidentStatementStatus.取消済 -> reject("この版は、すでに新しい版に置き換えられています", "BR-339")
+            AccidentStatementStatus.一部入金, AccidentStatementStatus.入金済 -> reject("入金のある明細書は置き換えられません。先に入金を取り消すか、差額の扱いを選んでください", "BR-339")
+            else -> Unit
+        }
+    }
+
+    private fun headerOf(accident: PatientTrafficAccident, statement: AccidentStatement): AccidentStatementHeader {
+        val patient = PatientTable.get(accident.patientId)
+        val institution = MedicalInstitutionTable.get(institutionId())
+        val insurer = statement.trafficAccidentInsurerId?.let { id -> TrafficAccidents.insurersOf(listOf(accident.id)).single { it.accidentInsurer.id == id } }
+        // 診断書と同じ傷病名にする
+        val diseases = statement.accidentCertificateId?.let { id -> AccidentCertificateDiseaseTable.list { AccidentCertificateDiseaseTable.accidentCertificateId eq id }.sortedBy { it.sortOrder }.map { it.displayName } }
+            ?: AccidentCertificates.diseasesOf(accident).filter { it.startDate <= statement.periodEnd }.map { it.displayName }
+        return AccidentStatementHeader(
+            insurer?.autoInsurer?.name, insurer?.autoInsurer?.department, insurer?.autoInsurer?.postalCode, insurer?.autoInsurer?.address, insurer?.accidentInsurer?.claimNumber, insurer?.accidentInsurer?.policyNumber, insurer?.accidentInsurer?.contactPerson,
+            patient.patientNumber, patient.name, patient.birthDate, accident.accidentDate, diseases, institution.name, institution.address, institution.phoneNumber,
+        )
+    }
+
+    /** 手順 5・6 */
+    fun confirm(input: AccidentStatementInput, storage: FileStorage): AccidentStatementView {
+        val accidentId = AccidentPaymentRouteTable.get(input.paymentRouteId).patientTrafficAccidentId
+        PatientTrafficAccidentTable.lock(accidentId)
+        input.replacesId?.let(AccidentStatementTable::lock)
+        val prepared = prepare(input)
+        val draft = prepared.draft
+        if (draft.missing.isNotEmpty()) {
+            val rule = if (draft.missing.any { it.kind == AccidentMissingKind.同意書がない }) "BR-340" else null
+            throw BusinessException(ErrorCode.INVALID, draft.missing.map { "${it.message}（担当：${it.assignee}）" }, rule)
+        }
+        if (draft.sheet.isTreatmentMonthOpen()) reject("診療月が終わってから、明細書を作ってください")
+        requireImported(draft.sheet)
+        prepared.replaced?.let { AccidentStatementTable.save(it.copy(status = AccidentStatementStatus.取消済)) }
+        val now = AppClock.now()
+        val saved = AccidentStatementTable.add(draft.statement.copy(status = AccidentStatementStatus.確定, confirmedBy = actor().staffId, confirmedAt = now, header = json.writeValueAsString(prepared.header)))
+        val lines = draft.lines.map { it.copy(accidentStatementId = saved.id) }
+        AccidentStatementLineTable.addAll(lines)
+        val view = AccidentStatementView(saved, lines, amountsOf(saved), prepared.header, emptyList())
+        val stored = storage.save(institutionId(), "application/pdf", SimplePdf.of("自動車損害賠償責任保険診療報酬明細書（${saved.scope}）", printed(view)).inputStream())
+        val file = PatientFileTable.add(PatientFile(0, draft.sheet.accident.patientId, null, "自賠責の明細書 ${draft.sheet.month} ${saved.scope}（第 ${saved.version} 版）", null, stored.mimeType, stored.key, now))
+        return view(listOf(AccidentStatementTable.save(saved.copy(patientFileId = file.id)))).single()
+    }
+
+    private fun AccidentSheet.isTreatmentMonthOpen() = AccidentSheetChecks(listOf(this)).isOngoing(this)
+
+    /** 入院の費用に、取り込んでいない日があれば、請求が漏れる */
+    private fun requireImported(sheet: AccidentSheet) {
+        if (sheet.scope != ReceiptScope.入院) return
+        val missing = sheet.careDates - InpatientAccountings.importedDates(sheet.accident.patientId, sheet.from, sheet.to)
+        if (missing.isNotEmpty()) reject("費用を取り込んでいない日があります：${missing.sorted().joinToString("、")}")
+    }
+
+    /** A4：1 件ずつ作り、作れなかったものは理由を残して続ける */
+    fun confirmAll(inputs: List<AccidentStatementInput>, storage: FileStorage): List<AccidentStatementResult> = inputs.map { input ->
+        // 断る理由は、書き込む前にすべて確かめるので、前の 1 件までは残る
+        try {
+            AccidentStatementResult(input.paymentRouteId, input.scope, input.periodStart, confirm(input, storage), emptyList())
+        } catch (e: BusinessException) {
+            AccidentStatementResult(input.paymentRouteId, input.scope, input.periodStart, null, e.reasons)
+        }
+    }
+
+    /** BR-340、NFR-049：保険会社に渡すものは、読み出す直前に同意を確かめる */
+    fun requireConsent(statement: AccidentStatement, on: LocalDate) {
+        val insurerId = statement.trafficAccidentInsurerId ?: return
+        AccidentConsents.require(statement.patientTrafficAccidentId, insurerId, listOfNotNull(AccidentDocument.診断書.takeIf { statement.accidentCertificateId != null }, AccidentDocument.診療報酬明細書), on)
+    }
+
+    fun recordSent(id: Long, on: LocalDate): AccidentStatement {
+        val statement = AccidentStatementTable.lock(id)
+        val isForPatient = statement.purpose == AccidentStatementPurpose.患者に交付
+        val done = if (isForPatient) AccidentStatementStatus.交付済 else AccidentStatementStatus.送付済
+        if (statement.status != AccidentStatementStatus.確定 && statement.status != done) reject("「${statement.status}」の明細書の${if (isForPatient) "交付日" else "送付日"}は登録できません")
+        if (on > AppClock.today()) reject("日付が未来です")
+        if (on < statement.confirmedAt!!.toLocalDate()) reject("明細書を確定した日より後の日付にしてください")
+        requireConsent(statement, on)
+        return AccidentStatementTable.save(statement.copy(status = done, sentOn = on, dueOn = if (isForPatient) null else YearMonth.from(on).plusMonths(1).atEndOfMonth()))
+    }
+
+    fun changeDueDate(id: Long, on: LocalDate): AccidentStatement {
+        val statement = AccidentStatementTable.lock(id)
+        if (statement.status != AccidentStatementStatus.送付済 && statement.status != AccidentStatementStatus.一部入金) reject("入金を待っている明細書だけ、入金予定日を変えられます", "BR-337")
+        if (on < statement.sentOn) reject("入金予定日が、送付日より前です", "BR-337")
+        return AccidentStatementTable.save(statement.copy(dueOn = on))
+    }
+
+    /** A2：会計が変わったら、確定した明細書と比べ、「請求後変更」の印を付ける。元に戻れば外す */
+    fun review(patientId: Long) {
+        val accidents = TrafficAccidents.of(patientId)
+        if (accidents.isEmpty()) return
+        val statements = live(accidents.map { it.id })
+        if (statements.isEmpty()) return
+        val work = AccidentStatementWork(accidents, statements.minOf { it.periodStart }, statements.maxOf { it.periodEnd })
+        val lines = AccidentStatementLineTable.list { AccidentStatementLineTable.accidentStatementId inList statements.map { it.id } }.groupBy { it.accidentStatementId }
+        fun content(all: List<AccidentStatementLine>) = all.filter { it.statementColumn != AccidentStatementLineStatementColumn.文書料 }.map { listOf(it.categoryCode, it.statementColumn, it.name, it.points, it.amount?.stripTrailingZeros(), it.times, it.remark) }.toSet()
+        for (statement in statements) {
+            val current = work.currentOf(statement)
+            val isChanged = current == null || current.from != statement.periodStart || current.to != statement.periodEnd || current.careDates.size != statement.actualDays || content(work.linesOf(current)) != content(lines[statement.id].orEmpty())
+            if (isChanged != statement.needsRevision) AccidentStatementTable.overwrite(statement.copy(needsRevision = isChanged))
+        }
+    }
+
+    private fun printed(view: AccidentStatementView): List<String> {
+        val statement = view.statement
+        val header = view.header
+        fun yen(value: BigDecimal) = "%,d 円".format(value.setScale(0, RoundingMode.HALF_UP).toLong())
+        return listOfNotNull(
+            header.recipientName?.let { "$it　${header.recipientDepartment ?: ""}　御中" }, header.claimNumber?.let { "事故の受付番号　$it" }, header.policyNumber?.let { "証明書番号　$it" },
+            "氏名　${header.patientName}（${header.patientNumber}）", "生年月日　${header.patientBirthDate ?: ""}", "受傷日　${header.accidentDate}", "傷病名　${header.diseaseNames.joinToString("、")}",
+            "診療期間　${statement.periodStart}～${statement.periodEnd}　実日数 ${statement.actualDays} 日", "",
+        ) + view.lines.map { line ->
+            "${line.categoryCode ?: "　"}　${line.statementColumn}　${line.name}　${line.points?.let { "$it 点" } ?: "${line.amount!!.stripTrailingZeros().toPlainString()} 円"} × ${line.times}" + (line.remark?.let { "　（$it）" } ?: "")
+        } + listOf(
+            "", "技術の単価 ${statement.technicalUnitPrice.toPlainString()} 円　薬剤等の単価 ${statement.medicineUnitPrice.toPlainString()} 円　加算率 ${statement.technicalRatePercent}%",
+            "A 技術　${statement.technicalPoints} 点　${yen(view.amounts.technical)}", "B 薬剤等　${statement.medicinePoints} 点　${yen(view.amounts.medicine)}", "C 診察　${yen(view.amounts.examination)}", "D その他　${yen(view.amounts.other)}",
+            "合計　${yen(statement.totalAmount)}", "請求額　${yen(statement.billedAmount)}", "", "${statement.confirmedAt?.toLocalDate() ?: ""}", header.institutionAddress, "${header.institutionName}　${header.institutionPhoneNumber}",
+        )
+    }
+}
