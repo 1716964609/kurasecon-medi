@@ -177,7 +177,7 @@ flowchart TD
 
 | ID | タイトル | ユーザーストーリー | 優先度 | 状態 | ユースケース |
 |---|---|---|---|---|---|
-| FR-152 | 被害者請求の書類 | 患者として、自分で自賠責に請求できるように、領収書、診断書、明細書をそろえて受け取りたい。 | 高 | Open | UC-086 |
+| FR-152 | 被害者請求の書類 | 患者として、自分で自賠責に請求できるように、領収書、診断書、明細書をそろえて受け取りたい。 | 高 | Implemented | UC-086 |
 | FR-153 | 請求の期限の表示 | 医事課職員として、患者が請求の権利を失わないように声をかけるために、事故日と症状固定日から数えた期限を見たい。 | 中 | Open | UC-086、UC-089 |
 | FR-154 | 健康保険での診療（第三者行為） | 医事課職員として、レセプトの返戻を防ぐために、健康保険を選んだら、特記事項「10 第三」が自動で付くようにしたい。 | 高 | Open | UC-087 |
 | FR-155 | 事故の分だけの明細書 | 医事課職員として、保険会社からの求めにその日のうちに応じるために、健康保険で計算した事故の分だけの明細書を作りたい。 | 高 | Open | UC-087 |
@@ -834,7 +834,7 @@ flowchart TD
 | 主アクター | 医事課職員 |
 | 協力者 | 患者 |
 | ゴール | 患者が、窓口で払った診療費を自賠責に請求できる |
-| 状態 | Open |
+| 状態 | Implemented |
 | 対応する要求 | FR-152 被害者請求の書類、FR-153 請求の期限の表示 |
 | 書き込むエンティティ | ACCIDENT_STATEMENT、ACCIDENT_STATEMENT_LINE、INVOICE、PATIENT_FILE |
 | 読み取るエンティティ | PATIENT、PATIENT_TRAFFIC_ACCIDENT、ACCIDENT_PAYMENT_ROUTE、ACCIDENT_CERTIFICATE、CALCULATION_UNIT、CALCULATION_ITEM、AUTO_LIABILITY_STANDARD、NON_INSURED_SERVICE、PAYMENT |
@@ -1635,6 +1635,7 @@ erDiagram
 | confirmed_at | 確定した日時 | DateTime | - | Optional |
 | patient_file_id | 発行した PDF | Long | 19 | Optional, Foreign Key (PATIENT_FILE.id) |
 | header | 発行したときの送り先、患者、事故、傷病名、病院の内容（JSON）。画面には項目に分けて返す（NFR-048） | String | - | Not Null |
+| mandate_file_id | 患者の委任状（UC-086 A3） | Long | 19 | Optional, Foreign Key (PATIENT_FILE.id) |
 
 **Constraints**
 
@@ -1643,6 +1644,7 @@ erDiagram
 - 期間は、支払方法の期間の中に入る
 - 「取消済」を除き、同じ事故、同じ目的、同じ入外の期間は重ならない
 - 差額の扱いを選んだら、理由が必ず要る
+- 委任による請求では、委任状が必ず要る。ほかの目的では空にする
 
 #### ACCIDENT_STATEMENT_LINE
 

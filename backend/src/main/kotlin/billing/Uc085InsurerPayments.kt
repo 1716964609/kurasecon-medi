@@ -148,6 +148,7 @@ object InsurerPayments {
             reject(if (shortfall.signum() > 0) "足りない差額には、「再請求する」「応じる」「患者に請求する」のどれかを選んでください" else "過入には、「次の請求に回す」か「保険会社に返す」を選んでください", if (shortfall.signum() > 0) "BR-341" else "BR-345")
         }
         if (handling == AccidentStatementShortfallHandling.患者に請求する && statement.shortfallHandling == handling) return AccidentStatementTable.save(statement.copy(shortfallReason = reason.trim()))
+        if (handling == AccidentStatementShortfallHandling.患者に請求する && statement.purpose == AccidentStatementPurpose.委任による請求) reject("足りない分は、もとの会計の患者の未収として残っています。「再請求する」か「応じる」を選んでください", "BR-349")
         withdrawInvoice(statement)
         val invoice = if (handling != AccidentStatementShortfallHandling.患者に請求する) null else InvoiceTable.add(
             Invoice(0, patientIdOf(statement), null, null, AppClock.today(), 0, shortfall, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, status = InvoiceStatus.確定済, excludedFromCollection = false, accidentStatementId = statement.id),

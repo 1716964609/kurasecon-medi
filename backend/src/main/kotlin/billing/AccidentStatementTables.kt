@@ -58,6 +58,7 @@ data class AccidentStatement(
     @GraphQLDescription("発行した PDF") val patientFileId: Long? = null,
     /** 発行したときの送り先、患者、事故、病院の内容（JSON）。画面には [AccidentStatementHeader] で返す */
     internal val header: String,
+    @GraphQLDescription("患者の委任状。委任による請求だけが持つ（UC-086 A3）") val mandateFileId: Long? = null,
 )
 
 object AccidentStatementTable : RecordTable<AccidentStatement>("accident_statement", "自賠責の診療報酬明細書") {
@@ -96,6 +97,7 @@ object AccidentStatementTable : RecordTable<AccidentStatement>("accident_stateme
     val confirmedAt = timestampWithTimeZone("confirmed_at").nullable()
     val patientFileId = long("patient_file_id").nullable()
     val header = text("header")
+    val mandateFileId = long("mandate_file_id").nullable()
 
     override fun idOf(record: AccidentStatement) = record.id
     override fun read(row: ResultRow) = AccidentStatement(
@@ -135,6 +137,7 @@ object AccidentStatementTable : RecordTable<AccidentStatement>("accident_stateme
         row[confirmedAt],
         row[patientFileId],
         row[header],
+        row[mandateFileId],
     )
     override fun write(to: UpdateBuilder<*>, record: AccidentStatement) {
         to[patientTrafficAccidentId] = record.patientTrafficAccidentId
@@ -172,6 +175,7 @@ object AccidentStatementTable : RecordTable<AccidentStatement>("accident_stateme
         to[confirmedAt] = record.confirmedAt
         to[patientFileId] = record.patientFileId
         to[header] = record.header
+        to[mandateFileId] = record.mandateFileId
     }
 }
 

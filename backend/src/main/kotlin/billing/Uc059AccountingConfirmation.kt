@@ -30,8 +30,9 @@ data class InvoiceView(
     @GraphQLDescription("薬の特別の料金（UC-060）") val specialCharges: List<PartialUninsuredCharge>,
     @GraphQLDescription("患者に請求する額") val amount: BigDecimal,
     @GraphQLDescription("領収の合計") val paidAmount: BigDecimal,
-    @GraphQLDescription("請求 - 領収。マイナスなら過入") val balance: BigDecimal,
+    @GraphQLDescription("請求 - 領収。マイナスなら過入。受け取りを任された請求への入金があれば、その分も引く（BR-349）") val balance: BigDecimal,
     val balanceKind: BalanceKind,
+    @GraphQLDescription("受け取りを任された請求に、保険会社から入金された額のうち、この請求の未収に充てた分（UC-086 A3）。患者の領収ではない") val insurerPaidAmount: BigDecimal,
 )
 
 data class AccountingConfirmation(
@@ -52,6 +53,19 @@ object Invoices {
     private fun amountOf(invoice: Invoice, specials: BigDecimal): BigDecimal = (invoice.overriddenAmount ?: invoice.insuranceAmount) + (invoice.overriddenMealAmount ?: invoice.mealAmount) + invoice.privateAmount + specials - invoice.discountAmount
 
     fun view(invoices: List<Invoice>): List<InvoiceView> {
+        val views = withoutMandates(invoices)
+        val credits = MandatedPayments.creditsOf(invoices.map { it.patientId }.toSet())
+        return if (credits.isEmpty()) views else views.map { view ->
+            val credit = credits[view.invoice.id] ?: return@map view
+            val balance = view.balance - credit
+            view.copy(balance = balance, balanceKind = kindOf(balance), insurerPaidAmount = credit)
+        }
+    }
+
+    private fun kindOf(balance: BigDecimal) = if (balance.signum() > 0) BalanceKind.未収 else if (balance.signum() < 0) BalanceKind.過入 else BalanceKind.なし
+
+    /** 受け取りを任された請求への入金（BR-349）を引く前 */
+    fun withoutMandates(invoices: List<Invoice>): List<InvoiceView> {
         val payments = PaymentTable.list { PaymentTable.invoiceId inList invoices.map { it.id } }.groupBy { it.invoiceId }
         val specials = PartialUninsuredChargeTable.list { PartialUninsuredChargeTable.invoiceId inList invoices.map { it.id } }.sortedBy { it.id }.groupBy { it.invoiceId }
         return invoices.map { invoice ->
@@ -59,7 +73,7 @@ object Invoices {
             val amount = amountOf(invoice, charges.fold(BigDecimal.ZERO) { sum, it -> sum + it.amount + it.taxAmount })
             val paid = payments[invoice.id].orEmpty().fold(BigDecimal.ZERO) { sum, it -> sum + it.amount }
             val balance = amount - paid
-            InvoiceView(invoice, charges, amount, paid, balance, if (balance.signum() > 0) BalanceKind.未収 else if (balance.signum() < 0) BalanceKind.過入 else BalanceKind.なし)
+            InvoiceView(invoice, charges, amount, paid, balance, kindOf(balance), BigDecimal.ZERO)
         }
     }
 

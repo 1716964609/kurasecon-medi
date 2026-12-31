@@ -101,7 +101,8 @@ object InpatientPayments {
         val ids = TransactionManager.current().exec("$UNBALANCED $owner ORDER BY i.id", listOf(JavaLocalDateColumnType() to from, JavaLocalDateColumnType() to to)) { rs ->
             generateSequence { if (rs.next()) rs.getLong(1) else null }.toList()
         }.orEmpty()
-        val views = Invoices.view(InvoiceTable.getAll(ids))
+        // 受け取りを任された請求への入金で、未収がなくなったものを除く（BR-349）
+        val views = Invoices.view(InvoiceTable.getAll(ids)).filter { it.balance.signum() != 0 }
         val patients = PatientTable.listByIds(views.map { it.invoice.patientId })
         val calendars = CostCalendarTable.listByIds(views.mapNotNull { it.invoice.costCalendarId })
         val accountings = SessionAccountingTable.listByIds(views.mapNotNull { it.invoice.sessionAccountingId })

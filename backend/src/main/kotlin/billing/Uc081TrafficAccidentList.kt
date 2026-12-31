@@ -6,6 +6,7 @@ import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.reject
 import com.sunlightjetrans.henrypoc.karte.AccidentConsents
 import com.sunlightjetrans.henrypoc.karte.AccidentPaymentRouteMethod
+import com.sunlightjetrans.henrypoc.karte.ClaimDeadlineKind
 import com.sunlightjetrans.henrypoc.karte.Patient
 import com.sunlightjetrans.henrypoc.karte.PatientTable
 import com.sunlightjetrans.henrypoc.karte.PatientTrafficAccident
@@ -22,9 +23,9 @@ import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.eq
 
 @GraphQLDescription("事故について、まだ済んでいないことの種類")
-enum class AccidentTaskKind { 支払方法が未定, 仕事中か不明, 同意書がない }
+enum class AccidentTaskKind { 支払方法が未定, 仕事中か不明, 同意書がない, 書類が未交付, 請求の期限が近い }
 
-data class AccidentTask(val kind: AccidentTaskKind, val message: String, @GraphQLDescription("支払方法が未定の日数。始まりの日を 1 日目とする") val days: Int? = null)
+data class AccidentTask(val kind: AccidentTaskKind, val message: String, @GraphQLDescription("支払方法が未定のときは、始まりの日を 1 日目とする日数。請求の期限が近いときは、最後の日までの残りの日数") val days: Int? = null)
 
 @GraphQLDescription("交通事故の一覧の 1 行（UC-081 A2）")
 data class TrafficAccidentRow(
@@ -46,9 +47,11 @@ object TrafficAccidentLists {
             if (status == null) Op.TRUE else PatientTrafficAccidentTable.status eq status
         }
         val today = AppClock.today()
-        val rows = TrafficAccidents.view(candidates.take(SCAN_LIMIT)).map { it to currentRoute(it, today) }
+        val views = TrafficAccidents.view(candidates.take(SCAN_LIMIT))
+        val handovers = handoversOf(views, today)
+        val rows = views.map { it to currentRoute(it, today) }
             .filter { (_, route) -> methods.isEmpty() || route.route.method in methods }
-            .map { (view, route) -> Triple(view, route, tasksOf(view, route, today)) }.filter { !onlyWithTasks || it.third.isNotEmpty() }
+            .map { (view, route) -> Triple(view, route, tasksOf(view, route, today, handovers[view.accident.id])) }.filter { !onlyWithTasks || it.third.isNotEmpty() }
         val shown = rows.take(limit)
         val patients = PatientTable.listByIds(shown.map { it.first.accident.patientId }.toSet())
         return TrafficAccidentList(shown.map { (view, route, tasks) -> TrafficAccidentRow(patients.getValue(view.accident.patientId), view.accident, route, tasks) }, rows.size > limit || candidates.size > SCAN_LIMIT)
@@ -56,7 +59,7 @@ object TrafficAccidentLists {
 
     fun currentRoute(view: TrafficAccidentView, today: LocalDate): PaymentRouteView = view.routes.lastOrNull { it.route.startDate <= today } ?: view.routes.first()
 
-    private fun tasksOf(view: TrafficAccidentView, current: PaymentRouteView, today: LocalDate): List<AccidentTask> = buildList {
+    private fun tasksOf(view: TrafficAccidentView, current: PaymentRouteView, today: LocalDate, handover: Handover?): List<AccidentTask> = buildList {
         val route = current.route
         view.routes.firstOrNull { it.route.method == AccidentPaymentRouteMethod.確認中 }?.let {
             val days = ChronoUnit.DAYS.between(it.route.startDate, it.route.endDate ?: today).toInt() + 1
@@ -65,8 +68,27 @@ object TrafficAccidentLists {
         if (view.accident.workRelation == PatientTrafficAccidentWorkRelation.不明) add(AccidentTask(AccidentTaskKind.仕事中か不明, "仕事中か通勤中なら労災になり、健康保険は使えません"))
         val missing = route.trafficAccidentInsurerId?.let { AccidentConsents.missing(view.consents.map { it.consent }, it, PaymentRoutes.documentsFor(route.method), today) }.orEmpty()
         if (missing.isNotEmpty()) add(AccidentTask(AccidentTaskKind.同意書がない, "${missing.joinToString("と") { "「$it」" }}を保険会社に渡すことへの、有効な同意がありません"))
+        if (handover?.isPending == true) add(AccidentTask(AccidentTaskKind.書類が未交付, "診断書と明細書を、まだ患者に渡していません"))
+        // 傷害の期限を示すのは、患者が自分で請求し、まだ書類を渡していないときだけ
+        view.deadlines.filter { it.daysLeft in 0..NOTICE_DAYS && (it.kind == ClaimDeadlineKind.後遺障害 || handover?.isDone == false) }
+            .forEach { add(AccidentTask(AccidentTaskKind.請求の期限が近い, "患者が自賠責に${it.kind}の請求をできるのは、${it.lastDay} までです。書類を渡したかを確かめてください", it.daysLeft)) }
     }
 
+    /** 患者が自分で請求する事故の、書類の渡し具合（UC-086） */
+    private class Handover(val isPending: Boolean, val isDone: Boolean)
+
+    private fun handoversOf(views: List<TrafficAccidentView>, today: LocalDate): Map<Long, Handover> {
+        val accidents = views.filter { view -> view.routes.any { it.route.method == AccidentPaymentRouteMethod.窓口で全額 } }.map { it.accident }
+        if (accidents.isEmpty()) return emptyMap()
+        val work = AccidentStatementWork(accidents, accidents.minOf { it.firstVisitOn }, today)
+        return AccidentClaimMonths.rowsOf(work).mapValues { (_, all) ->
+            val rows = all.filter { it.route.method == AccidentPaymentRouteMethod.窓口で全額 }
+            Handover(rows.any { if (it.statement == null) !it.isOngoing else it.statement.status == AccidentStatementStatus.確定 }, rows.any { it.statement != null && it.statement.status != AccidentStatementStatus.確定 })
+        }
+    }
+
+    /** 期限を示し始める日数（NFR-050） */
+    private const val NOTICE_DAYS = 30
     private const val SCAN_LIMIT = 1000
 }
 

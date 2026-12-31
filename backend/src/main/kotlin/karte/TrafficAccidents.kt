@@ -1,11 +1,13 @@
 package com.sunlightjetrans.henrypoc.karte
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.sunlightjetrans.henrypoc.common.AppClock
 import com.sunlightjetrans.henrypoc.common.Period
 import com.sunlightjetrans.henrypoc.common.actor
 import com.sunlightjetrans.henrypoc.common.reject
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
@@ -29,6 +31,12 @@ data class PaymentRouteView(
     @GraphQLDescription("支払う保険会社の名称") val insurerName: String?, @GraphQLDescription("途中で止まることがあると説明した職員（BR-318）") val explainedByName: String?,
 )
 
+@GraphQLDescription("自賠責に請求する損害の種類")
+enum class ClaimDeadlineKind { 傷害, 後遺障害 }
+
+@GraphQLDescription("患者が自賠責に請求できる期限（BR-348）")
+data class ClaimDeadline(val kind: ClaimDeadlineKind, @GraphQLDescription("請求できる最後の日") val lastDay: LocalDate, @GraphQLDescription("今日から最後の日までの日数。過ぎていればマイナス") val daysLeft: Int)
+
 @GraphQLDescription("患者の交通事故と、それにひも付くもの")
 data class TrafficAccidentView(
     val accident: PatientTrafficAccident,
@@ -38,6 +46,7 @@ data class TrafficAccidentView(
     @GraphQLDescription("診療の情報を渡すことへの同意。古い順（BR-319）") val consents: List<DisclosureConsentView>,
     @GraphQLDescription("保険会社との連絡。新しい順") val contacts: List<InsurerContactView>,
     @GraphQLDescription("診断書。期間と版の順で、差し替えた古い版も含む（UC-083）") val certificates: List<AccidentCertificateView>,
+    @GraphQLDescription("患者が自賠責に請求できる期限。後遺障害は、症状固定を登録した後だけ") val deadlines: List<ClaimDeadline>,
     @GraphQLDescription("登録の内容から分かる、確かめること（BR-312、BR-313）") val notices: List<String>,
 )
 
@@ -74,10 +83,18 @@ object TrafficAccidents {
                 own.map { PaymentRouteView(it, combinations.getValue(it.insuranceCombinationId).name, it.trafficAccidentInsurerId?.let(names::getValue), it.explainedBy?.let(staff::getValue)?.name) },
                 consents.filter { it.patientTrafficAccidentId == accident.id }.map { DisclosureConsentView(it, AccidentConsents.documentsOf(it), names.getValue(it.trafficAccidentInsurerId), staff.getValue(it.explainedBy).name) },
                 contacts.filter { it.patientTrafficAccidentId == accident.id }.map { InsurerContactView(it, it.trafficAccidentInsurerId?.let(names::getValue), staff.getValue(it.staffId).name) },
-                certificates.filter { it.certificate.patientTrafficAccidentId == accident.id }, noticesOf(accident, own),
+                certificates.filter { it.certificate.patientTrafficAccidentId == accident.id }, deadlinesOf(accident), noticesOf(accident, own),
             )
         }
     }
+
+    /** 傷害は事故日の、後遺障害は症状固定日の、翌日から 3 年 */
+    fun deadlinesOf(accident: PatientTrafficAccident): List<ClaimDeadline> {
+        fun after(kind: ClaimDeadlineKind, date: LocalDate) = date.plusYears(CLAIM_YEARS).let { ClaimDeadline(kind, it, ChronoUnit.DAYS.between(AppClock.today(), it).toInt()) }
+        return listOfNotNull(after(ClaimDeadlineKind.傷害, accident.accidentDate), accident.endedOn?.takeIf { accident.status == PatientTrafficAccidentStatus.症状固定 }?.let { after(ClaimDeadlineKind.後遺障害, it) })
+    }
+
+    private const val CLAIM_YEARS = 3L
 
     private fun noticesOf(accident: PatientTrafficAccident, routes: List<AccidentPaymentRoute>): List<String> = listOfNotNull(
         when (accident.workRelation) {

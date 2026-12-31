@@ -199,7 +199,9 @@ class Payments(private val machine: PaymentMachine) {
             val private = view.amount - insured
             val insurancePaid = view.paidAmount.min(insured).max(BigDecimal.ZERO)
             val privatePaid = (view.paidAmount - insurancePaid).min(private).max(BigDecimal.ZERO)
-            return PaymentAllocation(insurancePaid, insured - insurancePaid, privatePaid, private - privatePaid)
+            // 受け取りを任された請求への入金は、領収ではないが、未収を減らす（BR-349）
+            val insuredCredit = view.insurerPaidAmount.min(insured - insurancePaid)
+            return PaymentAllocation(insurancePaid, insured - insurancePaid - insuredCredit, privatePaid, private - privatePaid - (view.insurerPaidAmount - insuredCredit))
         }
     }
 }

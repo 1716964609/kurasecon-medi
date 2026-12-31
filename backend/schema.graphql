@@ -288,6 +288,29 @@ type AccidentInsurerView {
   autoInsurer: AutoInsurer!
 }
 
+"自賠責の明細書から作った請求（文書料、差額）の領収書"
+type AccidentInvoiceReceipt {
+  balance: Decimal!
+  balanceKind: BalanceKind!
+  discountAmount: Decimal!
+  institutionAddress: String!
+  institutionName: String!
+  institutionPhoneNumber: String!
+  issuedOn: Date!
+  lines: [AccidentReceiptLine!]!
+  "0 円の領収では空"
+  methodName: String
+  paidAt: DateTime!
+  patientName: String!
+  patientNumber: String!
+  periodEnd: Date!
+  "明細書の対象の期間"
+  periodStart: Date!
+  "この領収で受け取った額"
+  receivedAmount: Decimal!
+  totalAmount: Decimal!
+}
+
 type AccidentMissing {
   "頼む相手"
   assignee: String!
@@ -310,10 +333,12 @@ type AccidentMonth {
   difference: Decimal
   "支払う保険会社の名称"
   insurerName: String
-  "診療中の月か。診療月が終わるか、治療か支払方法の期間が終わるまで、明細書は作れない"
+  "診療中の月か。診療月が終わるか、治療か支払方法の期間が終わるまで、明細書は作れない。窓口で全額では、診療中でも、今日までの分を作れる（BR-347）"
   isOngoing: Boolean!
   "明細書を作るために、足りないもの。明細書があれば空（A1）"
   missing: [AccidentMissing!]!
+  "窓口で全額のとき、この期間の会計の、患者への請求と領収（UC-086 手順 2）。ほかの支払方法では空"
+  patientPayment: AccidentPatientPayment
   periodEnd: Date!
   "明細書の対象の期間"
   periodStart: Date!
@@ -337,6 +362,17 @@ type AccidentMonthSuggestion {
   periodStart: Date!
   scope: AccidentInsuranceMonthScope!
   yearMonth: String!
+}
+
+"明細書の期間の会計の、患者への請求と領収（UC-086 手順 2）。同じ会計に事故のほかの分があれば、それも含む"
+type AccidentPatientPayment {
+  "残りの未収。マイナスなら過入"
+  balance: Decimal!
+  billedAmount: Decimal!
+  "受け取りを任された請求への入金から、未収に充てた額（BR-349）"
+  insurerPaidAmount: Decimal!
+  "患者から領収した額"
+  paidAmount: Decimal!
 }
 
 "診療費の支払方法。事故の中の期間ごとに 1 件を持つ。"
@@ -374,6 +410,11 @@ type AccidentPaymentRoute {
   trafficAccidentInsurerId: Long
 }
 
+type AccidentReceiptLine {
+  amount: Decimal!
+  name: String!
+}
+
 "自賠責の診療報酬明細書。保険会社への請求と、患者に渡すものの両方に使う。確定したときの値をそのまま残す。"
 type AccidentStatement {
   "一緒に出す診断書"
@@ -397,6 +438,8 @@ type AccidentStatement {
   "C。端数を処理する前"
   examinationTotal: Decimal!
   id: Long!
+  "患者の委任状。委任による請求だけが持つ（UC-086 A3）"
+  mandateFileId: Long
   "薬剤等の点数の合計"
   medicinePoints: Int!
   "B。端数を処理する前"
@@ -506,16 +549,20 @@ type AccidentStatementResult {
 type AccidentStatementView {
   "A～D と合計。A～D は、示すためだけに四捨五入した額（BR-323）"
   amounts: StatementAmounts!
+  "文書料の、患者への請求（UC-086 手順 4）。患者に交付する明細書を確定すると作る"
+  feeInvoice: InvoiceView
   header: AccidentStatementHeader!
   lines: [AccidentStatementLine!]!
   "足りないもの。空でなければ確定できない（A1）"
   missing: [AccidentMissing!]!
+  "作る前だけ。窓口で全額のとき、この期間の会計の、患者への請求と領収（UC-086 手順 2）"
+  patientPayment: AccidentPatientPayment
   "まだ確定していないものは、番号が 0 で、状態が「作成中」"
   statement: AccidentStatement!
 }
 
 type AccidentTask {
-  "支払方法が未定の日数。始まりの日を 1 日目とする"
+  "支払方法が未定のときは、始まりの日を 1 日目とする日数。請求の期限が近いときは、最後の日までの残りの日数"
   days: Int
   kind: AccidentTaskKind!
   message: String!
@@ -1048,6 +1095,15 @@ type ChargeStandards {
   mealFees: [MealFee!]!
   otcExemptIndications: [OtcExemptIndication!]!
   otcSimilarMedicines: [OtcSimilarMedicine!]!
+}
+
+"患者が自賠責に請求できる期限（BR-348）"
+type ClaimDeadline {
+  "今日から最後の日までの日数。過ぎていればマイナス"
+  daysLeft: Int!
+  kind: ClaimDeadlineKind!
+  "請求できる最後の日"
+  lastDay: Date!
 }
 
 type ClaimFileProblem {
@@ -2473,9 +2529,11 @@ type InvoiceBatchView {
 type InvoiceView {
   "患者に請求する額"
   amount: Decimal!
-  "請求 - 領収。マイナスなら過入"
+  "請求 - 領収。マイナスなら過入。受け取りを任された請求への入金があれば、その分も引く（BR-349）"
   balance: Decimal!
   balanceKind: BalanceKind!
+  "受け取りを任された請求に、保険会社から入金された額のうち、この請求の未収に充てた分（UC-086 A3）。患者の領収ではない"
+  insurerPaidAmount: Decimal!
   invoice: Invoice!
   "領収の合計"
   paidAmount: Decimal!
@@ -5383,6 +5441,8 @@ type Query {
   accidentFeeItems(includesAll: Boolean, on: Date): [AccidentFeeItem!]!
   "UC-072 手順 1：患者の労災保険と、月ごとの登録"
   accidentInsuranceMonths(patientId: Long!): [AccidentInsuranceView!]!
+  "UC-086 手順 5：自賠責の明細書から作った請求（文書料、UC-085 の差額）の領収書"
+  accidentInvoiceReceipt(paymentId: Long!): AccidentInvoiceReceipt!
   "UC-084：事故の、診療月、入外、支払方法の期間ごとの請求の状況。古い順。支払方法が確認中の分と、労災の分は含まない"
   accidentMonths(accidentId: Long!): [AccidentMonth!]!
   "UC-084 手順 6：印刷する明細書。確定したときの内容。保険会社に送るものは、有効な同意がなければ断る（BR-340）"
@@ -6935,6 +6995,8 @@ type TrafficAccidentView {
   consents: [DisclosureConsentView!]!
   "保険会社との連絡。新しい順"
   contacts: [InsurerContactView!]!
+  "患者が自賠責に請求できる期限。後遺障害は、症状固定を登録した後だけ"
+  deadlines: [ClaimDeadline!]!
   insurers: [AccidentInsurerView!]!
   "登録の内容から分かる、確かめること（BR-312、BR-313）"
   notices: [String!]!
@@ -7333,7 +7395,7 @@ scalar AccidentStatementShortfallHandling
 "次のどれか：作成中、確定、送付済、交付済、一部入金、入金済、取消済"
 scalar AccidentStatementStatus
 
-"次のどれか：支払方法が未定、仕事中か不明、同意書がない"
+"次のどれか：支払方法が未定、仕事中か不明、同意書がない、書類が未交付、請求の期限が近い"
 scalar AccidentTaskKind
 
 "次のどれか：赤（確定できない）、黄（請求に問題のおそれ）、青（要確認）"
@@ -7404,6 +7466,9 @@ scalar CalculationUnitClaimType
 
 "次のどれか：オーダー、数値と評価、検体検査の結果、文書記録"
 scalar CalendarSubject
+
+"次のどれか：傷害、後遺障害"
+scalar ClaimDeadlineKind
 
 "次のどれか：フリー、SOAP、フォーカス"
 scalar ClinicalDocumentFormat
@@ -8027,6 +8092,10 @@ input AccidentMonthInput {
 
 "作る明細書。期間は、accidentMonths か insurerClaims が返したものを、そのまま渡す"
 input AccidentStatementInput {
+  "患者の委任状。患者ファイルに保存したもの。mandatedInsurerId と一緒に渡す。作り直すときに省けば、前の版と同じもの"
+  mandateFileId: Long
+  "患者が受け取りを病院に任せたとき、請求する相手の自賠責の会社（UC-086 A3）。支払方法が「窓口で全額」のときだけ"
+  mandatedInsurerId: Long
   "支払方法の期間"
   paymentRouteId: Long!
   periodEnd: Date!

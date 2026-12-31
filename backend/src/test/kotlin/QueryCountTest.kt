@@ -25,6 +25,7 @@ import com.sunlightjetrans.henrypoc.billing.LiabilityScene
 import com.sunlightjetrans.henrypoc.billing.NOTICE
 import com.sunlightjetrans.henrypoc.billing.NoticeScene
 import com.sunlightjetrans.henrypoc.billing.OutpatientScene
+import com.sunlightjetrans.henrypoc.billing.PatientClaimScene
 import com.sunlightjetrans.henrypoc.billing.PaymentScene
 import com.sunlightjetrans.henrypoc.billing.StatementScene
 import com.sunlightjetrans.henrypoc.karte.Accidents
@@ -1143,6 +1144,23 @@ class QueryCountTest : HenryTest() {
     fun `NFR-005 UC-085 保険会社からの入金の記録`(): Unit = with(PaymentScene(this)) {
         pay(100)
         assertConstant(clerk.reading("insurerPayments", "from" to "2026-07-01", "to" to "2026-07-31", select = INSURER_PAYMENT)) { pay(100, mapOf(another() to 100)) }
+    }
+
+    @Test
+    fun `NFR-005 UC-086 受け取りを任された請求がある患者の請求の一覧と、窓口で全額の事故の一覧`(): Unit = with(PatientClaimScene(this)) {
+        at("2026-06-30T10:00")
+        ready()
+        val made = confirm(period("2026-06-15", "2026-06-20") + mandate())["statement"].recordId
+        clerk.mutate("recordStatementSent", "id" to made, "on" to "2026-06-30", select = "status")
+        at("2026-07-06T10:00")
+        insurerPays(made, 100)
+        assertConstant(clerk.reading("patientInvoices", "patientId" to base.patient, select = "state invoice { balance insurerPaidAmount }")) { scene.treated("2026-06-${"%02d".format(it + 20)}") }
+        assertConstant(clerk.reading("trafficAccidentList", select = "accidents { tasks { kind } }")) {
+            val patient = base.clinic.patient()
+            val route = Accidents.decide(clerk, Accidents.register(clerk, patient)["accident"].recordId, Accidents.route("窓口で全額"))["routes"].rows.single()["route"]
+            val session = base.scene.visit(patient, "2026-06-15T10:00:00+09:00").also { id -> base.scene.finish(id) }
+            base.scene.act("addCalculationUnit", "sessionAccountingId" to base.id(session), "input" to mapOf("items" to listOf(base.fee("R02")), "insuranceCombinationId" to route["insuranceCombinationId"].asLong()))
+        }
     }
 
     @Test

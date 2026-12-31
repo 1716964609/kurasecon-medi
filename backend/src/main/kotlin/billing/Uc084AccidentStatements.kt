@@ -48,8 +48,9 @@ data class AccidentMonth(
     @GraphQLDescription("請求後変更のとき、いまの会計で作り直した請求額（UC-084 A2）") val revisedAmount: BigDecimal?,
     @GraphQLDescription("請求後変更のとき、作り直した請求額から、前の請求額を引いた差額") val difference: BigDecimal?,
     @GraphQLDescription("明細書を作るために、足りないもの。明細書があれば空（A1）") val missing: List<AccidentMissing>,
-    @GraphQLDescription("診療中の月か。診療月が終わるか、治療か支払方法の期間が終わるまで、明細書は作れない") val isOngoing: Boolean,
+    @GraphQLDescription("診療中の月か。診療月が終わるか、治療か支払方法の期間が終わるまで、明細書は作れない。窓口で全額では、診療中でも、今日までの分を作れる（BR-347）") val isOngoing: Boolean,
     @GraphQLDescription("保険会社からの入金と、差額（UC-085）。明細書がないものと、患者に渡すものでは空") val collection: StatementCollection?,
+    @GraphQLDescription("窓口で全額のとき、この期間の会計の、患者への請求と領収（UC-086 手順 2）。ほかの支払方法では空") val patientPayment: AccidentPatientPayment?,
 )
 
 @GraphQLDescription("保険会社への請求の一覧の 1 行（UC-084 手順 2）")
@@ -82,22 +83,35 @@ object AccidentClaimMonths {
         return work.accidents.associate { accident ->
             val statements = work.statements.filter { it.patientTrafficAccidentId == accident.id }
             val made = statements.map { ofStatement(work, it, names, certificates, collections[it.id]) }
-            val pending = work.sheets.getValue(accident.id).filter { AccidentStatements.canMake(it.route) && statements.none { row -> AccidentStatements.isSameSheet(row, it) } }.map { sheet ->
+            val pending = work.sheets.getValue(accident.id).filter { AccidentStatements.canMake(it.route) }.flatMap { restOf(work, it, statements) }.map { sheet ->
                 val draft = work.draft(sheet)
                 AccidentMonth(
                     "${sheet.month}", sheet.scope, sheet.route, sheet.route.trafficAccidentInsurerId?.let(names::get), sheet.from, sheet.to, draft.statement.actualDays, AccidentStatements.amountsOf(draft.statement), draft.statement.billedAmount,
-                    work.certificateFor(sheet), null, null, null, draft.missing, work.isOngoing(sheet), null,
+                    work.certificateFor(sheet), null, null, null, draft.missing, work.isOngoing(sheet), null, work.patientPaymentOf(sheet),
                 )
             }
             accident.id to (made + pending).sortedWith(compareBy({ it.periodStart }, { it.scope }))
         }
     }
 
+    /** 明細書をまだ作っていない期間。窓口で全額では、月の中で区切って作るので、残りの日が出る（BR-347） */
+    private fun restOf(work: AccidentStatementWork, sheet: AccidentSheet, statements: List<AccidentStatement>): List<AccidentSheet> {
+        val isByPatient = sheet.route.method == AccidentPaymentRouteMethod.窓口で全額
+        val last = if (isByPatient) minOf(sheet.to, AppClock.today()) else sheet.to
+        val made = statements.filter { AccidentStatements.isSameSheet(it, sheet) }.sortedBy { it.periodStart }
+        if (made.isEmpty() && last == sheet.to) return listOf(sheet)
+        val starts = listOf(sheet.from) + made.map { it.periodEnd.plusDays(1) }
+        val ends = made.map { it.periodStart.minusDays(1) } + last
+        return starts.zip(ends).filter { (from, to) -> from <= to }.map { (from, to) -> work.costs.sheet(sheet.accident, sheet.route, sheet.scope, from, to) }.filter { it.units.isNotEmpty() }
+    }
+
     private fun ofStatement(work: AccidentStatementWork, statement: AccidentStatement, names: Map<Long, String>, certificates: Map<Long, AccidentCertificate>, collection: StatementCollection?): AccidentMonth {
-        val revised = if (statement.needsRevision) work.currentOf(statement)?.takeIf { it.units.isNotEmpty() }?.let { work.draft(it, statement).statement.billedAmount } ?: BigDecimal.ZERO else null
+        val current = work.currentOf(statement)
+        val mandate = statement.mandateFileId?.let { StatementMandate(statement.trafficAccidentInsurerId!!, it) }
+        val revised = if (statement.needsRevision) current?.takeIf { it.units.isNotEmpty() }?.let { work.draft(it, statement, mandate).statement.billedAmount } ?: BigDecimal.ZERO else null
         return AccidentMonth(
             "${YearMonth.from(statement.periodStart)}", statement.scope, work.routeOf(statement), statement.trafficAccidentInsurerId?.let(names::get), statement.periodStart, statement.periodEnd, statement.actualDays, AccidentStatements.amountsOf(statement),
-            statement.billedAmount, statement.accidentCertificateId?.let(certificates::get), statement, revised, revised?.let { it - statement.billedAmount }, emptyList(), false, collection,
+            statement.billedAmount, statement.accidentCertificateId?.let(certificates::get), statement, revised, revised?.let { it - statement.billedAmount }, emptyList(), false, collection, current?.let(work::patientPaymentOf),
         )
     }
 
@@ -123,8 +137,8 @@ object AccidentClaimMonths {
         }.filter { insurerIds == null || it.trafficAccidentInsurerId in insurerIds }
         val accidents = PatientTrafficAccidentTable.listByIds((routes.map { it.patientTrafficAccidentId } + statements.map { it.patientTrafficAccidentId }).toSet()).values
         if (accidents.isEmpty()) return emptyList()
-        // 作り直す額を計算するので、前の月の明細書の期間も読む
-        val changed = statements.filter { it.needsRevision }
+        // 作り直す額と、患者の領収を計算するものは、前の月の明細書の期間も読む
+        val changed = statements.filter { it.needsRevision || it.mandateFileId != null }
         val work = AccidentStatementWork(accidents, (changed.map { it.periodStart } + from).min(), (changed.map { it.periodEnd } + to).max())
         val insurers = TrafficAccidents.insurersOf(accidents.map { it.id }).associateBy { it.accidentInsurer.id }
         val patients = PatientTable.listByIds(accidents.map { it.patientId }.toSet())
