@@ -42,7 +42,10 @@ import com.sunlightjetrans.kurasecon.medi.billing.StatementScene
 import com.sunlightjetrans.kurasecon.medi.billing.ThirdPartyScene
 import com.sunlightjetrans.kurasecon.medi.billing.hintSetting
 import com.sunlightjetrans.kurasecon.medi.karte.Accidents
+import com.sunlightjetrans.kurasecon.medi.karte.PATIENT_LANGUAGE
 import com.sunlightjetrans.kurasecon.medi.karte.TRAFFIC_ACCIDENT
+import com.sunlightjetrans.kurasecon.medi.karte.addName
+import com.sunlightjetrans.kurasecon.medi.karte.speak
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -107,6 +110,19 @@ class QueryCountTest : KuraseconTest() {
     fun `NFR-005 UC-014 患者の一覧と詳細`() {
         val clinic = clinic()
         assertConstant(clinic.admin.reading("patients", select = "patient { id name } hasSameName age")) { clinic.patient() }
+    }
+
+    @Test
+    fun `NFR-005 UC-099 患者の言語と表記、似た氏名の患者`() {
+        val clinic = clinic()
+        val ids = (1L..20L).toList()
+        assertConstant(
+            clinic.admin.reading("patientLanguages", "patientIds" to ids, select = PATIENT_LANGUAGE), clinic.admin.reading("similarPatients", "name" to "KAKUU Taro", select = "patient { patient { id } hasSameName } matchedName"),
+        ) {
+            val patient = clinic.patient("架空 表記$it")
+            clinic.admin.addName(patient, "KAKUU Taro")
+            clinic.admin.speak(patient, "英語")
+        }
     }
 
     @Test

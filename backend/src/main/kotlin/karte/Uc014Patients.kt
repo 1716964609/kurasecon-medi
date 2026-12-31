@@ -4,7 +4,6 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.expediagroup.graphql.server.operations.Mutation
 import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.kurasecon.medi.common.AppClock
-import com.sunlightjetrans.kurasecon.medi.common.contains
 import com.sunlightjetrans.kurasecon.medi.common.institutionId
 import com.sunlightjetrans.kurasecon.medi.common.toJstDate
 import com.sunlightjetrans.kurasecon.medi.common.validate
@@ -82,7 +81,7 @@ object PatientNames : Table("patient") {
 
     fun keyOf(value: String) = value.replace(SPACE, "")
 
-    /** BR-024：漢字氏名または読みが、ほかの患者と同じ患者。生年月日が違っても同姓同名とする */
+    /** BR-024：漢字氏名または読みが、ほかの患者と同じ患者。生年月日が違っても同姓同名とする。氏名のほかの表記も比べる（UC-099） */
     fun sharedBy(patients: List<Patient>): Set<Long> {
         if (patients.isEmpty()) return emptySet()
         val rows = select(id, nameKey, kanaKey)
@@ -90,7 +89,7 @@ object PatientNames : Table("patient") {
             .map { Triple(it[id], it[nameKey], it[kanaKey]) }
         val byName = rows.groupingBy { it.second }.eachCount()
         val byKana = rows.groupingBy { it.third }.eachCount()
-        return patients.filter { (byName[keyOf(it.name)] ?: 0) > 1 || (byKana[keyOf(it.kana)] ?: 0) > 1 }.map { it.id }.toSet()
+        return patients.filter { (byName[keyOf(it.name)] ?: 0) > 1 || (byKana[keyOf(it.kana)] ?: 0) > 1 }.map { it.id }.toSet() + PatientNotations.sharedBy(patients.map { it.id })
     }
 
     fun idsOf(name: String, birth: LocalDate): List<Long> =
@@ -129,15 +128,11 @@ object PatientRules {
 }
 
 class PatientQuery : Query {
-    @GraphQLDescription("UC-014：患者一覧。患者番号、氏名、読みの一部で探せる")
+    @GraphQLDescription("UC-014：患者一覧。患者番号、氏名、読み、氏名のほかの表記（UC-099）の一部で探せる")
     fun patients(search: String? = null, limit: Int = 100): List<PatientView> {
         val words = search.orEmpty().trim().split(Regex("[\\s\u3000]+")).filter { it.isNotEmpty() }
-        val found = PatientTable.list(limit.coerceIn(1, 1000)) {
-            words.fold(Op.TRUE as Op<Boolean>) { conditions, word ->
-                conditions and ((PatientTable.patientNumber contains word) or (PatientTable.name contains word) or (PatientTable.kana contains word))
-            }
-        }
-        return PatientRules.view(found)
+        val max = limit.coerceIn(1, 1000)
+        return PatientRules.view(if (words.isEmpty()) PatientTable.list(max) { Op.TRUE } else PatientTable.getAll(PatientNotations.idsWithWords(words, max)))
     }
 
     @GraphQLDescription("UC-014：患者画面の基本情報")

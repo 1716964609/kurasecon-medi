@@ -3711,6 +3711,8 @@ type Mutation {
   deletePatientFile(acceptsWarnings: Boolean, id: Long!): Boolean!
   "UC-074 A4：間違えて登録した感染症を削除する"
   deletePatientInfection(id: Long!): PatientPrecautions!
+  "UC-099：間違えて足した表記を消す"
+  deletePatientName(id: Long!): PatientLanguage!
   "UC-061 A6：間違えて登録した領収を削除する。元に戻せない"
   deletePayment(paymentId: Long!): PaymentScreen!
   "UC-052：リハビリの記録を削除する。削除した後も履歴に残る（BR-132）"
@@ -4115,6 +4117,10 @@ type Mutation {
   saveOutpatientRecord(input: RecordInput!, sessionId: Long!): ClinicalDocument!
   "UC-015：POST /files で送ったファイルを、患者のファイルとして保存する"
   savePatientFile(input: PatientFileInput!, patientId: Long!, storageKey: String!): PatientFile!
+  "UC-099 手順 5・6：話せる言語、通訳の要否、配慮してほしいことを登録する"
+  savePatientLanguage(input: PatientLanguageInput!, patientId: Long!): PatientLanguage!
+  "UC-099 手順 4：氏名のほかの表記を足す。id を渡すと直す"
+  savePatientName(id: Long, input: PatientNameInput!, patientId: Long!): PatientLanguage!
   "UC-093 手順 3・6：「準備中」の版のルールに、必要な記載を登録する。id を渡すと直す"
   saveRecordRequirement(id: Long, input: RecordRequirementInput!): RecordRequirement!
   "UC-089 手順 5：医師が、後遺障害診断書の下書きを保存する。id に下書きを渡すと直し、確定した診断書を渡すと、新しい版の下書きを作る（A4）"
@@ -5233,6 +5239,23 @@ type PatientInvoice {
   state: CollectionState!
 }
 
+"患者の言語と、氏名のほかの表記（UC-099）"
+type PatientLanguage {
+  "配慮してほしいこと。本人が言ったことだけを書く（BR-459）"
+  careRequest: String
+  "公式の氏名のほかの表記"
+  names: [PatientName!]!
+  "通訳が必要か"
+  needsInterpreter: Boolean!
+  patientId: Long!
+  "話せる言語。空なら、聞いていないか日本語"
+  spokenLanguage: String
+  "資格確認で返った氏名のうち、どの表記とも違うもの（A2）"
+  suggestedName: String
+  "最後の答えが「同意しない」か「考えたい」の、説明文書の名前（UC-101 A5）"
+  unagreedExplanations: [String!]!
+}
+
 type PatientLimits {
   burdenExemptions: [PatientBurdenExemption!]!
   "その日の要介護認定の有無。40 歳以上で登録がなければ「不明」、40 歳未満なら空"
@@ -5267,6 +5290,23 @@ type PatientMeasurementItemVisibility {
   measurementItemId: Long!
   "患者"
   patientId: Long!
+}
+
+"患者の氏名の、公式の氏名のほかの表記（UC-099）。"
+type PatientName {
+  "確かめた日時"
+  confirmedAt: DateTime!
+  "確かめた職員"
+  confirmedBy: Long!
+  id: Long!
+  "種類（BR-454）"
+  kind: PatientNameKind!
+  "表記"
+  name: String!
+  "患者"
+  patientId: Long!
+  "確かめたもの"
+  source: PatientNameSource!
 }
 
 type PatientOrders {
@@ -6086,9 +6126,13 @@ type Query {
   patientInsurances(on: Date, patientId: Long!): PatientInsurances!
   "UC-061 UC-067 BR-281：患者 1 人の、外来と入院の請求。請求日の新しい順。取り消した請求は含まない。onlyUnsettled なら、未収と過入の、回収か返金が要る請求だけ"
   patientInvoices(onlyUnsettled: Boolean, patientId: Long!): [PatientInvoice!]!
+  "UC-099、UC-101 A5：患者の言語、氏名のほかの表記、同意していない説明"
+  patientLanguage(patientId: Long!): PatientLanguage!
+  "UC-099 手順 7：渡した患者のうち、言語か通訳の要否を登録した人だけを返す。受付の一覧で使う"
+  patientLanguages(patientIds: [Long!]!): [PatientLanguage!]!
   "UC-021：患者の限度額、減免、介護保険。日を省けば今日の内容を返す"
   patientLimits(on: Date, patientId: Long!): PatientLimits!
-  "UC-014 A4：登録済みの患者を探す。氏名、読み、患者番号の一部、担当医、病棟で絞り込む（BR-233）"
+  "UC-014 A4：登録済みの患者を探す。氏名とほかの表記（UC-099）、読み、患者番号の一部、担当医、病棟で絞り込む（BR-233）"
   patientList(category: PatientListCategory, doctorId: Long, limit: Int, search: String, wardId: Long): [PatientListRow!]!
   "UC-014 A4：患者一覧の、区分ごとの件数（BR-233）。条件は patientList と同じ。すべての区分を返す"
   patientListCounts(doctorId: Long, search: String, wardId: Long): [PatientListCount!]!
@@ -6104,7 +6148,7 @@ type Query {
   patientSubsidies(patientId: Long!): [PatientSubsidyView!]!
   "UC-080：患者の交通事故。新しい順"
   patientTrafficAccidents(patientId: Long!): [TrafficAccidentView!]!
-  "UC-014：患者一覧。患者番号、氏名、読みの一部で探せる"
+  "UC-014：患者一覧。患者番号、氏名、読み、氏名のほかの表記（UC-099）の一部で探せる"
   patients(limit: Int, search: String): [PatientView!]!
   "UC-010：支払方法。その日（省けば今日）に使えるものだけを返す"
   paymentMethods(includesAll: Boolean, on: Date): [PaymentMethod!]!
@@ -6208,6 +6252,8 @@ type Query {
   settlementCandidates(from: Date!, patientId: Long!, to: Date!): SettlementCandidates!
   "UC-062 手順 5・6：まとめた領収書の内容"
   settlementReceipt(id: Long!): SettlementReceipt!
+  "UC-099 手順 2、BR-456、BR-457：公式の氏名とすべての表記から、同じか、よく似た患者を探す。50 件まで"
+  similarPatients(birthDate: Date, name: String!): [SimilarPatient!]!
   "シミュレーター：相手側システムの今の状態"
   simulatorStatus: SimulatorStatus!
   "UC-068 A1：特記事項の選択肢"
@@ -7214,6 +7260,14 @@ type SettlementReceipt {
   patientName: String!
   patientNumber: String!
   settlement: BatchSettlement!
+}
+
+type SimilarPatient {
+  isSameBirthDate: Boolean!
+  "当てはまった表記の種類。公式の氏名のときは空"
+  matchedKind: PatientNameKind
+  matchedName: String!
+  patient: PatientView!
 }
 
 "相手側システムのシミュレーターの、今の状態。医療機関ごとに持つ（C-003）"
@@ -8393,6 +8447,12 @@ scalar PatientHealthInsuranceRelationship
 
 "次のどれか：すべて、入院中、入院予定、退院済み"
 scalar PatientListCategory
+
+"次のどれか：ローマ字、漢字、読み、通称、以前の氏名"
+scalar PatientNameKind
+
+"次のどれか：在留カード、旅券、保険の資格確認、ほかの身分証、本人の申し出"
+scalar PatientNameSource
 
 "次のどれか：問診票、口頭、母子健康手帳、診療録"
 scalar PatientPregnancyAnswerMethod
@@ -9824,6 +9884,18 @@ input PatientInput {
   phoneNumber: String
   postalCode: String
   sex: PatientSex!
+}
+
+input PatientLanguageInput {
+  careRequest: String
+  needsInterpreter: Boolean!
+  spokenLanguage: String
+}
+
+input PatientNameInput {
+  kind: PatientNameKind!
+  name: String!
+  source: PatientNameSource!
 }
 
 input PatientSubsidyInput {

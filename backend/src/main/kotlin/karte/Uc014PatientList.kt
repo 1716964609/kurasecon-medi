@@ -10,6 +10,7 @@ import org.jetbrains.exposed.v1.core.IColumnType
 import org.jetbrains.exposed.v1.core.IntegerColumnType
 import org.jetbrains.exposed.v1.core.LikePattern
 import org.jetbrains.exposed.v1.core.LongColumnType
+import org.jetbrains.exposed.v1.core.TextColumnType
 import org.jetbrains.exposed.v1.core.VarCharColumnType
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.inList
@@ -60,7 +61,7 @@ private object PatientLists {
     private const val DOCTOR = """(
             SELECT d.doctor_id FROM hospitalization_department d WHERE d.hospitalization_id = h.id AND (d.is_completed OR h.status = '入院予定')
             ORDER BY CASE WHEN h.status = '入院予定' THEN d.start_date END ASC, d.start_date DESC, d.id DESC LIMIT 1) = ?"""
-    private const val WORD = "(p.patient_number LIKE ? OR p.name LIKE ? OR p.kana LIKE ?)"
+    private const val WORD = "(p.patient_number LIKE ? OR p.name LIKE ? OR p.kana LIKE ? OR ${PatientNotations.HAS_WORD})"
 
     private fun isPlanned(category: PatientListCategory) = category == PatientListCategory.入院予定
 
@@ -79,6 +80,7 @@ private object PatientLists {
         for (word in filter.words) {
             conditions += WORD
             repeat(3) { values += VarCharColumnType() to "%${LikePattern.ofLiteral(word).pattern}%" }
+            repeat(PatientNotations.WORD_VALUES) { values += TextColumnType() to word }
         }
         filter.wardId?.let { conditions += WARD; values += LongColumnType() to it }
         filter.doctorId?.let { conditions += DOCTOR; values += LongColumnType() to it }
@@ -115,7 +117,7 @@ private object PatientLists {
 }
 
 class PatientListQuery : Query {
-    @GraphQLDescription("UC-014 A4：登録済みの患者を探す。氏名、読み、患者番号の一部、担当医、病棟で絞り込む（BR-233）")
+    @GraphQLDescription("UC-014 A4：登録済みの患者を探す。氏名とほかの表記（UC-099）、読み、患者番号の一部、担当医、病棟で絞り込む（BR-233）")
     fun patientList(
         category: PatientListCategory = PatientListCategory.すべて, search: String? = null, doctorId: Long? = null, wardId: Long? = null, limit: Int = 100,
     ): List<PatientListRow> {
