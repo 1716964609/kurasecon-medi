@@ -17,7 +17,7 @@ internal object DemoMasters {
         mapOf("code" to code, "name" to "架空の$name", "points" to "$points", "categoryCode" to category, "sectionCode" to section)
 
     private val PROCEDURES = listOf(
-        procedure("11", "初診料", 300, "110"), procedure("12", "再診料", 80, "120"), procedure("41", "創傷処置", 50, "400"), procedure("50", "輸血料", 400, "500"), procedure("51", "輸血料（追加）", 300, "500"),
+        procedure("11", "初診料", 300, "110", "A000"), procedure("12", "再診料", 80, "120", "A001"), procedure("41", "創傷処置", 50, "400"), procedure("50", "輸血料", 400, "500"), procedure("51", "輸血料（追加）", 300, "500"),
         procedure("60", "血液検査", 20, "600"), procedure("61", "心電図検査", 130, "600"), procedure("70", "写真診断", 90, "700"), procedure("71", "単純撮影", 70, "700"), procedure("72", "CT 撮影", 900, "700"), procedure("73", "CT の診断", 400, "700"),
         procedure("80", "運動器リハビリテーション料", 180, "800", "H002"), procedure("81", "早期リハビリテーション加算", 30, "800"),
         procedure("90", "一般病棟入院基本料", 1500, "900"), procedure("91", "地域包括ケア入院料", 2500, "920"),
@@ -30,10 +30,35 @@ internal object DemoMasters {
 
     data class Medicine(val code: String, val name: String, val unit: String, val price: String, val form: String)
 
-    private val DISEASES = listOf("201" to "架空の高血圧症", "202" to "架空の肺炎", "203" to "架空の大腿骨骨折", "204" to "架空のかぜ")
+    private val DISEASES = listOf("201" to "架空の高血圧症", "202" to "架空の肺炎", "203" to "架空の大腿骨骨折", "204" to "架空のかぜ", "205" to "架空の打撲と捻挫")
 
     /** 選択式コメント。最後の 1 件は、値（日付）の記入が要る */
     private val COMMENTS = listOf("901" to "架空の理由（症状が強いため）", "902" to "架空の理由（経過をみるため）", "903" to "架空の実施日")
+
+    private const val FEE_SOURCE = "docs/Henry-PoC-jibaiseki-v1.0.md の UC-078 の表"
+
+    private fun accidentFee(code: String, name: String, value: Int, column: String?, category: String, vararg more: Pair<String, Any?>) = mapOf<String, Any?>(
+        "code" to code, "name" to name, "appliesTo" to "両方", "valueType" to "金額", "value" to "$value", "statementColumn" to column, "usesTechnicalRate" to true, "categoryCode" to category, "basis" to FEE_SOURCE, "validFrom" to FROM,
+    ) + more
+
+    /** 労災と自賠責だけの項目。金額は UC-078 の表の値で、表にないものは入れない。見本なので、適用日は点数表に合わせる */
+    private val ACCIDENT_FEES = listOf(
+        accidentFee("J01", "初診料（労災・自賠責）", 3850, "診察", "11", "replacesSectionCode" to "A000"),
+        accidentFee("J02", "再診料（労災・自賠責）", 1430, "診察", "12", "replacesSectionCode" to "A001"),
+        accidentFee("J03", "再診時療養指導管理料", 920, "診察", "13"),
+        accidentFee("J04", "救急医療管理加算（入院外）", 1250, "診察", "11"),
+        accidentFee("J05", "救急医療管理加算（入院）", 6900, "診察", "90", "maxDays" to 7),
+        accidentFee("J06", "入院室料加算（個室）", 11000, "その他", "90", "isUpperLimit" to true),
+        accidentFee("J07", "入院室料加算（2 人部屋、3 人部屋）", 5500, "その他", "90", "isUpperLimit" to true),
+        accidentFee("J08", "入院室料加算（4 人部屋）", 4400, "その他", "90", "isUpperLimit" to true),
+        accidentFee("J09", "食事（Ⅰ）（労災・自賠責）", 880, "食事", "97", "replacesSectionCode" to "食事（Ⅰ）"),
+        accidentFee("J10", "食事（Ⅱ）（労災・自賠責）", 720, "食事", "97", "replacesSectionCode" to "食事（Ⅱ）"),
+        accidentFee("J11", "特別食加算（労災・自賠責）", 90, "食事", "97", "replacesSectionCode" to "特別食"),
+        accidentFee("J12", "食堂加算（労災・自賠責）", 60, "食事", "97", "replacesSectionCode" to "食堂"),
+        accidentFee("J13", "外来管理加算の特例", 52, "技術", "12", "valueType" to "点数"),
+        accidentFee("J14", "療養の給付請求書取扱料", 2200, null, "80", "appliesTo" to "労災", "usesTechnicalRate" to false),
+        accidentFee("J15", "初回入院時諸費用", 2000, "その他", "90", "appliesTo" to "自賠責", "usesTechnicalRate" to false, "isUpperLimit" to true, "maxTimes" to 1),
+    )
 
     fun register(admin: DemoApi) {
         val files = mapOf(
@@ -75,5 +100,6 @@ internal object DemoMasters {
         val fees = listOf("食事（Ⅰ）" to 730, "食事（Ⅱ）" to 596, "特別食" to 76, "食堂" to 50).map { (kind, amount) -> mapOf("kind" to kind, "amount" to "$amount") } +
             listOf("食事（Ⅰ）", "食事（Ⅱ）").map { mapOf("kind" to it, "incomeCategory" to "一般", "amount" to "400") }
         admin.mutate("updateMealFees", "effectiveFrom" to FROM, "rows" to fees, select = "id")
+        for (item in ACCIDENT_FEES) admin.mutate("registerAccidentFeeItem", "input" to item, select = "id")
     }
 }

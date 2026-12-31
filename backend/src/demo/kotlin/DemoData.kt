@@ -1,6 +1,7 @@
 package com.sunlightjetrans.henrypoc.demo
 
 import com.sunlightjetrans.henrypoc.common.AppClock
+import com.sunlightjetrans.henrypoc.common.FileStorage
 import com.sunlightjetrans.henrypoc.common.JST
 import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
 import java.time.LocalDate
@@ -18,7 +19,7 @@ data class DemoAccount(val institution: String, val occupation: String, val name
  */
 class DemoData(
     private val transport: Transport, private val identityProvider: SimulatedIdentityProvider,
-    private val setupKey: String, private val password: String, private val drainQueue: () -> Unit,
+    private val setupKey: String, private val password: String, private val files: FileStorage, private val drainQueue: () -> Unit,
 ) {
     /** 使えるようにした順の職員。途中で失敗しても、そこまでの分が残る */
     val accounts = mutableListOf<DemoAccount>()
@@ -30,7 +31,7 @@ class DemoData(
         if (hasData()) return false
         val main = Hospital("架空みなと病院", "1319910001", "minato.example")
         DemoMasters.register(main.admin)
-        main.fill(PATIENTS.take(10), RETURNING)
+        main.fill(PATIENTS.take(10), RETURNING, hasAccidents = true)
         val second = Hospital("架空やまのて病院", "1319910002", "yamanote.example")
         second.fill(PATIENTS.drop(10))
         // 二つの医療機関に所属する医師。ログインの後に、医療機関を選ぶ画面が出る
@@ -81,8 +82,8 @@ class DemoData(
 
         private fun register(operation: String, vararg input: Pair<String, Any?>): Long = admin.mutate(operation, "input" to mapOf(*input), select = "id").recordId
 
-        /** [returning] は、前から通っている患者。今日の受付は作らない */
-        fun fill(patients: List<DemoPatient>, returning: DemoPatient? = null) {
+        /** [returning] は、前から通っている患者。今日の受付は作らない。[hasAccidents] なら、交通事故の患者も作る */
+        fun fill(patients: List<DemoPatient>, returning: DemoPatient? = null, hasAccidents: Boolean = false) {
             val doctorIds = listOf(staff("架空 一郎", "カクウ イチロウ", "医師", "doctor1"), staff("架空 桜", "カクウ サクラ", "医師", "doctor2"))
             for ((occupation, name, account) in STAFF) staff(name.first, name.second, occupation, account)
             val doctors = listOf("doctor1", "doctor2").map { signIn("$it@$domain") }
@@ -180,6 +181,14 @@ class DemoData(
                 }
             }
             drainQueue()
+            if (hasAccidents) {
+                var next = patients.size + 1
+                val desk = AccidentDesk(
+                    admin, clerk, doctors[1], today, { name, kana, birthDate, sex -> enroll(next++, DemoPatient(name, kana, birthDate, sex)) },
+                    { patient, isFirst, date -> visit(patient, 1, if (isFirst) 0 else 1, date, "11:00") }, { files.save(id, "application/pdf", it.inputStream()).key }, drainQueue,
+                )
+                DemoAccidents(desk).fill(inpatients[1], fracture, today.minusDays(5))
+            }
         }
 
         /** 支払方法、保険外診療、施設基準、セット、テンプレートなど。名称も金額も架空のもの */

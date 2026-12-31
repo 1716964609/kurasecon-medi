@@ -1,5 +1,6 @@
 package com.sunlightjetrans.henrypoc
 
+import com.sunlightjetrans.henrypoc.common.FileStorage
 import com.sunlightjetrans.henrypoc.demo.DemoData
 import com.sunlightjetrans.henrypoc.demo.Transport
 import com.sunlightjetrans.henrypoc.karte.SimulatedIdentityProvider
@@ -15,7 +16,7 @@ class DemoDataTest : HenryTest() {
     @BeforeTest
     fun setClock() = at("${TODAY}T09:00")
 
-    private fun demo() = DemoData(Transport(TestApp::send), TestApp.koin.get<SimulatedIdentityProvider>(), TestApp.SETUP_KEY, PASSWORD, ::drainQueue)
+    private fun demo() = DemoData(Transport(TestApp::send), TestApp.koin.get<SimulatedIdentityProvider>(), TestApp.SETUP_KEY, PASSWORD, TestApp.koin.get<FileStorage>(), ::drainQueue)
 
     private fun DemoData.user(email: String): User {
         val key = accounts.single { it.email == email }.otpKey
@@ -71,11 +72,12 @@ class DemoDataTest : HenryTest() {
     fun `UC-010 UC-011 UC-012 UC-056 どちらの医療機関にも、院内マスターとセットが一通りある`() {
         val demo = demo()
         demo.load()
-        for (domain in listOf("minato.example", "yamanote.example")) {
+        // 自賠責の計算基準を試すほうの医療機関には、自賠責の文書料が三つある
+        for ((domain, services) in listOf("minato.example" to 5, "yamanote.example" to 2)) {
             val admin = demo.user("admin@$domain")
             fun count(query: String, select: String = "id") = admin.query(query, select = select).size()
             assertEquals(
-                listOf(2, 2, 2, 2, 3, 1),
+                listOf(2, services, 2, 2, 3, 1),
                 listOf(count("paymentMethods"), count("nonInsuredServices"), count("recordTemplates"), count("nursingProblems"), count("patientFileFolders"), count("labTestGroups", "group { id }")),
             )
             assertEquals(3, count("orderSetFolders"))
@@ -135,6 +137,36 @@ class DemoDataTest : HenryTest() {
             assertEquals(0, result["rejected"].size())
             assertEquals(listOf("架空の白血球数" to "H", "架空の炎症反応" to null), result["accepted"].rows.map { it.text("labTestName") to it.text("abnormalFlag") })
         }
+    }
+
+    @Test
+    fun `UC-080 から UC-089 交通事故の画面を試せる七つの事故がある`() {
+        val demo = demo()
+        demo.load()
+        val clerk = demo.user("clerk@minato.example")
+        val rows = clerk.query("trafficAccidentList", select = "accidents { patient { id name } accident { id status } route { route { method illnessReportStatus } } tasks { kind days } }")["accidents"].rows.associateBy { it["patient"].text("name")!! }
+        assertEquals(
+            mapOf<String, String?>("架空 追突" to "一括対応", "架空 確認中" to "確認中", "架空 切替" to "健康保険", "架空 窓口" to "窓口で全額", "架空 通勤" to "労災", "架空 固定" to "一括対応", "架空 患者2" to "一括対応"),
+            rows.mapValues { it.value["route"]["route"].text("method") },
+        )
+        fun tasks(name: String) = rows.getValue(name)["tasks"].rows.associate { it.text("kind") to it.text("days") }
+        fun months(name: String) = clerk.query("accidentMonths", "accidentId" to rows.getValue(name)["accident"].recordId, select = "treatmentMonth scope route { method } missing { kind } statement { id status } collection { remainingAmount paidAmount }").rows.toList()
+        assertEquals(listOf<String?>("診断書がない"), months("架空 追突").single()["missing"].rows.map { it.text("kind") }.toList())
+        assertTrue(tasks("架空 確認中").getValue("支払方法が未定")!!.toInt() > 31)
+        assertTrue("傷病届が未提出" in tasks("架空 切替"))
+        val claimed = months("架空 切替").single { it["statement"].isObject }
+        assertEquals("一部入金", claimed["statement"].text("status"))
+        assertTrue(listOf("remainingAmount", "paidAmount").all { claimed["collection"].text(it)!!.toBigDecimal().signum() > 0 })
+        assertTrue("書類が未交付" in tasks("架空 窓口"))
+        assertEquals("確定", months("架空 窓口").single()["statement"].text("status"))
+        val lines = clerk.query("accidentStatement", "id" to months("架空 窓口").single()["statement"].recordId, select = "lines { name amount }")["lines"].rows.associate { it.text("name") to it.text("amount")?.toBigDecimal()?.toInt() }
+        assertEquals(listOf<Int?>(3850, 1430), listOf("初診料（労災・自賠責）", "再診料（労災・自賠責）").map { lines[it] })
+        assertEquals("症状固定", rows.getValue("架空 固定")["accident"].text("status"))
+        val residual = clerk.query("patientTrafficAccidents", "patientId" to rows.getValue("架空 固定")["patient"].recordId, select = "residualCertificates { certificate { status } }").rows.single()["residualCertificates"]
+        assertEquals(listOf<String?>("下書き"), residual.rows.map { it["certificate"].text("status") }.toList())
+        assertEquals(listOf<String?>("入院"), months("架空 患者2").map { it.text("scope") })
+        assertEquals(3, clerk.query("autoInsurers", select = "id").size())
+        assertEquals(15, clerk.query("accidentFeeItems", select = "id").size())
     }
 
     @Test

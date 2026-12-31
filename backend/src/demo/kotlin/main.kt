@@ -1,6 +1,7 @@
 package com.sunlightjetrans.henrypoc.demo
 
 import com.sunlightjetrans.henrypoc.common.BusinessException
+import com.sunlightjetrans.henrypoc.common.FileStorage
 import com.sunlightjetrans.henrypoc.common.QueueWorker
 import com.sunlightjetrans.henrypoc.common.configureGraphQl
 import com.sunlightjetrans.henrypoc.configureDatabase
@@ -79,7 +80,7 @@ private fun load(): String {
     try {
         runBlocking { app.start() }
         val koin = started!!
-        val demo = DemoData(transport, koin.get<SimulatedIdentityProvider>(), setupKey, password) { koin.get<QueueWorker>().drain() }
+        val demo = DemoData(transport, koin.get<SimulatedIdentityProvider>(), setupKey, password, koin.get<FileStorage>()) { koin.get<QueueWorker>().drain() }
         val identityFile = Path.of(setting("simulator.identityFile"))
         if (demo.hasData()) return "すでにデータがあるので、何もしませんでした"
         // データベースだけを作り直したとき。前の職員の情報が残っていると、招待しても鍵を作れない
