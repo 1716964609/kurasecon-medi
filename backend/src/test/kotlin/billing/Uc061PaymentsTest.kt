@@ -66,6 +66,23 @@ class Uc061PaymentsTest : KuraseconTest() {
     }
 
     @Test
+    fun `BR-488 窓口で全額を領収すると精算機の依頼を取り消し、精算機で支払い済みなら窓口では受け取らない`(): Unit = with(Desk()) {
+        val (_, first) = invoice()
+        fun pending() = clerk.query("pendingMachinePayments", select = "sentAmount").size()
+        act("sendToPaymentMachine", "invoiceId" to first)
+        pay(first, 400)
+        assertEquals(1, pending(), "一部だけなら、まだ精算機で支払える")
+        pay(first, 1000)
+        assertEquals(0, pending())
+        at("2026-06-16T09:00")
+        val (_, second) = invoice("2026-06-16T10:00:00+09:00")
+        act("sendToPaymentMachine", "invoiceId" to second)
+        clerk.mutate("payAtSimulatedMachine", "invoiceId" to second)
+        assertRule("BR-488", clerk.refused("registerPayment", "invoiceId" to second, "input" to input(1400), select = screen))
+        assertEquals("0" to "なし", act("receivePaymentMachineResult", "invoiceId" to second).balance())
+    }
+
+    @Test
     fun `UC-061 A2 画面を閉じても、自動精算機に送って支払いを待っている請求が分かる`(): Unit = with(Desk()) {
         val shown = "patient { id } invoice { invoice { id } balance } sentAmount sentAt paidAmount paidAt"
         fun pending(user: User = clerk) = user.query("pendingMachinePayments", select = shown).rows

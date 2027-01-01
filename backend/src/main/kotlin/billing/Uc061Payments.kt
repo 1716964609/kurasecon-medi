@@ -55,7 +55,13 @@ class Payments(private val machine: PaymentMachine) {
         requireNotSettled(paymentsOf(invoiceId))
         check(input)
         PaymentTable.add(Payment(0, invoice.id, input.paymentMethodId, null, input.amount, input.paidAt ?: AppClock.now(), actor().staffId))
+        withdrawIfSettled(invoice)
         return screenOf(invoice)
+    }
+
+    /** 窓口で全額を受け取ったら、精算機では支払えないようにする */
+    private fun withdrawIfSettled(invoice: Invoice) {
+        if (Invoices.view(listOf(invoice)).single().balance.signum() <= 0) machine.withdraw(invoice.id)
     }
 
     private fun check(input: PaymentInput) {
@@ -90,6 +96,7 @@ class Payments(private val machine: PaymentMachine) {
         if (InvoiceTable.get(payment.invoiceId).costCalendarId != null && input.paymentMethodId != payment.paymentMethodId) reject("入院の領収の支払方法は変えられません。領収を削除してから、登録し直してください", "BR-195")
         check(input)
         PaymentTable.overwrite(payment.copy(amount = input.amount, paymentMethodId = input.paymentMethodId, paidAt = input.paidAt ?: payment.paidAt))
+        withdrawIfSettled(InvoiceTable.get(payment.invoiceId))
     }
 
     /** A6：削除すると元に戻せず、履歴も残らない。取り消した領収を消すと、取消のマイナスの領収も消す */
@@ -167,11 +174,12 @@ class Payments(private val machine: PaymentMachine) {
         }
 
         /** UC-067 A2：残りの全額を領収する。0 円の請求には、0 円の領収を付ける（BR-194） */
-        fun payInFull(calendarId: Long, methodId: Long?, paidAt: OffsetDateTime, staffId: Long) {
+        fun payInFull(machine: PaymentMachine, calendarId: Long, methodId: Long?, paidAt: OffsetDateTime, staffId: Long) {
             val invoice = lockInvoice(Invoices.ofCalendar(calendarId)?.id ?: reject("請求が取り消されています"))
             val view = Invoices.view(listOf(invoice)).single()
             if (view.balance.signum() < 0) reject("過入金があるので、一括では登録できません", "BR-194")
             if (view.balance.signum() == 0 && PaymentTable.exists { PaymentTable.invoiceId eq invoice.id }) reject("すでに全額を領収しています")
+            machine.withdraw(invoice.id)
             PaymentTable.add(Payment(0, invoice.id, methodId.takeIf { view.balance.signum() > 0 }, null, view.balance, paidAt, staffId))
         }
 

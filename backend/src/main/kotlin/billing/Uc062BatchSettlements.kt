@@ -11,18 +11,37 @@ import com.sunlightjetrans.kurasecon.medi.common.serialize
 import com.sunlightjetrans.kurasecon.medi.common.toJstDate
 import com.sunlightjetrans.kurasecon.medi.karte.MedicalInstitutionTable
 import com.sunlightjetrans.kurasecon.medi.karte.PatientTable
+import com.sunlightjetrans.kurasecon.medi.karte.Session
+import com.sunlightjetrans.kurasecon.medi.karte.SessionStatus
 import com.sunlightjetrans.kurasecon.medi.karte.SessionTable
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.less
 
-data class SettlementLine(val sessionId: Long, val visitedOn: LocalDate, val invoice: InvoiceView)
+data class SettlementLine(
+    val sessionId: Long, val visitedOn: LocalDate, val scheduledAt: OffsetDateTime,
+    @GraphQLDescription("初診か再診か。同じ日に 2 回あるとき、領収書で見分ける") val visitKind: SessionAccountingVisitKind,
+    val invoice: InvoiceView,
+)
 
-data class SettlementCandidates(val lines: List<SettlementLine>, @GraphQLDescription("精算する額の合計") val totalAmount: BigDecimal)
+@GraphQLDescription("一括精算に入らない理由（BR-487）")
+enum class SettlementExclusionReason { 未確定, 要再確定, 一部を領収済み, 回収対象外, 精算機で支払い済み }
+
+data class ExcludedSettlementLine(
+    val sessionId: Long, val visitedOn: LocalDate, val scheduledAt: OffsetDateTime,
+    @GraphQLDescription("まだ領収していない額。未確定で、請求がなければ空") val amount: BigDecimal?,
+    val reason: SettlementExclusionReason,
+)
+
+data class SettlementCandidates(
+    val lines: List<SettlementLine>, @GraphQLDescription("精算する額の合計") val totalAmount: BigDecimal,
+    @GraphQLDescription("期間の中で、まだ領収が終わっていないのに、精算に入らないもの。受診日の順") val excluded: List<ExcludedSettlementLine>,
+)
 
 @GraphQLDescription("まとめた領収書")
 data class SettlementReceipt(
@@ -32,35 +51,63 @@ data class SettlementReceipt(
 )
 
 object BatchSettlements {
-    /** BR-171：期間内の、確定していて、まだ少しも領収していない会計 */
-    fun candidates(patientId: Long, from: LocalDate, to: LocalDate): List<SettlementLine> {
+    /** BR-171：期間内の、確定していて、まだ少しも領収していない会計と、入らないもの（BR-487） */
+    fun candidates(machine: PaymentMachine, patientId: Long, from: LocalDate, to: LocalDate): SettlementCandidates {
         if (to < from || to >= from.plusYears(1)) reject("期間は 1 年までにしてください")
         val sessions = SessionTable.list { (SessionTable.patientId eq patientId) and (SessionTable.scheduledAt greaterEq from.atJst()) and (SessionTable.scheduledAt less to.plusDays(1).atJst()) }
-        val accountings = SessionAccountingTable.list { SessionAccountingTable.sessionId inList sessions.map { it.id } }
-        val invoices = InvoiceTable.list { (InvoiceTable.sessionAccountingId inList accountings.map { it.id }) and (InvoiceTable.status eq InvoiceStatus.確定済) }
-        return linesOf(invoices).filter { it.invoice.paidAmount.signum() == 0 && it.invoice.balance.signum() > 0 }
+        val accountings = SessionAccountingTable.list { SessionAccountingTable.sessionId inList sessions.map { it.id } }.associateBy { it.sessionId }
+        val invoices = InvoiceLists.invoicesOf(accountings.values.map { it.id })
+        val paidAtMachine = machine.pending().filter { it.paid != null }.map { it.request.invoiceId }.toSet()
+        val lines = mutableListOf<SettlementLine>()
+        val excluded = mutableListOf<ExcludedSettlementLine>()
+        for (session in sessions.sortedWith(compareBy({ it.scheduledAt }, { it.id }))) {
+            val accounting = accountings[session.id]
+            // 診察が終わっていない受診は、会計があるもの（診察に戻したもの）だけを見る
+            if (accounting == null && session.status != SessionStatus.会計待 && session.status != SessionStatus.会計済) continue
+            val invoice = accounting?.let { invoices[it.id] }
+            val reason = reasonOf(accounting, invoice, paidAtMachine)
+            if (invoice != null && invoice.balance.signum() <= 0) continue
+            if (reason != null) {
+                excluded += ExcludedSettlementLine(session.id, session.scheduledAt.toJstDate(), session.scheduledAt, invoice?.balance, reason)
+            } else {
+                lines += lineOf(session, accounting!!, invoice!!)
+            }
+        }
+        return SettlementCandidates(lines, totalOf(lines), excluded)
     }
+
+    /** 一括精算に入らない理由。入るなら null */
+    private fun reasonOf(accounting: SessionAccounting?, invoice: InvoiceView?, paidAtMachine: Set<Long>): SettlementExclusionReason? = when {
+        accounting == null || invoice == null -> SettlementExclusionReason.未確定
+        invoice.invoice.excludedFromCollection -> SettlementExclusionReason.回収対象外
+        invoice.invoice.id in paidAtMachine -> SettlementExclusionReason.精算機で支払い済み
+        invoice.invoice.status != InvoiceStatus.確定済 -> SettlementExclusionReason.要再確定
+        invoice.paidAmount.signum() != 0 -> SettlementExclusionReason.一部を領収済み
+        else -> null
+    }
+
+    private fun lineOf(session: Session, accounting: SessionAccounting, invoice: InvoiceView) = SettlementLine(session.id, session.scheduledAt.toJstDate(), session.scheduledAt, accounting.visitKind, invoice)
 
     private fun linesOf(invoices: List<Invoice>): List<SettlementLine> {
         val accountings = SessionAccountingTable.listByIds(invoices.mapNotNull { it.sessionAccountingId })
         val sessions = SessionTable.listByIds(accountings.values.map { it.sessionId })
         return Invoices.view(invoices).map { view ->
-            val session = sessions.getValue(accountings.getValue(view.invoice.sessionAccountingId!!).sessionId)
-            SettlementLine(session.id, session.scheduledAt.toJstDate(), view)
-        }.sortedWith(compareBy({ it.visitedOn }, { it.sessionId }))
+            val accounting = accountings.getValue(view.invoice.sessionAccountingId!!)
+            lineOf(sessions.getValue(accounting.sessionId), accounting, view)
+        }.sortedWith(compareBy({ it.scheduledAt }, { it.sessionId }))
     }
 
-    fun totalOf(lines: List<SettlementLine>) = lines.fold(BigDecimal.ZERO) { sum, it -> sum + it.invoice.balance }
+    private fun totalOf(lines: List<SettlementLine>) = lines.fold(BigDecimal.ZERO) { sum, it -> sum + it.invoice.balance }
 
-    fun settle(patientId: Long, from: LocalDate, to: LocalDate, paymentMethodId: Long, confirmedTotal: BigDecimal): SettlementReceipt {
+    fun settle(machine: PaymentMachine, patientId: Long, from: LocalDate, to: LocalDate, paymentMethodId: Long, confirmedTotal: BigDecimal): SettlementReceipt {
         PatientTable.get(patientId)
         serialize("settlement:$patientId")
         paymentMethodMaster.requireUsable(paymentMethodId, AppClock.today())
-        candidates(patientId, from, to).map { it.invoice.invoice.id }.sorted().forEach { InvoiceTable.lock(it) }
-        val lines = candidates(patientId, from, to)
+        candidates(machine, patientId, from, to).lines.map { it.invoice.invoice.id }.sorted().forEach { InvoiceTable.lock(it) }
+        val (lines, total) = candidates(machine, patientId, from, to)
         if (lines.isEmpty()) reject("期間内に、全額が未収の会計がありません", "BR-171")
-        val total = totalOf(lines)
         if (total.compareTo(confirmedTotal) != 0) reject("会計の内容が変わりました。一覧を確かめてから、もう一度登録してください")
+        lines.forEach { machine.withdraw(it.invoice.invoice.id) }
         val now = AppClock.now()
         val settlement = BatchSettlementTable.add(BatchSettlement(0, patientId, from, to, total, now, null))
         PaymentTable.addAll(lines.map { Payment(0, it.invoice.invoice.id, paymentMethodId, settlement.id, it.invoice.balance, now, actor().staffId) })
@@ -101,11 +148,11 @@ object BatchSettlements {
     }
 }
 
-class BatchSettlementQuery : Query {
-    @GraphQLDescription("UC-062 手順 1・2：期間内の、全額が未収の会計（BR-171）")
+class BatchSettlementQuery(private val machine: PaymentMachine) : Query {
+    @GraphQLDescription("UC-062 手順 1・2：期間内の、全額が未収の会計（BR-171）と、精算に入らないもの（BR-487）")
     fun settlementCandidates(patientId: Long, from: LocalDate, to: LocalDate): SettlementCandidates {
         PatientTable.get(patientId)
-        return BatchSettlements.candidates(patientId, from, to).let { SettlementCandidates(it, BatchSettlements.totalOf(it)) }
+        return BatchSettlements.candidates(machine, patientId, from, to)
     }
 
     @GraphQLDescription("UC-062：患者の一括精算。新しい順。取り消したものも含む")
@@ -118,10 +165,10 @@ class BatchSettlementQuery : Query {
     fun settlementReceipt(id: Long): SettlementReceipt = BatchSettlements.receipt(BatchSettlementTable.get(id))
 }
 
-class BatchSettlementMutation : Mutation {
+class BatchSettlementMutation(private val machine: PaymentMachine) : Mutation {
     @GraphQLDescription("UC-062 手順 3・4：期間内の全額未収の会計を、まとめて領収する。画面で確かめた合計を渡す")
     fun settleInvoices(patientId: Long, from: LocalDate, to: LocalDate, paymentMethodId: Long, confirmedTotal: BigDecimal): SettlementReceipt =
-        BatchSettlements.settle(patientId, from, to, paymentMethodId, confirmedTotal)
+        BatchSettlements.settle(machine, patientId, from, to, paymentMethodId, confirmedTotal)
 
     @GraphQLDescription("UC-062 A1：一括精算を取り消し、すべて未収に戻す")
     fun cancelBatchSettlement(id: Long): BatchSettlement = BatchSettlements.cancel(id)

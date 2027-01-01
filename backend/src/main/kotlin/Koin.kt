@@ -111,7 +111,7 @@ private fun outsideModule(config: ApplicationConfig) = module {
                 Topic.患者の負担の変更 to listOf(reviewPatientInvoices),
                 Topic.患者の保険の変更 to listOf(suspendHeldReceipts),
                 Topic.事故の支払方法の変更 to listOf(followPaymentRoute),
-                Topic.入院一括処理 to listOf(processInvoiceBatchItem),
+                Topic.入院一括処理 to listOf(processInvoiceBatchItem(get())),
                 Topic.請求ファイル作成 to listOf(JobHandler { id -> get<ClaimFiles>().make(id) }),
             ),
         )

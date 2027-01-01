@@ -41,7 +41,7 @@ object InvoiceBatches {
     }
 
     /** 1 件を、別のトランザクションで処理する。失敗しても、原因を残して次に進む（A2） */
-    fun process(itemId: Long) {
+    fun process(itemId: Long, machine: PaymentMachine) {
         val batch = InvoiceBatchTable.lock(InvoiceBatchItemTable.get(itemId).invoiceBatchId)
         val item = InvoiceBatchItemTable.lock(itemId)
         // 中断した後の分は、未処理のまま残す（A3）
@@ -50,7 +50,7 @@ object InvoiceBatches {
             institutionTransaction(institutionId()) {
                 when (batch.kind) {
                     InvoiceBatchKind.請求 -> InpatientInvoices.create(item.costCalendarId)
-                    InvoiceBatchKind.領収 -> Payments.payInFull(item.costCalendarId, batch.paymentMethodId, batch.paidAt!!, batch.requestedBy)
+                    InvoiceBatchKind.領収 -> Payments.payInFull(machine, item.costCalendarId, batch.paymentMethodId, batch.paidAt!!, batch.requestedBy)
                     InvoiceBatchKind.印刷 -> error("この種類の一括処理は、ここでは行わない")
                 }
             }
@@ -79,7 +79,7 @@ object InvoiceBatches {
     }
 }
 
-val processInvoiceBatchItem = JobHandler { itemId -> InvoiceBatches.process(itemId) }
+fun processInvoiceBatchItem(machine: PaymentMachine) = JobHandler { itemId -> InvoiceBatches.process(itemId, machine) }
 
 class InvoiceBatchQuery : Query {
     @GraphQLDescription("UC-066 A2：一括処理の進み具合と、失敗した原因")

@@ -36,7 +36,7 @@ class Uc062BatchSettlementsTest : KuraseconTest() {
         fun payment(session: Long) = payments(session)["payments"].rows.first()["payment"].recordId
         fun pay(session: Long, amount: Int) = clerk.mutate("registerPayment", "invoiceId" to invoice(session), "input" to mapOf("amount" to "$amount", "paymentMethodId" to cash), select = "pastUnpaid")
         val period = arrayOf<Pair<String, Any?>>("patientId" to patient, "from" to "2026-06-01", "to" to "2026-06-30")
-        fun candidates() = clerk.query("settlementCandidates", *period, select = "totalAmount lines { sessionId visitedOn invoice { balance } }")
+        fun candidates() = clerk.query("settlementCandidates", *period, select = "totalAmount lines { sessionId visitedOn invoice { balance } } excluded { sessionId amount reason }")
         fun settle(total: Int) = clerk.mutate("settleInvoices", *period, "paymentMethodId" to cash, "confirmedTotal" to "$total", select = receipt)
         fun refuse(total: Int) = clerk.refused("settleInvoices", *period, "paymentMethodId" to cash, "confirmedTotal" to "$total", select = receipt)
     }
@@ -62,6 +62,59 @@ class Uc062BatchSettlementsTest : KuraseconTest() {
         assertEquals(0, outside["lines"].size())
         settle(300)
         assertEquals("200" to "0", balance(sessions[0]) to balance(sessions[1]))
+    }
+
+    private fun JsonNode.excluded() = this["excluded"].rows.map { Triple(it["sessionId"].asLong(), it.yen("amount"), it.text("reason")) }
+
+    @Test
+    fun `BR-487 直して確定し直していない会計は精算に入らず、理由と額を受診日の順に示す`(): Unit = with(Visits(15, 17, 19)) {
+        scene.act("addCalculationUnit", "sessionAccountingId" to accounting(sessions[1]), "input" to mapOf("items" to listOf(mapOf("procedureCode" to "6"))))
+        pay(sessions[2], 100)
+        val open = scene.visit(patient, "2026-06-19T14:00:00+09:00", "架空の二度目").also { scene.finish(it) }
+        scene.visit(patient, "2026-06-19T15:00:00+09:00", "架空の診察中")
+        val found = candidates()
+        assertEquals(listOf(sessions[0]) to "300", found["lines"].rows.map { it["sessionId"].asLong() } to found.yen("totalAmount"))
+        assertEquals(listOf<Triple<Long, String?, String?>>(Triple(sessions[1], "300", "要再確定"), Triple(sessions[2], "200", "一部を領収済み"), Triple(open, null, "未確定")), found.excluded())
+        settle(300)
+        assertEquals(0, candidates()["lines"].size())
+        assertEquals(3, candidates()["excluded"].size(), "領収した会計は、入らないものにも出さない")
+    }
+
+    @Test
+    fun `BR-171 BR-487 回収対象外の請求は、精算に入れない`(): Unit = with(Visits(15, 17)) {
+        clerk.mutate("setInvoiceExcludedFromCollection", "invoiceId" to invoice(sessions[0]), "isExcluded" to true, select = "pastUnpaid")
+        val found = candidates()
+        assertEquals(listOf(sessions[1]), found["lines"].rows.map { it["sessionId"].asLong() })
+        assertEquals(listOf<Triple<Long, String?, String?>>(Triple(sessions[0], "300", "回収対象外")), found.excluded())
+    }
+
+    @Test
+    fun `BR-488 精算機に送って支払いを待っている請求は精算に入れ、精算機の依頼を取り消す`(): Unit = with(Visits(15, 17)) {
+        val sent = invoice(sessions[0])
+        clerk.mutate("sendToPaymentMachine", "invoiceId" to sent, select = "pastUnpaid")
+        settle(600)
+        assertEquals(0, clerk.query("pendingMachinePayments", select = "sentAmount").size())
+        assertContains(clerk.refused("payAtSimulatedMachine", "invoiceId" to sent).reasons.single(), "届いていません")
+        assertContains(clerk.refused("receivePaymentMachineResult", "invoiceId" to sent, select = "pastUnpaid").reasons.single(), "送っていません")
+    }
+
+    @Test
+    fun `BR-487 精算機で支払い済みの請求は、結果を受け取るまで精算に入れない`(): Unit = with(Visits(15, 17)) {
+        val sent = invoice(sessions[0])
+        clerk.mutate("sendToPaymentMachine", "invoiceId" to sent, select = "pastUnpaid")
+        clerk.mutate("payAtSimulatedMachine", "invoiceId" to sent)
+        assertEquals(listOf<Triple<Long, String?, String?>>(Triple(sessions[0], "300", "精算機で支払い済み")), candidates().excluded())
+        settle(300)
+        clerk.mutate("receivePaymentMachineResult", "invoiceId" to sent, select = "pastUnpaid")
+        assertEquals(listOf<String?>("0", "0"), sessions.map { balance(it) })
+    }
+
+    @Test
+    fun `UC-062 手順 5 同じ日の 2 回の受診を、時刻と、初診か再診かで見分けられる`(): Unit = with(Visits(15)) {
+        val second = scene.visit(patient, "2026-06-15T15:00:00+09:00", "架空の二度目").also { scene.finish(it) }
+        clerk.mutate("confirmSessionAccounting", "sessionAccountingId" to accounting(second), select = "difference")
+        val done = clerk.mutate("settleInvoices", *period, "paymentMethodId" to cash, "confirmedTotal" to "450", select = "lines { scheduledAt visitKind }")
+        assertEquals(listOf<Pair<String?, String?>>("2026-06-15T10:00+09:00" to "初診", "2026-06-15T15:00+09:00" to "再診"), done["lines"].rows.map { it.text("scheduledAt") to it.text("visitKind") })
     }
 
     @Test

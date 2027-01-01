@@ -1935,6 +1935,15 @@ type ExampleDifference {
   source: String!
 }
 
+type ExcludedSettlementLine {
+  "まだ領収していない額。未確定で、請求がなければ空"
+  amount: Decimal
+  reason: SettlementExclusionReason!
+  scheduledAt: DateTime!
+  sessionId: Long!
+  visitedOn: Date!
+}
+
 type ExpandedOrderSet {
   items: [ExpandedSetItem!]!
   orderSet: OrderSet!
@@ -6609,7 +6618,7 @@ type Query {
   sessionPayments(sessionId: Long!): PaymentScreen
   "UC-016：受付一覧。医師を渡すと、その医師の患者だけを返す"
   sessions(doctorId: Long, on: Date, patientId: Long, status: SessionStatus): [SessionView!]!
-  "UC-062 手順 1・2：期間内の、全額が未収の会計（BR-171）"
+  "UC-062 手順 1・2：期間内の、全額が未収の会計（BR-171）と、精算に入らないもの（BR-487）"
   settlementCandidates(from: Date!, patientId: Long!, to: Date!): SettlementCandidates!
   "UC-062 手順 5・6：まとめた領収書の内容"
   settlementReceipt(id: Long!): SettlementReceipt!
@@ -7614,6 +7623,8 @@ type SessionView {
 }
 
 type SettlementCandidates {
+  "期間の中で、まだ領収が終わっていないのに、精算に入らないもの。受診日の順"
+  excluded: [ExcludedSettlementLine!]!
   lines: [SettlementLine!]!
   "精算する額の合計"
   totalAmount: Decimal!
@@ -7621,7 +7632,10 @@ type SettlementCandidates {
 
 type SettlementLine {
   invoice: InvoiceView!
+  scheduledAt: DateTime!
   sessionId: Long!
+  "初診か再診か。同じ日に 2 回あるとき、領収書で見分ける"
+  visitKind: SessionAccountingVisitKind!
   visitedOn: Date!
 }
 
@@ -9054,6 +9068,9 @@ scalar SessionAccountingVisitKind
 
 "次のどれか：受付、診察中、会計待、会計済"
 scalar SessionStatus
+
+"次のどれか：未確定、要再確定、一部を領収済み、回収対象外、精算機で支払い済み"
+scalar SettlementExclusionReason
 
 "次のどれか：職員の招待、定期処方締切の設定、マスター編集"
 scalar StaffPermissionPermission
