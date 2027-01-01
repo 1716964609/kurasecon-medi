@@ -10,6 +10,7 @@ internal object DemoMasters {
 
     const val CARDIOGRAM = "61"
     const val TREATMENT = "41"
+    const val EXERCISE_THERAPY = "80"
 
     /** DPC を試す病名。ICD10 のコードも分類も架空 */
     const val DPC_DISEASE = "206"
@@ -36,7 +37,7 @@ internal object DemoMasters {
     private val PROCEDURES = listOf(
         procedure("11", "初診料", 300, "110", "A000"), procedure("12", "再診料", 80, "120", "A001"), procedure("41", "創傷処置", 50, "400"), procedure("50", "輸血料", 400, "500"), procedure("51", "輸血料（追加）", 300, "500"),
         procedure("60", "血液検査", 20, "600"), procedure("61", "心電図検査", 130, "600"), procedure("70", "写真診断", 90, "700"), procedure("71", "単純撮影", 70, "700"), procedure("72", "CT 撮影", 900, "700"), procedure("73", "CT の診断", 400, "700"),
-        procedure(PRESCRIPTION_FEE, "処方箋料", 70, "800"), procedure("80", "運動器リハビリテーション料", 180, "800", "H002"), procedure("81", "早期リハビリテーション加算", 30, "800"),
+        procedure(PRESCRIPTION_FEE, "処方箋料", 70, "800"), procedure(EXERCISE_THERAPY, "運動器リハビリテーション料", 180, "800", "H002"), procedure("81", "早期リハビリテーション加算", 30, "800"),
         procedure(STRONG_TREATMENT, "強い処置", 1200, "400", "J999") + ("isDpcBundled" to false), procedure(SURGERY, "骨をつなぐ手術", 9000, "500", "K999"),
         procedure(TUMOR_CARE, "腫瘍の管理料", 250, "130"), procedure(LIFESTYLE_CARE, "生活習慣病の管理料", 350, "130"),
         procedure(TUMOR_MARKER, "腫瘍マーカー検査", 110, "600"), procedure(MONTHLY_TEST, "月 1 回までの検査", 75, "600"), procedure(ANEMIA_TEST, "貧血の検査", 40, "600"),
@@ -54,9 +55,23 @@ internal object DemoMasters {
         Medicine("104", "架空の保湿軟膏", "g", "8.20", "外用"), Medicine("105", "架空の補液", "mL", "0.50", "注射"), Medicine("106", "架空の赤血球製剤", "袋", "9000.00", "注射"),
     )
 
+    /** 見せるための患者（DemoShowcase）だけで使う薬 */
+    val SHOWCASE_MEDICINES = listOf(
+        Medicine("121", "架空の抗菌薬（点滴）", "瓶", "450.00", "注射"), Medicine("122", "架空の抗菌薬錠", "錠", "38.50", "内用"), Medicine("123", "架空の血糖降下錠", "錠", "10.40", "内用"),
+        Medicine("124", "架空の脂質を下げる錠", "錠", "14.20", "内用"), Medicine("125", "架空の吸入薬", "本", "1850.00", "外用"), Medicine("126", "架空の気道を広げる貼り薬", "枚", "27.60", "外用"),
+        Medicine("127", "架空の抗ウイルス錠", "錠", "96.30", "内用"), Medicine("128", "架空の神経の痛みの錠", "錠", "31.70", "内用"), Medicine("129", "架空の骨を強くする錠", "錠", "19.80", "内用"),
+        Medicine("130", "架空の血栓を防ぐ錠", "錠", "10.10", "内用"), Medicine("131", "架空のかゆみ止め軟膏", "g", "12.90", "外用"),
+    )
+
     data class Medicine(val code: String, val name: String, val unit: String, val price: String, val form: String)
 
     private val DISEASES = listOf(HYPERTENSION to "架空の高血圧症", "202" to "架空の肺炎", "203" to "架空の大腿骨骨折", "204" to "架空のかぜ", "205" to "架空の打撲と捻挫", DPC_DISEASE to "架空の股関節の病気", TUMOR to "架空の悪性腫瘍", "208" to "架空の貧血")
+
+    /** 見せるための患者の病名。名前は本物で、コードは見本のもの。ICD10 は決めていない */
+    private val SHOWCASE_DISEASES = listOf("肺炎", "2型糖尿病", "高血圧症", "大腿骨頸部骨折", "骨粗鬆症", "脂質異常症", "感染性粉瘤", "気管支喘息", "アトピー性皮膚炎", "帯状疱疹").mapIndexed { i, name -> "${211 + i}" to name }
+
+    fun diseaseCode(name: String): String = SHOWCASE_DISEASES.single { it.second == name }.first
+
     private const val DPC_ICD10 = "X999"
     private const val DPC_MAJOR = "999999"
 
@@ -133,8 +148,8 @@ internal object DemoMasters {
     fun register(admin: DemoApi) {
         val files = mapOf(
             "name" to "架空の点数表", "effectiveFrom" to FROM, "procedures" to PROCEDURES,
-            "medicines" to MEDICINES.map { mapOf("code" to it.code, "name" to it.name, "unit" to it.unit, "price" to it.price, "dosageForm" to it.form) },
-            "diseases" to DISEASES.map { (code, name) -> mapOf("code" to code, "name" to name, "isSpecificDisease" to false, "icd10Code" to DPC_ICD10.takeIf { code == DPC_DISEASE }) },
+            "medicines" to (MEDICINES + SHOWCASE_MEDICINES).map { mapOf("code" to it.code, "name" to it.name, "unit" to it.unit, "price" to it.price, "dosageForm" to it.form) },
+            "diseases" to (DISEASES + SHOWCASE_DISEASES).map { (code, name) -> mapOf("code" to code, "name" to name, "isSpecificDisease" to false, "icd10Code" to DPC_ICD10.takeIf { code == DPC_DISEASE }) },
             "comments" to COMMENTS.map { (code, text) -> mapOf("code" to code, "text" to text, "needsValue" to (code == "903")) },
         )
         val revision = admin.mutate("importNationalMasters", "files" to files, select = "id").recordId

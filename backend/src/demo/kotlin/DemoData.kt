@@ -15,11 +15,11 @@ data class DemoAccount(val institution: String, val occupation: String, val name
 
 /**
  * 画面を試すための架空のデータを、ユースケースの操作を通して登録する。人も病院も、すべて架空である。
- * 日付は、入れた日を基準にする。
+ * 日付は、入れた日を基準にする。[includesShowcase] が false なら、見せるための 6 人（DemoShowcase）を入れない。
  */
 class DemoData(
     private val transport: Transport, private val identityProvider: SimulatedIdentityProvider,
-    private val setupKey: String, private val password: String, private val files: FileStorage, private val drainQueue: () -> Unit,
+    private val setupKey: String, private val password: String, private val files: FileStorage, private val includesShowcase: Boolean = true, private val drainQueue: () -> Unit,
 ) {
     /** 使えるようにした順の職員。途中で失敗しても、そこまでの分が残る */
     val accounts = mutableListOf<DemoAccount>()
@@ -39,6 +39,8 @@ class DemoData(
         drainQueue()
         // 見本の予約や入院の予定が、次の版の期間に入らないように、3 か月より先の月の初めにする
         DemoMasters.registerNext(main.admin, today.plusMonths(4).withDayOfMonth(1))
+        // ほかの見本の番号と予約を変えないように、最後に足す
+        if (includesShowcase) main.showcase()
         return true
     }
 
@@ -236,6 +238,8 @@ class DemoData(
             // 見本は毎朝 5 時に作り直すので、夜中の 0 時から 5 時までは、ここで作る翌日の受付が「今日の受付」になる
             for ((i, patient) in outpatients.withIndex()) visit(patient, i % 2, 1, today.plusDays(1), VISIT_TIMES[i])
         }
+
+        fun showcase() = DemoShowcase(today, ShowcaseDesk(DemoShowcase.ACCOUNTS.associateWith { signIn("$it@$domain") }, { name, type -> files.save(id, type, DemoShowcase.image(name)).key }, drainQueue)).fill()
 
         /** 支払方法、保険外診療、施設基準、セット、テンプレートなど。名称も金額も架空のもの */
         private fun hospitalMasters(doctor: DemoApi, masters: Masters, ward: Long) {

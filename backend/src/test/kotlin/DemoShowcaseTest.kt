@@ -1,0 +1,92 @@
+package com.sunlightjetrans.kurasecon.medi
+
+import com.sunlightjetrans.kurasecon.medi.common.LocalFileStorage
+import com.sunlightjetrans.kurasecon.medi.demo.DemoData
+import com.sunlightjetrans.kurasecon.medi.demo.Transport
+import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
+import io.ktor.server.config.ApplicationConfig
+import java.nio.file.Path
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import tools.jackson.databind.JsonNode
+import tools.jackson.module.kotlin.jacksonObjectMapper
+
+/** 見せるための 6 人（DemoShowcase）が、筋書き（showcase.json）のとおりに入ること */
+class DemoShowcaseTest : KuraseconTest() {
+    private val scenario = jacksonObjectMapper().readTree(DemoData::class.java.getResourceAsStream("/showcase/showcase.json"))
+
+    /** 見本は毎朝 5 時に作り直す。いちばん古い受診（205 日前）が、見本の点数表の開始日より後になる日にする */
+    @BeforeTest
+    fun setClock() = at("2027-01-04T05:00")
+
+    /** テストの設定の上限は、見本の PDF より小さい。アプリと同じ場所に、上限を上げて置く */
+    private val storage = LocalFileStorage(Path.of(ApplicationConfig("application-test.yaml").property("simulator.fileDirectory").getString()), maxBytes = 1_000_000)
+
+    private fun demo() = DemoData(Transport(TestApp::send), TestApp.koin.get<SimulatedIdentityProvider>(), TestApp.SETUP_KEY, PASSWORD, storage, drainQueue = ::drainQueue)
+
+    private fun DemoData.user(email: String): User {
+        val key = accounts.single { it.email == email }.otpKey
+        val login = guest.mutate("login", "email" to email, "password" to PASSWORD, "otp" to SimulatedIdentityProvider.currentOtp(key), select = "medicalInstitutions { id }")
+        return User(0, email, login["medicalInstitutions"][0].recordId, PASSWORD, key)
+    }
+
+    private fun JsonNode.list(name: String): List<JsonNode> = this[name]?.toList().orEmpty()
+    private fun JsonNode.labs(): List<JsonNode> = list("labs") + list("visits").mapNotNull { it["labs"] }
+
+    @Test
+    fun `UC-009 見せるための 6 人の、受診、入院、記録、検査、測定、ファイルが、筋書きのとおりに入る`() {
+        val demo = demo()
+        demo.load()
+        val doctor = demo.user("doctor1@minato.example")
+        val patients = doctor.query("patients", "limit" to 50, select = "patient { id patientNumber name }").rows.map { it["patient"] }
+        val others = patients.filter { patient -> scenario["patients"].none { it["name"].asString().replace(' ', '　') == patient.text("name") } }
+        assertEquals((1..18).map { "%05d".format(it) }, others.map { it.text("patientNumber")!! }.sorted(), "ほかの見本の患者番号は変わらない")
+
+        val shown = scenario["patients"].toList().mapIndexed { i, expected ->
+            val patient = patients.single { it.text("name") == expected["name"].asString().replace(' ', '　') }
+            assertEquals("%05d".format(19 + i), patient.text("patientNumber"))
+            assertTrue(others.all { it.recordId < patient.recordId })
+            val id = patient.recordId
+            val name = expected["name"].asString()
+            val visits = doctor.query("patientSessions", "patientId" to id, "limit" to 50, select = "sessions { session { id } hasRecord }")["sessions"].rows
+            assertEquals(expected.list("visits").size, visits.size, name)
+            assertTrue(visits.all { it["hasRecord"].asBoolean() }, name)
+            val stays = doctor.query("inpatients", select = "hospitalization { id } patient { id }").rows.filter { it["patient"].recordId == id }.map { it["hospitalization"].recordId }
+            assertEquals(if (expected.has("stay")) 1 else 0, stays.size, name)
+            val files = doctor.query("patientFiles", "patientId" to id, select = "id title").rows
+            assertEquals(expected.list("files").map { it["title"].asString() }.sorted(), files.map { it.text("title")!! }.sorted(), name)
+            val contents = visits.map { doctor.query("outpatientRecord", "sessionId" to it["session"].recordId, select = "record { content }")["record"].text("content")!! } +
+                stays.flatMap { stay -> doctor.query("inpatientRecords", "hospitalizationId" to stay, select = "record { content }").rows.map { it["record"].text("content")!! } }
+            assertEquals(expected.list("visits").size + expected.list("records").size, contents.size, name)
+            val references = contents.flatMap { Regex("patient-file:([0-9]+)").findAll(it).map { match -> match.groupValues[1].toLong() } }
+            assertEquals((expected.list("visits") + expected.list("records")).sumOf { it.list("images").size }, references.size, name)
+            assertTrue(files.map { it.recordId }.containsAll(references), "$name の記録の図は、本人のファイルを指す")
+            val results = doctor.query("labTestResults", "patientId" to id, "from" to "2026-06-01", "to" to "2027-01-04", select = "rows { cells { result { value } } }").rows.flatMap { it["rows"].rows }.flatMap { it["cells"].rows }.filter { it["result"].isObject }
+            assertEquals(expected.labs().sumOf { it["values"].size() }, results.size, name)
+            val measured = doctor.query("measurements", "patientId" to id, "from" to "2026-06-01", "to" to "2027-01-04", select = "record { id }").size()
+            val atVisits = expected.list("visits").sumOf { visit -> listOf("vitals", "breath", "body", "pain").count { visit.has(it) } + (visit["after"]?.let { after -> listOf("vitals", "breath").count { after.has(it) } } ?: 0) }
+            assertEquals(expected.list("measures").sumOf { it["rows"].size() } + atVisits, measured, name)
+            assertEquals(expected.list("plans").size, doctor.query("nursingPlans", "patientId" to id, select = "plan { id }").size(), name)
+            name to id
+        }.toMap()
+
+        val clerk = demo.user("clerk@minato.example")
+        val paid = clerk.query("patientInvoices", "patientId" to shown.getValue("架空 達也"), "onlyUnsettled" to false, select = "invoice { amount balance }").rows
+        assertEquals(7, paid.size)
+        assertTrue(paid.all { it["invoice"].text("amount")!!.toBigDecimal().signum() > 0 && it["invoice"].text("balance")!!.toBigDecimal().signum() == 0 })
+    }
+
+    @Test
+    fun `UC-009 見本の薬と検査の名前が、筋書きと同じ`() {
+        val demo = demo()
+        demo.load()
+        val admin = demo.user("admin@minato.example")
+        for (medicine in scenario["medicines"]) {
+            val found = admin.query("searchMedicines", "keyword" to medicine[0].asString(), select = "facilityMedicine { name unit dosageForms }").rows.map { it["facilityMedicine"] }.single { it.text("name") == medicine[0].asString() }
+            assertEquals(medicine[1].asString(), found.text("unit"))
+        }
+        assertEquals(scenario["tests"].size() + 2, admin.query("labTests", select = "id").size())
+    }
+}

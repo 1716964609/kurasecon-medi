@@ -18,7 +18,7 @@ class DemoDataTest : KuraseconTest() {
     @BeforeTest
     fun setClock() = at("${TODAY}T09:00")
 
-    private fun demo() = DemoData(Transport(TestApp::send), TestApp.koin.get<SimulatedIdentityProvider>(), TestApp.SETUP_KEY, PASSWORD, TestApp.koin.get<FileStorage>(), ::drainQueue)
+    private fun demo() = DemoData(Transport(TestApp::send), TestApp.koin.get<SimulatedIdentityProvider>(), TestApp.SETUP_KEY, PASSWORD, TestApp.koin.get<FileStorage>(), includesShowcase = false, ::drainQueue)
 
     private fun DemoData.user(email: String): User {
         val key = accounts.single { it.email == email }.otpKey
