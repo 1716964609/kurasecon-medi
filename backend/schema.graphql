@@ -4128,6 +4128,8 @@ type Mutation {
   issueSimulatedNotice(changes: [SimulatedReviewInput!], claimFileId: Long!, kind: ReviewNoticeKind!, paidAmount: Decimal): ReviewNoticeOffer!
   "UC-035：保存した処方の対象薬について、「○」か「―」を選ぶ"
   judgeOtcSimilar(input: OtcJudgementInput!, orderRpItemId: Long!): OrderView!
+  "UC-027 BR-493：診療録の画面が開いている間、30 秒ごとに呼び、自分の編集ロックを延ばす。自分のロックがもうなければ、何も変えずに false を返す"
+  keepOutpatientRecordOpen(sessionId: Long!): Boolean!
   "UC-017 A4：取得した結果を、患者に関連付ける"
   linkQualificationCheck(checkId: Long!, patientId: Long!): QualificationResult!
   "UC-065 手順 7・8：点検が終わったカレンダーをロックする。ロックしている間は、取り込みも編集もできない（FR-113）"

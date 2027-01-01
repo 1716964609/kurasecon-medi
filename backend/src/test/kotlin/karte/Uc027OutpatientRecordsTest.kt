@@ -62,6 +62,59 @@ class Uc027OutpatientRecordsTest : KuraseconTest() {
         assertEquals(true, other.open(session)["isEditable"].asBoolean())
     }
 
+    private fun User.keep(session: Long) = mutate("keepOutpatientRecordOpen", "sessionId" to session).asBoolean()
+
+    @Test
+    fun `UC-027 BR-493 最後の知らせから 2 分たつと、ほかの人が開ける。その後は、前の人の保存を断る`() {
+        val clinic = clinic()
+        val (doctor, nurse) = clinic.doctor() to clinic.staff(occupation = "看護師")
+        val session = clinic.session(clinic.patient(), doctor)
+        at("2026-06-16T10:00")
+        doctor.open(session)
+        at("2026-06-16T10:01")
+        assertEquals(false, nurse.open(session)["isEditable"].asBoolean())
+        assertEquals(false, nurse.keep(session), "ほかの人のロックは延ばせない")
+        at("2026-06-16T10:02")
+        assertEquals(true, nurse.open(session)["isEditable"].asBoolean())
+        assertEquals(false, doctor.keep(session))
+        assertRule("BR-057", doctor.refused("saveOutpatientRecord", "sessionId" to session, "input" to mapOf("content" to "上書き"), select = "id"))
+        at("2026-06-16T10:10")
+        assertRule("BR-057", doctor.refused("saveOutpatientRecord", "sessionId" to session, "input" to mapOf("content" to "上書き"), select = "id"))
+    }
+
+    @Test
+    fun `UC-027 BR-493 2 分たっても、だれも開いていなければ、本人はそのまま保存できる。保存すると、また 2 分延びる`() {
+        val clinic = clinic()
+        val (doctor, nurse) = clinic.doctor() to clinic.staff(occupation = "看護師")
+        val session = clinic.session(clinic.patient(), doctor)
+        at("2026-06-16T10:00")
+        doctor.open(session)
+        at("2026-06-16T10:30")
+        assertTrue(nurse.query("outpatientRecord", "sessionId" to session, select = view)["editorName"].isNull, "見るだけの人には、もう編集中と示さない")
+        doctor.write(session, "架空の続き")
+        at("2026-06-16T10:31")
+        assertEquals(false, nurse.open(session)["isEditable"].asBoolean())
+    }
+
+    @Test
+    fun `UC-027 BR-493 画面が知らせている間は、ロックが続く。ロックがなければ、知らせても作らない`() {
+        val clinic = clinic()
+        val (doctor, nurse) = clinic.doctor() to clinic.staff(occupation = "看護師")
+        val session = clinic.session(clinic.patient(), doctor)
+        assertEquals(false, doctor.keep(session))
+        at("2026-06-16T10:00")
+        doctor.open(session)
+        for (minute in 1..5) {
+            at("2026-06-16T10:0$minute")
+            assertEquals(true, doctor.keep(session))
+        }
+        at("2026-06-16T10:06")
+        assertEquals(false, nurse.open(session)["isEditable"].asBoolean())
+        doctor.mutate("closeOutpatientRecord", "sessionId" to session)
+        assertEquals(false, doctor.keep(session))
+        assertEquals(true, nurse.open(session)["isEditable"].asBoolean())
+    }
+
     @Test
     fun `UC-027 A2 過去の診療録を左に示し、今日の分に複製できる`() {
         val clinic = clinic()

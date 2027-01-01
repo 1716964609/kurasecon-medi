@@ -53,9 +53,12 @@ object DocumentImages {
     }
 }
 
-/** BR-057：外来診療録の編集ロック。1 回の外来受診を対象にし、取得した日だけ有効とする */
+/** BR-057、BR-493：外来診療録の編集ロック。1 回の外来受診を対象にし、画面からの最後の知らせから 2 分だけ有効とする */
 object OutpatientLocks {
-    fun current(sessionId: Long): EditLock? = find(sessionId)?.takeIf { it.lockedAt.toJstDate() == AppClock.today() }
+    private const val VALID_MINUTES = 2L
+
+    /** 自分のロックは、2 分を過ぎていても、ほかの人が取るまで有効とする */
+    fun current(sessionId: Long): EditLock? = find(sessionId)?.takeIf { it.staffId == actor().staffId || it.lockedAt > AppClock.now().minusMinutes(VALID_MINUTES) }
 
     private fun find(sessionId: Long) = EditLockTable.list {
         (EditLockTable.targetKind eq EditLockTargetKind.診療記録) and (EditLockTable.targetId eq sessionId)
@@ -64,15 +67,24 @@ object OutpatientLocks {
     /** 取得できたか、すでに自分が持っていれば true */
     fun acquire(sessionId: Long): Boolean {
         val lock = current(sessionId)
-        if (lock != null) return lock.staffId == actor().staffId
-        find(sessionId)?.let { EditLockTable.remove(it.id) }
+        if (lock != null) return extend(lock)
+        release(sessionId)
         EditLockTable.add(EditLock(0, EditLockTargetKind.診療記録, sessionId, actor().staffId, AppClock.now()))
         return true
     }
 
-    fun requireMine(sessionId: Long) {
-        val lock = current(sessionId) ?: reject("診療録を開いてから編集してください", "BR-057")
+    /** 自分のロックなら、時刻を延ばす */
+    fun extend(lock: EditLock?): Boolean {
+        if (lock?.staffId != actor().staffId) return false
+        EditLockTable.save(lock.copy(lockedAt = AppClock.now()))
+        return true
+    }
+
+    /** ほかの人が後から取っていれば、そのロックが 2 分を過ぎていても断る。その人が書いた内容を、古い画面で消さないため */
+    fun requireMine(sessionId: Long): EditLock {
+        val lock = find(sessionId) ?: reject("診療録を開いてから編集してください", "BR-057")
         if (lock.staffId != actor().staffId) reject("${StaffTable.get(lock.staffId).name}が編集しています", "BR-057")
+        return lock
     }
 
     fun release(sessionId: Long) {
@@ -144,11 +156,11 @@ object OutpatientRecords {
         return write(session, listOfNotNull(today?.content, content).joinToString("\n"), today?.format ?: format)
     }
 
-    /** 編集ロックを自分が持っている受付 */
+    /** 編集ロックを自分が持っている受付。ロックの時刻も延ばす（BR-493） */
     fun editable(sessionId: Long): Session {
         serialize("record:$sessionId")
         val session = SessionTable.lock(sessionId)
-        OutpatientLocks.requireMine(sessionId)
+        OutpatientLocks.extend(OutpatientLocks.requireMine(sessionId))
         return session
     }
 
@@ -195,6 +207,13 @@ class OutpatientRecordMutation : Mutation {
         if (!OutpatientLocks.acquire(sessionId)) return OutpatientRecords.view(session)
         val starts = session.status == SessionStatus.受付 && actor().isDoctor
         return OutpatientRecords.view(if (starts) SessionTable.save(session.copy(status = SessionStatus.診察中)) else session)
+    }
+
+    @GraphQLDescription("UC-027 BR-493：診療録の画面が開いている間、30 秒ごとに呼び、自分の編集ロックを延ばす。自分のロックがもうなければ、何も変えずに false を返す")
+    fun keepOutpatientRecordOpen(sessionId: Long): Boolean {
+        serialize("record:$sessionId")
+        SessionTable.get(sessionId)
+        return OutpatientLocks.extend(OutpatientLocks.current(sessionId))
     }
 
     @GraphQLDescription("UC-027：編集をやめ、編集ロックを外す")

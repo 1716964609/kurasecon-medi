@@ -1848,7 +1848,7 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | target_kind | 対象 | String | 20 | Not Null, Values: 診療記録, オーダー |
 | target_id | 対象の ID | Long | 19 | Not Null |
 | staff_id | 編集者 | Long | 19 | Not Null, Foreign Key (STAFF.id) |
-| locked_at | 取得日時 | DateTime | - | Not Null |
+| locked_at | 取得した日時、または最後に延ばした日時（BR-493） | DateTime | - | Not Null |
 
 #### Constraints
 

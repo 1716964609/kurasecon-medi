@@ -212,6 +212,8 @@ object Explanations {
         val editor = OutpatientLocks.current(sessionId)
         // 別の人が開いたまま保存すると、足した見出しが消えてしまう
         if (editor != null && editor.staffId != actor().staffId) reject("${StaffTable.get(editor.staffId).name}が診療録を編集しています。終わってから確定してください", "BR-057")
+        // 2 分を過ぎたロックの持ち主が、古い画面で保存して見出しを消さないように、開き直してもらう
+        if (editor == null) OutpatientLocks.release(sessionId)
         OutpatientRecords.append(session, content, null)
     }
 
