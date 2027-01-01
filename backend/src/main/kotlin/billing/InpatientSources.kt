@@ -9,6 +9,7 @@ import com.sunlightjetrans.kurasecon.medi.order.AdministrationRecordResult
 import com.sunlightjetrans.kurasecon.medi.order.AdministrationRecordTable
 import com.sunlightjetrans.kurasecon.medi.order.DepartmentReceptionStatus
 import com.sunlightjetrans.kurasecon.medi.order.DepartmentReceptionTable
+import com.sunlightjetrans.kurasecon.medi.order.Injection
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.Order
 import com.sunlightjetrans.kurasecon.medi.order.OrderKind
@@ -22,6 +23,7 @@ import com.sunlightjetrans.kurasecon.medi.order.Prescription
 import com.sunlightjetrans.kurasecon.medi.order.RehabilitationContent
 import com.sunlightjetrans.kurasecon.medi.order.RehabilitationRecord
 import com.sunlightjetrans.kurasecon.medi.order.RehabilitationRecordTable
+import com.sunlightjetrans.kurasecon.medi.order.RpView
 import com.sunlightjetrans.kurasecon.medi.order.Task
 import com.sunlightjetrans.kurasecon.medi.order.TaskStatus
 import com.sunlightjetrans.kurasecon.medi.order.TaskTable
@@ -99,6 +101,12 @@ class InpatientSources(private val stay: Hospitalization, private val date: Loca
     private val oneDay = (starting.filter { it.kind in ONE_DAY && it.status in APPROVED } + performed).distinctBy { it.id }
 
     val views: List<OrderView> = OrderViews.of((oneDay + administrations.map { it.order } + rehabilitations.keys).distinctBy { it.id })
+
+    /** この日に実施した注射の Rp と、そのオーダー。実施の記録 1 件に一つ */
+    val injections: List<Pair<SourceKey, RpView>> = run {
+        val rps = views.flatMap { (it.content as? Injection)?.rps.orEmpty() }.associateBy { it.rp.id }
+        administrations.mapNotNull { given -> rps[given.task.orderRpId]?.let { SourceKey(CostInvocationSourceKind.実施記録, given.record.id) to it } }
+    }
     private val costOf: Map<Long, OrderCost> = costs.of(views)
 
     /** 薬の単位の違いなど、職員が確かめること */

@@ -8554,7 +8554,7 @@ scalar CalculationRuleCountScope
 "次のどれか：診療日、入院日、開始日、手術日"
 scalar CalculationRuleReferenceDate
 
-"次のどれか：加算、包括、背反、算定回数、施設基準、病名、年齢、読み替え、準用、割合、時間帯、主たるもの、建物の人数、範囲の包括"
+"次のどれか：加算、包括、背反、算定回数、施設基準、病名、年齢、読み替え、準用、割合、時間帯、主たるもの、建物の人数、範囲の包括、条件"
 scalar CalculationRuleRuleType
 
 "次のどれか：入院日、転棟日、初回算定日、発症日、手術日、計画作成日、診療開始日"

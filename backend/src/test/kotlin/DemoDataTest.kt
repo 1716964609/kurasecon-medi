@@ -80,7 +80,8 @@ class DemoDataTest : KuraseconTest() {
             return visits.filter { it.text("scheduledAt")!!.startsWith(date) }.map { clerk.query("previewCostEstimate", "sessionId" to it.recordId, select = "points").text("points")!!.toBigDecimal().toInt() }
         }
         assertEquals(listOf(listOf(731), listOf(385), listOf(196)), listOf(points("00005", TODAY), points("00011", "2026-10-15"), points("00011", "2026-11-15")))
-        assertEquals(listOf(535), points("00006", TODAY), "院外処方のない受診は変わらない")
+        // 初診 325、創傷処置 52、胸の撮影 85 + 68 + 57
+        assertEquals(listOf(587), points("00006", TODAY), "院外処方のない受診は変わらない")
     }
 
     @Test
@@ -361,7 +362,7 @@ class DemoDataTest : KuraseconTest() {
         fun costRules(revision: Long) = admin.query("orderCostRules", "scoreTableRevisionId" to revision, select = "id").size()
         assertEquals(costRules(current.recordId), costRules(next.recordId))
         fun requirements(revision: Long) = admin.query("recordRequirements", "scoreTableRevisionId" to revision, select = "name keywords").rows.map { it.text("name") to it.text("keywords") }.toSet()
-        assertEquals(2, requirements(next.recordId).size)
+        assertEquals(3, requirements(next.recordId).size)
         assertEquals(requirements(current.recordId), requirements(next.recordId))
 
         val sessions = clerk.query("sessions", "on" to TODAY, select = "session { id }").rows.map { it["session"].recordId }

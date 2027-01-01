@@ -5,11 +5,11 @@ package com.sunlightjetrans.kurasecon.medi.demo
  * ルールは、コードではなく、区分番号と注の番号（「A001/注8」など）で項目を指す。
  */
 object DemoScore {
-    data class Item(val key: String, val code: String, val name: String, val points: Int, val categoryCode: String, val sectionCode: String, val basis: String) {
-        fun toRow() = mapOf("code" to code, "name" to name, "points" to "$points", "categoryCode" to categoryCode, "sectionCode" to sectionCode)
+    data class Item(val key: String, val code: String, val name: String, val points: Int, val categoryCode: String, val sectionCode: String, val basis: String, val steps: Map<String, Any>) {
+        fun toRow() = mapOf("code" to code, "name" to name, "points" to "$points", "categoryCode" to categoryCode, "sectionCode" to sectionCode) + steps
     }
 
-    private val items: List<Item> = rows("items.csv").map { Item(it.getValue("key"), it.getValue("code"), it.getValue("name"), it.getValue("points").toInt(), it.getValue("categoryCode"), it.getValue("sectionCode"), it.getValue("basis")) }
+    private val items: List<Item> = rows("items.csv").map { Item(it.getValue("key"), it.getValue("code"), it.getValue("name"), it.getValue("points").toInt(), it.getValue("categoryCode"), it.getValue("sectionCode"), it.getValue("basis"), it.filter { (name, value) -> name.startsWith("step") && value.isNotEmpty() }.mapValues { (name, value) -> if (name == "stepPoints") value else value.toInt() }) }
     private val byKey = items.associateBy { it.key }
     private val rules = rows("rules.csv")
     private val REFERENCE = Regex("\\{(.+?)}")
@@ -34,7 +34,7 @@ object DemoScore {
             related.map { other ->
                 mapOf(
                     "scoreTableRevisionId" to revision, "procedureCode" to code, "ruleType" to text("type"), "requirement" to requirement, "relatedProcedureCode" to other, "unit" to text("unit"),
-                    "maxCount" to text("maxCount")?.toInt(), "countScope" to text("countScope"), "ageFrom" to text("ageFrom")?.toInt(), "ageTo" to text("ageTo")?.toInt(), "needsRecord" to (text("record") != null), "source" to text("source"),
+                    "maxCount" to text("maxCount")?.toInt(), "countScope" to text("countScope"), "ageFrom" to text("ageFrom")?.toInt(), "ageTo" to text("ageTo")?.toInt(), "needsRecord" to (text("record") != null), "source" to text("source"), "ratePercent" to text("ratePercent")?.toInt(),
                 ).filterValues { it != null }
             }
         }

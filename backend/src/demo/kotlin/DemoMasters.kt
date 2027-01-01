@@ -12,8 +12,8 @@ object DemoMasters {
     private const val SOURCE = "架空の点数表"
     const val NAME = "見本の点数表（令和8年6月）"
 
-    const val CARDIOGRAM = "61"
-    const val TREATMENT = "41"
+    val CARDIOGRAM = DemoScore.code("D208/1")
+    val TREATMENT = DemoScore.code("J000/1")
     const val EXERCISE_THERAPY = "80"
 
     /** DPC を試す病名。ICD10 のコードも分類も架空 */
@@ -37,8 +37,8 @@ object DemoMasters {
         mapOf("code" to code, "name" to "架空の$name", "points" to "$points", "categoryCode" to category, "sectionCode" to section)
 
     private val PROCEDURES = listOf(
-        procedure("41", "創傷処置", 50, "400", "J000"), procedure("50", "輸血料", 400, "500", "K920"), procedure("51", "輸血料（追加）", 300, "500", "K920"),
-        procedure("61", "心電図検査", 130, "600", "D208"), procedure("70", "写真診断", 90, "700", "E001"), procedure("71", "単純撮影", 70, "700", "E002"), procedure("72", "CT 撮影", 900, "700", "E200"), procedure("73", "CT の診断", 400, "700", "E203"),
+        procedure("50", "輸血料", 400, "500", "K920"), procedure("51", "輸血料（追加）", 300, "500", "K920"),
+        procedure("72", "CT 撮影", 900, "700", "E200"), procedure("73", "CT の診断", 400, "700", "E203"),
         procedure(EXERCISE_THERAPY, "運動器リハビリテーション料", 180, "800", "H002"), procedure("81", "早期リハビリテーション加算", 30, "800", "H002"),
         procedure(STRONG_TREATMENT, "強い処置", 1200, "400", "J999") + ("isDpcBundled" to false), procedure(SURGERY, "骨をつなぐ手術", 9000, "500", "K999"),
         procedure(TUMOR_CARE, "腫瘍の管理料", 250, "130"),
@@ -122,7 +122,7 @@ object DemoMasters {
     }
 
     /** 算定ナビの手がかりが出るルールと、必要な記載。確定する前に登録する（UC-093） */
-    private fun registerHintRules(admin: DemoApi, revision: Long, lifestyleCare: Long) {
+    private fun registerHintRules(admin: DemoApi, revision: Long, lifestyleCare: Long, referral: Long) {
         fun rule(code: String, type: String, vararg more: Pair<String, Any?>) =
             admin.mutate("registerCalculationRule", "input" to mapOf("scoreTableRevisionId" to revision, "procedureCode" to code, "ruleType" to type, "source" to SOURCE, *more), select = "id").recordId
         fun require(rule: Long, role: String, name: String, vararg keywords: String) = admin.mutate(
@@ -132,6 +132,7 @@ object DemoMasters {
         require(rule(TUMOR_CARE, "加算", "requirement" to "実施=$TUMOR_MARKER\n病名=架空の悪性腫瘍", "needsRecord" to true), "必要な記載", "検査の結果と治療計画の要点", "治療計画", "治療方針")
         rule(MONTHLY_TEST, "算定回数", "unit" to "月", "maxCount" to 1)
         require(lifestyleCare, "行ったことを示す語句", "療養計画書", "療養計画書")
+        require(referral, "行ったことを示す語句", "診療情報提供書", "診療情報提供書を作成", "診療情報提供書を渡", "紹介状を書", "紹介状を作成", "紹介状を渡")
         rule(ANEMIA_TEST, "病名", "requirement" to "病名=架空の貧血")
     }
 
@@ -164,14 +165,17 @@ object DemoMasters {
             admin.mutate("registerCalculationRule", "input" to rule, select = "id")
         }
         val registered = DemoScore.ruleInputs(revision).map { it to admin.mutate("registerCalculationRule", "input" to it, select = "id").recordId }
-        registerHintRules(admin, revision, registered.single { (input, _) -> input["procedureCode"] == DemoScore.code("B001-3-3") && input["ruleType"] == "加算" }.second)
+        fun additionOf(key: String) = registered.single { (input, _) -> input["procedureCode"] == DemoScore.code(key) && input["ruleType"] == "加算" }.second
+        registerHintRules(admin, revision, additionOf("B001-3-3"), additionOf("B009"))
         importDpc(admin)
-        fun orderCost(kind: String, code: String, role: String, basis: String, requirement: String) = admin.mutate(
+        fun orderCost(kind: String, code: String, role: String, basis: String, requirement: String, source: String = SOURCE) = admin.mutate(
             "registerOrderCostRule",
-            "input" to mapOf("scoreTableRevisionId" to revision, "orderKind" to kind, "procedureCode" to code, "role" to role, "quantityBasis" to basis, "requirement" to requirement, "source" to SOURCE), select = "id",
+            "input" to mapOf("scoreTableRevisionId" to revision, "orderKind" to kind, "procedureCode" to code, "role" to role, "quantityBasis" to basis, "requirement" to requirement, "source" to source), select = "id",
         )
-        orderCost("照射", "70", "写真診断", "1回", "撮影の方法=単純撮影")
-        orderCost("照射", "71", "撮影", "1回", "撮影の方法=単純撮影")
+        orderCost("照射", DemoScore.code("E001/1イ"), "写真診断", "枚数", "撮影の方法=単純撮影\n部位の区分=頭部・胸部・腹部・脊椎", "告示 Ｅ００１ １ イ")
+        orderCost("照射", DemoScore.code("E001/1ロ"), "写真診断", "枚数", "撮影の方法=単純撮影\n部位の区分=その他", "告示 Ｅ００１ １ ロ")
+        orderCost("照射", DemoScore.code("E002/1ロ"), "撮影", "枚数", "撮影の方法=単純撮影\nデジタル=はい", "告示 Ｅ００２ １ ロ")
+        orderCost("照射", DemoScore.code("E/通則4イ"), "電子画像管理加算", "1回", "撮影の方法=単純撮影\nデジタル=はい", "告示 第４部 第１節 通則 ４ イ")
         orderCost("照射", "72", "撮影", "1回", "撮影の方法=CT")
         orderCost("照射", "73", "コンピューター断層診断", "1回", "撮影の方法=CT")
         orderCost("輸血", "50", "輸血料", "輸血量の最初の200mL", "製剤の種類=赤血球・全血")

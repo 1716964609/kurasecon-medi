@@ -116,8 +116,23 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         return mapOf(
             "実施" to views.map { it.order.kind.name }.toSet() + rps.mapNotNull { it.rp.dispensing }.map { if (it == OrderRpDispensing.院内) "院内処方" else "院外処方" },
             "記録" to ClinicalDocumentTypeTable.listByIds(types.filterNotNull()).values.map { it.name }.toSet() + setOfNotNull("診療録".takeIf { null in types }),
+            "院内処方の剤形" to rps.filter { it.rp.dispensing == OrderRpDispensing.院内 }.map { it.rp.dosageForm.name }.toSet(),
             "内服薬の種類数" to setOf(internalMedicines(rps).toString()),
             "処方日数" to setOfNotNull(rps.filter { it.rp.dosageForm == OrderRpDosageForm.内用 && !it.rp.isAsNeeded }.mapNotNull { it.rp.days }.maxOrNull()?.toString()),
+        )
+    }
+
+    /** この日に実施した注射から求める事実。[given] は、実施の記録 1 件に一つ */
+    protected fun injectionFacts(given: List<RpView>): Map<String, Set<String>> {
+        val methods = given.groupBy { InjectionMethod.of(it.rp.injectionTechnique) }
+        val drips = methods[InjectionMethod.点滴].orEmpty().flatMap { it.items }.map { it.item }.filter { it.facilityMedicineId != null }
+        val (measured, others) = drips.partition { it.unit.equals("mL", ignoreCase = true) }
+        val volume = measured.fold(BigDecimal.ZERO) { sum, it -> sum + it.dose }
+        return mapOf(
+            "注射の方法" to methods.keys.mapNotNull { it?.label }.toSet(),
+            // 単位が mL でない薬があるときは、ほかの薬だけで足りているときしか量が分からない
+            "点滴の量" to setOfNotNull(if (drips.isEmpty()) null else if (others.isNotEmpty() && volume < ENOUGH_VOLUME) "不明" else volume.toPlainString()),
+            "皮内・皮下・筋肉内注射の回数" to setOf(methods[InjectionMethod.皮下など].orEmpty().size.toString()),
         )
     }
 
@@ -371,6 +386,9 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         private const val MAX_CHAIN = 5
         private const val TEMPORARY_DAYS = 14
         private const val HOSPITAL_BEDS = 20
+
+        /** 点滴注射の点数を分ける量のうち、大きいほう（G004 の 2） */
+        private val ENOUGH_VOLUME = BigDecimal(500)
         const val MAX_MESSAGE = 500
 
         /** 問題を作り直す。前と同じ内容なら、解決済みの印を残す（BR-151） */

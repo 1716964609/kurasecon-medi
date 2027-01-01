@@ -373,7 +373,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         val documents = documents()
         val taken = synced.filterValues { it.openConflict == null && it.resolution != CostSyncConflictResolution.取り込まない }.keys
         val orders = sources.sources.filter { it.key in taken }.map { it.order.id }.toSet()
-        return diseaseFacts(diseasesOf(PatientDiseaseScope.外来)) + orderFacts(sources.views.filter { it.order.id in orders }, documents.map { it.clinicalDocumentTypeId }) + institutionFacts(work.licensedBeds) + mapOf(
+        return diseaseFacts(diseasesOf(PatientDiseaseScope.外来)) + orderFacts(sources.views.filter { it.order.id in orders }, documents.map { it.clinicalDocumentTypeId }) + injectionFacts(sources.injections.filter { it.first in taken }.map { it.second }) + institutionFacts(work.licensedBeds) + mapOf(
             "入外" to setOf("入院"),
             "施設基準" to notations,
             "病棟の種別" to setOfNotNull(ward?.wardType?.name),

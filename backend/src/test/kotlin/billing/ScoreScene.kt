@@ -7,6 +7,8 @@ import com.sunlightjetrans.kurasecon.medi.demo.DemoMasters
 import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import com.sunlightjetrans.kurasecon.medi.demo.Transport
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
+import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
 import com.sunlightjetrans.kurasecon.medi.text
 import tools.jackson.databind.JsonNode
 
@@ -42,6 +44,25 @@ class ScoreScene(private val test: KuraseconTest, beds: Int = 40, vararg standar
         finish(session, record)
         return accounting(session)
     }
+
+    /** 会計の担当者が、手で項目を足す */
+    fun JsonNode.add(vararg keys: String) = act("addCalculationItems", "calculationUnitId" to this["units"].rows.first()["unit"].recordId, "items" to keys.map { mapOf("procedureCode" to DemoScore.code(it)) })
+
+    /** 一般撮影を依頼し、放射線科で [images] 枚を撮る */
+    fun xray(session: Long, part: String, images: Int, vararg more: Pair<String, Any?>) = clinic.perform(
+        doctor.mutate("orderImaging", "header" to mapOf("sessionId" to session), "input" to clinic.imagingInput(part, "架空の一般撮影装置", "imageCount" to images, *more), select = "order { id }")["order"].recordId,
+    )
+
+    /** [technique] の注射を依頼して、看護師が実施する */
+    fun give(patient: Long, session: Long, technique: String, dose: Int, date: String, unit: String = "mL") {
+        val medicine = injectables.getOrPut(unit) { clinic.medicine(if (unit == "mL") "105" else "121", form = "注射", unit = unit) }
+        val rp = mapOf("injectionTechnique" to technique, "timings" to listOf(mapOf("scheduledTime" to "10:30")), "items" to listOf(mapOf("facilityMedicineId" to medicine, "dose" to "$dose")))
+        val order = doctor.mutate("orderInjection", "header" to mapOf("sessionId" to session, "acceptsWarnings" to true), "input" to mapOf("days" to 1, "rps" to listOf(rp)), select = "order { id }")["order"].recordId
+        clerk.mutate("acceptOrders", "ids" to listOf(order), select = "order { id }")
+        tasks(order, date).forEach { administer(it, doctor.query("patient", "id" to patient, select = "patient { patientNumber }")["patient"].text("patientNumber")!!) }
+    }
+
+    private val injectables = mutableMapOf<String, Long>()
 
     /** 点数に入る項目の名前 */
     fun JsonNode.charged() = items().filter { it.text("isExcluded") == "false" }.map { it.text("name")!! }.toSet()

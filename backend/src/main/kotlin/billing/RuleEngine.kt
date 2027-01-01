@@ -160,6 +160,11 @@ class RuleEngine(
             }
             CalculationRuleRuleType.年齢 -> if (!isInAge(rule.record)) problems += Judged("年齢の条件に合いません", finding(rule, target.code, "年齢", "年齢の条件に合いません"))
             CalculationRuleRuleType.算定回数 -> checkCount(rule, target, past, problems, notes)
+            CalculationRuleRuleType.条件 -> {
+                val unmet = rule.requirement.unmet(known)
+                if (unmet.isNotEmpty()) "条件を満たしていません（${explain(unmet)}）".let { problems += Judged(it, finding(rule, target.code, "条件:${describe(unmet)}", it)) }
+                rule.requirement.confirmation?.let { notes += "次のことを確かめてください：$it" }
+            }
             CalculationRuleRuleType.時間帯 -> notes += "時間帯（${rule.record.timeCondition}）の条件を確かめてください"
             // まとめの点数に含まれていれば、数はまとめのほうで数えている
             CalculationRuleRuleType.主たるもの -> if (own.none { it.record.ruleType == CalculationRuleRuleType.包括 && others.any { other -> other.code == it.related } }) {

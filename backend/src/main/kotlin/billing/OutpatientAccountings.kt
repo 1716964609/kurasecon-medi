@@ -30,6 +30,7 @@ import com.sunlightjetrans.kurasecon.medi.order.AccountedInsurance
 import com.sunlightjetrans.kurasecon.medi.order.AdministrationRecord
 import com.sunlightjetrans.kurasecon.medi.order.AdministrationRecordResult
 import com.sunlightjetrans.kurasecon.medi.order.AdministrationRecordTable
+import com.sunlightjetrans.kurasecon.medi.order.Injection
 import com.sunlightjetrans.kurasecon.medi.order.Order
 import com.sunlightjetrans.kurasecon.medi.order.OrderKind
 import com.sunlightjetrans.kurasecon.medi.order.OrderRpDispensing
@@ -43,6 +44,7 @@ import com.sunlightjetrans.kurasecon.medi.order.OrderViews
 import com.sunlightjetrans.kurasecon.medi.order.Orders
 import com.sunlightjetrans.kurasecon.medi.order.OtcSimilars
 import com.sunlightjetrans.kurasecon.medi.order.Prescription
+import com.sunlightjetrans.kurasecon.medi.order.RpView
 import com.sunlightjetrans.kurasecon.medi.order.Task
 import com.sunlightjetrans.kurasecon.medi.order.TaskTable
 import java.time.LocalDate
@@ -452,11 +454,16 @@ object OutpatientAccountings {
 
         // ここから、ルールによる算定
 
-        private fun importedViews(): List<OrderView> {
+        /** 取り込んだオーダーと、実施した注射の Rp（実施の記録 1 件に一つ） */
+        private inner class Imported(val views: List<OrderView>, administered: List<Long>) {
+            val injections: List<RpView> = views.flatMap { (it.content as? Injection)?.rps.orEmpty() }.associateBy { it.rp.id }.let { rps -> administered.mapNotNull(rps::get) }
+        }
+
+        private fun imported(): Imported {
             val withUnits = units().mapNotNull { it.unit.costInvocationId }.toSet()
             val orders = syncsOf(session.id).filter { it.invocation != null && it.order.status !in Orders.CLOSED && (it.invocation.id in withUnits || it.conflicts.isEmpty()) }.map { it.order }
-            val injected = administrationsOf(session).filter { it.isPerformed && it.invocation?.id in withUnits }.map { it.order }
-            return OrderViews.of((orders + injected).distinctBy { it.id })
+            val injected = administrationsOf(session).filter { it.isPerformed && it.invocation?.id in withUnits }
+            return Imported(OrderViews.of((orders + injected.map { it.order }).distinctBy { it.id }), injected.mapNotNull { it.task.orderRpId })
         }
 
         private fun documents() = ClinicalDocumentTable.list { (ClinicalDocumentTable.sessionId eq session.id) and (ClinicalDocumentTable.status eq ClinicalDocumentStatus.承認済) }
@@ -465,10 +472,11 @@ object OutpatientAccountings {
 
         override fun notDoneHints() = CalculationHintTable.list { (CalculationHintTable.sessionId eq session.id) and (CalculationHintTable.answer eq CalculationHintAnswer.行っていない) }
 
-        private fun factsOf(views: List<OrderView>): Map<String, Set<String>> {
+        private fun factsOf(imported: Imported): Map<String, Set<String>> {
             val types = documents().map { it.clinicalDocumentTypeId }
             val firstVisit = if (accounting.visitKind == SessionAccountingVisitKind.初診) date else PastCalculations.lastFirstVisit(patient.id, date, accounting.id)
-            return diseaseFacts(diseasesOf(PatientDiseaseScope.入院)) + orderFacts(views, types) + institutionFacts(licensedBeds) + elapsedFacts(firstVisit) + mapOf(
+            return diseaseFacts(diseasesOf(PatientDiseaseScope.入院)) + orderFacts(imported.views, types) + injectionFacts(imported.injections) + institutionFacts(licensedBeds) + elapsedFacts(firstVisit) + mapOf(
+                "時間帯" to VisitHours.of(session.scheduledAt),
                 "診察" to setOf(accounting.visitKind.name).minus(SessionAccountingVisitKind.なし.name),
                 "入外" to setOf("外来"),
                 "施設基準" to notations,
@@ -476,18 +484,19 @@ object OutpatientAccountings {
             )
         }
 
-        private fun engine(views: List<OrderView>) = RuleEngine(catalog, date, patient.id, accounting.id, patient.birthDate?.let { Ages.yearsOn(it, date) }, factsOf(views), records, hintSettings)
+        private fun engine(imported: Imported) = RuleEngine(catalog, date, patient.id, accounting.id, patient.birthDate?.let { Ages.yearsOn(it, date) }, factsOf(imported), records, hintSettings)
 
-        override fun currentEngine() = engine(importedViews())
+        override fun currentEngine() = engine(imported())
 
         /** 自動で付けた項目（★）を付け直す */
-        fun refreshAutomatic() = refreshAutomatic { engine(importedViews()) }
+        fun refreshAutomatic() = refreshAutomatic { engine(imported()) }
 
         /** 包括の判定、点数の計算、問題の報告。直した後は、いつも最後に呼ぶ */
         fun finish(): List<Problem> {
             resolveCanceled()
-            val views = importedViews()
-            val calculated = calculate(engine(views))
+            val imported = imported()
+            val views = imported.views
+            val calculated = calculate(engine(imported))
             val old = AccountingProblemReportTable.list { AccountingProblemReportTable.sessionAccountingId eq accounting.id }.filterNot(CalculationInquiries::isWaiting)
             val found = problemsOf(calculated, views)
             replaceProblems(old, found) { severity, message -> AccountingProblemReport(0, accounting.id, null, severity, message, date, false) }

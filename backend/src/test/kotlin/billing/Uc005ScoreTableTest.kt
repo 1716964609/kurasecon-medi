@@ -8,6 +8,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import tools.jackson.databind.JsonNode
 
 /** 告示と通知から作った、見本の点数表とルール（令和 8 年 6 月）。患者、薬、病名は架空 */
 class Uc005ScoreTableTest : KuraseconTest() {
@@ -114,7 +115,7 @@ class Uc005ScoreTableTest : KuraseconTest() {
     fun `UC-058 創傷処置をした再診には、外来管理加算が付かない`(): Unit = with(ScoreScene(this)) {
         val patient = patient()
         consult(patient, "2026-06-15") { disease(patient, "205", from = "2026-06-15") }
-        val view = consult(patient, "2026-06-20") { request(it, mapOf("procedureCode" to "41")) }
+        val view = consult(patient, "2026-06-20") { request(it, mapOf("procedureCode" to DemoScore.code("J000/1"))) }
         assertFalse("外来管理加算" in view.names())
         assertTrue("再診料" in view.charged())
     }
@@ -156,5 +157,123 @@ class Uc005ScoreTableTest : KuraseconTest() {
         val view = consult(patient(), "2026-06-15") { prescribe(it, rp(1), dispensing = "院外") }
         assertEquals(2, view.messages("青").count { "一般名処方加算" in it })
         assertFalse(view.names().any { "一般名処方加算" in it })
+    }
+
+    private val confirmAfterHours = "表示する診療時間の外の受診で、医療機関の都合ではないか"
+
+    @Test
+    fun `BR-501 夜 9 時の初診では、病院は時間外加算だけを、診療所は夜間・早朝等加算も、確かめるよう知らせる`() {
+        fun told(beds: Int, time: String, date: String = "2026-06-15", birthDate: String = "1980-04-01") = with(ScoreScene(this, beds)) {
+            val view = consult(patient(birthDate), date, time)
+            assertFalse(view.names().any { it.startsWith("時間外加算") || it.startsWith("夜間・早朝") }, "診療時間が分からないので、自動では付けない")
+            view.messages("青").filter { "自動では算定していません" in it }.map { it.substringAfter("「").substringBefore("」") }.toSet()
+        }
+        assertEquals(setOf("時間外加算（初診）"), told(40, "21:00"))
+        assertEquals(setOf("時間外加算（初診）", "夜間・早朝等加算（初診）"), told(0, "21:00"))
+        assertEquals(setOf("深夜加算（初診）"), told(40, "23:00"))
+        assertEquals(setOf("休日加算（初診）"), told(40, "10:00", date = "2026-06-14"))
+        assertEquals(setOf("時間外加算（初診）"), told(40, "13:00", date = "2026-06-13"), "土曜日は正午から")
+        assertEquals(setOf("乳幼児時間外加算（初診）"), told(40, "21:00", birthDate = "2022-06-10"))
+        assertEquals(emptySet(), told(0, "10:00"))
+    }
+
+    @Test
+    fun `BR-501 時間外加算と夜間・早朝等加算は、職員がどちらか一つを足す`() {
+        with(ScoreScene(this, 0)) {
+            val view = consult(patient(), "2026-06-15", "21:00")
+            val one = view.add("A000/注9")
+            assertEquals(view.total() + 50, one.total())
+            assertEquals(emptyList(), one.messages("黄"))
+            assertTrue(one.add("A000/注7/時間外").messages("黄").any { "「夜間・早朝等加算（初診）」と同時に算定できません" in it })
+        }
+        with(ScoreScene(this, 40)) {
+            // 6 歳未満では、乳幼児加算 75 点の代わりに 200 点になる（A000 の注 6 のただし書）
+            val child = consult(patient("2022-06-10"), "2026-06-15", "21:00")
+            assertTrue("乳幼児加算（初診）" in child.charged())
+            val night = child.add("A000/注7/乳幼児時間外")
+            assertEquals(child.total() - 75 + 200, night.total())
+        }
+        with(ScoreScene(this, 40)) {
+            val view = consult(patient(), "2026-06-15", "21:00")
+            val added = view.add("A000/注7/時間外")
+            assertEquals(view.total() + 85, added.total())
+            assertTrue(added.messages("青").any { confirmAfterHours in it })
+            assertTrue(view.add("A000/注9").messages("黄").any { "医療機関の種別=診療所" in it }, "病院では算定できない")
+        }
+    }
+
+    @Test
+    fun `UC-058 同じ月の 2 回目からの心電図と超音波検査は、100 分の 90 になる`(): Unit = with(ScoreScene(this)) {
+        val patient = patient()
+        fun pointsOn(date: String) = consult(patient, date) { perform(it, "D208/1", "D215/2ロ（1）") }.let { view -> listOf("心電図検査（四肢単極誘導及び胸部誘導を含む最低 12 誘導）", "超音波検査（断層撮影法）（胸腹部）").sumOf { view.pointsOf(it) } }
+        assertEquals(listOf(660, 594, 660), listOf("2026-06-15", "2026-06-29", "2026-07-06").map(::pointsOn))
+    }
+
+    @Test
+    fun `UC-058 院内処方では処方料と調剤料が付き、処方箋料は付かない`(): Unit = with(ScoreScene(this)) {
+        val inside = consult(patient(), "2026-06-15") { prescribe(it, rp(1, 2, days = 5)) }
+        assertEquals(setOf("処方料（その他）", "調剤料（内服薬、浸煎薬及び屯服薬）"), inside.charged().filter { "処方" in it || "調剤" in it }.toSet())
+        assertEquals(53, inside.pointsOf("処方料（その他）") + 11)
+        val many = consult(patient(), "2026-06-15") { prescribe(it, rp(1, 2, 3, 4, 5, 6, 7, days = 20)) }
+        assertEquals(29, many.pointsOf("処方料（７種類以上の内服薬等）"))
+        // 院内と院外の両方で出したときは、処方箋料だけになる（F400 の通知の（9））
+        val both = consult(patient(), "2026-06-15") {
+            prescribe(it, rp(1, days = 5))
+            prescribe(it, rp(2, days = 5), dispensing = "院外")
+        }
+        assertEquals(setOf("処方箋料（その他）"), both.charged().filter { "処方" in it || "調剤" in it }.toSet())
+    }
+
+    @Test
+    fun `BR-500 抗原の検査は、発症からの時間と、ぬぐい液を採ったかを確かめるよう知らせる`(): Unit = with(ScoreScene(this)) {
+        val view = consult(patient(), "2026-06-15") { perform(it, "D000", "D012/22", "D012/28/ＳＡＲＳ－ＣｏＶ－２抗原定性") }
+        assertEquals(listOf(26, 132, 150, 144), listOf("尿中一般物質定性半定量検査", "インフルエンザウイルス抗原定性", "ＳＡＲＳ－ＣｏＶ－２抗原定性", "免疫学的検査判断料").map { view.pointsOf(it) })
+        assertFalse("尿・糞便等検査判断料" in view.charged(), "D000 には判断料がない")
+        assertTrue(view.messages("青").any { "発症から 48 時間以内に行ったか" in it })
+        assertEquals(1, view.messages("青").count { "「鼻腔・咽頭拭い液採取」は、自動では算定していません" in it })
+        assertEquals(view.total() + 25, view.add("D419/6").total())
+    }
+
+    @Test
+    fun `UC-058 注射の点数は、手技と、1 日の点滴の量と、年齢で決まる`(): Unit = with(ScoreScene(this)) {
+        fun given(technique: String, dose: Int, birthDate: String = "1980-04-01", unit: String = "mL"): JsonNode {
+            val patient = patient(birthDate)
+            return consult(patient, "2026-06-15") { give(patient, it, technique, dose, "2026-06-15", unit) }
+        }
+        fun JsonNode.techniques() = charged().filter { "注射" in it }.toSet()
+        assertEquals(setOf("皮内、皮下及び筋肉内注射"), given("皮下注射", 1).techniques())
+        assertEquals(setOf("点滴注射（１日分の注射量が 500mL 以上）"), given("点滴", 500).techniques())
+        assertEquals(setOf("点滴注射（その他の場合）"), given("点滴", 100).techniques())
+        assertEquals(setOf("点滴注射（６歳未満、１日分の注射量が 100mL 以上）", "乳幼児加算（点滴注射）"), given("点滴", 100, "2022-06-10").techniques())
+        assertEquals(setOf("点滴注射（その他の場合）", "乳幼児加算（点滴注射）"), given("点滴", 50, "2022-06-10").techniques())
+        val unknown = given("点滴", 1, unit = "瓶")
+        assertEquals(emptySet(), unknown.techniques())
+        assertTrue(unknown.messages("青").any { "１日の注射量が 500 mL 以上か" in it })
+    }
+
+    @Test
+    fun `UC-058 単純撮影は、部位で写真診断の点数が変わり、2 枚目から 5 枚目までが半分になる`(): Unit = with(ScoreScene(this)) {
+        fun taken(part: String, images: Int, vararg more: Pair<String, Any?>) = consult(patient(), "2026-06-15") { xray(it, part, images, *more) }.pointsOf("電子画像管理加算（単純撮影）")
+        // 通知の例：2 枚は 128 + 102、3 枚は 170 + 136。電子画像管理加算は 57
+        assertEquals(listOf(85 + 68, 128 + 102, 170 + 136, 255 + 204, 255 + 204).map { it + 57 }, listOf(1, 2, 3, 5, 6).map { taken("胸部", it) })
+        // 43 + 21.5 = 64.5
+        assertEquals(65 + 102 + 57, taken("膝関節", 2, "laterality" to "右"))
+    }
+
+    @Test
+    fun `UC-058 創傷処置は、面積を合わせた一つの点数だけを算定する`(): Unit = with(ScoreScene(this)) {
+        val sizes = (1..5).map { size -> consult(patient(), "2026-06-15") { perform(it, "J000/$size") } }
+        assertEquals(listOf(52, 60, 90, 160, 275), sizes.mapIndexed { i, view -> view.total() - 325 })
+        assertTrue(consult(patient(), "2026-06-15") { perform(it, "J000/1", "J000/2") }.messages("黄").any { "創傷処置（面積は合わせて数える）" in it })
+    }
+
+    @Test
+    fun `UC-058 診療情報提供書を渡した記録があれば、診療情報提供料の算定漏れを知らせる`(): Unit = with(ScoreScene(this)) {
+        clerk.mutate("updateMedicalInstitution", "input" to institutionInput("991", "架空病院") + ("hintStartedOn" to "2026-06-01"), select = "id")
+        val view = consult(patient(), "2026-06-15", record = "専門の病院あての診療情報提供書を渡した")
+        assertTrue((view.messages("黄") + view.messages("青")).any { "診療情報提供料（Ⅰ）" in it })
+        val added = view.add("B009")
+        assertEquals(view.total() + 250, added.total())
+        assertTrue(added.messages("青").any { "同じ紹介先には今月初めてか" in it })
     }
 }
