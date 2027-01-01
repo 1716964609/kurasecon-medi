@@ -97,3 +97,39 @@ object ProcedureCountLimitTable : RecordTable<ProcedureCountLimit>("procedure_co
         to[sourceColumn] = record.source
     }
 }
+
+/** 入院料と、一緒に算定できる加算のグループ（BR-512） */
+data class ProcedureWardFee(val id: Long = 0, val scoreTableRevisionId: Long, val procedureCode: String, val groupCode: String)
+
+object ProcedureWardFeeTable : RecordTable<ProcedureWardFee>("procedure_ward_fee", "入院料の加算のグループ") {
+    val scoreTableRevisionId = long("score_table_revision_id")
+    val procedureCode = varchar("procedure_code", 9)
+    val groupCode = varchar("group_code", 20)
+
+    override fun idOf(record: ProcedureWardFee) = record.id
+    override fun read(row: ResultRow) = ProcedureWardFee(row[id], row[scoreTableRevisionId], row[procedureCode], row[groupCode])
+    override fun write(to: UpdateBuilder<*>, record: ProcedureWardFee) {
+        to[scoreTableRevisionId] = record.scoreTableRevisionId
+        to[procedureCode] = record.procedureCode
+        to[groupCode] = record.groupCode
+    }
+}
+
+/** グループに入る加算。[choice] が同じものどうしは、一つだけを算定する */
+data class ProcedureWardAddition(val id: Long = 0, val scoreTableRevisionId: Long, val groupCode: String, val procedureCode: String, val choice: String? = null)
+
+object ProcedureWardAdditionTable : RecordTable<ProcedureWardAddition>("procedure_ward_addition", "入院料の加算") {
+    val scoreTableRevisionId = long("score_table_revision_id")
+    val groupCode = varchar("group_code", 20)
+    val procedureCode = varchar("procedure_code", 9)
+    val choice = varchar("choice", 10).nullable()
+
+    override fun idOf(record: ProcedureWardAddition) = record.id
+    override fun read(row: ResultRow) = ProcedureWardAddition(row[id], row[scoreTableRevisionId], row[groupCode], row[procedureCode], row[choice])
+    override fun write(to: UpdateBuilder<*>, record: ProcedureWardAddition) {
+        to[scoreTableRevisionId] = record.scoreTableRevisionId
+        to[groupCode] = record.groupCode
+        to[procedureCode] = record.procedureCode
+        to[choice] = record.choice
+    }
+}

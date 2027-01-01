@@ -17,7 +17,7 @@
 | 領域 | エンティティ数 | 内容 |
 |---|---|---|
 | 医療機関・アカウント | 5 | 医療機関、病棟、病室、職員、権限 |
-| 国のマスター・算定ルール | 25 | 点数・医薬品・病名などのマスター、算定ルール、一緒に取れない項目などの表、上限額、特別の料金がかかる薬、公費制度、DPC |
+| 国のマスター・算定ルール | 27 | 点数・医薬品・病名などのマスター、算定ルール、一緒に取れない項目などの表、上限額、特別の料金がかかる薬、公費制度、DPC |
 | 院内マスター | 20 | 診療科、来院目的、採用薬、検査項目、食事の項目、撮影の装置、オーダーセット、定期処方 |
 | 患者・受付 | 6 | 患者、ファイル、受付、アレルギーと感染症 |
 | 保険・資格 | 12 | 資格確認、医療保険、労災、公費、限度額、減免、保険組合せ |
@@ -29,7 +29,7 @@
 | 外来会計 | 14 | 同意書、自動取り込み、算定単位、請求、特別の料金、領収 |
 | 入院会計 | 8 | DPC の分類、コストカレンダー、毎月の自己負担、一括請求 |
 | レセプト・請求 | 12 | レセプト、UKE、返戻、労災、審査支払機関の通知 |
-| 合計 | 155 | － |
+| 合計 | 157 | － |
 
 自賠責の 17 のエンティティは、この表に含めず、[自賠責 補足文書](kurasecon-medi-jibaiseki-v1.0.md)の 6 章にまとめた ※。
 
@@ -99,6 +99,8 @@ erDiagram
     SCORE_TABLE_REVISION ||--o{ PROCEDURE_BUNDLE : "score_table_revision_id"
     SCORE_TABLE_REVISION ||--o{ PROCEDURE_BUNDLE_MEMBER : "score_table_revision_id"
     SCORE_TABLE_REVISION ||--o{ PROCEDURE_COUNT_LIMIT : "score_table_revision_id"
+    SCORE_TABLE_REVISION ||--o{ PROCEDURE_WARD_FEE : "score_table_revision_id"
+    SCORE_TABLE_REVISION ||--o{ PROCEDURE_WARD_ADDITION : "score_table_revision_id"
     SCORE_TABLE_REVISION ||--o{ ORDER_COST_RULE : "score_table_revision_id"
     MEDICAL_PROCEDURE_MASTER ||--o{ ORDER_COST_RULE : "medical_procedure_master_id"
     MEDICAL_PROCEDURE_MASTER |o--o{ NURSING_NEED_ITEM : "medical_procedure_master_id"
@@ -508,12 +510,12 @@ erDiagram
 | effective_from | 施行日 | Date | - | Not Null |
 | status | 状態 ※ | String | 10 | Not Null, Values: 準備中, 確定 |
 | confirmed_at | 確定した日時 ※ | DateTime | - | Optional |
-| has_relations | 一緒に取れない項目、含まれる項目、回数の表を持つか（BR-505） ※ | Boolean | 1 | Not Null |
+| has_relations | 一緒に取れない項目、含まれる項目、回数、入院料の加算の表を持つか（BR-505、BR-512） ※ | Boolean | 1 | Not Null |
 
 #### Constraints
 
 - 「確定」の版だけを計算に使う ※
-- PROCEDURE_EXCLUSION など四つの表を持たない版は、それより前の版の表を使う ※
+- PROCEDURE_EXCLUSION など六つの表を持たない版は、それより前の版の表を使う ※
 - 同じ施行日に複数の版があるときは、最後に確定したものを使う ※
 
 ### MEDICAL_PROCEDURE_MASTER
@@ -748,6 +750,33 @@ erDiagram
 | max_count | 回数の上限 | Integer | 10 | Not Null, Min: 1, Max: 999 |
 | has_exception | 条件によっては超えて算定できるか（BR-506） | Boolean | 1 | Not Null |
 | source | 根拠（区分番号と注の番号、通知の項目） | String | 200 | Optional |
+
+### PROCEDURE_WARD_FEE ※
+
+入院料と、一緒に算定できる加算のグループ（BR-512）。
+
+所管：レセコン。書き込み：UC-004。読み取り：UC-058、UC-064。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| score_table_revision_id | 改定の版 | Long | 19 | Not Null, Foreign Key (SCORE_TABLE_REVISION.id) |
+| procedure_code | 入院料のコード | String | 9 | Not Null |
+| group_code | 加算のグループ | String | 20 | Not Null |
+
+### PROCEDURE_WARD_ADDITION ※
+
+グループに入る、入院料の加算。
+
+所管：レセコン。書き込み：UC-004。読み取り：UC-058、UC-064。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| score_table_revision_id | 改定の版 | Long | 19 | Not Null, Foreign Key (SCORE_TABLE_REVISION.id) |
+| group_code | グループ | String | 20 | Not Null |
+| procedure_code | 加算のコード | String | 9 | Not Null |
+| choice | 同じ値の加算どうしは、一つだけを算定する | String | 10 | Optional |
 
 ### ORDER_COST_RULE ※
 

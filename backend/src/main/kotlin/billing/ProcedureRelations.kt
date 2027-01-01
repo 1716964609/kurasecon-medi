@@ -80,6 +80,20 @@ class ProcedureRelations(private val revisionId: Long) {
         new.forEach { into[it] = found[it] ?: none }
     }
 
+    private val wardFees = mutableMapOf<String, List<ProcedureWardFee>>()
+    private val wardAdditions = mutableMapOf<String, List<ProcedureWardAddition>>()
+
+    /** 入院料の加算のグループ。加算の表に入っていない項目は、結果に入らない */
+    fun wardFeesOf(codes: Set<String>): List<ProcedureWardFee> {
+        read(codes - wardFees.keys, wardFees, emptyList()) { new -> ProcedureWardFeeTable.list { (ProcedureWardFeeTable.scoreTableRevisionId eq revisionId) and (ProcedureWardFeeTable.procedureCode inList new) }.groupBy { it.procedureCode } }
+        return codes.flatMap(wardFees::getValue)
+    }
+
+    fun wardAdditionsOf(codes: Set<String>): Map<String, List<ProcedureWardAddition>> {
+        read(codes - wardAdditions.keys, wardAdditions, emptyList()) { new -> ProcedureWardAdditionTable.list { (ProcedureWardAdditionTable.scoreTableRevisionId eq revisionId) and (ProcedureWardAdditionTable.procedureCode inList new) }.groupBy { it.procedureCode } }
+        return codes.associateWith(wardAdditions::getValue).filterValues { it.isNotEmpty() }
+    }
+
     /** 回数の上限。項目ごとに 1 回だけ読む */
     fun limitsOf(codes: Set<String>): List<ProcedureCountLimit> {
         read(codes - limits.keys, limits, emptyList()) { new -> ProcedureCountLimitTable.list { (ProcedureCountLimitTable.scoreTableRevisionId eq revisionId) and (ProcedureCountLimitTable.procedureCode inList new) }.groupBy { it.procedureCode } }
@@ -101,7 +115,21 @@ internal class RelationCheck(private val relations: ProcedureRelations, private 
     fun problems(present: List<CountedProcedure>, past: PastCalculations, known: Set<Set<String>>, countedByRules: Set<String>): List<Problem> {
         if (present.isEmpty()) return emptyList()
         val codes = present.map { it.code }.toSet()
-        return pairProblems(present, codes, past, known) + countProblems(present, codes, countedByRules)
+        return pairProblems(present, codes, past, known) + wardProblems(present, codes, known) + countProblems(present, codes, countedByRules)
+    }
+
+    /** その入院料で算定できる加算か（BR-512） */
+    private fun wardProblems(present: List<CountedProcedure>, codes: Set<String>, known: Set<Set<String>>): List<Problem> {
+        val fee = relations.wardFeesOf(codes).firstOrNull() ?: return emptyList()
+        val additions = relations.wardAdditionsOf(codes - fee.procedureCode)
+        if (additions.isEmpty()) return emptyList()
+        val labels = labelsOf(present, additions.keys + fee.procedureCode)
+        val (allowed, refused) = additions.entries.partition { (_, groups) -> groups.any { it.groupCode == fee.groupCode } }
+        val paired = relations.exclusionsAmong(codes).map { setOf(it.code, it.other) }.toSet() + known
+        val same = allowed.mapNotNull { (code, groups) -> groups.first { it.groupCode == fee.groupCode }.choice?.let { it to code } }.groupBy({ it.first }, { it.second }).values
+            .filter { it.size > 1 && it.toSet() !in paired }
+        return refused.map { AccountingProblemReportSeverity.`黄（請求に問題のおそれ）` to "「${labels.getValue(it.key)}」は、「${labels.getValue(fee.procedureCode)}」では算定できません" } +
+            same.map { all -> AccountingProblemReportSeverity.`黄（請求に問題のおそれ）` to "入院料の加算のうち、算定できるのは一つだけです：${all.joinToString("、") { "「${labels.getValue(it)}」" }}" }
     }
 
     private fun pairProblems(present: List<CountedProcedure>, codes: Set<String>, past: PastCalculations, known: Set<Set<String>>): List<Problem> {

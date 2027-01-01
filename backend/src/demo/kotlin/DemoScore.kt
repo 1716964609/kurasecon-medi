@@ -12,7 +12,36 @@ object DemoScore {
     /** 点数表の部。A 基本診療料、B 医学管理等、C 在宅、D 検査、E 画像、F 投薬、G 注射、H リハビリ、I 精神、J 処置、K 手術と輸血、L 麻酔、M 放射線、N 病理、O その他 */
     private val CHAPTERS = 'A'..'O'
 
-    private val items: List<Item> = CHAPTERS.flatMap { rows("items/$it.csv") }.map { Item(it.getValue("key"), it.getValue("code"), it.getValue("name"), it.getValue("points").toInt(), it.getValue("pointType"), it.getValue("categoryCode"), it.getValue("sectionCode"), it.getValue("basis"), othersOf(it)) }
+    /** 環境変数で指定したときだけ使う、手元の国のマスター */
+    private val local: LocalMasters? = LocalMasters.fromEnvironment()
+
+    private val read: List<Item> = CHAPTERS.flatMap { rows("items/$it.csv") }.map { Item(it.getValue("key"), it.getValue("code"), it.getValue("name"), it.getValue("points").toInt(), it.getValue("pointType"), it.getValue("categoryCode"), it.getValue("sectionCode"), it.getValue("basis"), othersOf(it)) }
+    private val rules = rows("rules.csv")
+    private val REFERENCE = Regex("\\{(.+?)}")
+
+    /** 手元のマスターがあれば、見本のコードを、区分番号と点数が同じで、名前の近い本物のコードに替える */
+    private val items: List<Item> = local?.let { masters -> codesIn(masters).let { codes -> read.map { it.copy(code = codes[it.key] ?: it.code) } } } ?: read
+
+    private fun codesIn(masters: LocalMasters): Map<String, String> {
+        fun keyOf(row: Map<String, Any?>) = Triple(row["sectionCode"], row["pointType"] ?: "点数", row.getValue("points").toString().toBigDecimal().stripTrailingZeros())
+        val official = masters.procedures.map { it.getValue("code") as String }.toSet()
+        val known = read.map { it.code }.toSet()
+        val free = masters.procedures.filter { it["code"] !in known }.groupBy(::keyOf)
+        val pairs = read.filter { it.code !in official }.flatMap { item -> free[keyOf(item.toRow())].orEmpty().map { Triple(item.key, it["code"] as String, similarity(item.name, it["name"] as String)) } }
+        val found = mutableMapOf<String, String>()
+        for ((key, code, similarity) in pairs.sortedByDescending { it.third }) if (similarity >= NEAR && key !in found && code !in found.values) found[key] = code
+        return found
+    }
+
+    /** 二つの名前に共通する、2 文字の並びの割合 */
+    private fun similarity(one: String, other: String): Double {
+        fun partsOf(text: String) = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC).filter { it.isLetterOrDigit() }.windowed(2).toSet()
+        val (a, b) = partsOf(one) to partsOf(other)
+        return if (a.isEmpty() || b.isEmpty()) 0.0 else 2.0 * (a intersect b).size / (a.size + b.size)
+    }
+
+    private const val NEAR = 0.5
+
     /** 数量で点数が変わる項目の列と、計算と検査に使う条件の列 */
     private fun othersOf(row: Map<String, String>): Map<String, Any> = buildMap {
         for ((name, value) in row) if (value.isNotEmpty()) when (name) {
@@ -25,10 +54,20 @@ object DemoScore {
     }
 
     private val byKey = items.associateBy { it.key }
-    private val rules = rows("rules.csv")
-    private val REFERENCE = Regex("\\{(.+?)}")
 
-    val procedures: List<Map<String, Any?>> = items.map { it.toRow() }
+    /** 点数表の項目。手元のマスターがあればその全件と、ルールで使う見本のコードだけの項目 */
+    val procedures: List<Map<String, Any?>> by lazy {
+        if (local == null) items.map { it.toRow() } else {
+            val own = items.associateBy { it.code }
+            val official = local.procedures.map { row -> own[row["code"]]?.let { item -> row + item.toRow().filterKeys { it in OWN_COLUMNS } } ?: row }
+            val codes = official.map { it["code"] }.toSet()
+            val used = rules.flatMap { row -> codesOf(row.getValue("items")) + codesOf(row.getValue("related")) + REFERENCE.findAll(row.getValue("requirement")).map { code(it.groupValues[1]) } }.toSet()
+            official + items.filter { it.code !in codes && it.code in used }.map { it.toRow() }
+        }
+    }
+
+    /** 国のマスターの行でも、告示から決めたものを使う列 */
+    private val OWN_COLUMNS = setOf("sectionCode", "itemKind", "facilityCriterion")
 
     /** 国のマスターにあるコードと、告示から読んだ点数。見本のコードは入れない */
     fun officialPoints(): Map<String, java.math.BigDecimal> = items.filter { it.code.startsWith("1") }.associate { it.code to it.points.toBigDecimal() }
@@ -58,11 +97,14 @@ object DemoScore {
     }
 
     /** 一緒に取れない項目、含まれる項目、回数の表（resources/score/relations）を、登録する操作の入力にする（UC-004） */
-    fun relationInput(revision: Long): Map<String, Any?> {
+    fun relationInputs(revision: Long): Sequence<Map<String, Any?>> = if (local?.hasRelations == true) local.relationInputs(revision)
+        else LocalMasters.numbered(relationTables().asSequence().flatMap { (name, rows) -> LocalMasters.inParts(name, rows) }, revision)
+
+    private fun relationTables(): Map<String, Sequence<Map<String, Any?>>> {
         val rows = CHAPTERS.flatMap { rows("relations/$it.csv") }
         fun exception(row: Map<String, String>) = row.getValue("exception").isNotEmpty()
         // 同じ組は、先に書いたものだけを登録する
-        val exclusions = rows.filter { it["kind"] == "背反" }.flatMap { row ->
+        val exclusions = rows.asSequence().filter { it["kind"] == "背反" }.flatMap { row ->
             matching(row.getValue("item")).flatMap { one -> matching(row.getValue("other")).filter { it != one }.map { other -> Triple(one, other, row) } }
         }.distinctBy { (one, other, row) -> setOf(one, other) to row["period"] }.map { (one, other, row) ->
             mapOf("procedureCode" to one, "otherCode" to other, "period" to row["period"], "kept" to row["keeps"], "hasException" to exception(row), "source" to row["basis"])
@@ -71,10 +113,10 @@ object DemoScore {
         // 含まれる項目の並びが同じなら、同じグループにする
         val groups = bundles.map { it["other"] to exception(it) }.distinct().withIndex().associate { (i, key) -> key to "G%03d".format(i + 1) }
         return mapOf(
-            "scoreTableRevisionId" to revision, "exclusions" to exclusions,
-            "bundles" to bundles.flatMap { row -> matching(row.getValue("item")).map { mapOf("procedureCode" to it, "period" to row["period"], "groupCode" to groups.getValue(row["other"] to exception(row)), "source" to row["basis"]) } },
-            "bundleMembers" to groups.flatMap { (key, group) -> matchingAll(key.first!!).map { mapOf("groupCode" to group, "procedureCode" to it, "hasException" to key.second) } },
-            "countLimits" to rows.filter { it["kind"] == "回数" }.flatMap { row -> matching(row.getValue("item")).map { Triple(it, row["period"], row) } }.distinctBy { it.first to it.second }
+            "exclusions" to exclusions,
+            "bundles" to bundles.asSequence().flatMap { row -> matching(row.getValue("item")).map { mapOf("procedureCode" to it, "period" to row["period"], "groupCode" to groups.getValue(row["other"] to exception(row)), "source" to row["basis"]) } },
+            "bundleMembers" to groups.asSequence().flatMap { (key, group) -> matchingAll(key.first!!).map { mapOf("groupCode" to group, "procedureCode" to it, "hasException" to key.second) } },
+            "countLimits" to rows.asSequence().filter { it["kind"] == "回数" }.flatMap { row -> matching(row.getValue("item")).map { Triple(it, row["period"], row) } }.distinctBy { it.first to it.second }
                 .map { (code, unit, row) -> mapOf("procedureCode" to code, "unit" to unit, "maxCount" to row.getValue("count").toInt(), "hasException" to exception(row), "source" to row["basis"]) },
         )
     }

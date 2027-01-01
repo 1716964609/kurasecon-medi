@@ -10671,6 +10671,8 @@ input ProcedureRelationFilesInput {
   countLimits: [CountLimitRowInput!]
   exclusions: [ExclusionRowInput!]
   scoreTableRevisionId: Long!
+  wardAdditions: [WardAdditionRowInput!]
+  wardFees: [WardFeeRowInput!]
 }
 
 input ProcedureRowInput {
@@ -11191,6 +11193,20 @@ input VisitPurposeInput {
   sortOrder: Int!
   validFrom: Date
   validTo: Date
+}
+
+"グループに入る、入院料の加算"
+input WardAdditionRowInput {
+  "同じ値の加算どうしは、一つだけを算定する"
+  choice: String
+  groupCode: String!
+  procedureCode: String!
+}
+
+"入院料と、一緒に算定できる加算のグループ"
+input WardFeeRowInput {
+  groupCode: String!
+  procedureCode: String!
 }
 
 input WardInput {

@@ -25,12 +25,20 @@ data class CountLimitRow(
     val procedureCode: String, @GraphQLDescription("日、週、月、3月、2週、入院中、患者 など") val unit: String, val maxCount: Int, val hasException: Boolean = false, val source: String? = null,
 )
 
+@GraphQLDescription("入院料と、一緒に算定できる加算のグループ")
+data class WardFeeRow(val procedureCode: String, val groupCode: String)
+
+@GraphQLDescription("グループに入る、入院料の加算")
+data class WardAdditionRow(val groupCode: String, val procedureCode: String, @GraphQLDescription("同じ値の加算どうしは、一つだけを算定する") val choice: String? = null)
+
 data class ProcedureRelationFiles(
     val scoreTableRevisionId: Long,
     val exclusions: List<ExclusionRow> = emptyList(),
     val bundles: List<BundleRow> = emptyList(),
     val bundleMembers: List<BundleMemberRow> = emptyList(),
     val countLimits: List<CountLimitRow> = emptyList(),
+    val wardFees: List<WardFeeRow> = emptyList(),
+    val wardAdditions: List<WardAdditionRow> = emptyList(),
     @GraphQLDescription("大きい表を分けて送るときの、2 回目より後か。false なら、その版の表を初めから入れ直す") val continues: Boolean = false,
 )
 
@@ -48,6 +56,8 @@ class ProcedureRelationImport(private val files: ProcedureRelationFiles) {
         ProcedureBundleTable.addAll(files.bundles.map { ProcedureBundle(0, revision.id, it.procedureCode, it.period, it.groupCode, it.source) })
         ProcedureBundleMemberTable.addAll(files.bundleMembers.map { ProcedureBundleMember(0, revision.id, it.groupCode, it.procedureCode, it.hasException) })
         ProcedureCountLimitTable.addAll(files.countLimits.map { ProcedureCountLimit(0, revision.id, it.procedureCode, it.unit, it.maxCount, it.hasException, it.source) })
+        ProcedureWardFeeTable.addAll(files.wardFees.map { ProcedureWardFee(0, revision.id, it.procedureCode, it.groupCode) })
+        ProcedureWardAdditionTable.addAll(files.wardAdditions.map { ProcedureWardAddition(0, revision.id, it.groupCode, it.procedureCode, it.choice) })
         return ScoreTableRevisionTable.save(revision.copy(hasRelations = true))
     }
 
@@ -56,6 +66,8 @@ class ProcedureRelationImport(private val files: ProcedureRelationFiles) {
         ProcedureBundleTable.deleteWhere { scoreTableRevisionId eq revisionId }
         ProcedureBundleMemberTable.deleteWhere { scoreTableRevisionId eq revisionId }
         ProcedureCountLimitTable.deleteWhere { scoreTableRevisionId eq revisionId }
+        ProcedureWardFeeTable.deleteWhere { scoreTableRevisionId eq revisionId }
+        ProcedureWardAdditionTable.deleteWhere { scoreTableRevisionId eq revisionId }
     }
 }
 

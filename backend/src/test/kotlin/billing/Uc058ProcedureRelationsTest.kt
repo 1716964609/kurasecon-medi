@@ -77,6 +77,19 @@ class Uc058ProcedureRelationsTest : KuraseconTest() {
     }
 
     @Test
+    fun `BR-512 その入院料で算定できない加算と、一つしか算定できない加算を知らせる`(): Unit = with(
+        RelationScene(
+            this, "wardFees" to listOf(mapOf("procedureCode" to "32", "groupCode" to "架空1")),
+            "wardAdditions" to listOf(Triple("架空1", "31", "1"), Triple("架空1", "6", "1"), Triple("架空1", "8", "2"), Triple("架空2", "7", null)).map { (group, code, choice) -> mapOf("groupCode" to group, "procedureCode" to code, "choice" to choice) },
+        ),
+    ) {
+        assertEquals(listOf("「架空の検査」は、「架空の管理加算（A901）」では算定できません"), billed(clinic.patient(), "32", "7").about("検査"))
+        assertContains(billed(clinic.patient(), "32", "31", "6").about("創傷処置").single(), "算定できるのは一つだけです")
+        assertEquals(emptyList(), billed(clinic.patient(), "32", "31", "8").about("創傷処置"))
+        assertEquals(emptyList(), billed(clinic.patient(), "7").about("検査"), "入院料がなければ調べない")
+    }
+
+    @Test
     fun `BR-505 含まれる項目は、点数に入れない`(): Unit = with(
         RelationScene(this, "bundles" to listOf(mapOf("procedureCode" to "32", "period" to "月", "groupCode" to "架空1")), "bundleMembers" to listOf("31", "32").map { mapOf("groupCode" to "架空1", "procedureCode" to it) }),
     ) {

@@ -10,7 +10,7 @@
 | ゴール | 国が公表したらすぐに、新しい点数と薬価を登録できる |
 | 状態 | In Progress |
 | 対応する要求 | FR-004 国のマスターの取り込み |
-| 書き込むエンティティ | SCORE_TABLE_REVISION、MEDICAL_PROCEDURE_MASTER、MEDICINE_MASTER、EQUIPMENT_MASTER、COMMENT_MASTER、DISEASE_MASTER、PROCEDURE_EXCLUSION、PROCEDURE_BUNDLE、PROCEDURE_BUNDLE_MEMBER、PROCEDURE_COUNT_LIMIT |
+| 書き込むエンティティ | SCORE_TABLE_REVISION、MEDICAL_PROCEDURE_MASTER、MEDICINE_MASTER、EQUIPMENT_MASTER、COMMENT_MASTER、DISEASE_MASTER、PROCEDURE_EXCLUSION、PROCEDURE_BUNDLE、PROCEDURE_BUNDLE_MEMBER、PROCEDURE_COUNT_LIMIT、PROCEDURE_WARD_FEE、PROCEDURE_WARD_ADDITION |
 | 読み取るエンティティ | － |
 
 ## 事前条件
@@ -22,7 +22,7 @@
 1. マスター担当者は国のファイルと適用開始日を選ぶ。
 2. システムは点数、医薬品、器材、病名、コメントを取り込み、コードと期間に重複や抜けがないかを検査する。
 3. マスター担当者は前の版との差分（BR-276）を確認する。
-4. システムはこれらの内容を一つの版として登録し、状態を「準備中」とする。一緒に取れない項目、含まれる項目、回数の表（BR-505）は、「準備中」の間に登録する。表を登録しない版は、前の版の表を使う。
+4. システムはこれらの内容を一つの版として登録し、状態を「準備中」とする。一緒に取れない項目、含まれる項目、回数、入院料の加算の表（BR-505、BR-512）は、「準備中」の間に登録する。大きい表は、分けて登録できる。表を登録しない版は、前の版の表を使う。
 
 ## 代替フロー
 
