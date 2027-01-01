@@ -63,6 +63,15 @@ class Rule:
 COUNT = re.compile(r'(?:(?:患者|患児|妊婦|妊産婦|1患者)?1?人?につき、?)?(?:(月|週|日|1日|1月|1週|入院中|退院時|(?:\d+)(?:月|年|週間|週|日)間?)(?:に|につき)?、?(\d+)回)(?:に限り|を限度|まで|を上限|に限る)')
 ONCE = re.compile(r'(?:患者1人|患児1人|患者1人|1人の患者)につき、?(\d+)回(?:に限り|を限度)')
 
+def sentences_of(text):
+    """「。」で文に分ける。かっこの中の「。」では分けない"""
+    out, depth, start = [], 0, 0
+    for i, ch in enumerate(text):
+        if ch in '(（': depth += 1
+        elif ch in ')）': depth = max(0, depth - 1)
+        elif ch == '。' and not depth: out.append(text[start:i + 1]); start = i + 1
+    return out + [text[start:]]
+
 def unit_of(text):
     """「1年」は 12月、「1日」は 日。退院の日の1回は、入院中に1回とする"""
     unit = re.sub(r'^1(?=日|月|週)', '', text).replace('週間', '週').rstrip('間')
@@ -96,7 +105,7 @@ def extract(roots):
             key = label_path(node)
             if key is None: continue
             # 下の項目に分かれた注（イ、ロ …）は、文の続きとして読む
-            sentences = re.split(r'(?<=。)', re.sub(r'\s+', '', node.text))
+            sentences = sentences_of(re.sub(r'\s+', '', node.text))
             children = ''.join(re.sub(r'\s+', '', c.text) + '、' for c in node.walk() if c is not node)
             mine = subject(sentences[0], node, section)
             if re.search(r'加算として|所定点数に加算する', node.text + children): mine = [key]
@@ -182,7 +191,7 @@ def extract_circular(paragraphs, roots):
         chapter = section[0]
         number = re.match(r'^\((\d+)\)', paragraph)
         basis = f'通知 {section}' + (f' ({number.group(1)})' if number else '')
-        sentences = re.split(r'(?<=。)', paragraph)
+        sentences = sentences_of(paragraph)
         first = re.search(r'「(\d+)」', sentences[0]); here = named(f'{section}/{int(first.group(1))}', sentences[0][first.end():]) if first and not re.search(r'「[A-Z]', sentences[0][:first.start()]) else section
         for i, raw in enumerate(sentences):
             text = without_brackets(raw)[0]
@@ -215,6 +224,10 @@ def extract_circular(paragraphs, roots):
                     own = [x for x in found if x.split('/')[0] == section]
                     if own == [section] and sum(k.startswith(section + '/') and '/注' not in k for k in NAMES) > 8: continue
                     if not own and sum(k.startswith(section + '/') and '/注' not in k for k in NAMES) > 8: continue
+                    # 「A、B 及び C は、3 月に 1 回に限り」は、並んだ項目のそれぞれの回数になる
+                    head = text[:text.index('は、')] if 'は、' in text else ''
+                    if len(own) > 1 and not re.search(r'併せて|合わせて|いずれか|同時|若しくは|又は', re.sub(r'（[^）]*）', '', head)) and not re.search(r'併せて|合わせて|いずれか', text) and circular_refs(head, section, sections, here) == own and all('/' in x for x in own):
+                        for x in own: out.append(Rule('回数', [x], [], unit, count=m.group(2), exception=exception, basis=basis))
                     if len(own) == 1 or '/' not in section and not found: out.append(Rule('回数', own or [section], [], unit, count=m.group(2), exception=exception, basis=basis))
     return out
 

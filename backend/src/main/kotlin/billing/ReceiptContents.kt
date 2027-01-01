@@ -4,8 +4,8 @@ import com.expediagroup.graphql.generator.annotations.GraphQLDescription
 import com.sunlightjetrans.kurasecon.medi.common.atJst
 import com.sunlightjetrans.kurasecon.medi.common.institutionId
 import com.sunlightjetrans.kurasecon.medi.common.toJstDate
-import com.sunlightjetrans.kurasecon.medi.karte.Diseases
 import com.sunlightjetrans.kurasecon.medi.karte.DiseaseView
+import com.sunlightjetrans.kurasecon.medi.karte.Diseases
 import com.sunlightjetrans.kurasecon.medi.karte.HealthInsurances
 import com.sunlightjetrans.kurasecon.medi.karte.HospitalizationTable
 import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinations
@@ -23,6 +23,7 @@ import com.sunlightjetrans.kurasecon.medi.karte.PublicSubsidy
 import com.sunlightjetrans.kurasecon.medi.karte.PublicSubsidyTable
 import com.sunlightjetrans.kurasecon.medi.karte.SessionTable
 import com.sunlightjetrans.kurasecon.medi.karte.UnverifiedClaims
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterItemKind
 import com.sunlightjetrans.kurasecon.medi.order.OrderKind
 import com.sunlightjetrans.kurasecon.medi.order.OrderRpDispensing
 import com.sunlightjetrans.kurasecon.medi.order.OrderRps
@@ -51,6 +52,7 @@ data class ReceiptSubsidy(val subsidy: PatientPublicSubsidy, val system: PublicS
 data class ReceiptItem(
     val name: String, val code: String?, val quantity: BigDecimal,
     @GraphQLDescription("コメントに記入した値") val commentValue: String?, val isComment: Boolean, internal val item: CalculationItem,
+    @GraphQLDescription("まとめの点数に含まれるので、名前だけを書く検査（BR-515）") val isCombined: Boolean = false,
 )
 
 @GraphQLDescription("同じ内容の算定をまとめた、レセプトの 1 行")
@@ -145,12 +147,18 @@ object ReceiptContents {
         return rows.zip(CalculationUnits.withItems(rows.map { it.second })).map { (row, target) -> Charged(row.first, ReceiptScope.入院, target, counts[target.unit.id].orEmpty().associate { it.serviceDate to it.count }) }
     }
 
-    /** 包括された項目を除き、同じ内容の算定を 1 行にまとめる */
+    /** 包括された項目を除き、同じ内容の算定を 1 行にまとめる。まとめの点数にした検査は、その行の先頭に名前を書く（BR-515） */
     private fun linesOf(charged: List<Charged>, masters: ItemMasters, calculator: PointCalculator): List<ReceiptLine> {
+        fun receiptItem(item: CalculationItem, isCombined: Boolean = false) =
+            ReceiptItem(masters.nameOf(item), masters.codeOf(item), item.quantity.stripTrailingZeros().let { q -> if (q.scale() < 0) q.setScale(0) else q }, item.commentValue, item.commentMasterId != null, item, isCombined)
+        val tests = charged.flatMap { one -> one.target.items.filter { it.bundledBy == CalculationItemBundledBy.まとめ }.mapNotNull { item -> masters.procedureOf(item)?.testGroup?.let { Triple(it, one, item) } } }.groupBy { it.first }
+        fun testsIn(one: Charged, items: List<CalculationItem>): List<ReceiptItem> = items.mapNotNull(masters::procedureOf).filter { it.itemKind == MedicalProcedureMasterItemKind.まとめ }.flatMap { combined ->
+            tests[combined.testGroup].orEmpty().filter { (_, other, _) -> other.target.unit.insuranceCombinationId == one.target.unit.insuranceCombinationId && other.days.keys.any { it in one.days } }
+                .map { receiptItem(it.third, isCombined = true) }.distinctBy { it.code }.sortedBy { it.code }
+        }
         val rows = charged.mapNotNull { one ->
-            val items = one.target.items.filter { calculator.isCounted(one.target.unit, it) }.map {
-                ReceiptItem(masters.nameOf(it), masters.codeOf(it), it.quantity.stripTrailingZeros().let { q -> if (q.scale() < 0) q.setScale(0) else q }, it.commentValue, it.commentMasterId != null, it)
-            }
+            val counted = one.target.items.filter { calculator.isCounted(one.target.unit, it) }
+            val items = testsIn(one, counted) + counted.map { receiptItem(it) }
             if (items.isEmpty()) null else one to items
         }
         return rows.groupBy { (one, items) -> listOf(one.target.unit.insuranceCombinationId, one.target.unit.categoryCode, one.target.unit.points, items.map { listOf(it.code, it.quantity, it.commentValue, it.name, it.item.unitPrice) }) }.values.map { same ->

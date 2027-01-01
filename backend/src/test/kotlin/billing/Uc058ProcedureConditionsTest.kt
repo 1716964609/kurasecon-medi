@@ -3,6 +3,7 @@ package com.sunlightjetrans.kurasecon.medi.billing
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
 import com.sunlightjetrans.kurasecon.medi.Masters.procedure
 import com.sunlightjetrans.kurasecon.medi.billing.OutpatientScene.Companion.rule
+import com.sunlightjetrans.kurasecon.medi.recordId
 import com.sunlightjetrans.kurasecon.medi.text
 import java.time.LocalDate
 import kotlin.test.Test
@@ -102,5 +103,23 @@ class Uc058ProcedureConditionsTest : KuraseconTest() {
 
         val single = billed(clinic.patient(), "52")
         assertEquals(listOf(false, false, true), listOf("まとめた検査", "判断料", "外来の加算").map { single.bills(it) })
+    }
+
+    @Test
+    fun `BR-514 コードが同じ検査は、一つのオーダーで 1 回だけ算定し、オーダーを分けると別に数える`(): Unit = with(ConditionScene(this)) {
+        fun test(name: String, code: String) = clerk.mutate("registerLabTest", "input" to mapOf("name" to name, "procedureCode" to code), select = "id").recordId
+        val (white, red, sugar) = listOf(test("架空の白血球数", "51"), test("架空の赤血球数", "51"), test("架空の血糖", "52"))
+        fun countOf(vararg orders: List<Long>): Map<String?, Int> {
+            val session = visit(clinic.patient(), "2026-06-15T10:00:00+09:00", "内科")
+            orders.forEach { tests ->
+                val input = mapOf("items" to tests.map { mapOf("labTestId" to it, "isUrgent" to false) })
+                val order = doctor.mutate("orderLabTests", "header" to mapOf("sessionId" to session, "acceptsWarnings" to true), "input" to input, select = "order { id }")["order"].recordId
+                clerk.mutate("acceptOrders", "ids" to listOf(order), select = "order { id }")
+            }
+            finish(session)
+            return accounting(session).items().groupingBy { it.text("name") }.eachCount().filterKeys { it in setOf("架空の検査一", "架空の検査二") }
+        }
+        assertEquals(mapOf<String?, Int>("架空の検査一" to 1, "架空の検査二" to 1), countOf(listOf(white, red, sugar)))
+        assertEquals(mapOf<String?, Int>("架空の検査一" to 2), countOf(listOf(white), listOf(red)))
     }
 }

@@ -81,6 +81,26 @@ def pieces(text):
 
 NAMED = re.compile(r'^D0(?:01|04|06|07|08|09|11|12|13|14|15|16|23)/\d+$')
 LISTED = re.compile(r'^D0(?:0[0-9]|1[0-9]|2[0-6])')
+# 目で見て決めた行の名前。{行の番号: (番号, 名前)}。None は、fixed.csv の方法ごとの行があるので作らないもの
+CULTURE = '細菌培養同定検査（%s）'
+NAMES = {
+    'D007/1/アルブミン（BCP改良法）': ('D007/1/アルブミン（ＢＣＰ改良法・ＢＣＧ法）', 'アルブミン（ＢＣＰ改良法）'),
+    'D007/1/血中ケトン体・糖・クロール検査（試験紙法・アンプル法・固定化酵素電極によるもの）': None,
+    'D007/13/有機モノカルボン酸': ('D007/13/有機モノカルボン酸（乳酸）', '有機モノカルボン酸（乳酸）'),
+    'D017/1/蛍光顕微鏡': ('D017/1', '細菌顕微鏡検査（蛍光顕微鏡、位相差顕微鏡、暗視野装置等を使用するもの）'), 'D017/1/位相差顕微鏡': None, 'D017/1/暗視野装置等を使用するもの': None,
+    'D018/1/口腔': ('D018/1/口腔', CULTURE % '口腔からの検体'), 'D018/1/気道': ('D018/1/気道', CULTURE % '気道からの検体'),
+    'D018/1/呼吸器からの検体': ('D018/1/呼吸器', CULTURE % '呼吸器からの検体'), 'D018/3/血液': ('D018/3/血液', CULTURE % '血液'), 'D018/3/穿刺液': ('D018/3/穿刺液', CULTURE % '穿刺液'),
+    'D018/4/泌尿器': ('D018/4/泌尿器', CULTURE % '泌尿器からの検体'), 'D018/4/生殖器からの検体': ('D018/4/生殖器', CULTURE % '生殖器からの検体'),
+}
+def named(table):
+    out = []
+    for r in table:
+        if r.key in NAMES:
+            if not NAMES[r.key]: continue
+            r.key, r.name = NAMES[r.key]
+        out.append(r)
+    return out
+
 def expand(table):
     """検体検査で、一つの番号に並んだ検査を、名前ごとの行にする"""
     out = []
@@ -93,12 +113,15 @@ def expand(table):
             x = Row(f'{r.key}/{n}', r.section, n, r.points, r.kind, r.node); out.append(x)
     return out
 
-def borrowed(table, done, left):
+def borrowed(table, done, left, fixed=()):
     """告示の番号の点数を準用する検査。同じ区分の、同じ点数の番号が一つだけのとき、その番号の行として足す"""
     by = collections.defaultdict(set); points = {c: p for c, p in ((x[0], x[4]) for x in ndb_rows)}
     for i, (c, _) in done.items():
         r = table[i]
         if LISTED.match(r.section) and '注' not in r.key: by[r.section, points[c]].add(('/'.join(r.key.split('/')[:2]), r.points, r.node))
+    for f in fixed:
+        if LISTED.match(f['sectionCode']) and '注' not in f['key'] and '/' in f['key'] and f['code'] in points:
+            by[f['sectionCode'], points[f['code']]].add(('/'.join(f['key'].split('/')[:2]), int(f['points']), None))
     out = []
     for c in left:
         if not c[2] or not LISTED.match(c[2]): continue

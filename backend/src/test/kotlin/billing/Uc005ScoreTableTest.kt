@@ -225,6 +225,14 @@ class Uc005ScoreTableTest : KuraseconTest() {
     }
 
     @Test
+    fun `BR-508 並べて書かれた検査の回数の上限も、それぞれの検査で数える`(): Unit = with(ScoreScene(this)) {
+        // 通知 D001 (3)：トランスフェリン、アルブミン定量、Ⅳ型コラーゲンは、3 月に 1 回
+        val patient = patient()
+        fun warned(date: String) = consult(patient, date) { perform(it, "D001/10") }.let { view -> (view.messages("黄") + view.messages("青")).any { "アルブミン定量（尿）" in it && "1 回" in it } }
+        assertEquals(listOf(false, true, false), listOf("2026-06-15", "2026-08-15", "2026-11-15").map(::warned))
+    }
+
+    @Test
     fun `BR-500 抗原の検査は、発症からの時間と、ぬぐい液を採ったかを確かめるよう知らせる`(): Unit = with(ScoreScene(this)) {
         val view = consult(patient(), "2026-06-15") { perform(it, "D000", "D012/22", "D012/28/ＳＡＲＳ－ＣｏＶ－２抗原定性") }
         assertEquals(listOf(26, 132, 150, 144), listOf("尿中一般物質定性半定量検査", "インフルエンザウイルス抗原定性", "ＳＡＲＳ－ＣｏＶ－２抗原定性", "免疫学的検査判断料").map { view.pointsOf(it) })

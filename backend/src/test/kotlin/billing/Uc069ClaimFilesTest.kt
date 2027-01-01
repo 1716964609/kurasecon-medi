@@ -62,7 +62,7 @@ class Uc069ClaimFilesTest : KuraseconTest() {
     }
 
     @Test
-    fun `UC-069 見本の点数表で会計をすると、国のコードと点数がファイルに出て、まとめの点数に含まれる検査は出ない`() {
+    fun `BR-515 見本の点数表で会計をすると、国のコードと点数がファイルに出て、まとめの点数に含まれる検査は、コードだけが出る`() {
         val score = ScoreScene(this)
         with(ClaimScene(this, score)) {
             val patient = patient()
@@ -77,7 +77,11 @@ class Uc069ClaimFilesTest : KuraseconTest() {
             val expected = mapOf("111000110" to "", DemoScore.code("A000/注16イ") to "306", "160008010" to "21", "160095710" to "40", "160061810" to "125", "160061910" to "144", "120002910" to "60", "180725710" to "17")
             assertEquals(expected, items.filterKeys { it in expected })
             assertEquals("93", items[DemoScore.code("D007/注イ")])
-            assertTrue(tests.drop(1).none { DemoScore.code(it) in items }, "$items")
+            // 検査の名前と、まとめの点数を、一つの算定として続けて書く。診療識別は先頭、点数は最後だけ
+            val combined = records(make()).of("SI").let { all -> all.subList(all.indexOfFirst { it[3] == DemoScore.code("D007/1/総蛋白") }.coerceAtLeast(0), all.size) }.take(tests.size)
+            assertEquals((tests.drop(1).map { DemoScore.code(it) }.sorted() + DemoScore.code("D007/注イ")).toSet(), combined.map { it[3] }.toSet())
+            assertEquals(listOf("60") + List(tests.size - 1) { "" }, combined.map { it[1] })
+            assertEquals(List(tests.size - 1) { "" } + "93", combined.map { it[5] })
         }
     }
 

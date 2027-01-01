@@ -25,6 +25,10 @@ def basis(key):
     head, _, rest = key.partition('/')
     return '告示 ' + wide(head) + (' ' + wide(rest).replace('／', ' ') if rest else '')
 
+def part(key):
+    """区分番号と番号まで"""
+    return '/'.join(key.split('/')[:2])
+
 def verified(path):
     """手元のマスターの点数と項番。なければ空"""
     if not path: return {}
@@ -33,10 +37,14 @@ def verified(path):
 def main(pages, ndb_path, out, master=None):
     table, skipped = rows(pages)
     fixed = {r['key']: r for r in csv.DictReader(open(os.path.join(HERE, 'fixed.csv'), encoding='utf8'))}
-    table = expand([r for r in table if r.key])
+    table = named(expand([r for r in table if r.key]))
+    # 告示の字（「―」や半角）と fixed.csv の字（「－」や全角）の違いで、同じ項目が二重にならないようにする
+    written = {(part(k), norm(f['name'])): k for k, f in fixed.items() if '注' not in k}
+    for r in table:
+        if '注' not in r.key: r.key = written.get((part(r.key), norm(r.name)), r.key)
     taken = {r['code'] for r in fixed.values()}
     done, left = assign(table, ndb_path, taken=taken, skip=set(fixed))
-    borrowed_rows = borrowed(table, done, left); used = {c for _, c in borrowed_rows}
+    borrowed_rows = borrowed(table, done, left, fixed.values()); used = {c for _, c in borrowed_rows}
     site_rows, replaced = sites(table, done, [c for c in left if c[0] not in used])
     names = {x[0]: x[3] for x in ndb(ndb_path)}
     memo_path = os.path.join(HERE, 'codes.tsv')

@@ -65,11 +65,11 @@ internal class DemoShowcase(private val today: LocalDate, private val desk: Show
         }
         private val externals = (DemoMasters.SHOWCASE_MEDICINES + DemoMasters.MEDICINES).filter { it.form == "外用" }.map { it.name }.toSet()
 
-        /** 会計にはまだつながないので、診療行為のコードは空にする */
+        /** 診療行為のコードは、点数表の項目（showcase.json の procedure）から引く */
         val labTests = scenario.tests.withIndex().associate { (i, test) ->
             val input = mapOf(
-                "name" to test.name, "testCode" to test.code, "unit" to test.unit.ifEmpty { null }, "resultCategory" to test.category, "sortOrder" to 100 + i, "maleLowerLimit" to test.male[0], "maleUpperLimit" to test.male[1],
-                "femaleLowerLimit" to test.female[0], "femaleUpperLimit" to test.female[1],
+                "name" to test.name, "testCode" to test.code, "procedureCode" to DemoScore.code(test.procedure), "unit" to test.unit.ifEmpty { null }, "resultCategory" to test.category, "sortOrder" to 100 + i,
+                "maleLowerLimit" to test.male[0], "maleUpperLimit" to test.male[1], "femaleLowerLimit" to test.female[0], "femaleUpperLimit" to test.female[1],
             ) + listOfNotNull(test.decimalPlaces?.let { "decimalPlaces" to it })
             test.code to admin.mutate("registerLabTest", "input" to input, select = "id").recordId
         }
@@ -298,7 +298,7 @@ internal class DemoShowcase(private val today: LocalDate, private val desk: Show
 }
 
 internal data class ShowcaseScenario(val tests: List<ShowcaseTest>, val categories: List<ShowcaseCategory>, val problems: List<List<String>>, val medicines: List<List<String>>, val patients: List<ShowcasePatient>)
-internal data class ShowcaseTest(val category: String, val name: String, val code: String, val unit: String, val decimalPlaces: Int?, val male: List<String?>, val female: List<String?>)
+internal data class ShowcaseTest(val category: String, val name: String, val code: String, val procedure: String, val unit: String, val decimalPlaces: Int?, val male: List<String?>, val female: List<String?>)
 internal data class ShowcaseCategory(val name: String, val items: List<ShowcaseItem>)
 
 /** [options] は、選択肢の名前と点数の組 */

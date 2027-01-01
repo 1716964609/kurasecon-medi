@@ -37,8 +37,6 @@ object DemoMasters {
         mapOf("code" to code, "name" to "架空の$name", "points" to "$points", "categoryCode" to category, "sectionCode" to section)
 
     private val PROCEDURES = listOf(
-        procedure("50", "輸血料", 400, "500", "K920"), procedure("51", "輸血料（追加）", 300, "500", "K920"),
-        procedure("81", "早期リハビリテーション加算", 30, "800", "H002"),
         procedure(STRONG_TREATMENT, "強い処置", 1200, "400", "J999") + ("isDpcBundled" to false), procedure(SURGERY, "骨をつなぐ手術", 9000, "500", "K999"),
         procedure(TUMOR_CARE, "腫瘍の管理料", 250, "130"),
         procedure(TUMOR_MARKER, "腫瘍マーカー検査", 110, "600"), procedure(MONTHLY_TEST, "月 1 回までの検査", 75, "600"), procedure(ANEMIA_TEST, "貧血の検査", 40, "600"),
@@ -182,9 +180,10 @@ object DemoMasters {
         orderCost("照射", DemoScore.code("E200/注3"), "造影剤使用加算", "1回", "撮影の方法=CT\n造影=あり", "告示 Ｅ２００ 注３")
         orderCost("照射", DemoScore.code("E/第3節通則3"), "電子画像管理加算", "1回", "撮影の方法=CT\nデジタル=はい", "告示 第４部 第３節 通則 ３")
         orderCost("照射", DemoScore.code("E203"), "コンピューター断層診断", "1回", "撮影の方法=CT", "告示 Ｅ２０３")
-        orderCost("輸血", "50", "輸血料", "輸血量の最初の200mL", "製剤の種類=赤血球・全血")
-        orderCost("輸血", "51", "輸血料", "輸血量の残り", "製剤の種類=赤血球・全血")
-        orderCost("リハビリ", "81", "リハビリの加算", "単位数", "疾患別の区分=運動器\n加算=早期（1～3 日）|早期（4～14 日）")
+        orderCost("輸血", DemoScore.code("K920/2イ"), "輸血料", "輸血量の最初の200mL", "製剤の種類=赤血球・全血", "告示 Ｋ９２０ ２ イ")
+        orderCost("輸血", DemoScore.code("K920/2ロ"), "輸血料", "輸血量の残り", "製剤の種類=赤血球・全血", "告示 Ｋ９２０ ２ ロ")
+        for ((category, section) in listOf("心大血管" to "H000", "脳血管" to "H001", "廃用症候群" to "H001-2", "運動器" to "H002", "呼吸器" to "H003")) for ((key, days) in listOf("1～3日" to "1～3 日", "4日～" to "4～14 日"))
+            orderCost("リハビリ", DemoScore.code("$section/注2/$key"), "リハビリの加算", "単位数", "疾患別の区分=$category\n加算=早期（$days）", "告示 $section 注２")
         val example = mapOf("source" to "告示 Ａ０００", "kind" to "診療行為の点数", "procedureCodes" to listOf(FIRST_VISIT), "expected" to listOf(mapOf("item" to "点数", "amount" to "291")))
         admin.mutate("confirmRevision", "revisionId" to revision, "examples" to listOf(example), select = "revision { status }")
         fun criterion(notation: String, name: String, formula: String, periodType: String, comparison: String, threshold: String) = admin.mutate(

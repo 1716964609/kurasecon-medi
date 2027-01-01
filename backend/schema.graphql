@@ -6847,6 +6847,8 @@ type ReceiptItem {
   code: String
   "コメントに記入した値"
   commentValue: String
+  "まとめの点数に含まれるので、名前だけを書く検査（BR-515）"
+  isCombined: Boolean!
   isComment: Boolean!
   name: String!
   quantity: Decimal!

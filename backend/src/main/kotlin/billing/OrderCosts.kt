@@ -108,8 +108,9 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
         is Prescription -> costOfRps(rpsOf(view), sources)
         // 注射は、オーダーではなく実施の記録から求める（BR-125）
         is Injection -> OrderCost(emptyList(), costOfRps(content.rps, sources).notes)
+        // 白血球数と赤血球数のように、同じ診療行為になる検査は、一つのオーダーで 1 回だけにする（BR-514）
         is LabTestContent -> OrderCost(
-            content.billedTests.mapNotNull { test -> test.medicalProcedureMasterId?.let { procedure(sources, it, BigDecimal.ONE) } },
+            content.billedTests.mapNotNull { it.medicalProcedureMasterId }.distinctBy { sources.procedures.getValue(it).id }.map { procedure(sources, it, BigDecimal.ONE) },
             content.billedTests.filter { it.medicalProcedureMasterId == null }.map { "検体検査「${it.name}」に、診療行為のコードがありません" },
         )
         is PhysiologicalContent -> OrderCost(content.items.map { procedure(sources, it.item.medicalProcedureMasterId, BigDecimal.ONE) }, emptyList())

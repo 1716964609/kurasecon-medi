@@ -4,6 +4,7 @@
    "category": "血算",
    "name": "白血球数（WBC）",
    "code": "WBC",
+   "procedure": "D005/5",
    "unit": "×10³/μL",
    "decimalPlaces": 1,
    "male": [
@@ -19,6 +20,7 @@
    "category": "血算",
    "name": "赤血球数（RBC）",
    "code": "RBC",
+   "procedure": "D005/5",
    "unit": "×10⁶/μL",
    "decimalPlaces": 2,
    "male": [
@@ -34,6 +36,7 @@
    "category": "血算",
    "name": "ヘモグロビン（Hb）",
    "code": "HGB",
+   "procedure": "D005/5",
    "unit": "g/dL",
    "decimalPlaces": 1,
    "male": [
@@ -49,6 +52,7 @@
    "category": "血算",
    "name": "ヘマトクリット（Ht）",
    "code": "HCT",
+   "procedure": "D005/5",
    "unit": "%",
    "decimalPlaces": 1,
    "male": [
@@ -64,6 +68,7 @@
    "category": "血算",
    "name": "MCV",
    "code": "MCV",
+   "procedure": "D005/5",
    "unit": "fL",
    "decimalPlaces": 1,
    "male": [
@@ -79,6 +84,7 @@
    "category": "血算",
    "name": "血小板数（PLT）",
    "code": "PLT",
+   "procedure": "D005/5",
    "unit": "×10³/μL",
    "decimalPlaces": 0,
    "male": [
@@ -94,6 +100,7 @@
    "category": "血算",
    "name": "好中球",
    "code": "NEUT",
+   "procedure": "D005/3/末梢血液像（自動機械法）",
    "unit": "%",
    "decimalPlaces": 1,
    "male": [
@@ -109,6 +116,7 @@
    "category": "血算",
    "name": "好酸球",
    "code": "EOS",
+   "procedure": "D005/3/末梢血液像（自動機械法）",
    "unit": "%",
    "decimalPlaces": 1,
    "male": [
@@ -124,6 +132,7 @@
    "category": "生化学",
    "name": "総蛋白（TP）",
    "code": "TP",
+   "procedure": "D007/1/総蛋白",
    "unit": "g/dL",
    "decimalPlaces": 1,
    "male": [
@@ -139,6 +148,7 @@
    "category": "生化学",
    "name": "アルブミン（ALB）",
    "code": "ALB",
+   "procedure": "D007/1/アルブミン（ＢＣＰ改良法・ＢＣＧ法）",
    "unit": "g/dL",
    "decimalPlaces": 1,
    "male": [
@@ -154,6 +164,7 @@
    "category": "生化学",
    "name": "AST",
    "code": "AST",
+   "procedure": "D007/3/アスパラギン酸アミノトランスフェラーゼ（ＡＳＴ）",
    "unit": "U/L",
    "decimalPlaces": 0,
    "male": [
@@ -169,6 +180,7 @@
    "category": "生化学",
    "name": "ALT",
    "code": "ALT",
+   "procedure": "D007/3/アラニンアミノトランスフェラーゼ（ＡＬＴ）",
    "unit": "U/L",
    "decimalPlaces": 0,
    "male": [
@@ -184,6 +196,7 @@
    "category": "生化学",
    "name": "LD",
    "code": "LD",
+   "procedure": "D007/1/乳酸デヒドロゲナーゼ（ＬＤ）",
    "unit": "U/L",
    "decimalPlaces": 0,
    "male": [
@@ -199,6 +212,7 @@
    "category": "生化学",
    "name": "ALP",
    "code": "ALP",
+   "procedure": "D007/1/アルカリホスファターゼ（ＡＬＰ）",
    "unit": "U/L",
    "decimalPlaces": 0,
    "male": [
@@ -214,6 +228,7 @@
    "category": "生化学",
    "name": "γ-GT",
    "code": "GGT",
+   "procedure": "D007/1/γ－グルタミルトランスフェラーゼ（γ－ＧＴ）",
    "unit": "U/L",
    "decimalPlaces": 0,
    "male": [
@@ -229,6 +244,7 @@
    "category": "生化学",
    "name": "総ビリルビン",
    "code": "TBIL",
+   "procedure": "D007/1/総ビリルビン",
    "unit": "mg/dL",
    "decimalPlaces": 1,
    "male": [
@@ -244,6 +260,7 @@
    "category": "生化学",
    "name": "CK",
    "code": "CK",
+   "procedure": "D007/1/クレアチンキナーゼ（ＣＫ）",
    "unit": "U/L",
    "decimalPlaces": 0,
    "male": [
@@ -259,6 +276,7 @@
    "category": "生化学",
    "name": "尿素窒素（UN）",
    "code": "UN",
+   "procedure": "D007/1/尿素窒素",
    "unit": "mg/dL",
    "decimalPlaces": 1,
    "male": [
@@ -274,6 +292,7 @@
    "category": "生化学",
    "name": "クレアチニン（CRE）",
    "code": "CRE",
+   "procedure": "D007/1/クレアチニン",
    "unit": "mg/dL",
    "decimalPlaces": 2,
    "male": [
@@ -289,6 +308,7 @@
    "category": "生化学",
    "name": "eGFR",
    "code": "EGFR",
+   "procedure": "D007/1/クレアチニン",
    "unit": "mL/分/1.73m²",
    "decimalPlaces": 1,
    "male": [
@@ -304,6 +324,7 @@
    "category": "生化学",
    "name": "尿酸（UA）",
    "code": "UA",
+   "procedure": "D007/1/尿酸",
    "unit": "mg/dL",
    "decimalPlaces": 1,
    "male": [
@@ -319,6 +340,7 @@
    "category": "生化学",
    "name": "ナトリウム（Na）",
    "code": "NA",
+   "procedure": "D007/1/ナトリウム及びクロール",
    "unit": "mmol/L",
    "decimalPlaces": 0,
    "male": [
@@ -334,6 +356,7 @@
    "category": "生化学",
    "name": "カリウム（K）",
    "code": "K",
+   "procedure": "D007/1/カリウム",
    "unit": "mmol/L",
    "decimalPlaces": 1,
    "male": [
@@ -349,6 +372,7 @@
    "category": "生化学",
    "name": "クロール（Cl）",
    "code": "CL",
+   "procedure": "D007/1/ナトリウム及びクロール",
    "unit": "mmol/L",
    "decimalPlaces": 0,
    "male": [
@@ -364,6 +388,7 @@
    "category": "生化学",
    "name": "カルシウム（Ca）",
    "code": "CA",
+   "procedure": "D007/1/カルシウム",
    "unit": "mg/dL",
    "decimalPlaces": 1,
    "male": [
@@ -379,6 +404,7 @@
    "category": "生化学",
    "name": "血糖（GLU）",
    "code": "GLU",
+   "procedure": "D007/1/グルコース",
    "unit": "mg/dL",
    "decimalPlaces": 0,
    "male": [
@@ -394,6 +420,7 @@
    "category": "生化学",
    "name": "HbA1c（NGSP）",
    "code": "A1C",
+   "procedure": "D005/9",
    "unit": "%",
    "decimalPlaces": 1,
    "male": [
@@ -409,6 +436,7 @@
    "category": "生化学",
    "name": "LDL コレステロール",
    "code": "LDLC",
+   "procedure": "D007/4/ＬＤＬ－コレステロール",
    "unit": "mg/dL",
    "decimalPlaces": 0,
    "male": [
@@ -424,6 +452,7 @@
    "category": "生化学",
    "name": "HDL コレステロール",
    "code": "HDLC",
+   "procedure": "D007/3/ＨＤＬ－コレステロール",
    "unit": "mg/dL",
    "decimalPlaces": 0,
    "male": [
@@ -439,6 +468,7 @@
    "category": "生化学",
    "name": "中性脂肪（TG）",
    "code": "TG",
+   "procedure": "D007/1/中性脂肪",
    "unit": "mg/dL",
    "decimalPlaces": 0,
    "male": [
@@ -454,6 +484,7 @@
    "category": "免疫",
    "name": "CRP",
    "code": "CRP",
+   "procedure": "D015/1",
    "unit": "mg/dL",
    "decimalPlaces": 2,
    "male": [
@@ -469,6 +500,7 @@
    "category": "免疫",
    "name": "プロカルシトニン",
    "code": "PCT",
+   "procedure": "D007/58/プロカルシトニン（PCT）定量",
    "unit": "ng/mL",
    "decimalPlaces": 2,
    "male": [
@@ -484,6 +516,7 @@
    "category": "免疫",
    "name": "総 IgE",
    "code": "IGE",
+   "procedure": "D015/11/非特異的IgE定量",
    "unit": "IU/mL",
    "decimalPlaces": 0,
    "male": [
@@ -499,6 +532,7 @@
    "category": "免疫",
    "name": "25-OH ビタミン D",
    "code": "VITD",
+   "procedure": "D007/30",
    "unit": "ng/mL",
    "decimalPlaces": 1,
    "male": [
@@ -514,6 +548,7 @@
    "category": "凝固",
    "name": "PT-INR",
    "code": "PTINR",
+   "procedure": "D006/2",
    "unit": "",
    "decimalPlaces": 2,
    "male": [
@@ -529,6 +564,7 @@
    "category": "凝固",
    "name": "APTT",
    "code": "APTT",
+   "procedure": "D006/7",
    "unit": "秒",
    "decimalPlaces": 1,
    "male": [
@@ -544,6 +580,7 @@
    "category": "凝固",
    "name": "D ダイマー",
    "code": "DD",
+   "procedure": "D006/16",
    "unit": "μg/mL",
    "decimalPlaces": 1,
    "male": [
@@ -559,6 +596,7 @@
    "category": "血液ガス",
    "name": "pH",
    "code": "PH",
+   "procedure": "D007/35/血液ガス分析",
    "unit": "",
    "decimalPlaces": 2,
    "male": [
@@ -574,6 +612,7 @@
    "category": "血液ガス",
    "name": "PaCO2",
    "code": "PCO2",
+   "procedure": "D007/35/血液ガス分析",
    "unit": "mmHg",
    "decimalPlaces": 1,
    "male": [
@@ -589,6 +628,7 @@
    "category": "血液ガス",
    "name": "PaO2",
    "code": "PO2",
+   "procedure": "D007/35/血液ガス分析",
    "unit": "mmHg",
    "decimalPlaces": 1,
    "male": [
@@ -604,6 +644,7 @@
    "category": "血液ガス",
    "name": "HCO3-",
    "code": "HCO3",
+   "procedure": "D007/35/血液ガス分析",
    "unit": "mmol/L",
    "decimalPlaces": 1,
    "male": [
@@ -619,6 +660,7 @@
    "category": "血液ガス",
    "name": "乳酸",
    "code": "LAC",
+   "procedure": "D007/13/有機モノカルボン酸（乳酸）",
    "unit": "mmol/L",
    "decimalPlaces": 1,
    "male": [
@@ -634,6 +676,7 @@
    "category": "尿",
    "name": "尿比重",
    "code": "USG",
+   "procedure": "D000",
    "unit": "",
    "decimalPlaces": 3,
    "male": [
@@ -649,6 +692,7 @@
    "category": "尿",
    "name": "尿 pH",
    "code": "UPH",
+   "procedure": "D000",
    "unit": "",
    "decimalPlaces": 1,
    "male": [
@@ -664,6 +708,7 @@
    "category": "尿",
    "name": "尿蛋白",
    "code": "UPRO",
+   "procedure": "D000",
    "unit": "",
    "decimalPlaces": null,
    "male": [
@@ -679,6 +724,7 @@
    "category": "尿",
    "name": "尿糖",
    "code": "UGLU",
+   "procedure": "D000",
    "unit": "",
    "decimalPlaces": null,
    "male": [
@@ -694,6 +740,7 @@
    "category": "尿",
    "name": "尿潜血",
    "code": "UBLD",
+   "procedure": "D000",
    "unit": "",
    "decimalPlaces": null,
    "male": [
@@ -709,6 +756,7 @@
    "category": "尿",
    "name": "尿ケトン体",
    "code": "UKET",
+   "procedure": "D000",
    "unit": "",
    "decimalPlaces": null,
    "male": [
@@ -724,6 +772,7 @@
    "category": "尿",
    "name": "尿アルブミン／クレアチニン",
    "code": "UACR",
+   "procedure": "D001/10",
    "unit": "mg/gCr",
    "decimalPlaces": 1,
    "male": [
@@ -739,6 +788,7 @@
    "category": "細菌・ウイルス",
    "name": "肺炎球菌の尿中抗原",
    "code": "PNAG",
+   "procedure": "D012/51/肺炎球菌莢膜抗原定性（尿）",
    "unit": "",
    "decimalPlaces": null,
    "male": [
@@ -754,6 +804,7 @@
    "category": "細菌・ウイルス",
    "name": "レジオネラの尿中抗原",
    "code": "LEAG",
+   "procedure": "D012/48",
    "unit": "",
    "decimalPlaces": null,
    "male": [
@@ -769,6 +820,7 @@
    "category": "細菌・ウイルス",
    "name": "インフルエンザ抗原",
    "code": "FLU",
+   "procedure": "D012/22",
    "unit": "",
    "decimalPlaces": null,
    "male": [
@@ -784,6 +836,7 @@
    "category": "細菌・ウイルス",
    "name": "新型コロナウイルス抗原",
    "code": "COV",
+   "procedure": "D012/28/ＳＡＲＳ－ＣｏＶ－２抗原定性",
    "unit": "",
    "decimalPlaces": null,
    "male": [
@@ -799,6 +852,7 @@
    "category": "細菌・ウイルス",
    "name": "痰の培養",
    "code": "SPUT",
+   "procedure": "D018/1/呼吸器",
    "unit": "",
    "decimalPlaces": null,
    "male": [
@@ -814,6 +868,7 @@
    "category": "細菌・ウイルス",
    "name": "血液の培養（2 セット）",
    "code": "BLCU",
+   "procedure": "D018/3/血液",
    "unit": "",
    "decimalPlaces": null,
    "male": [
@@ -829,6 +884,7 @@
    "category": "細菌・ウイルス",
    "name": "膿の培養",
    "code": "PUS",
+   "procedure": "D018/5",
    "unit": "",
    "decimalPlaces": null,
    "male": [
