@@ -233,6 +233,8 @@ class DemoData(
                 DemoForeigners(admin, doctors[0], clerk, signIn("pharmacist@$domain"), today).fill(outpatients[3], masters.medicine("102"))
                 drainQueue()
             }
+            // 見本は毎朝 5 時に作り直すので、夜中の 0 時から 5 時までは、ここで作る翌日の受付が「今日の受付」になる
+            for ((i, patient) in outpatients.withIndex()) visit(patient, i % 2, 1, today.plusDays(1), VISIT_TIMES[i])
         }
 
         /** 支払方法、保険外診療、施設基準、セット、テンプレートなど。名称も金額も架空のもの */

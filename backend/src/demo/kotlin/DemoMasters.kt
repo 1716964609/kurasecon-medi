@@ -22,6 +22,7 @@ internal object DemoMasters {
     const val TUMOR_MARKER = "62"
     const val MONTHLY_TEST = "63"
     const val ANEMIA_TEST = "64"
+    private const val PRESCRIPTION_FEE = "82"
     private const val TUMOR_CARE = "31"
     private const val LIFESTYLE_CARE = "32"
 
@@ -35,7 +36,7 @@ internal object DemoMasters {
     private val PROCEDURES = listOf(
         procedure("11", "初診料", 300, "110", "A000"), procedure("12", "再診料", 80, "120", "A001"), procedure("41", "創傷処置", 50, "400"), procedure("50", "輸血料", 400, "500"), procedure("51", "輸血料（追加）", 300, "500"),
         procedure("60", "血液検査", 20, "600"), procedure("61", "心電図検査", 130, "600"), procedure("70", "写真診断", 90, "700"), procedure("71", "単純撮影", 70, "700"), procedure("72", "CT 撮影", 900, "700"), procedure("73", "CT の診断", 400, "700"),
-        procedure("80", "運動器リハビリテーション料", 180, "800", "H002"), procedure("81", "早期リハビリテーション加算", 30, "800"),
+        procedure(PRESCRIPTION_FEE, "処方箋料", 70, "800"), procedure("80", "運動器リハビリテーション料", 180, "800", "H002"), procedure("81", "早期リハビリテーション加算", 30, "800"),
         procedure(STRONG_TREATMENT, "強い処置", 1200, "400", "J999") + ("isDpcBundled" to false), procedure(SURGERY, "骨をつなぐ手術", 9000, "500", "K999"),
         procedure(TUMOR_CARE, "腫瘍の管理料", 250, "130"), procedure(LIFESTYLE_CARE, "生活習慣病の管理料", 350, "130"),
         procedure(TUMOR_MARKER, "腫瘍マーカー検査", 110, "600"), procedure(MONTHLY_TEST, "月 1 回までの検査", 75, "600"), procedure(ANEMIA_TEST, "貧血の検査", 40, "600"),
@@ -45,7 +46,7 @@ internal object DemoMasters {
     )
 
     /** ルールの条件。入院料は、病棟の種別で決める。療養病棟は、医療区分でも分ける（BR-068） */
-    private val REQUIREMENTS = listOf("11" to "診察=初診", "12" to "診察=再診", "90" to "入外=入院\n病棟の種別=一般", "91" to "病棟の種別=地域包括ケア", "92" to "病棟の種別=回復期リハ") +
+    private val REQUIREMENTS = listOf("11" to "診察=初診", "12" to "診察=再診", PRESCRIPTION_FEE to "実施=院外処方", "90" to "入外=入院\n病棟の種別=一般", "91" to "病棟の種別=地域包括ケア", "92" to "病棟の種別=回復期リハ") +
         listOf("93", "94", "95").mapIndexed { i, code -> code to "病棟の種別=療養\n医療区分=${i + 1}" }
 
     val MEDICINES = listOf(

@@ -57,6 +57,32 @@ class DemoDataTest : KuraseconTest() {
     }
 
     @Test
+    fun `UC-009 UC-016 見本を作り直す前の夜中でも、受付が並ぶ`() {
+        val demo = demo()
+        demo.load()
+        at("2026-12-16T01:00")
+        for ((domain, times) in listOf("minato.example" to listOf("09:00", "10:30", "13:00", "14:30", "16:00", "17:00"), "yamanote.example" to listOf("09:00", "10:30", "13:00", "14:30"))) {
+            val rows = demo.user("clerk@$domain").query("sessions", "on" to "2026-12-16", select = "session { scheduledAt status } visitPurpose { name }").rows
+            assertEquals(times, rows.map { it["session"].text("scheduledAt")!!.substring(11, 16) })
+            assertEquals(setOf<Pair<String?, String?>>("受付" to "再診"), rows.map { it["session"].text("status") to it["visitPurpose"].text("name") }.toSet())
+        }
+    }
+
+    @Test
+    fun `UC-009 UC-058 院外処方を出した受診に、処方箋料が付く`() {
+        val demo = demo()
+        demo.load()
+        val clerk = demo.user("clerk@minato.example")
+        fun points(search: String, date: String): List<Int> {
+            val patient = clerk.query("patients", "search" to search, select = "patient { id }").rows.single()["patient"].recordId
+            val visits = clerk.query("patientSessions", "patientId" to patient, select = "sessions { session { id scheduledAt } }")["sessions"].rows.map { it["session"] }
+            return visits.filter { it.text("scheduledAt")!!.startsWith(date) }.map { clerk.query("previewCostEstimate", "sessionId" to it.recordId, select = "points").text("points")!!.toBigDecimal().toInt() }
+        }
+        assertEquals(listOf(listOf(410), listOf(370), listOf(150)), listOf(points("00005", TODAY), points("00011", "2026-10-15"), points("00011", "2026-11-15")))
+        assertEquals(listOf(510), points("00006", TODAY), "院外処方のない受診は変わらない")
+    }
+
+    @Test
     fun `UC-027 UC-047 1 か月前と 2 か月前の外来に、診療録と処方がある患者が一人いる`() {
         val demo = demo()
         demo.load()
