@@ -1,17 +1,23 @@
 package com.sunlightjetrans.kurasecon.medi
 
+import com.sunlightjetrans.kurasecon.medi.billing.LongListedMedicineTable
 import com.sunlightjetrans.kurasecon.medi.common.FileStorage
 import com.sunlightjetrans.kurasecon.medi.common.JST
 import com.sunlightjetrans.kurasecon.medi.demo.DemoData
 import com.sunlightjetrans.kurasecon.medi.demo.DemoMasters
+import com.sunlightjetrans.kurasecon.medi.demo.DemoPrices
 import com.sunlightjetrans.kurasecon.medi.demo.Transport
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
+import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterTable
+import com.sunlightjetrans.kurasecon.medi.order.MedicineMasterTable
 import java.time.OffsetDateTime
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 /** 画面を試すための架空のデータ（loadDemoData）を、テストのデータベースに入れて確かめる */
 class DemoDataTest : KuraseconTest() {
@@ -117,6 +123,21 @@ class DemoDataTest : KuraseconTest() {
             for (set in sets) assertEquals(0, admin.query("expandOrderSet", "orderSetId" to set["orderSet"].recordId, select = "items { unusableCodes }")["items"].rows.sumOf { it["unusableCodes"].size() })
             val statuses = admin.query("facilityCriteriaStatus", "yearMonth" to "2026-11", select = "standard { name } criteria { criterion { name } }").rows
             assertEquals(listOf(1, 1, 0, 0, 0), statuses.map { it["criteria"].size() }, "架空の施設基準には条件があり、本物の名前の三つは届出だけ")
+        }
+    }
+
+    @Test
+    fun `UC-004 UC-006 UC-010 薬価基準と材料価格基準の全件、選定療養の対象、採用薬の見本が入る`() {
+        val demo = demo()
+        demo.load()
+        val counts = transaction { listOf(MedicineMasterTable, EquipmentMasterTable, LongListedMedicineTable).map { it.selectAll().count().toInt() } }
+        // 件数は、厚生労働省の一覧にあるもの。17 は、ほかに残した架空の薬
+        if (DemoPrices.isLocal) println("手元の国のマスターで作ったので、件数の確認を飛ばしました") else assertEquals(listOf(12_590 + 17, 1_055, 776), counts)
+        for (domain in listOf("minato.example", "yamanote.example")) {
+            val medicines = demo.user("clerk@$domain").query("facilityMedicines", select = "facilityMedicine { name } medicine { dosageForm listCode }").rows
+            val real = medicines.filter { it["medicine"].text("listCode") != null }
+            assertEquals(mapOf<String?, Int>("内用" to 60, "外用" to 20, "注射" to 20), real.groupingBy { it["medicine"].text("dosageForm") }.eachCount())
+            assertTrue(medicines.any { it["facilityMedicine"].text("name") == "架空の降圧錠" })
         }
     }
 

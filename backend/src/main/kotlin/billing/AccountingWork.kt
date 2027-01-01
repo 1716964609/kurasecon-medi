@@ -19,6 +19,7 @@ import com.sunlightjetrans.kurasecon.medi.karte.PatientDiseaseStatus
 import com.sunlightjetrans.kurasecon.medi.karte.PatientTrafficAccidentStatus
 import com.sunlightjetrans.kurasecon.medi.karte.TrafficAccidents
 import com.sunlightjetrans.kurasecon.medi.karte.period
+import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterPriceType
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterItemKind
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterPointType
@@ -150,10 +151,17 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         return mapOf("初診からの日数" to setOfNotNull(firstVisit?.let { ChronoUnit.DAYS.between(it, date).toString() }), "退院からの月数" to setOfNotNull(discharged?.let { ChronoUnit.MONTHS.between(it, date).toString() }))
     }
 
-    /** BR-155：頓用を除く内服薬の種類。14 日以内の臨時の投薬は数えない */
-    private fun internalMedicines(rps: List<RpView>): Int = rps
+    /** BR-155：頓用を除く内服薬の種類。14 日以内の臨時の投薬は数えない。1 日分の薬価が 205 円以下の剤は、薬がいくつあっても 1 種類とする */
+    private fun internalMedicines(rps: List<RpView>): Int {
+        val counted = regularRps(rps).map { rp -> rp.items.filter { it.item.facilityMedicineId != null } }.filter { it.isNotEmpty() }
+        if (counted.all { it.size == 1 }) return counted.flatten().distinctBy { it.code }.size
+        val prices = MasterCatalog().medicinesOn(counted.flatten().map { it.code }, date)
+        val (cheap, others) = counted.partition { rp -> rp.size > 1 && rp.all { it.code in prices } && rp.sumOf { prices.getValue(it.code).price * (it.item.billingQuantity ?: it.item.dose) } <= ONE_KIND_PRICE }
+        return cheap.size + others.flatten().distinctBy { it.code }.size
+    }
+
+    private fun regularRps(rps: List<RpView>): List<RpView> = rps
         .filter { it.rp.dosageForm == OrderRpDosageForm.内用 && !it.rp.isAsNeeded && !(it.rp.isExcludedFromPolypharmacy && (it.rp.days ?: 0) <= TEMPORARY_DAYS) }
-        .flatMap { rp -> rp.items.filter { it.item.facilityMedicineId != null }.map { it.code } }.distinct().size
 
     /** 使えない保険組合せの問題 */
     protected fun insuranceProblems(units: List<UnitWithItems>, combinations: List<InsuranceCombinations.Combination>, usable: List<InsuranceCombinations.Combination>): List<Problem> {
@@ -308,6 +316,8 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         val counted = calculated.units.flatMap { target -> target.items.filter { PointCalculator.isCounted(target.unit, it) } }
         val unpriced = counted.filter { item -> item.quantity <= BigDecimal.ONE && calculated.masters.procedureOf(item)?.pointType == MedicalProcedureMasterPointType.手入力 }.map(calculated.masters::nameOf).distinct()
         unpriced.forEach { add(RED to "「$it」は、点数を計算できません。数量に点数を入れてください（BR-511）") }
+        val purchased = counted.filter { item -> item.quantity <= BigDecimal.ONE && item.equipmentMasterId?.let(calculated.masters.equipment::getValue)?.priceType == EquipmentMasterPriceType.購入価格 }.map(calculated.masters::nameOf).distinct()
+        purchased.forEach { add(RED to "「$it」は、価格が決まっていません。数量に、買った価格（円）を入れてください（BR-517）") }
         val present = calculated.present.filter { it.code in claimed }
         val additions = present.filter { it.master?.itemKind == MedicalProcedureMasterItemKind.加算 && it.section != null }
         val bases = calculated.present.filter { it.master?.itemKind == MedicalProcedureMasterItemKind.基本 || it.isCombined }.mapNotNull { it.section }.toSet()
@@ -446,6 +456,9 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         val WITHOUT_CODE = setOf(OrderKind.照射, OrderKind.リハビリ, OrderKind.輸血)
         private const val MAX_CHAIN = 5
         private const val TEMPORARY_DAYS = 14
+
+        /** 1 剤 1 日分の薬価がこの額以下なら、1 種類と数える（F200 の通知の（6）） */
+        private val ONE_KIND_PRICE = BigDecimal(205)
         private const val HOSPITAL_BEDS = 20
 
         /** 点滴注射の点数を分ける量のうち、大きいほう（G004 の 2） */

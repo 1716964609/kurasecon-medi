@@ -1919,6 +1919,8 @@ type EquipmentMaster {
   name: String!
   "単価"
   price: Decimal!
+  "価格の意味。空なら金額"
+  priceType: EquipmentMasterPriceType
   "単位"
   unit: String
   "開始日"
@@ -3694,6 +3696,8 @@ type MedicineMaster {
   "剤形"
   dosageForm: MedicineMasterDosageForm!
   id: Long!
+  "成分名。DPC の定義表の薬と照らし合わせる"
+  ingredient: String
   "バイオ後続品かどうか"
   isBiosimilar: Boolean!
   "麻薬かどうか"
@@ -3704,6 +3708,8 @@ type MedicineMaster {
   isRefillable: Boolean!
   "在宅自己注射の対象かどうか"
   isSelfInjectable: Boolean!
+  "薬価基準収載医薬品コード（12 桁）"
+  listCode: String
   "投薬日数の上限（14、30、90 日）。上限がなければ空"
   maxDays: Int
   "名称"
@@ -8690,6 +8696,9 @@ scalar ElectronicPrescriptionIssueType
 "次のどれか：登録済、失敗、取消済、再登録により無効"
 scalar ElectronicPrescriptionStatus
 
+"次のどれか：金額、購入価格、割合加算、乗算割合"
+scalar EquipmentMasterPriceType
+
 "次のどれか：診療行為の点数、一部保険外療養、長期収載品、高額療養費、食事の費用、DPC"
 scalar ExampleKind
 
@@ -9729,6 +9738,7 @@ input EquipmentRowInput {
   code: String!
   name: String!
   price: Decimal!
+  priceType: EquipmentMasterPriceType
   unit: String
 }
 
@@ -10272,11 +10282,15 @@ input MedicalInstitutionInput {
 input MedicineRowInput {
   code: String!
   dosageForm: MedicineMasterDosageForm!
+  "成分名"
+  ingredient: String
   isBiosimilar: Boolean
   isNarcotic: Boolean
   isOriginalWithGeneric: Boolean
   isRefillable: Boolean
   isSelfInjectable: Boolean
+  "薬価基準収載医薬品コード（12 桁）"
+  listCode: String
   maxDays: Int
   name: String!
   price: Decimal!

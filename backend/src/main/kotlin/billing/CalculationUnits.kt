@@ -2,6 +2,7 @@ package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.common.reject
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMaster
+import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterPriceType
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterPointType
@@ -85,10 +86,13 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
         return units.associate { target ->
             val own = bases.getValue(target.unit.id)
             // 前提になる行為が同じ算定単位になければ、同じ診療識別と保険の算定単位の合計に掛ける（多剤投与の減算など）
-            val base = if (own.signum() != 0) own else units.filter { it.unit.categoryCode == target.unit.categoryCode && it.unit.insuranceCombinationId == target.unit.insuranceCombinationId }
-                .fold(BigDecimal.ZERO) { sum, it -> sum + bases.getValue(it.unit.id) * BigDecimal(it.unit.times) }
+            val same by lazy { units.filter { it.unit.categoryCode == target.unit.categoryCode && it.unit.insuranceCombinationId == target.unit.insuranceCombinationId } }
+            val whole by lazy { same.fold(BigDecimal.ZERO) { sum, it -> sum + bases.getValue(it.unit.id) * BigDecimal(it.unit.times) } }
+            // 薬剤料の減算は、調剤料などには掛けない（BR-155）
+            val medicines by lazy { same.fold(BigDecimal.ZERO) { sum, it -> sum + medicinePointsOf(it) * BigDecimal(it.unit.times) } }
             val rated = target.items.filter { isCounted(target.unit, it) && includes(it) }.mapNotNull(masters::procedureOf).filter { it.pointType in rates }.fold(BigDecimal.ZERO) { sum, it ->
                 // 割合は健保の点数に掛ける。労災の倍率は、時間外などの加算にだけ掛ける
+                val base = if (own.signum() != 0) own else if (it.sectionCode == MEDICINE_FEE) medicines else whole
                 val part = percentOf(base, it.points).let { part -> if (AccidentRates.isExtraHours(it)) accident.apply(target.unit, it, part) else part }
                 if (it.pointType == MedicalProcedureMasterPointType.割合加算) sum + part else sum - part
             }
@@ -108,10 +112,34 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
             val points = pointsOf(item, procedure)
             sum + if (procedure.pointType == MedicalProcedureMasterPointType.点数) accident.apply(target.unit, procedure, points) else points
         }
-        val medicineYen = counted.mapNotNull { item -> item.medicineMasterId?.let { (specials.of(item)?.insuredPrice ?: masters.medicines.getValue(it).price) * item.quantity } }.fold(BigDecimal.ZERO, BigDecimal::add)
-        val equipment = counted.mapNotNull { item -> item.equipmentMasterId?.let { toPoints(masters.equipment.getValue(it).price * item.quantity) } }.fold(BigDecimal.ZERO, BigDecimal::add)
         val fees = if (isOriginal) BigDecimal.ZERO else counted.mapNotNull { item -> masters.feeOf(item)?.takeIf { it.valueType == AccidentFeeItemValueType.点数 }?.let { (it.value * item.quantity).setScale(0, RoundingMode.HALF_UP) } }.fold(BigDecimal.ZERO, BigDecimal::add)
-        return procedures + fees + Calculators.medicinePoints(medicineYen) + equipment
+        return procedures + fees + medicinePointsOf(target) + equipmentPoints(counted)
+    }
+
+    private fun medicinePointsOf(target: UnitWithItems): BigDecimal =
+        Calculators.medicinePoints(yenOf(target.items.filter { isCounted(target.unit, it) }), hasMinimumPoint(target.unit.categoryCode))
+
+    /** 15 円以下なので点数にならない薬（BR-516）。レセプトにも書かない */
+    fun isTooCheap(target: UnitWithItems, item: CalculationItem): Boolean {
+        if (item.medicineMasterId == null || hasMinimumPoint(target.unit.categoryCode)) return false
+        return yenOf(target.items.filter { isCounted(target.unit, it) }).let { it.signum() > 0 && Calculators.medicinePoints(it, hasMinimum = false).signum() == 0 }
+    }
+
+    private fun yenOf(items: List<CalculationItem>): BigDecimal =
+        items.mapNotNull { item -> item.medicineMasterId?.let { (specials.of(item)?.insuredPrice ?: masters.medicines.getValue(it).price) * item.quantity } }.fold(BigDecimal.ZERO, BigDecimal::add)
+
+    /** 器材の価格を 10 円で割る。割合の加算（フィルムの乳幼児、酸素の補正率）と気圧は、同じ算定単位の器材の価格に掛けてから割る（BR-517） */
+    private fun equipmentPoints(items: List<CalculationItem>): BigDecimal {
+        val rows = items.mapNotNull { item -> item.equipmentMasterId?.let { item to masters.equipment.getValue(it) } }
+        val (rates, priced) = rows.partition { (_, master) -> master.priceType in RATES }
+        val prices = priced.map { (item, master) -> if (master.priceType == EquipmentMasterPriceType.購入価格) item.quantity else master.price * item.quantity }
+        if (rates.isEmpty()) return prices.fold(BigDecimal.ZERO) { sum, yen -> sum + toPoints(yen) }
+        val rated = rates.fold(prices.fold(BigDecimal.ZERO, BigDecimal::add)) { yen, (item, master) ->
+            yen * if (master.priceType == EquipmentMasterPriceType.割合加算) BigDecimal.ONE + master.price.movePointLeft(2) else item.quantity
+        }
+        // 酸素の価格は、補正率を掛けた後に、1 円未満を四捨五入する（J201）
+        val hasPurchased = priced.any { (_, master) -> master.priceType == EquipmentMasterPriceType.購入価格 }
+        return toPoints(if (hasPurchased) Calculators.roundToYen(rated) else rated)
     }
 
     private fun pointsOf(item: CalculationItem, procedure: MedicalProcedureMaster): BigDecimal {
@@ -135,6 +163,13 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
     private fun toPoints(yen: BigDecimal) = yen.divide(BigDecimal.TEN, 0, RoundingMode.HALF_UP)
 
     companion object {
+        /** 投薬の薬剤料の区分番号 */
+        private const val MEDICINE_FEE = "F200"
+        private val RATES = setOf(EquipmentMasterPriceType.割合加算, EquipmentMasterPriceType.乗算割合)
+
+        /** 15 円以下の薬でも 1 点になるのは、投薬（20 番台）と注射（30 番台） */
+        private fun hasMinimumPoint(categoryCode: String) = categoryCode.take(1) in setOf("2", "3")
+
         /** 包括されず、点数や金額に入れるか */
         fun isCounted(unit: CalculationUnit, item: CalculationItem): Boolean = when (unit.claimType) {
             CalculationUnitClaimType.算定しない, CalculationUnitClaimType.入院料に包括 -> false

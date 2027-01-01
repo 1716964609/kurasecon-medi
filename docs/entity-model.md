@@ -572,7 +572,7 @@ erDiagram
 | code | 医薬品コード | String | 9 | Not Null |
 | name | 名称 | String | 300 | Not Null |
 | unit | 単位 | String | 20 | Not Null |
-| price | 薬価 | Decimal | 10,2 | Not Null, Min: 0, Max: 99999999 |
+| price | 薬価 | Decimal | 12,2 | Not Null, Min: 0, Max: 9999999999 |
 | dosage_form | 剤形 | String | 10 | Not Null, Values: 内用, 外用, 注射, 歯科 |
 | is_narcotic | 麻薬かどうか | Boolean | 1 | Not Null |
 | is_original_with_generic | 後発品のある先発品かどうか | Boolean | 1 | Not Null |
@@ -582,6 +582,8 @@ erDiagram
 | is_biosimilar | バイオ後続品かどうか ※ | Boolean | 1 | Not Null |
 | valid_from | 開始日 | Date | - | Not Null |
 | valid_to | 廃止日 | Date | - | Optional |
+| list_code | 薬価基準収載医薬品コード。規格ごとに一つ。分からなければ空 ※ | String | 12 | Optional |
+| ingredient | 成分名。DPC の定義表の薬と照らし合わせる ※ | String | 300 | Optional |
 
 ### EQUIPMENT_MASTER
 
@@ -598,6 +600,7 @@ erDiagram
 | price | 単価 | Decimal | 10,2 | Not Null, Min: 0, Max: 99999999 |
 | valid_from | 開始日 | Date | - | Not Null |
 | valid_to | 廃止日 | Date | - | Optional |
+| price_type | 価格の意味。空なら金額。購入価格は、買った価格（円）を数量に入れる。割合加算は、同じ算定単位の器材の価格に足す割合（%）。乗算割合は、掛ける数を数量に入れる（BR-517） ※ | String | 10 | Optional, Values: 金額, 購入価格, 割合加算, 乗算割合 |
 
 ### COMMENT_MASTER
 
@@ -669,7 +672,7 @@ erDiagram
 | 外来管理加算 | 一緒に行った行為に、外来管理加算を算定できなくなるものがあれば「算定できない」。MEDICAL_PROCEDURE_MASTER の列から求める | A001 の注 8 |
 | 判断料 | 一緒に行った検査の、検体検査判断料の種類。MEDICAL_PROCEDURE_MASTER の列から求める | D026 |
 | 記録 | その日の記録の種類。外来の診療録は「診療録」 | B001-3-3 |
-| 内服薬の種類数 | 頓用と 14 日以内の臨時の薬を除いた数（BR-155） | F400 |
+| 内服薬の種類数 | 頓用と 14 日以内の臨時の薬を除いた数。1 日分の薬価が 205 円以下の剤は 1 種類とする（BR-155） | F200、F400 |
 | 処方日数 | 頓用を除く内服薬の、いちばん長い日数 | F400 の注 4 |
 | 時間帯 | 受付の時刻から、標準の時間で見分ける。「時間外」「休日」「深夜」のどれか一つと「夜間・早朝」、どれでもなければ「時間内」（BR-501） | A000 の注 7、注 9、A001 の注 5、注 7 |
 | 院内処方の剤形 | 院内で出した薬の剤形。内用、外用 | F000 |

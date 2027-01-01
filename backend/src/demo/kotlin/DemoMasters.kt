@@ -149,7 +149,20 @@ object DemoMasters {
         admin.mutate("copyCalculationRules", "fromRevisionId" to current, "toRevisionId" to next, select = "copied")
     }
 
-    fun register(admin: DemoApi) {
+    /** 一度に送ると、サーバーのメモリー（-Xmx256m）に入らないので、分けて送る。同じ名前と適用日なら、同じ版になる */
+    private fun registerPrices(admin: DemoApi) {
+        fun send(kind: String, rows: List<Map<String, Any?>>) = rows.chunked(PRICE_ROWS).forEach {
+            admin.mutateLarge("importNationalMasters", "files" to mapOf("name" to NAME, "effectiveFrom" to FROM, kind to it), "NationalMasterFilesInput", select = "id")
+        }
+        send("medicines", DemoPrices.medicines)
+        send("equipment", DemoPrices.equipment)
+        admin.mutate("updateLongListedMedicines", "effectiveFrom" to FROM, "rows" to DemoPrices.longListed, select = "id")
+    }
+
+    private const val PRICE_ROWS = 5000
+
+    /** [includesPrices] なら、本物の薬と器材の一覧も入れる。件数が多いので、使わないテストでは入れない */
+    fun register(admin: DemoApi, includesPrices: Boolean = false) {
         val files = mapOf(
             "name" to NAME, "effectiveFrom" to FROM, "procedures" to PROCEDURES,
             "medicines" to (MEDICINES + SHOWCASE_MEDICINES).map { mapOf("code" to it.code, "name" to it.name, "unit" to it.unit, "price" to it.price, "dosageForm" to it.form) },
@@ -158,6 +171,7 @@ object DemoMasters {
         )
         val revision = admin.mutateLarge("importNationalMasters", "files" to files, "NationalMasterFilesInput", select = "id").recordId
         DemoScore.relationInputs(revision).forEach { admin.mutateLarge("importProcedureRelations", "files" to it, "ProcedureRelationFilesInput", select = "id") }
+        if (includesPrices) registerPrices(admin)
         for ((code, requirement) in REQUIREMENTS) {
             val rule = mapOf("scoreTableRevisionId" to revision, "procedureCode" to code, "ruleType" to "加算", "requirement" to requirement, "source" to SOURCE)
             admin.mutate("registerCalculationRule", "input" to rule, select = "id")

@@ -30,7 +30,7 @@ class DemoData(
     fun load(): Boolean {
         if (hasData()) return false
         val main = Hospital("架空みなと病院", "1319910001", "minato.example")
-        DemoMasters.register(main.admin)
+        DemoMasters.register(main.admin, includesPrices = true)
         main.fill(PATIENTS.take(10), RETURNING, isMain = true)
         val second = Hospital("架空やまのて病院", "1319910002", "yamanote.example")
         second.fill(PATIENTS.drop(10))
@@ -259,6 +259,7 @@ class DemoData(
             for ((i, standard) in listOf("電子的診療情報連携体制整備加算１" to "外医ＤＸ１", "外来・在宅ベースアップ評価料（Ⅰ）" to "外在ベⅠ", "運動器リハビリテーション料（Ⅰ）" to "運Ⅰ").withIndex())
                 register("registerAcceptedStandard", "name" to standard.first, "notation" to standard.second, "acceptanceNumber" to "架空 第 ${i + 3} 号", "acceptedOn" to DemoMasters.FROM, "validFrom" to DemoMasters.FROM)
 
+            admin.mutate("importFacilityMedicines", "csv" to DemoPrices.formularyCsv(), select = "registered").let { check(it["registered"].asInt() == DemoPrices.formulary.size) { "登録できない採用薬の見本があります" } }
             admin.mutate("registerLabTestGroup", "name" to "架空の炎症のセット", "labTestIds" to masters.labTests, select = "group { id }")
             for (folder in listOf("紹介状", "同意書", "検査結果")) admin.mutate("registerPatientFileFolder", "name" to folder, select = "id")
             register("registerNursingProblem", "largeItem" to "安全", "middleItem" to "転倒", "smallItem" to "歩くときのふらつき", "template" to "目標：架空の期間、転倒しない\n計画：移動のときに付き添う")

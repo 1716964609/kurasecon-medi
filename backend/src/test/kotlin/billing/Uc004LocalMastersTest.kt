@@ -3,14 +3,19 @@ package com.sunlightjetrans.kurasecon.medi.billing
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
 import com.sunlightjetrans.kurasecon.medi.Masters
 import com.sunlightjetrans.kurasecon.medi.TestApp
+import com.sunlightjetrans.kurasecon.medi.User
 import com.sunlightjetrans.kurasecon.medi.demo.DemoApi
+import com.sunlightjetrans.kurasecon.medi.demo.DemoPrices
 import com.sunlightjetrans.kurasecon.medi.demo.LocalMasters
 import com.sunlightjetrans.kurasecon.medi.demo.Transport
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
+import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterTable
+import com.sunlightjetrans.kurasecon.medi.order.MedicineMasterTable
 import com.sunlightjetrans.kurasecon.medi.recordId
 import com.sunlightjetrans.kurasecon.medi.rows
 import com.sunlightjetrans.kurasecon.medi.text
 import java.math.RoundingMode
+import java.nio.charset.Charset
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.LocalDate
@@ -36,13 +41,17 @@ class Uc004LocalMastersTest : KuraseconTest() {
         return LocalMasters(folder)
     }
 
+    private fun apiOf(user: User): DemoApi {
+        val token = guest.mutate("login", "email" to user.email, "password" to user.password, "otp" to SimulatedIdentityProvider.currentOtp(user.otpSecret), select = "accessToken").text("accessToken")
+        return DemoApi(Transport(TestApp::sendWith), token, user.institutionId)
+    }
+
     /** 国のファイルを全件入れた場面 */
     private inner class LocalScene(val local: LocalMasters) : VisitScene(this@Uc004LocalMastersTest) {
         override val medicines = emptyList<Long>()
 
         init {
-            val token = guest.mutate("login", "email" to clerk.email, "password" to clerk.password, "otp" to SimulatedIdentityProvider.currentOtp(clerk.otpSecret), select = "accessToken").text("accessToken")
-            val api = DemoApi(Transport(TestApp::sendWith), token, clinic.id)
+            val api = apiOf(clerk)
             val files = mapOf("name" to "手元の版", "effectiveFrom" to "2026-06-01", "procedures" to local.procedures)
             val revision = api.mutateLarge("importNationalMasters", "files" to files, "NationalMasterFilesInput", select = "id").recordId
             local.relationInputs(revision).forEach { api.mutateLarge("importProcedureRelations", "files" to it, "ProcedureRelationFilesInput", select = "id") }
@@ -90,6 +99,32 @@ class Uc004LocalMastersTest : KuraseconTest() {
         assertEquals(local.countOf("02"), counts[2])
         assertEquals(local.countOf("04"), counts[5])
         assertTrue(counts.all { it > 0 })
+    }
+
+    @Test
+    fun `UC-004 国の医薬品と特定器材のマスターを、もとの形のまま全件取り込む`() {
+        val local = local()
+        if (!local.hasPrices) println("backend/local-masters に医薬品と特定器材のファイルがないので、確認を飛ばしました")
+        assumeTrue(local.hasPrices)
+        val user = clinic().admin
+        val api = apiOf(user)
+        for ((kind, rows) in listOf("medicines" to local.medicines, "equipment" to local.equipment)) rows.chunked(5000).forEach {
+            api.mutateLarge("importNationalMasters", "files" to mapOf("name" to "手元の版", "effectiveFrom" to "2026-06-01", kind to it), "NationalMasterFilesInput", select = "id")
+        }
+        val stored = transaction { MedicineMasterTable.selectAll().count().toInt() to EquipmentMasterTable.selectAll().count().toInt() }
+        fun lines(prefix: String) = Files.list(folder).use { files -> files.filter { it.fileName.toString().startsWith(prefix) }.toList() }.single().let { Files.readAllLines(it, Charset.forName("windows-31j")).size }
+        println("国のマスター：医薬品 ${stored.first} 件（ほかに、薬価でないもの ${local.medicinesWithoutPrice} 件）、器材 ${stored.second} 件")
+        assertEquals(lines("y_") to lines("t_"), stored.first + local.medicinesWithoutPrice to stored.second)
+        // 薬価基準から自分で作った一覧と、両方にある薬の価格が合う
+        val official = local.medicines.associate { it.getValue("code") to (it["price"] as String).toBigDecimal() }
+        // 「１シート」ごとの薬価は、1 錠の価格に直していないので比べない
+        val both = DemoPrices.medicines.filter { it["code"] in official && it["unit"] != "シート" }
+        assertTrue(both.size > 10_000)
+        assertEquals(0, both.count { (it["price"] as String).toBigDecimal().compareTo(official.getValue(it["code"] as String)) != 0 }, "価格の違う薬")
+        val prices = local.equipment.associate { it.getValue("code") to (it["price"] as String).toBigDecimal() }
+        val materials = DemoPrices.equipment.filter { it["code"] in prices }
+        assertTrue(materials.size > 800)
+        assertEquals(0, materials.count { (it["price"] as String).toBigDecimal().compareTo(prices.getValue(it["code"] as String)) != 0 }, "価格の違う器材")
     }
 
     @Test

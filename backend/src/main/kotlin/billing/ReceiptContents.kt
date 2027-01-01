@@ -157,7 +157,7 @@ object ReceiptContents {
                 .map { receiptItem(it.third, isCombined = true) }.distinctBy { it.code }.sortedBy { it.code }
         }
         val rows = charged.mapNotNull { one ->
-            val counted = one.target.items.filter { calculator.isCounted(one.target.unit, it) }
+            val counted = one.target.items.filter { calculator.isCounted(one.target.unit, it) && !calculator.isTooCheap(one.target, it) }
             val items = testsIn(one, counted) + counted.map { receiptItem(it) }
             if (items.isEmpty()) null else one to items
         }

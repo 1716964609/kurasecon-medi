@@ -12,10 +12,13 @@ object Calculators {
     /** 一部保険外療養の開始日で、長期収載品の計算方法もこの日から変わる（C-027、C-028） */
     val NEW_SPECIAL_CHARGE_FROM: LocalDate = LocalDate.of(2027, 3, 1)
 
-    /** 薬剤の 1 単位（1 日分など）の点数。15 円以下は 1 点、超えるときは 10 円またはその端数ごとに 1 点（点数表の薬剤料） */
-    fun medicinePoints(yen: BigDecimal): BigDecimal {
+    /**
+     * 薬剤の 1 単位（1 日分など）の点数。15 円を超えるときは、10 円またはその端数ごとに 1 点を足す。
+     * 15 円以下は、投薬と注射（F200、G100）なら 1 点、ほかの部（処置、検査など）なら算定しない（BR-516）
+     */
+    fun medicinePoints(yen: BigDecimal, hasMinimum: Boolean = true): BigDecimal {
         if (yen.signum() == 0) return BigDecimal.ZERO
-        if (yen <= BigDecimal(15)) return BigDecimal.ONE
+        if (yen <= BigDecimal(15)) return if (hasMinimum) BigDecimal.ONE else BigDecimal.ZERO
         return (yen - BigDecimal(15)).divide(TEN, 0, RoundingMode.CEILING) + BigDecimal.ONE
     }
 

@@ -157,13 +157,15 @@ data class MedicineMaster(
     @GraphQLDescription("バイオ後続品かどうか") val isBiosimilar: Boolean,
     @GraphQLDescription("開始日") val validFrom: LocalDate,
     @GraphQLDescription("廃止日") val validTo: LocalDate? = null,
+    @GraphQLDescription("薬価基準収載医薬品コード（12 桁）") val listCode: String? = null,
+    @GraphQLDescription("成分名。DPC の定義表の薬と照らし合わせる") val ingredient: String? = null,
 )
 
 object MedicineMasterTable : RecordTable<MedicineMaster>("medicine_master", "医薬品マスター") {
     val code = varchar("code", 9)
     val name = varchar("name", 300)
     val unit = varchar("unit", 20)
-    val price = decimal("price", 10, 2)
+    val price = decimal("price", 12, 2)
     val dosageForm = enumerationByName("dosage_form", 10, MedicineMasterDosageForm::class)
     val isNarcotic = bool("is_narcotic")
     val isOriginalWithGeneric = bool("is_original_with_generic")
@@ -173,6 +175,8 @@ object MedicineMasterTable : RecordTable<MedicineMaster>("medicine_master", "医
     val isBiosimilar = bool("is_biosimilar")
     val validFrom = date("valid_from")
     val validTo = date("valid_to").nullable()
+    val listCode = varchar("list_code", 12).nullable()
+    val ingredient = varchar("ingredient", 300).nullable()
 
     override fun idOf(record: MedicineMaster) = record.id
     override fun read(row: ResultRow) = MedicineMaster(
@@ -190,6 +194,8 @@ object MedicineMasterTable : RecordTable<MedicineMaster>("medicine_master", "医
         row[isBiosimilar],
         row[validFrom],
         row[validTo],
+        row[listCode],
+        row[ingredient],
     )
     override fun write(to: UpdateBuilder<*>, record: MedicineMaster) {
         to[code] = record.code
@@ -205,8 +211,13 @@ object MedicineMasterTable : RecordTable<MedicineMaster>("medicine_master", "医
         to[isBiosimilar] = record.isBiosimilar
         to[validFrom] = record.validFrom
         to[validTo] = record.validTo
+        to[listCode] = record.listCode
+        to[ingredient] = record.ingredient
     }
 }
+
+/** 特定器材マスター：価格の意味。「購入価格」は買った価格を数量に入れ、「割合加算」は同じ算定単位の器材の価格に足す割合、「乗算割合」は掛ける数（気圧）を数量に入れる */
+enum class EquipmentMasterPriceType { 金額, 購入価格, 割合加算, 乗算割合 }
 
 @GraphQLDescription("特定器材マスター。")
 data class EquipmentMaster(
@@ -217,6 +228,7 @@ data class EquipmentMaster(
     @GraphQLDescription("単価") val price: BigDecimal,
     @GraphQLDescription("開始日") val validFrom: LocalDate,
     @GraphQLDescription("廃止日") val validTo: LocalDate? = null,
+    @GraphQLDescription("価格の意味。空なら金額") val priceType: EquipmentMasterPriceType? = null,
 )
 
 object EquipmentMasterTable : RecordTable<EquipmentMaster>("equipment_master", "特定器材マスター") {
@@ -226,6 +238,7 @@ object EquipmentMasterTable : RecordTable<EquipmentMaster>("equipment_master", "
     val price = decimal("price", 10, 2)
     val validFrom = date("valid_from")
     val validTo = date("valid_to").nullable()
+    val priceType = enumerationByName("price_type", 10, EquipmentMasterPriceType::class).nullable()
 
     override fun idOf(record: EquipmentMaster) = record.id
     override fun read(row: ResultRow) = EquipmentMaster(
@@ -236,6 +249,7 @@ object EquipmentMasterTable : RecordTable<EquipmentMaster>("equipment_master", "
         row[price],
         row[validFrom],
         row[validTo],
+        row[priceType],
     )
     override fun write(to: UpdateBuilder<*>, record: EquipmentMaster) {
         to[code] = record.code
@@ -244,6 +258,7 @@ object EquipmentMasterTable : RecordTable<EquipmentMaster>("equipment_master", "
         to[price] = record.price
         to[validFrom] = record.validFrom
         to[validTo] = record.validTo
+        to[priceType] = record.priceType
     }
 }
 

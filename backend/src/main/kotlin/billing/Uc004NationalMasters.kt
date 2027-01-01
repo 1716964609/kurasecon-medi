@@ -14,6 +14,7 @@ import com.sunlightjetrans.kurasecon.medi.karte.DiseaseMaster
 import com.sunlightjetrans.kurasecon.medi.karte.DiseaseMasterTable
 import com.sunlightjetrans.kurasecon.medi.karte.MASTER_EDIT
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMaster
+import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterPriceType
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterFacilityKind
@@ -85,9 +86,11 @@ data class MedicineRow(
     val isRefillable: Boolean = false,
     val isSelfInjectable: Boolean = false,
     val isBiosimilar: Boolean = false,
+    @GraphQLDescription("薬価基準収載医薬品コード（12 桁）") val listCode: String? = null,
+    @GraphQLDescription("成分名") val ingredient: String? = null,
 )
 
-data class EquipmentRow(val code: String, val name: String, val unit: String? = null, val price: BigDecimal)
+data class EquipmentRow(val code: String, val name: String, val unit: String? = null, val price: BigDecimal, val priceType: EquipmentMasterPriceType? = null)
 data class CommentRow(val code: String, val text: String, val needsValue: Boolean = false)
 data class DiseaseRow(val code: String, val name: String, val icd10Code: String? = null, val isSpecificDisease: Boolean = false)
 
@@ -159,13 +162,13 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
             files.medicines?.map {
                 MedicineMaster(
                     0, it.code, it.name, it.unit, it.price.yen(), it.dosageForm, it.isNarcotic, it.isOriginalWithGeneric, it.maxDays,
-                    it.isRefillable, it.isSelfInjectable, it.isBiosimilar, from,
+                    it.isRefillable, it.isSelfInjectable, it.isBiosimilar, from, listCode = it.listCode, ingredient = it.ingredient,
                 )
             }, from,
         ),
         DatedMaster(
-            "器材", EquipmentMasterTable, equipmentTimeline, { it.code }, { "${it.name} ${it.price}円" }, { listOf("単位" to (it.unit ?: NONE)) },
-            files.equipment?.map { EquipmentMaster(0, it.code, it.name, it.unit, it.price.yen(), from) }, from,
+            "器材", EquipmentMasterTable, equipmentTimeline, { it.code }, { "${it.name} ${it.price}円" }, { listOf("単位" to (it.unit ?: NONE), "価格の意味" to (it.priceType ?: EquipmentMasterPriceType.金額).name) },
+            files.equipment?.map { EquipmentMaster(0, it.code, it.name, it.unit, it.price.yen(), from, priceType = it.priceType) }, from,
         ),
     )
 

@@ -7,7 +7,7 @@ import java.text.Normalizer
 import kotlin.io.path.name
 
 /**
- * 手元のフォルダに置いた、国の診療行為マスターと電子点数表を、もとの形のまま読む。
+ * 手元のフォルダに置いた、国の診療行為、医薬品、特定器材のマスターと電子点数表を、もとの形のまま読む。
  * ファイルはリポジトリに入れない。行の中身を、ログにもエラーの文にも出さない。
  */
 class LocalMasters(private val folder: Path) {
@@ -24,14 +24,34 @@ class LocalMasters(private val folder: Path) {
         checkNotNull(Files.list(folder.resolve("tensuhyo")).use { files -> files.filter { it.name.startsWith(name) && it.name.endsWith(".csv") }.findFirst().orElse(null) }) { "電子点数表のファイルがありません：$name" },
     )
 
-    private val masterFile: Path by lazy {
-        checkNotNull(if (Files.isDirectory(folder)) Files.list(folder).use { files -> files.filter { MASTER.matches(it.name) }.toList() }.maxByOrNull { it.name } else null) { "手元のフォルダに、診療行為マスター（s_日付.csv）がありません" }
-    }
+    /** いちばん新しい日付のファイル。[prefix] は、s（診療行為）、y（医薬品）、t（特定器材） */
+    private fun masterFile(prefix: String): Path? = if (!Files.isDirectory(folder)) null else
+        Files.list(folder).use { files -> files.filter { MASTER.matchEntire(it.name)?.groupValues?.get(1) == prefix }.toList() }.maxByOrNull { it.name }
+
+    private fun masterRows(prefix: String, label: String): Sequence<Row> = rows(checkNotNull(masterFile(prefix)) { "手元のフォルダに、${label}マスター（${prefix}_日付.csv）がありません" })
 
     val hasRelations: Boolean get() = Files.isDirectory(folder.resolve("tensuhyo"))
 
     /** 診療行為の全件を、登録する操作の入力の形にしたもの */
-    val procedures: List<Map<String, Any?>> by lazy { rows(masterFile).map(::procedureOf).toList() }
+    val procedures: List<Map<String, Any?>> by lazy { masterRows("s", "診療行為").map(::procedureOf).toList() }
+
+    val hasPrices: Boolean get() = masterFile("y") != null && masterFile("t") != null
+
+    /** 医薬品の全件。点数で決まっている調剤料など、薬価でないものは除く */
+    val medicines: List<Map<String, Any?>> by lazy { masterRows("y", "医薬品").filter { it[11] == "1" }.map(::medicineOf).toList() }
+    val medicinesWithoutPrice: Int get() = masterRows("y", "医薬品").count { it[11] != "1" }
+
+    /** 特定器材の全件 */
+    val equipment: List<Map<String, Any?>> by lazy {
+        masterRows("t", "特定器材").map { mapOf("code" to it[3], "name" to it[37].ifEmpty { it[5] }, "unit" to half(it[10]).ifEmpty { null }, "price" to it[12], "priceType" to PRICE_TYPES.getValue(it[11])) }.toList()
+    }
+
+    private fun medicineOf(row: Row): Map<String, Any?> = mapOf(
+        "code" to row[3], "name" to row[35].ifEmpty { row[5] }, "unit" to half(row[10]).ifEmpty { NO_UNIT }, "price" to row[12], "dosageForm" to FORMS.getValue(row[28]),
+        "isNarcotic" to (row[14] == "1"), "listCode" to row[32].trim().ifEmpty { null },
+    ).filterValues { it != null }
+
+    private fun half(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKC)
 
     private fun procedureOf(row: Row): Map<String, Any?> = buildMap {
         val type = POINT_TYPES.getValue(row[11])
@@ -90,8 +110,11 @@ class LocalMasters(private val folder: Path) {
         private const val SOURCE = "医科電子点数表"
         private const val CHUNK = 10_000
         private val CHARSET = Charset.forName("windows-31j")
-        private val MASTER = Regex("s_\\d{8}\\.csv")
+        private val MASTER = Regex("([syt])_\\d{8}\\.csv")
         private val POINT_TYPES = mapOf("1" to "金額", "3" to "点数", "4" to "手入力", "5" to "割合加算", "6" to "割合減算", "7" to "減点", "8" to "減点")
+        private const val NO_UNIT = "単位なし"
+        private val FORMS = mapOf("1" to "内用", "4" to "注射", "6" to "外用", "8" to "歯科")
+        private val PRICE_TYPES = mapOf("1" to "金額", "2" to "購入価格", "5" to "割合加算", "9" to "乗算割合")
         private val JUDGMENTS = mapOf("1" to "尿・糞便等検査", "2" to "血液学的検査", "3" to "生化学的検査（Ⅰ）", "4" to "生化学的検査（Ⅱ）", "5" to "免疫学的検査", "6" to "微生物学的検査", "17" to "遺伝子関連・染色体検査")
         private val TEST_GROUPS = mapOf("6" to "D006", "1" to "D007", "2" to "D008", "5" to "D009", "3" to "D013", "7" to "D014", "15" to "D006-27の1", "16" to "D006-27の2")
         private val AGES = mapOf("AA" to "生後28日", "AE" to "生後90日", "B3" to "3歳の翌月", "B6" to "6歳の翌月", "BF" to "15歳の翌月", "BK" to "20歳の翌月", "MG" to "就学")

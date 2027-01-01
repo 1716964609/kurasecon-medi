@@ -427,9 +427,9 @@ class Uc058OutpatientAccountingTest : KuraseconTest() {
     @Test
     fun `BR-155 内服薬が 7 種類以上のとき減算し、14 日以内の臨時の投薬は数えない`(): Unit = with(OutpatientScene(this)) {
         fun bill(vararg rps: Map<String, Any?>): JsonNode = visit(clinic.patient()).let { prescribe(it, *rps); finish(it); accounting(it) }
-        // 7 種類 × 16.50 円 = 115.50 円 → 12 点 × 10 日 = 120 点。その 10/100 を引く
-        val reduced = bill(rp(1, 2, 3, 4, 5, 6, 7, days = 10, dose = 1))
-        assertEquals("-12" to "208", reduced.unit("架空の多剤減算").text("totalPoints") to reduced.text("totalPoints"))
+        // 7 種類 × 2 錠 × 16.50 円 = 231 円 → 23 点 × 10 日 = 230 点。その 10/100 を引く
+        val reduced = bill(rp(1, 2, 3, 4, 5, 6, 7, days = 10, dose = 2))
+        assertEquals("-23" to "307", reduced.unit("架空の多剤減算").text("totalPoints") to reduced.text("totalPoints"))
         assertFalse("架空の多剤減算" in bill(rp(1, 2, 3, 4, 5, 6)).names())
         val temporary = mapOf("isExcludedFromPolypharmacy" to true)
         assertFalse("架空の多剤減算" in bill(rp(1, 2, 3, 4, 5, 6), rp(7, days = 14, more = temporary)).names())
