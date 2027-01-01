@@ -8,6 +8,7 @@ import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import tools.jackson.databind.JsonNode
 
 const val INQUIRY = "inquiry { id status subject questionType question answer reply dueOn serviceDate previousInquiryId sessionAccountingId costCalendarId closedAt } patient { id } doctorName requestedByName repliedByName sessionId hospitalizationId source overdueDays"
@@ -56,18 +57,79 @@ class Uc092CalculationInquiriesTest : KuraseconTest() {
     }
 
     @Test
-    fun `BR-420 返事を待っている間は黄の問題として示すが、会計は確定でき、返事があると消える`() = scene { hints ->
+    fun `BR-420 もとの問題を解決済みにして隠すと、返事待ちを黄の問題として示し、会計は確定でき、返事があると消える`() = scene { hints ->
         val session = finished()
         val sent = send("problemReportId" to problem(session))
         val subject = sent.of("subject")
         with(hints) {
+            assertEquals(1, accounting(session).messages("黄").count { subject!! in it }, "もとの問題が出ている間は、同じことを 2 件並べない")
+            act("openSessionAccounting", "sessionId" to session)
+            assertEquals(1, accounting(session).messages("黄").count { subject!! in it }, "計算し直しても 1 件のまま")
+            val problem = problem(session)
+            clerk.mutate("dismissAccountingProblem", "id" to problem, select = "id")
             assertEquals(listOf(waiting + subject), accounting(session).messages("黄").filter { it.startsWith(waiting) })
             act("openSessionAccounting", "sessionId" to session)
             assertEquals(1, accounting(session).messages("黄").count { it.startsWith(waiting) }, "計算し直しても残る")
             clerk.mutate("confirmSessionAccounting", "sessionAccountingId" to accounting(session)["accounting"].recordId, select = "difference")
         }
+        assertEquals(listOf<String?>("返事待ち"), list("statuses" to listOf("返事待ち")).map { it.of("status") }, "確定しても、依頼は残る")
         reply(sent.inquiryId)
         assertEquals(0, with(hints) { accounting(session).messages("黄").count { it.startsWith(waiting) } })
+    }
+
+    @Test
+    fun `BR-420 解決済みの印を外すと、返事待ちの問題は消える`() = scene { hints ->
+        val session = finished()
+        val problem = problem(session)
+        send("problemReportId" to problem)
+        fun count(isDismissed: Boolean): Int {
+            clerk.mutate("dismissAccountingProblem", "id" to problem, "isDismissed" to isDismissed, select = "id")
+            return with(hints) { accounting(session).messages("黄").count { it.startsWith(waiting) } }
+        }
+        assertEquals(listOf(1, 0), listOf(count(true), count(false)))
+    }
+
+    /** 会計で貧血の検査を足し、病名がないという問題について、医師に確認を頼む */
+    private fun InquiryScene.askAnemia(hints: HintScene, session: Long): Pair<Long, Long> = with(hints) {
+        val added = act("addCalculationUnit", "sessionAccountingId" to accounting(session)["accounting"].recordId, "input" to mapOf("items" to listOf(mapOf("procedureCode" to "25"))))
+        send("problemReportId" to problem(session, "架空の貧血の検査")).inquiryId to added.itemId("架空の貧血の検査")
+    }
+
+    @Test
+    fun `UC-092 A6 もとの問題がなくなると、返事待ちの依頼は取消になり、医師の一覧からも消える`() = scene { hints ->
+        val session = with(hints) { visit(clinic.patient()).also { finish(it) } }
+        val before = with(hints) { accounting(session)["problems"].rows.map { it.text("message") } }
+        val (asked, item) = askAnemia(hints, session)
+        val view = with(hints) { act("removeCalculationItems", "calculationItemIds" to listOf(item)) }
+        assertEquals(before, view["problems"].rows.map { it.text("message") }, "問題も、返事待ちも残らない")
+        val canceled = list("statuses" to listOf("取消")).single()
+        assertEquals(asked to "取消", canceled.inquiryId to canceled.of("status"))
+        assertEquals(0, list("doctorId" to doctor.staffId).size)
+    }
+
+    @Test
+    fun `UC-092 A6 返事のあった依頼は、もとの問題がなくなっても変えない`() = scene { hints ->
+        val session = with(hints) { visit(clinic.patient()).also { finish(it) } }
+        val (asked, item) = askAnemia(hints, session)
+        reply(asked, "行っていない")
+        with(hints) { act("removeCalculationItems", "calculationItemIds" to listOf(item)) }
+        assertEquals(listOf<String?>("返事あり"), list().map { it.of("status") })
+    }
+
+    @Test
+    fun `UC-092 A6 確定した会計の依頼は変えず、項目を消して要再確定になれば取り消す`() = scene { hints ->
+        val session = finished()
+        send("problemReportId" to problem(session))
+        with(hints) {
+            clerk.mutate("confirmSessionAccounting", "sessionAccountingId" to accounting(session)["accounting"].recordId, select = "difference")
+            doctor.mutate("openOutpatientRecord", "sessionId" to session, select = "session { id }")
+            write(session, "架空の治療計画")
+            drainQueue()
+            assertFalse(accounting(session).messages("黄").any { PLAN in it }, "記録を直したので、問題はなくなった")
+        }
+        assertEquals(listOf<String?>("返事待ち"), list().map { it.of("status") })
+        with(hints) { act("removeCalculationItems", "calculationItemIds" to listOf(accounting(session).itemId("架空の腫瘍の管理料"))) }
+        assertEquals(0, list().size)
     }
 
     @Test
@@ -183,8 +245,25 @@ class Uc092CalculationInquiriesTest : KuraseconTest() {
         assertEquals("${doctor.staffId}", clerk.query("calculationInquiryDraft", "problemReportId" to problem.recordId, select = "doctorId").text("doctorId"))
         val sent = clerk.mutate("sendCalculationInquiry", "input" to input, select = INQUIRY)
         assertEquals(listOf("$stay", null, "2026-06-15"), listOf(sent.text("hospitalizationId"), sent.text("sessionId"), sent["inquiry"].text("serviceDate")))
-        assertEquals(1, problems().count { it.text("message")!!.startsWith(waiting) })
+        assertEquals(0, problems().count { it.text("message")!!.startsWith(waiting) }, "もとの問題が出ている間は足さない")
+        clerk.mutate("importInpatientCosts", "hospitalizationId" to stay, "from" to "2026-06-15", "to" to "2026-06-15", select = "id")
+        assertEquals("返事待ち", clerk.query("calculationInquiries", "costCalendarId" to calendar, select = INQUIRY).rows.single()["inquiry"].text("status"), "問題が残っていれば、取り込み直しても残る")
         assertContains(clerk.refused("deleteCostCalendar", "id" to calendar).reasons.single(), "確認の記録")
+    }
+
+    @Test
+    fun `UC-092 A6 入院でも、傷病名を登録して問題がなくなると、依頼は取消になる`(): Unit = with(InpatientHintScene(this)) {
+        val patient = clinic.patient()
+        val stay = imported("7", "6", patient = patient)
+        fun ask(code: String): Long {
+            val problem = clerk.query("costCalendar", "id" to base.calendarId(stay), select = "problems { id hintKey }")["problems"].rows.first { "|$code|" in it.text("hintKey").orEmpty() }.recordId
+            val input = mapOf("problemReportId" to problem, "questionType" to "行ったかどうか", "doctorId" to doctor.staffId, "dueOn" to "2026-07-05")
+            return clerk.mutate("sendCalculationInquiry", "input" to input, select = INQUIRY)["inquiry"].recordId
+        }
+        val (solved, left) = ask("7") to ask("6")
+        disease(patient)
+        val statuses = clerk.query("calculationInquiries", "costCalendarId" to base.calendarId(stay), select = INQUIRY).rows.associate { it["inquiry"].recordId to it["inquiry"].text("status") }
+        assertEquals(mapOf<Long, String?>(solved to "取消", left to "返事待ち"), statuses)
     }
 
     @Test

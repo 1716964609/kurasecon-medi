@@ -62,12 +62,17 @@ object InpatientAccountings {
         serialize("calendar:$calendarId")
         val calendar = requireUnlocked(calendarId)
         val before = snapshot(calendarId)
-        return Work(calendar, trigger).block().also {
+        val work = Work(calendar, trigger)
+        return work.block().also {
             val after = snapshot(calendarId)
             if (after != before) {
                 AccountingRevisions.add(null, trigger, before, after, calendarId)
                 InpatientInvoices.markChanged(calendar)
                 AccidentStatements.review(HospitalizationTable.get(calendar.hospitalizationId).patientId)
+            }
+            if (work.calculated.isNotEmpty()) {
+                val isConfirmed = Invoices.ofCalendar(calendarId)?.status == InvoiceStatus.確定済
+                work.calculated.forEach { date -> CalculationInquiries.settle(null, calendarId, date, isConfirmed) }
             }
         }
     }
@@ -101,6 +106,9 @@ object InpatientAccountings {
         val stay = HospitalizationTable.get(calendar.hospitalizationId)
         val patient = PatientTable.get(stay.patientId)
         val catalog = MasterCatalog()
+
+        /** 計算し直した日 */
+        val calculated = sortedSetOf<LocalDate>()
         val licensedBeds by lazy { LicensedBeds() }
         private val locations = Hospitalizations.locations(stay.id)
         private val departments = Hospitalizations.departments(stay.id)
@@ -120,6 +128,7 @@ object InpatientAccountings {
             block().also {
                 finish()
                 merge()
+                calculated += date
             }
         }
     }

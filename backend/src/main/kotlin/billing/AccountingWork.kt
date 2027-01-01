@@ -82,9 +82,6 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
     /** 「行っていない」と答えた項目。自動では付けない（BR-431） */
     private val notDone: Map<String, CalculationHint> by lazy { if (usesHints) notDoneHints().filter { it.procedureCode != null }.associateBy { it.procedureCode!! } else emptyMap() }
 
-    /** 返事を待っている依頼（BR-420） */
-    protected fun waitingInquiries(accountingId: Long?, calendarId: Long?): List<Problem> = if (usesHints) CalculationInquiries.waitingProblems(accountingId, calendarId, date) else emptyList()
-
     fun removeItems(items: List<CalculationItem>) {
         items.forEach { CalculationItemTable.remove(it.id) }
         removeEmptyUnits()

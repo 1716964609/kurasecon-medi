@@ -173,6 +173,7 @@ object OutpatientAccountings {
                 val after = AccountingSnapshot.of(units())
                 if (after != before) AccountingRevisions.add(accountingId, trigger, before, after)
                 Invoices.markChanged(accountingId, isEdited = after != before)
+                CalculationInquiries.settle(accountingId, null, date, isConfirmed = SessionAccountingTable.get(accountingId).status == SessionAccountingStatus.確定)
                 if (after != before) AccidentStatements.review(SessionTable.get(accounting.sessionId).patientId)
             }
         }
@@ -490,7 +491,7 @@ object OutpatientAccountings {
             resolveCanceled()
             val views = importedViews()
             val calculated = calculate(engine(views))
-            val old = AccountingProblemReportTable.list { AccountingProblemReportTable.sessionAccountingId eq accounting.id }
+            val old = AccountingProblemReportTable.list { AccountingProblemReportTable.sessionAccountingId eq accounting.id }.filterNot(CalculationInquiries::isWaiting)
             val found = problemsOf(calculated, views)
             replaceProblems(old, found) { severity, message -> AccountingProblemReport(0, accounting.id, null, severity, message, date, false) }
             return found
@@ -519,7 +520,6 @@ object OutpatientAccountings {
             if (OutpatientRecords.of(session.id)?.status != ClinicalDocumentStatus.承認済) add(RED to NO_RECORD)
             addAll(visitKindProblems())
             addAll(commonProblems(calculated))
-            addAll(waitingInquiries(accounting.id, null))
             val combinations = InsuranceCombinations.of(patient.id)
             val usable = InsuranceCombinations.usable(combinations, date)
             val used = units.map { it.unit.insuranceCombinationId }.toSet()

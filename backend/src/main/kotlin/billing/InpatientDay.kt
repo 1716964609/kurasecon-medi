@@ -404,7 +404,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         writeHistory(calendarId)
         val calculated = calculate(engine(), ::dpcBundle)
         writeHistory(null)
-        val old = AccountingProblemReportTable.list { (AccountingProblemReportTable.costCalendarId eq calendarId) and (AccountingProblemReportTable.serviceDate eq date) }
+        val old = AccountingProblemReportTable.list { (AccountingProblemReportTable.costCalendarId eq calendarId) and (AccountingProblemReportTable.serviceDate eq date) }.filterNot(CalculationInquiries::isWaiting)
         val problems = problemsOf(calculated)
         replaceProblems(old, problems) { severity, message -> AccountingProblemReport(0, null, calendarId, severity, message, date, false) }
         if (usesHints) InpatientHints.sync(stay, date, problems, isImported = work.trigger in IMPORTS)
@@ -455,7 +455,6 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     private fun problemsOf(calculated: Calculated): List<Problem> = buildList {
         val units = calculated.units
         addAll(commonProblems(calculated))
-        addAll(waitingInquiries(null, calendarId))
         val combinations = InsuranceCombinations.of(patient.id)
         addAll(insuranceProblems(units, combinations, InsuranceCombinations.usable(combinations, date)))
         addAll(SelfPayProblems.of(units, combinations.map { it.record }, date))

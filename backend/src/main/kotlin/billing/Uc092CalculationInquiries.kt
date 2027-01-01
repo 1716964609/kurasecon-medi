@@ -84,6 +84,8 @@ object CalculationInquiries {
         private val session = accounting?.let { SessionTable.get(it.sessionId) }
         private val calendar = problem.costCalendarId?.let(CostCalendarTable::get)
         private val stay = calendar?.let { HospitalizationTable.get(it.hospitalizationId) }
+        /** 返事待ちの問題から、もう一度聞くときも、もとの問題の文を写す */
+        val subject = problem.message.removePrefix(WAITING)
         val patientId = session?.patientId ?: stay!!.patientId
         val serviceDate: LocalDate = problem.serviceDate ?: session?.scheduledAt?.toJstDate() ?: maxOf(stay!!.admittedOn!!, YearMonth.parse(calendar!!.yearMonth).atDay(1))
         val doctorId: Long = session?.doctorId ?: (Hospitalizations.departmentOn(stay!!.id, serviceDate) ?: Hospitalizations.departments(stay.id).first()).doctorId
@@ -101,8 +103,8 @@ object CalculationInquiries {
     fun draft(problemReportId: Long): CalculationInquiryDraft {
         val target = targetOf(problemReportId)
         val from = AppClock.today().minusMonths(COUNTED_MONTHS).atJst()
-        val sent = CalculationInquiryTable.list { (CalculationInquiryTable.requestedAt greaterEq from) and (CalculationInquiryTable.subject eq target.problem.message) }.size
-        return CalculationInquiryDraft(PatientTable.get(target.patientId), target.serviceDate, target.problem.message, target.hint?.source, target.doctorId, firstDueOn(target.serviceDate), latestDueOn(target.serviceDate), sent)
+        val sent = CalculationInquiryTable.list { (CalculationInquiryTable.requestedAt greaterEq from) and (CalculationInquiryTable.subject eq target.subject) }.size
+        return CalculationInquiryDraft(PatientTable.get(target.patientId), target.serviceDate, target.subject, target.hint?.source, target.doctorId, firstDueOn(target.serviceDate), latestDueOn(target.serviceDate), sent)
     }
 
     // ここから、依頼と返事
@@ -113,8 +115,8 @@ object CalculationInquiries {
         if (previous != null && previous.status !in OPEN) reject("この依頼は、もう「${previous.status}」になっています", code = ErrorCode.CONFLICT)
         val base = previous?.also { requireStarted(it.serviceDate) } ?: targetOf(input.problemReportId!!).let { target ->
             CalculationInquiry(
-                0, target.patientId, target.problem.sessionAccountingId, target.problem.costCalendarId, target.hint?.id, null, target.serviceDate, target.problem.message,
-                input.questionType, null, 0, AppClock.now(), input.doctorId, input.dueOn, CalculationInquiryStatus.返事待ち,
+                0, target.patientId, target.problem.sessionAccountingId, target.problem.costCalendarId, target.hint?.id, null, target.serviceDate, target.subject,
+                input.questionType, null, 0, AppClock.now(), input.doctorId, input.dueOn, CalculationInquiryStatus.返事待ち, hintKey = target.problem.hintKey,
             )
         }
         val question = input.question?.trim()?.ifEmpty { null }
@@ -164,22 +166,43 @@ object CalculationInquiries {
 
     // ここから、会計の問題の報告（BR-420）
 
-    private fun waiting(accountingId: Long?, calendarId: Long?, date: LocalDate) = CalculationInquiryTable.list {
+    private fun waiting(accountingId: Long?, calendarId: Long?, date: LocalDate): List<CalculationInquiry> = if (!HintStart.isStartedOn(date)) emptyList() else CalculationInquiryTable.list {
         (if (accountingId != null) CalculationInquiryTable.sessionAccountingId eq accountingId else CalculationInquiryTable.costCalendarId eq calendarId) and
             (CalculationInquiryTable.status eq CalculationInquiryStatus.返事待ち) and (CalculationInquiryTable.serviceDate eq date)
     }
 
-    /** 返事を待っている依頼。会計は止めず、黄で示す */
-    fun waitingProblems(accountingId: Long?, calendarId: Long?, date: LocalDate): List<Problem> = waiting(accountingId, calendarId, date).map { YELLOW to (WAITING + it.subject).take(AccountingWork.MAX_MESSAGE) }.distinct()
+    /** 依頼のもとになった問題か。同じ内容か、同じ手がかりのもの */
+    private fun isOriginOf(inquiry: CalculationInquiry, report: AccountingProblemReport) =
+        report.message == inquiry.subject.removePrefix(WAITING) || (inquiry.hintKey != null && report.hintKey == inquiry.hintKey)
 
-    /** 会計を計算し直さずに、返事待ちの問題だけを、いまの依頼に合わせる */
-    private fun showWaiting(inquiry: CalculationInquiry) {
-        val old = AccountingProblemReportTable.list {
-            if (inquiry.sessionAccountingId != null) AccountingProblemReportTable.sessionAccountingId eq inquiry.sessionAccountingId else (AccountingProblemReportTable.costCalendarId eq inquiry.costCalendarId) and (AccountingProblemReportTable.serviceDate eq inquiry.serviceDate)
-        }.filter { it.message.startsWith(WAITING) }
-        AccountingWork.replaceProblems(old, waitingProblems(inquiry.sessionAccountingId, inquiry.costCalendarId, inquiry.serviceDate)) { severity, message ->
-            AccountingProblemReport(0, inquiry.sessionAccountingId, inquiry.costCalendarId, severity, message, inquiry.serviceDate, false)
-        }
+    /** 会計を計算し直した後に呼ぶ。もとの問題がなくなった依頼を取り消す（A6）。確定した会計の依頼は変えない */
+    fun settle(accountingId: Long?, calendarId: Long?, date: LocalDate, isConfirmed: Boolean) {
+        val (told, reports) = reportsOf(accountingId, calendarId, date).partition(::isWaiting)
+        val (kept, gone) = waiting(accountingId, calendarId, date).partition { inquiry -> isConfirmed || reports.any { isOriginOf(inquiry, it) } }
+        // 医師が同時に答えたものは、残す
+        gone.map { CalculationInquiryTable.lock(it.id) }.filter { it.status == CalculationInquiryStatus.返事待ち }.forEach { close(it, CalculationInquiryStatus.取消) }
+        tell(accountingId, calendarId, date, told, reports, kept)
+    }
+
+    /** 会計を計算し直さずに、返事待ちの問題だけを、いまの依頼と「解決済み」の印に合わせる */
+    fun refreshWaiting(accountingId: Long?, calendarId: Long?, date: LocalDate) {
+        val (told, reports) = reportsOf(accountingId, calendarId, date).partition(::isWaiting)
+        tell(accountingId, calendarId, date, told, reports, waiting(accountingId, calendarId, date))
+    }
+
+    private fun showWaiting(inquiry: CalculationInquiry) = refreshWaiting(inquiry.sessionAccountingId, inquiry.costCalendarId, inquiry.serviceDate)
+
+    fun isWaiting(report: AccountingProblemReport) = report.message.startsWith(WAITING)
+
+    private fun reportsOf(accountingId: Long?, calendarId: Long?, date: LocalDate) = AccountingProblemReportTable.list {
+        if (accountingId != null) AccountingProblemReportTable.sessionAccountingId eq accountingId else (AccountingProblemReportTable.costCalendarId eq calendarId) and (AccountingProblemReportTable.serviceDate eq date)
+    }
+
+    /** もとの問題が画面に出ている間は、同じことが 2 件並ばないように、足さない。「解決済み」にして隠したときだけ、黄で示す */
+    private fun tell(accountingId: Long?, calendarId: Long?, date: LocalDate, told: List<AccountingProblemReport>, reports: List<AccountingProblemReport>, inquiries: List<CalculationInquiry>) {
+        val hidden = inquiries.filter { inquiry -> reports.filter { isOriginOf(inquiry, it) }.let { origins -> origins.isNotEmpty() && origins.all { it.isDismissed } } }
+        val problems = hidden.map { YELLOW to (WAITING + it.subject.removePrefix(WAITING)).take(AccountingWork.MAX_MESSAGE) }.distinct()
+        AccountingWork.replaceProblems(told, problems) { severity, message -> AccountingProblemReport(0, accountingId, calendarId, severity, message, date, false) }
     }
 
     // ここから、一覧

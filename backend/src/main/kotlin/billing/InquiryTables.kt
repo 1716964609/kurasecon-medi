@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.generator.annotations.GraphQLIgnore
 import com.sunlightjetrans.kurasecon.medi.common.RecordTable
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -40,6 +41,8 @@ data class CalculationInquiry(
     @GraphQLDescription("答えた医師") val repliedBy: Long? = null,
     @GraphQLDescription("答えた日時") val repliedAt: OffsetDateTime? = null,
     @GraphQLDescription("完了または取消の日時") val closedAt: OffsetDateTime? = null,
+    /** もとになった問題の、手がかりの文字列。文が変わっても、同じ問題だと分かる（A6） */
+    @get:GraphQLIgnore val hintKey: String? = null,
 )
 
 object CalculationInquiryTable : RecordTable<CalculationInquiry>("calculation_inquiry", "確認の依頼") {
@@ -62,6 +65,7 @@ object CalculationInquiryTable : RecordTable<CalculationInquiry>("calculation_in
     val repliedBy = long("replied_by").nullable()
     val repliedAt = timestampWithTimeZone("replied_at").nullable()
     val closedAt = timestampWithTimeZone("closed_at").nullable()
+    val hintKey = varchar("hint_key", 300).nullable()
 
     override fun idOf(record: CalculationInquiry) = record.id
     override fun read(row: ResultRow) = CalculationInquiry(
@@ -85,6 +89,7 @@ object CalculationInquiryTable : RecordTable<CalculationInquiry>("calculation_in
         row[repliedBy],
         row[repliedAt],
         row[closedAt],
+        row[hintKey],
     )
     override fun write(to: UpdateBuilder<*>, record: CalculationInquiry) {
         to[patientId] = record.patientId
@@ -106,5 +111,6 @@ object CalculationInquiryTable : RecordTable<CalculationInquiry>("calculation_in
         to[repliedBy] = record.repliedBy
         to[repliedAt] = record.repliedAt
         to[closedAt] = record.closedAt
+        to[hintKey] = record.hintKey
     }
 }

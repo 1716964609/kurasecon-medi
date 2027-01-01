@@ -296,7 +296,10 @@ class OutpatientAccountingMutation : Mutation {
         if (problem.severity == AccountingProblemReportSeverity.`赤（確定できない）`) reject("赤の問題は、直すまで確定できません", "BR-151")
         problem.sessionAccountingId?.let(BatchSettlements::requireNotSettled)
         problem.costCalendarId?.let(InpatientAccountings::requireUnlocked)
-        return AccountingProblemReportTable.save(problem.copy(isDismissed = isDismissed))
+        // もとの問題を隠すと、返事待ちを示し、戻すと消す（BR-420）
+        return AccountingProblemReportTable.save(problem.copy(isDismissed = isDismissed)).also { saved ->
+            saved.serviceDate?.let { CalculationInquiries.refreshWaiting(saved.sessionAccountingId, saved.costCalendarId, it) }
+        }
     }
 
     private fun edit(accountingId: Long, trigger: AccountingRevisionTrigger = AccountingRevisionTrigger.編集, block: OutpatientAccountings.Work.() -> Unit): SessionAccountingView {
