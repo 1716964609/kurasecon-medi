@@ -276,4 +276,67 @@ class Uc005ScoreTableTest : KuraseconTest() {
         assertEquals(view.total() + 250, added.total())
         assertTrue(added.messages("青").any { "同じ紹介先には今月初めてか" in it })
     }
+
+    @Test
+    fun `UC-058 CT の撮影は月の 2 回目から 100 分の 80、診断は月 1 回になる`(): Unit = with(ScoreScene(this)) {
+        val patient = patient()
+        val (first, second) = listOf("2026-06-15", "2026-06-22").map { date -> consult(patient, date) { ct(it) } }
+        fun JsonNode.tomography() = pointsOf("ＣＴ撮影（その他の機器）")
+        assertEquals(560 + 120 + 450, first.tomography())
+        assertEquals(448 + 120, second.tomography())
+        assertFalse("コンピューター断層診断" in second.charged())
+        assertTrue(second.add("E203").messages("黄").any { "「コンピューター断層診断」：月 1 回まで" in it })
+    }
+
+    @Test
+    fun `BR-011 マルチスライス型の CT は、届出がなければ問題で知らせる`() {
+        fun problems(scene: ScoreScene) = with(scene) { consult(patient(), "2026-06-15") { perform(it, "E200/1ハ") }.messages("黄").filter { "ＣＴ撮影" in it } }
+        assertEquals(1, problems(ScoreScene(this)).size)
+        assertEquals(emptyList(), problems(ScoreScene(this, 40, "外医ＤＸ１", "外在ベⅠ", "Ｃ・Ｍ")))
+    }
+
+    @Test
+    fun `UC-058 静脈内注射は外来で自動で付き、6 歳未満は加算が付く`(): Unit = with(ScoreScene(this)) {
+        fun given(birthDate: String, vararg techniques: String): JsonNode {
+            val patient = patient(birthDate)
+            return consult(patient, "2026-06-15") { for (technique in techniques) give(patient, it, technique, 10, "2026-06-15") }
+        }
+        assertEquals(37, given("1980-04-01", "静脈内注射").let { it.pointsOf("静脈内注射") })
+        assertEquals(listOf(37, 52), given("2022-06-10", "静脈内注射").let { view -> listOf("静脈内注射", "乳幼児加算（静脈内注射）").map { view.pointsOf(it) } })
+        assertEquals(setOf("点滴注射（その他の場合）"), given("1980-04-01", "静脈内注射", "点滴").charged().filter { "注射" in it }.toSet(), "同じ日は主たるものだけ")
+        for (technique in listOf("静脈内注射", "皮下注射")) {
+            val twice = given("1980-04-01", technique, technique)
+            assertEquals(emptySet(), twice.charged().filter { "注射" in it }.toSet(), "回数を決められないので、自動では付けない")
+            assertEquals(1, twice.messages("青").count { "2 回以上の実施がある" in it })
+        }
+    }
+
+    @Test
+    fun `UC-058 消炎鎮痛等処置は一つだけを算定し、湿布処置は診療所の外来だけで算定する`() {
+        with(ScoreScene(this)) {
+            assertEquals(325 + 35, consult(patient(), "2026-06-15") { perform(it, "J119/2") }.total())
+            assertTrue(consult(patient(), "2026-06-15") { perform(it, "J119/1", "J119/2") }.messages("黄").any { "「消炎鎮痛等処置」の中で算定できるのは一つだけです" in it })
+            assertTrue(consult(patient(), "2026-06-15") { perform(it, "J119/3") }.messages("黄").any { "医療機関の種別=診療所" in it })
+        }
+        with(ScoreScene(this, beds = 0)) {
+            val view = consult(patient(), "2026-06-15") { perform(it, "J119/3") }
+            assertFalse(view.messages("黄").any { "湿布処置" in it })
+            assertTrue(view.messages("青").any { "半肢の大部か" in it })
+        }
+    }
+
+    @Test
+    fun `UC-058 運動器リハビリテーション料は、届出の区分と 1 日 6 単位までを調べ、消炎鎮痛等処置を含む`(): Unit = with(ScoreScene(this, 40, "外医ＤＸ１", "外在ベⅠ", "運Ⅱ")) {
+        fun trained(key: String, units: Int, vararg more: String) = consult(patient(), "2026-06-15") {
+            request(it, mapOf("procedureCode" to DemoScore.code(key), "quantity" to units), *more.map { other -> mapOf("procedureCode" to DemoScore.code(other)) }.toTypedArray())
+        }
+        val two = trained("H002/2イ", 2, "J119/2")
+        assertEquals(170 * 2, two.pointsOf("運動器リハビリテーション料（Ⅱ）（理学療法士）"))
+        assertTrue("消炎鎮痛等処置（器具等による療法）" in two.bundled())
+        assertEquals(emptyList(), two.messages("黄").filter { "運動器" in it })
+        assertTrue(two.messages("青").any { "150 日以内か" in it })
+        assertTrue(trained("H002/2イ", 7).messages("黄").any { "疾患別リハビリの単位数<=6" in it })
+        assertTrue(trained("H002/1イ", 1).messages("黄").any { "施設基準=運Ⅰ" in it })
+        assertEquals(emptyList(), trained("H002/3ニ", 1).messages("黄").filter { "運動器" in it })
+    }
 }

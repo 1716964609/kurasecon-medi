@@ -53,6 +53,11 @@ class ScoreScene(private val test: KuraseconTest, beds: Int = 40, vararg standar
         doctor.mutate("orderImaging", "header" to mapOf("sessionId" to session), "input" to clinic.imagingInput(part, "架空の一般撮影装置", "imageCount" to images, *more), select = "order { id }")["order"].recordId,
     )
 
+    /** CT を依頼し、放射線科で撮る。装置は「イからニまで以外」のもの */
+    fun ct(session: Long, vararg more: Pair<String, Any?>) = clinic.perform(
+        doctor.mutate("orderImaging", "header" to mapOf("sessionId" to session), "input" to clinic.imagingInput(more = more), select = "order { id }")["order"].recordId,
+    )
+
     /** [technique] の注射を依頼して、看護師が実施する */
     fun give(patient: Long, session: Long, technique: String, dose: Int, date: String, unit: String = "mL") {
         val medicine = injectables.getOrPut(unit) { clinic.medicine(if (unit == "mL") "105" else "121", form = "注射", unit = unit) }

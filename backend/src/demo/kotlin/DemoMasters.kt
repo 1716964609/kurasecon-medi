@@ -14,7 +14,7 @@ object DemoMasters {
 
     val CARDIOGRAM = DemoScore.code("D208/1")
     val TREATMENT = DemoScore.code("J000/1")
-    const val EXERCISE_THERAPY = "80"
+    val EXERCISE_THERAPY = DemoScore.code("H002/1イ")
 
     /** DPC を試す病名。ICD10 のコードも分類も架空 */
     const val DPC_DISEASE = "206"
@@ -38,8 +38,7 @@ object DemoMasters {
 
     private val PROCEDURES = listOf(
         procedure("50", "輸血料", 400, "500", "K920"), procedure("51", "輸血料（追加）", 300, "500", "K920"),
-        procedure("72", "CT 撮影", 900, "700", "E200"), procedure("73", "CT の診断", 400, "700", "E203"),
-        procedure(EXERCISE_THERAPY, "運動器リハビリテーション料", 180, "800", "H002"), procedure("81", "早期リハビリテーション加算", 30, "800", "H002"),
+        procedure("81", "早期リハビリテーション加算", 30, "800", "H002"),
         procedure(STRONG_TREATMENT, "強い処置", 1200, "400", "J999") + ("isDpcBundled" to false), procedure(SURGERY, "骨をつなぐ手術", 9000, "500", "K999"),
         procedure(TUMOR_CARE, "腫瘍の管理料", 250, "130"),
         procedure(TUMOR_MARKER, "腫瘍マーカー検査", 110, "600"), procedure(MONTHLY_TEST, "月 1 回までの検査", 75, "600"), procedure(ANEMIA_TEST, "貧血の検査", 40, "600"),
@@ -176,8 +175,12 @@ object DemoMasters {
         orderCost("照射", DemoScore.code("E001/1ロ"), "写真診断", "枚数", "撮影の方法=単純撮影\n部位の区分=その他", "告示 Ｅ００１ １ ロ")
         orderCost("照射", DemoScore.code("E002/1ロ"), "撮影", "枚数", "撮影の方法=単純撮影\nデジタル=はい", "告示 Ｅ００２ １ ロ")
         orderCost("照射", DemoScore.code("E/通則4イ"), "電子画像管理加算", "1回", "撮影の方法=単純撮影\nデジタル=はい", "告示 第４部 第１節 通則 ４ イ")
-        orderCost("照射", "72", "撮影", "1回", "撮影の方法=CT")
-        orderCost("照射", "73", "コンピューター断層診断", "1回", "撮影の方法=CT")
+        // 共同利用施設かどうかは登録していないので、「その他の場合」を算定する
+        for ((key, performance) in listOf("1イ（2）" to "128 列以上", "1ロ（2）" to "64 列以上 128 列未満", "1ハ" to "16 列以上 64 列未満", "1ニ" to "4 列以上 16 列未満", "1ホ" to "イからニまで以外"))
+            orderCost("照射", DemoScore.code("E200/$key"), "撮影", "1回", "撮影の方法=CT\n装置の性能=$performance", "告示 Ｅ２００ １")
+        orderCost("照射", DemoScore.code("E200/注3"), "造影剤使用加算", "1回", "撮影の方法=CT\n造影=あり", "告示 Ｅ２００ 注３")
+        orderCost("照射", DemoScore.code("E/第3節通則3"), "電子画像管理加算", "1回", "撮影の方法=CT\nデジタル=はい", "告示 第４部 第３節 通則 ３")
+        orderCost("照射", DemoScore.code("E203"), "コンピューター断層診断", "1回", "撮影の方法=CT", "告示 Ｅ２０３")
         orderCost("輸血", "50", "輸血料", "輸血量の最初の200mL", "製剤の種類=赤血球・全血")
         orderCost("輸血", "51", "輸血料", "輸血量の残り", "製剤の種類=赤血球・全血")
         orderCost("リハビリ", "81", "リハビリの加算", "単位数", "疾患別の区分=運動器\n加算=早期（1～3 日）|早期（4～14 日）")

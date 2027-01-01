@@ -133,6 +133,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             // 単位が mL でない薬があるときは、ほかの薬だけで足りているときしか量が分からない
             "点滴の量" to setOfNotNull(if (drips.isEmpty()) null else if (others.isNotEmpty() && volume < ENOUGH_VOLUME) "不明" else volume.toPlainString()),
             "皮内・皮下・筋肉内注射の回数" to setOf(methods[InjectionMethod.皮下など].orEmpty().size.toString()),
+            "静脈内注射の回数" to setOf(methods[InjectionMethod.静脈内].orEmpty().size.toString()),
         )
     }
 

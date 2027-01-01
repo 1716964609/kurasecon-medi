@@ -256,7 +256,7 @@ class DemoData(
             register("registerAcceptedStandard", "name" to "架空の連携加算", "notation" to DemoMasters.HOSPITAL_STANDARD, "acceptanceNumber" to "架空 第 2 号", "acceptedOn" to DemoMasters.FROM, "validFrom" to DemoMasters.FROM)
 
             // 届出の略称は、基本診療料と特掲診療料の施設基準の届出に関する通知のもの
-            for ((i, standard) in listOf("電子的診療情報連携体制整備加算１" to "外医ＤＸ１", "外来・在宅ベースアップ評価料（Ⅰ）" to "外在ベⅠ").withIndex())
+            for ((i, standard) in listOf("電子的診療情報連携体制整備加算１" to "外医ＤＸ１", "外来・在宅ベースアップ評価料（Ⅰ）" to "外在ベⅠ", "運動器リハビリテーション料（Ⅰ）" to "運Ⅰ").withIndex())
                 register("registerAcceptedStandard", "name" to standard.first, "notation" to standard.second, "acceptanceNumber" to "架空 第 ${i + 3} 号", "acceptedOn" to DemoMasters.FROM, "validFrom" to DemoMasters.FROM)
 
             admin.mutate("registerLabTestGroup", "name" to "架空の炎症のセット", "labTestIds" to masters.labTests, select = "group { id }")

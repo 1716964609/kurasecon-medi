@@ -111,7 +111,7 @@ class RuleEngine(
 
     private fun factsOf(code: String, present: Collection<CountedProcedure>, past: PastCalculations, rules: List<Rule>): Map<String, Set<String>> {
         val count = past.count(code, date.withDayOfMonth(1), date, null) + (present.firstOrNull { it.code == code }?.count ?: 0)
-        return facts + performed(present) + mapOf("当月の回数" to setOf(count.toString()), "含む項目の種類数" to setOf(includedKinds(code, present, rules).toString()))
+        return facts + performed(present) + mapOf("当月の回数" to setOf(count.toString()), "含む項目の種類数" to setOf(includedKinds(code, present, rules).toString()), "疾患別リハビリの単位数" to setOf(present.filter { it.section in REHABILITATION }.sumOf { it.count }.toString()))
     }
 
     private fun describe(terms: List<RuleRequirement.Term>) = terms.joinToString("、") { "${it.name}${it.operator}${it.value}" }
@@ -377,6 +377,8 @@ class RuleEngine(
     }
 
     companion object {
+        /** 疾患別リハビリテーション料の区分番号。1 単位を 1 回として数える */
+        val REHABILITATION = setOf("H000", "H001", "H001-2", "H002", "H003")
         /** 足りない条件を表す言葉 */
         const val DISEASE = "病名"
         const val EVALUATION = "評価"

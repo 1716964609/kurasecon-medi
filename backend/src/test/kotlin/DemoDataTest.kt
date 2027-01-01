@@ -116,7 +116,7 @@ class DemoDataTest : KuraseconTest() {
             assertEquals(setOf<String?>("外来診療録", "入院オーダー", "会計", "会計依頼"), sets.map { it["orderSet"].text("kind") }.toSet())
             for (set in sets) assertEquals(0, admin.query("expandOrderSet", "orderSetId" to set["orderSet"].recordId, select = "items { unusableCodes }")["items"].rows.sumOf { it["unusableCodes"].size() })
             val statuses = admin.query("facilityCriteriaStatus", "yearMonth" to "2026-11", select = "standard { name } criteria { criterion { name } }").rows
-            assertEquals(listOf(1, 1, 0, 0), statuses.map { it["criteria"].size() }, "架空の施設基準には条件があり、本物の名前の二つは届出だけ")
+            assertEquals(listOf(1, 1, 0, 0, 0), statuses.map { it["criteria"].size() }, "架空の施設基準には条件があり、本物の名前の三つは届出だけ")
         }
     }
 
