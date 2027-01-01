@@ -550,6 +550,7 @@ erDiagram
 | judgment_group | 検体検査判断料の種類。算定ルールの「判断料」に使う ※ | String | 30 | Optional |
 | test_group | 項目の数でまとめて算定する検査のグループ。「まとめ」の項目は、同じグループの検査を含む（BR-497） ※ | String | 20 | Optional |
 | needs_notification | 施設基準の届出が要るか（BR-509） ※ | Boolean | 1 | Optional |
+| search_text | 探すための文字。名前と読みを、全角と半角などを区別しない形にしたもの。データベースが作る（BR-513） ※ | String | - | Optional |
 | facility_criterion | 要る施設基準の略称。「\|」で区切ったどれか一つ（BR-509） ※ | String | 100 | Optional |
 
 #### Constraints

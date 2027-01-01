@@ -64,6 +64,7 @@ data class AccountingRequestContent(val items: List<AccountingRequestItemView>) 
 @GraphQLDescription("会計依頼で選べる項目。種類ごとに 50 件まで")
 data class AccountingItemSearch(
     val procedures: List<MedicalProcedureMaster>, val medicines: List<UsableMedicine>, val equipment: List<EquipmentMaster>, val nonInsuredServices: List<NonInsuredService>,
+    @GraphQLDescription("当てはまる診療行為の数。procedures より多ければ、画面が「ほかに○件」と示す") val totalProcedures: Int,
 )
 
 @GraphQLDescription("セットの中の会計項目。そのまま会計依頼の入力に使える")
@@ -99,13 +100,12 @@ object AccountingRequests {
         }
     }
 
-    fun search(keyword: String, date: LocalDate) = AccountingItemSearch(
-        MedicalProcedureMasterTable.list(MAX_FOUND) {
-            (MedicalProcedureMasterTable.name contains keyword) and isValidOn(MedicalProcedureMasterTable.validFrom, MedicalProcedureMasterTable.validTo, date)
-        },
+    fun search(keyword: String, date: LocalDate, found: FoundProcedures) = AccountingItemSearch(
+        found.procedures,
         FacilityMedicines.usable(date, keyword).take(MAX_FOUND),
         EquipmentMasterTable.list(MAX_FOUND) { (EquipmentMasterTable.name contains keyword) and isValidOn(EquipmentMasterTable.validFrom, EquipmentMasterTable.validTo, date) },
         NonInsuredServiceTable.list(MAX_FOUND) { (NonInsuredServiceTable.name contains keyword) and isValidOn(NonInsuredServiceTable.validFrom, NonInsuredServiceTable.validTo, date) },
+        found.total,
     )
 
     /** A1：セットの中の会計項目 */
@@ -139,11 +139,15 @@ object AccountingRequests {
     }
 }
 
-class AccountingRequestQuery : Query {
-    @GraphQLDescription("UC-043：診療行為、医薬品、器材、保険外診療を名称で探す")
-    fun searchAccountingItems(keyword: String, on: LocalDate? = null): AccountingItemSearch {
+class AccountingRequestQuery(private val usage: ProcedureUsage) : Query {
+    @GraphQLDescription("UC-043：診療行為、医薬品、器材、保険外診療を名称で探す。診療行為は、読み、区分番号、コードの先頭でも探せる（BR-513）")
+    fun searchAccountingItems(
+        keyword: String, on: LocalDate? = null,
+        @GraphQLDescription("会計する患者が、入院か外来か。渡すと、もう一方だけの診療行為を除く") setting: MedicalProcedureMasterSetting? = null,
+    ): AccountingItemSearch {
         if (keyword.isBlank()) reject("名称を入力してください")
-        return AccountingRequests.search(keyword.trim(), on ?: AppClock.today())
+        val date = on ?: AppClock.today()
+        return AccountingRequests.search(keyword.trim(), date, ProcedureSearch.search(keyword, date, usage, setting))
     }
 
     @GraphQLDescription("UC-043 A1：セットの中の会計項目")

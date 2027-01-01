@@ -31,12 +31,12 @@ val orderModule = module {
     single { InjectionMutation() } bind Mutation::class
     single { TaskQuery() } bind Query::class
     single { LabTestOrderMutation() } bind Mutation::class
-    single { PhysiologicalOrderQuery() } bind Query::class
+    single { PhysiologicalOrderQuery(get()) } bind Query::class
     single { PhysiologicalOrderMutation() } bind Mutation::class
     single { ImagingOrderMutation() } bind Mutation::class
     single { RehabilitationMutation() } bind Mutation::class
     single { MealOrderMutation() } bind Mutation::class
-    single { AccountingRequestQuery() } bind Query::class
+    single { AccountingRequestQuery(get()) } bind Query::class
     single { AccountingRequestMutation() } bind Mutation::class
     single { TransfusionQuery() } bind Query::class
     single { TransfusionMutation() } bind Mutation::class

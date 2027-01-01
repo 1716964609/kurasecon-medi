@@ -41,7 +41,7 @@ class Uc043AccountingRequestsTest : KuraseconTest() {
         val medicine = clinic.medicine("1", "架空の消毒薬", form = "外用", unit = "mL")
         val service = clinic.admin.mutate("registerNonInsuredService", "input" to mapOf("name" to "架空の文書料", "priceWithTax" to "1100", "taxRate" to 10), select = "id").recordId
         val found = nurse.query("searchAccountingItems", "keyword" to "架空の", select = "procedures { name } medicines { facilityMedicine { name } } equipment { name } nonInsuredServices { name }")
-        assertEquals(listOf<String?>("架空の創傷処置", "架空の指導"), found["procedures"].texts("name"))
+        assertEquals(listOf<String?>("架空の指導", "架空の創傷処置"), found["procedures"].texts("name"), "名前の短い順に並べる（BR-513）")
         assertEquals(listOf(1, 1, 1), listOf("medicines", "equipment", "nonInsuredServices").map { found[it].size() })
         val saved = request(
             sheet + mapOf("quantity" to "2", "note" to "右前腕"), mapOf("facilityMedicineId" to medicine, "quantity" to "10.5"), mapOf("equipmentCode" to "71"), mapOf("nonInsuredServiceId" to service),

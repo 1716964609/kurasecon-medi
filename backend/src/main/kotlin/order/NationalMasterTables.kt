@@ -79,6 +79,9 @@ object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medica
     val needsNotification = bool("needs_notification").nullable()
     val facilityCriterion = varchar("facility_criterion", 100).nullable()
 
+    /** 探すための文字。名前と読みから、データベースが作る */
+    val searchText = text("search_text").nullable()
+
     override fun idOf(record: MedicalProcedureMaster) = record.id
     override fun read(row: ResultRow) = MedicalProcedureMaster(
         row[id],

@@ -36,6 +36,7 @@ val billingModule = module {
     single { totalCostsOfAccidents }
     single { RouteSwitches.check }
     single { OutpatientAccountings.accountedInsurance }
+    single { procedureUsage }
     single { RouteSwitchQuery() } bind Query::class
     single { StatementCancellationMutation() } bind Mutation::class
     single { AccidentStatementQuery() } bind Query::class

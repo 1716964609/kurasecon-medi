@@ -586,6 +586,8 @@ type AccountingItemSearch {
   medicines: [UsableMedicine!]!
   nonInsuredServices: [NonInsuredService!]!
   procedures: [MedicalProcedureMaster!]!
+  "当てはまる診療行為の数。procedures より多ければ、画面が「ほかに○件」と示す"
+  totalProcedures: Int!
 }
 
 "会計の問題の報告。ドメイン図の CostCalendarProblemReport。"
@@ -6647,8 +6649,13 @@ type Query {
   scheduledTasks(from: Date!, hospitalizationId: Long, to: Date, wardId: Long): [TaskView!]!
   "UC-004：点数表の版の一覧"
   scoreTableRevisions: [ScoreTableRevision!]!
-  "UC-043：診療行為、医薬品、器材、保険外診療を名称で探す"
-  searchAccountingItems(keyword: String!, on: Date): AccountingItemSearch!
+  "UC-043：診療行為、医薬品、器材、保険外診療を名称で探す。診療行為は、読み、区分番号、コードの先頭でも探せる（BR-513）"
+  searchAccountingItems(
+    keyword: String!,
+    on: Date,
+    "会計する患者が、入院か外来か。渡すと、もう一方だけの診療行為を除く"
+    setting: MedicalProcedureMasterSetting
+  ): AccountingItemSearch!
   "UC-004：レセプトのコメントを、文面で探す。50 件まで返す"
   searchComments(keyword: String!): [CommentMaster!]!
   "UC-029：病名を、名称の一部またはコードで検索する"
@@ -6658,7 +6665,12 @@ type Query {
   "UC-010：採用薬を登録するときに、国の医薬品を名称で探す。自院で採用していない薬も返す。その日（省けば今日）に有効なものを、50 件まで返す"
   searchNationalMedicines(keyword: String!, on: Date): [MedicineMaster!]!
   "UC-039：生体検査の項目を名称で探す。50 件まで返す"
-  searchPhysiologicalTests(keyword: String!, on: Date): [MedicalProcedureMaster!]!
+  searchPhysiologicalTests(
+    keyword: String!,
+    on: Date,
+    "検査する患者が、入院か外来か。渡すと、もう一方だけの検査を除く"
+    setting: MedicalProcedureMasterSetting
+  ): [MedicalProcedureMaster!]!
   "UC-103：日本の公的な保険がない患者の、1 点の単価。新しい順"
   selfPayStandards: [SelfPayStandard!]!
   "UC-058：外来会計の内容、問題、自己負担額。まだ開いていなければ空"

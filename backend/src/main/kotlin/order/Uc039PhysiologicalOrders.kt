@@ -43,13 +43,10 @@ data class PhysiologicalContent(val items: List<PhysiologicalOrderItemView>) : O
 
 object PhysiologicalOrders {
     private const val TEST_CATEGORY = "60"
-    private const val MAX_FOUND = 50
 
     /** 診療識別の先頭の 2 桁が 60（検査）の診療行為から探す。マスターの診療識別は、「600」のような 3 桁である */
-    fun search(keyword: String, date: LocalDate): List<MedicalProcedureMaster> = MedicalProcedureMasterTable.list(MAX_FOUND) {
-        (MedicalProcedureMasterTable.categoryCode like "$TEST_CATEGORY%") and (MedicalProcedureMasterTable.name contains keyword) and
-            isValidOn(MedicalProcedureMasterTable.validFrom, MedicalProcedureMasterTable.validTo, date)
-    }
+    fun search(keyword: String, date: LocalDate, usage: ProcedureUsage, setting: MedicalProcedureMasterSetting?): List<MedicalProcedureMaster> =
+        ProcedureSearch.search(keyword, date, usage, setting, MedicalProcedureMasterTable.categoryCode like "$TEST_CATEGORY%").procedures
 
     fun of(orderIds: List<Long>): Map<Long, PhysiologicalContent> {
         val items = PhysiologicalOrderItemTable.list { PhysiologicalOrderItemTable.orderId inList orderIds }
@@ -59,11 +56,14 @@ object PhysiologicalOrders {
     }
 }
 
-class PhysiologicalOrderQuery : Query {
+class PhysiologicalOrderQuery(private val usage: ProcedureUsage) : Query {
     @GraphQLDescription("UC-039：生体検査の項目を名称で探す。50 件まで返す")
-    fun searchPhysiologicalTests(keyword: String, on: LocalDate? = null): List<MedicalProcedureMaster> {
+    fun searchPhysiologicalTests(
+        keyword: String, on: LocalDate? = null,
+        @GraphQLDescription("検査する患者が、入院か外来か。渡すと、もう一方だけの検査を除く") setting: MedicalProcedureMasterSetting? = null,
+    ): List<MedicalProcedureMaster> {
         if (keyword.isBlank()) reject("検査の名称を入力してください")
-        return PhysiologicalOrders.search(keyword.trim(), on ?: AppClock.today())
+        return PhysiologicalOrders.search(keyword, on ?: AppClock.today(), usage, setting)
     }
 }
 
