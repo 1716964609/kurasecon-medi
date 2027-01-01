@@ -30,6 +30,11 @@ private val currentActor = ThreadLocal<Actor?>()
 fun actor(): Actor = currentActor.get() ?: reject("ログインが必要です", code = ErrorCode.UNAUTHENTICATED)
 fun actorOrNull(): Actor? = currentActor.get()
 
+private val currentVisitor = ThreadLocal<String?>()
+
+/** BFF が X-Visitor-Id で送る、ブラウザごとの番号。届いたままの文字なので、形を確かめてから使う。ログに出さない */
+fun visitorId(): String? = currentVisitor.get()
+
 private val isRehearsing = ThreadLocal<Boolean?>()
 
 /** 取り消せない処理は、トランザクションが確定した後に行う */
@@ -82,15 +87,17 @@ fun limitWaiting(statementMillis: Int, lockMillis: Int) = TransactionManager.cur
 }
 
 /** 1 回のリクエストを一つのトランザクションで処理する。認証も同じトランザクションの中で行う */
-fun <T> requestTransaction(authenticate: () -> Actor?, block: JdbcTransaction.() -> T): T = inTopLevelTransaction {
+fun <T> requestTransaction(authenticate: () -> Actor?, visitorId: String? = null, block: JdbcTransaction.() -> T): T = inTopLevelTransaction {
     maxAttempts = 1
     val actor = authenticate()
     currentActor.set(actor)
+    currentVisitor.set(visitorId)
     try {
         useInstitution(actor?.medicalInstitutionId)
         block()
     } finally {
         currentActor.remove()
+        currentVisitor.remove()
     }
 }
 

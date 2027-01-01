@@ -37,12 +37,14 @@ import com.sunlightjetrans.kurasecon.medi.common.Schedule
 import com.sunlightjetrans.kurasecon.medi.common.Scheduler
 import com.sunlightjetrans.kurasecon.medi.common.Topic
 import com.sunlightjetrans.kurasecon.medi.karte.AiAssistant
+import com.sunlightjetrans.kurasecon.medi.karte.AiUsage
 import com.sunlightjetrans.kurasecon.medi.karte.IdentityProvider
 import com.sunlightjetrans.kurasecon.medi.karte.QualificationVerifier
 import com.sunlightjetrans.kurasecon.medi.karte.SetupKey
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedAiAssistant
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedQualificationVerifier
+import com.sunlightjetrans.kurasecon.medi.karte.aiLimits
 import com.sunlightjetrans.kurasecon.medi.karte.chooseAiAssistant
 import com.sunlightjetrans.kurasecon.medi.karte.karteModule
 import com.sunlightjetrans.kurasecon.medi.order.ElectronicPrescriptionService
@@ -55,6 +57,7 @@ import com.sunlightjetrans.kurasecon.medi.order.orderModule
 import io.ktor.server.application.*
 import io.ktor.server.config.ApplicationConfig
 import java.nio.file.Path
+import java.sql.DriverManager
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.koin.ktor.plugin.Koin
@@ -73,6 +76,12 @@ private fun outsideModule(config: ApplicationConfig) = module {
     single<QualificationVerifier> { get<SimulatedQualificationVerifier>() }
     single { SimulatedAiAssistant() }
     single<AiAssistant> { chooseAiAssistant(config, get<SimulatedAiAssistant>()) }
+    single {
+        AiUsage(aiLimits(config)) {
+            val database = DatabaseSettings(config)
+            DriverManager.getConnection(database.url, database.user, database.password)
+        }
+    }
     single<HpkiAuthenticator> { SimulatedHpkiAuthenticator() }
     single { SimulatedElectronicPrescriptionService() }
     single<ElectronicPrescriptionService> { get<SimulatedElectronicPrescriptionService>() }

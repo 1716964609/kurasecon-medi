@@ -748,9 +748,17 @@ type AiDraft {
 type AiDraftView {
   confirmedBy: String
   draft: AiDraft!
+  "下書きを作ったもの。サマリーは、いつも「見本」"
+  madeBy: AiSource!
   "利用者に示す注意（C-005）"
   notice: String!
   vitals: [HeardVitalView!]!
+}
+
+type AiRemaining {
+  function: AiFunction!
+  "今日、この人があと何回、本物の AI を使えるか。一人の残りと全体の残りの、少ないほう。空なら、このサーバーでは本物を使わない"
+  remaining: Int
 }
 
 "アレルギーの一つの種類の状況"
@@ -2311,6 +2319,8 @@ type ForeignMedicineReading {
   known: ForeignMedicineView
   "読んだ文字。1 行ずつ"
   lines: [String!]!
+  "写真を読んだときだけ入る"
+  madeBy: AiSource
   result: ForeignMedicineReadingResult!
 }
 
@@ -4463,6 +4473,8 @@ type Mutation {
   startClaimFile(claimMonth: String!, payer: UkeFilePayer!, purpose: UkeFilePurpose!, scope: UkeFileScope): ClaimFileView!
   "UC-101 手順 1～4：説明を始める。始めた日時は、サーバーの時計で記録する"
   startExplanation(input: ExplanationStartInput!): ExplanationRecordView!
+  "手引きの AI を 1 回使う。BFF が、外に聞く前に呼ぶ。true なら聞いてよい。false なら、回数を使い切っている。鍵のないサーバーでも数える"
+  startGuideAi: Boolean!
   "UC-066 A2：選んだ患者の請求を、1 件ずつ作成する。進み具合は invoiceBatch で見る"
   startInpatientInvoiceBatch(costCalendarIds: [Long!]!): InvoiceBatchView!
   "UC-067 A2：選んだ請求の、残りの全額を領収する。支払方法を省けば、入院の初期値。進み具合は invoiceBatch で見る"
@@ -6200,6 +6212,8 @@ type Query {
   administrationHistory(orderId: Long!): [AdministrationHistoryEntry!]!
   "UC-032、UC-033：患者の下書き。新しい順に最大 50 件"
   aiDrafts(patientId: Long!, status: AiDraftStatus): [AiDraftView!]!
+  "本物の AI を使える残りの回数。三つの機能を、いつも全部返す"
+  aiRemaining: [AiRemaining!]!
   "UC-074 BR-224：処方と注射では薬剤、食事では食品のアレルギーと、「未確認」であることを返す。薬や食材との照合はしない"
   allergiesForOrder(kind: OrderKind!, patientId: Long!): AllergyStatus!
   "UC-074 BR-221：確認と変更の記録。取り消したものも含め、新しい順に最大 100 件"
@@ -8446,6 +8460,12 @@ scalar AiDraftKind
 
 "次のどれか：下書き、確認済、破棄済"
 scalar AiDraftStatus
+
+"次のどれか：音声から記録、薬の写真、手引き"
+scalar AiFunction
+
+"次のどれか：本物、見本、上限で見本、応答なしで見本"
+scalar AiSource
 
 "次のどれか：自立、一部介助、全介助"
 scalar AssistanceNeed

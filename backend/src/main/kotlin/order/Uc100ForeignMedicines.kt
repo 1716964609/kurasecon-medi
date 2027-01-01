@@ -12,7 +12,8 @@ import com.sunlightjetrans.kurasecon.medi.common.get
 import com.sunlightjetrans.kurasecon.medi.common.institutionId
 import com.sunlightjetrans.kurasecon.medi.common.reject
 import com.sunlightjetrans.kurasecon.medi.common.validate
-import com.sunlightjetrans.kurasecon.medi.karte.AiAssistant
+import com.sunlightjetrans.kurasecon.medi.karte.AiDesk
+import com.sunlightjetrans.kurasecon.medi.karte.AiSource
 import com.sunlightjetrans.kurasecon.medi.karte.ForeignMedicineReadingResult
 import com.sunlightjetrans.kurasecon.medi.karte.PatientAllergy
 import com.sunlightjetrans.kurasecon.medi.karte.PatientFileTable
@@ -53,6 +54,7 @@ data class ForeignMedicineReading(
     @GraphQLDescription("読んだ文字。1 行ずつ") val lines: List<String>,
     @GraphQLDescription("読んだ文字にあるものだけを入れる。想像で埋めない（A1）") val candidate: ForeignMedicineCandidate,
     @GraphQLDescription("承認番号が同じ、辞書の薬（手順 4）") val known: ForeignMedicineView?,
+    @GraphQLDescription("写真を読んだときだけ入る") val madeBy: AiSource? = null,
 )
 
 data class PatientForeignMedicineInput(val photoFileId: Long? = null, val readText: String? = null, val usageByPatient: String? = null)
@@ -257,14 +259,14 @@ class ForeignMedicineQuery : Query {
     fun foreignMedicines(search: String): List<ForeignMedicineView> = ForeignMedicines.view(ForeignMedicines.search(search))
 }
 
-class ForeignMedicineMutation(private val assistant: AiAssistant, private val storage: FileStorage) : Mutation {
+class ForeignMedicineMutation(private val desk: AiDesk, private val storage: FileStorage) : Mutation {
     @GraphQLDescription("UC-100 手順 3・4：写真の文字を読み、候補を作る。まだ登録しない")
     fun readForeignMedicine(storageKey: String): ForeignMedicineReading {
-        if (assistant.learnsFromInput) reject("データを学習に使う設定の AI は使えません", "BR-074")
+        desk.requireSafe()
         val file = storage.get(storageKey)
         if (!file.mimeType.startsWith("image/")) reject("薬の写真には、画像を選んでください")
-        val text = assistant.readPhoto(storage.open(file).use { it.readAllBytes() }, file.mimeType)
-        return PatientForeignMedicines.reading(text.result, text.lines.map { it.trim() }.filter { it.isNotEmpty() })
+        val (text, source) = desk.readPhoto(storage.open(file).use { it.readAllBytes() }, file.mimeType)
+        return PatientForeignMedicines.reading(text.result, text.lines.map { it.trim() }.filter { it.isNotEmpty() }).copy(madeBy = source)
     }
 
     @GraphQLDescription("UC-100 手順 1～4：「確認待ち」として登録する。id を渡すと直す")

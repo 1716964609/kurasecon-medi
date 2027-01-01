@@ -6,6 +6,7 @@ import com.sunlightjetrans.kurasecon.medi.common.QueueWorker
 import com.sunlightjetrans.kurasecon.medi.common.Scheduler
 import com.sunlightjetrans.kurasecon.medi.billing.SimulatedOnlineClaims
 import com.sunlightjetrans.kurasecon.medi.billing.SimulatedPaymentMachine
+import com.sunlightjetrans.kurasecon.medi.karte.AiDesk
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedAiAssistant
 import com.sunlightjetrans.kurasecon.medi.order.SimulatedElectronicPrescriptionService
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
@@ -118,10 +119,11 @@ object TestApp {
         return result!!.getOrThrow()
     }
 
-    fun send(document: String, token: String? = null, institutionId: Long? = null): JsonNode = runBlocking {
+    fun send(document: String, token: String? = null, institutionId: Long? = null, visitorId: String? = null): JsonNode = runBlocking {
         val response = client.post("/graphql") {
             token?.let { header("Authorization", "Bearer $it") }
             institutionId?.let { header("X-Medical-Institution-Id", it.toString()) }
+            visitorId?.let { header("X-Visitor-Id", it) }
             setBody(json.writeValueAsString(mapOf("query" to document)))
         }
         json.readTree(response.bodyAsText())
@@ -148,10 +150,13 @@ data class Refusal(val code: String, val rule: String?, val reasons: List<String
 
 /** 業務の操作を、GraphQL の API を通して行う（NFR-043） */
 open class Api(private val token: () -> String?, private val institutionId: Long?) {
+    /** BFF が送る、ブラウザごとの番号 */
+    var visitorId: String? = null
+
     private fun send(kind: String, name: String, args: Map<String, Any?>, select: String): JsonNode {
         val arguments = if (args.isEmpty()) "" else args.entries.joinToString(", ", "(", ")") { "${it.key}: ${TestApp.literal(it.value)}" }
         val fields = if (select.isEmpty()) "" else " { $select }"
-        return TestApp.send("$kind { $name$arguments$fields }", token(), institutionId)
+        return TestApp.send("$kind { $name$arguments$fields }", token(), institutionId, visitorId)
     }
 
     private fun succeed(kind: String, name: String, args: Map<String, Any?>, select: String): JsonNode {
@@ -365,6 +370,7 @@ abstract class KuraseconTest {
         TestApp.koin.get<SimulatedIdentityProvider>().reset()
         TestApp.koin.get<SimulatedQualificationVerifier>().reset()
         TestApp.koin.get<SimulatedAiAssistant>().reset()
+        TestApp.koin.get<AiDesk>().assistant = TestApp.koin.get<SimulatedAiAssistant>()
         TestApp.koin.get<SimulatedPaymentMachine>().reset()
         TestApp.koin.get<SimulatedOnlineClaims>().reset()
         TestApp.koin.get<SimulatedElectronicPrescriptionService>().reset()

@@ -38,6 +38,7 @@ data class AiDraftView(
     val draft: AiDraft,
     val vitals: List<HeardVitalView>,
     val confirmedBy: String?,
+    @GraphQLDescription("下書きを作ったもの。サマリーは、いつも「見本」") val madeBy: AiSource,
     @GraphQLDescription("利用者に示す注意（C-005）") val notice: String = AiDrafts.NOTICE,
 )
 
@@ -70,7 +71,7 @@ object AiDrafts {
     fun view(drafts: List<AiDraft>): List<AiDraftView> {
         val items = if (drafts.any { it.vitals != null }) vitalItems() else emptyMap()
         val staff = StaffTable.listByIds(drafts.mapNotNull { it.confirmedBy })
-        return drafts.map { draft -> AiDraftView(draft, vitalsOf(draft).map { HeardVitalView(it.name, it.value, items[it.name]) }, draft.confirmedBy?.let { staff.getValue(it).name }) }
+        return drafts.map { draft -> AiDraftView(draft, vitalsOf(draft).map { HeardVitalView(it.name, it.value, items[it.name]) }, draft.confirmedBy?.let { staff.getValue(it).name }, draft.madeBy) }
     }
 
     fun openDraft(id: Long): AiDraft = AiDraftTable.lock(id).also {
@@ -123,24 +124,22 @@ class AiDraftQuery : Query {
     }
 }
 
-class AiDraftMutation(private val assistant: AiAssistant, private val storage: FileStorage) : Mutation {
+class AiDraftMutation(private val desk: AiDesk, private val sample: SimulatedAiAssistant, private val storage: FileStorage) : Mutation {
     @GraphQLDescription("UC-032：POST /files で送った録音から、記録の下書きを作る。途切れたときは、届いた区切りだけを渡す（A1）")
     fun draftFromRecording(patientId: Long, kind: AiDraftKind, recordingKeys: List<String>): AiDraftView {
-        requireSafeAssistant()
+        desk.requireSafe()
         PatientTable.get(patientId)
         if (kind !in AiDrafts.FROM_SPEECH) reject("サマリーは、音声からは作れません")
         if (recordingKeys.isEmpty()) reject("録音がありません")
         val files = recordingKeys.map(storage::get)
         if (files.any { !FileTypes.isRecording(it.mimeType) }) reject("録音ではないファイルが入っています")
-        val transcript = assistant.transcribe(files.map { file -> storage.open(file).use { it.readAllBytes() } })
-        if (transcript.isBlank()) reject(NOT_HEARD)
-        val speech = assistant.draftFromSpeech(kind, transcript)
+        val (record, source) = desk.recordFromSpeech(kind, files.map { file -> storage.open(file).use { it.readAllBytes() } })
         return AiDrafts.view(
             listOf(
                 AiDraftTable.add(
                     AiDraft(
-                        0, patientId, null, kind, transcript, speech.draft, AiDraftStatus.下書き, vitals = AiDrafts.encode(speech.vitals),
-                        recordingKeys = recordingKeys.joinToString("\n"),
+                        0, patientId, null, kind, record.transcript, record.speech.draft, AiDraftStatus.下書き, vitals = AiDrafts.encode(record.speech.vitals),
+                        recordingKeys = recordingKeys.joinToString("\n"), madeBy = source!!,
                     ),
                 ),
             ),
@@ -149,7 +148,7 @@ class AiDraftMutation(private val assistant: AiAssistant, private val storage: F
 
     @GraphQLDescription("UC-033：期間内の記録から、サマリーの下書きを作る")
     fun draftSummary(patientId: Long, kind: AiDraftKind, from: LocalDate, to: LocalDate): AiDraftView {
-        requireSafeAssistant()
+        desk.requireSafe()
         PatientTable.get(patientId)
         validate {
             check(kind in AiDrafts.SUMMARIES) { "サマリーの種類を選んでください" }
@@ -160,7 +159,8 @@ class AiDraftMutation(private val assistant: AiAssistant, private val storage: F
                 (ClinicalDocumentTable.performedAt greaterEq from.atJst()) and (ClinicalDocumentTable.performedAt less to.plusDays(1).atJst())
         }.sortedWith(compareBy({ it.performedAt }, { it.id }))
         if (records.isEmpty()) reject("期間内に承認済みの記録がないので、サマリーを作成できません。期間を変えるか、自分で書いてください")
-        val draft = assistant.summarize(kind, records.map { it.performedAt.toJstDate() to it.content })
+        // 診療録の文は、外に送らない（NFR-062）
+        val draft = sample.summarize(kind, records.map { it.performedAt.toJstDate() to it.content })
         return AiDrafts.view(listOf(AiDraftTable.add(AiDraft(0, patientId, null, kind, null, draft, AiDraftStatus.下書き)))).single()
     }
 
@@ -180,8 +180,4 @@ class AiDraftMutation(private val assistant: AiAssistant, private val storage: F
     @GraphQLDescription("UC-032 A2：使えない下書きを破棄する。診療録には入らない")
     fun discardAiDraft(id: Long): AiDraftView =
         AiDrafts.view(listOf(AiDraftTable.save(AiDrafts.openDraft(id).copy(status = AiDraftStatus.破棄済)))).single()
-
-    private fun requireSafeAssistant() {
-        if (assistant.learnsFromInput) reject("データを学習に使う設定の AI は使えません", "BR-074")
-    }
 }

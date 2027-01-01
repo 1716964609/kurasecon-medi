@@ -169,7 +169,7 @@ fun Route.graphQlRoute(application: Application) {
         } else {
             // 期限の切れたトークンが付いていても、ログインの更新とログアウトはできる（BR-274）
             val credentials = if (usesOnly(publicOperations, request)) Credentials(null, null) else call.credentials()
-            withContext(Dispatchers.IO) { execute(handler, authenticator, credentials, request) }
+            withContext(Dispatchers.IO) { execute(handler, authenticator, credentials, call.request.header("X-Visitor-Id"), request) }
         }
         call.respondText(json.writeValueAsString(response), ContentType.Application.Json)
     }
@@ -179,6 +179,7 @@ private fun execute(
     handler: GraphQLRequestHandler,
     authenticator: Authenticator,
     credentials: Credentials,
+    visitorId: String?,
     request: GraphQLRequest,
 ): GraphQLResponse<*> {
     val operation = operationNames(request)
@@ -186,7 +187,7 @@ private fun execute(
     val response = try {
         requestTransaction({
             authenticator.authenticate(credentials.accessToken, credentials.medicalInstitutionId).also { actor = it }
-        }) {
+        }, visitorId) {
             // graphql-java は呼び出したスレッドで動くので、同じトランザクションの中で処理される
             val result = runBlocking {
                 handler.executeRequest(request, emptyMap<Any, Any>().toGraphQLContext()) as GraphQLResponse<*>

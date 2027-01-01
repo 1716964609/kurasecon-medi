@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.karte
 
 import com.sunlightjetrans.kurasecon.medi.common.institutionId
+import com.sunlightjetrans.kurasecon.medi.common.reject
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
@@ -17,16 +18,23 @@ data class PhotoText(val result: ForeignMedicineReadingResult, val lines: List<S
 
 data class SpeechDraft(val draft: String, val vitals: List<HeardVital>)
 
+/** AI が応答しなかった。時間切れ、つながらない、200 以外の答え。原因はログに残すので、ここには入れない */
+class AiUnavailableException : RuntimeException("AI が応答しない")
+
 /**
  * 記録を書く手伝いをする AI。入力と文書作成の補助だけに使い、診断、治療方針、投薬、緊急度の判断を求めない（BR-075、C-005）。
- * 患者の氏名や番号は渡さない。
+ * 患者の氏名や番号は渡さない。応答しないときは [AiUnavailableException] を投げる。
  */
 interface AiAssistant {
     /** 渡したデータを学習に使うか。使うものは採用しない（BR-074、NFR-017） */
     val learnsFromInput: Boolean
 
+    /** 送っても読めないと分かっているものは、false を返す。呼ばずに済ませ、回数にも数えない */
+    fun canTranscribe(recordings: List<ByteArray>): Boolean = true
+    fun canReadPhoto(mimeType: String): Boolean = true
+
     /** 録音の区切りを、録音した順に渡す */
-    fun transcribe(recordings: List<ByteArray>): String
+    fun transcribe(kind: AiDraftKind, recordings: List<ByteArray>): String
     fun draftFromSpeech(kind: AiDraftKind, transcript: String): SpeechDraft
     fun summarize(kind: AiDraftKind, records: List<Pair<LocalDate, String>>): String
 
@@ -37,6 +45,7 @@ interface AiAssistant {
 /**
  * アプリの中の代わりの実装（C-003）。外部には何も送らず、何も覚えない。
  * 録音の代わりに UTF-8 の文章を受け取ると、それを話した内容とする。話していないことは書き足さない。
+ * 本物の録音は文字にできないので、記録の種類ごとに決まった架空の発言を返す。
  */
 class SimulatedAiAssistant : AiAssistant {
     override var learnsFromInput = false
@@ -52,7 +61,10 @@ class SimulatedAiAssistant : AiAssistant {
         readings.clear()
     }
 
-    override fun transcribe(recordings: List<ByteArray>): String = recordings.joinToString("\n") { spoken(it) ?: PLACEHOLDER }.trim()
+    override fun transcribe(kind: AiDraftKind, recordings: List<ByteArray>): String {
+        val spoken = recordings.map { spoken(it) ?: return FICTIONAL_SPEECH[kind] ?: reject("サマリーは、音声からは作れません") }
+        return spoken.joinToString("\n").trim()
+    }
 
     private fun spoken(recording: ByteArray): String? =
         runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(recording)).toString() }.getOrNull()
@@ -87,7 +99,12 @@ class SimulatedAiAssistant : AiAssistant {
 
     private companion object {
         val FICTIONAL_BOX = listOf("架空止痛片", "通用名称：架空酚片", "成分：架空酚 0.3g", "剂型：片剂", "国药准字H00000000", "架空制药有限公司")
-        const val PLACEHOLDER = "（代わりの実装では、音声を文字にできません）"
+        val FICTIONAL_SPEECH = mapOf(
+            AiDraftKind.診察SOAP to "昨日から、のどが痛くて、咳が出ます。体温は37.4、血圧は128の76、脈拍は82です。所見は、のどが赤く、胸の音はきれいです。評価は、かぜと考えます。計画は、のどの薬を出して、三日後に様子を見る予定です。",
+            AiDraftKind.看護記録 to "夜は、よく眠れたと話しています。体温は36.6、血圧は118の70、脈拍は72です。所見は、傷の赤みはなく、痛みの訴えもありません。評価は、落ち着いて過ごせています。計画は、歩くときの見守りを続けます。",
+            AiDraftKind.リハビリ記録 to "少し疲れたけれど、歩けてうれしいと話しています。血圧は122の74、脈拍は88です。所見は、平行棒の中を二往復、ふらつかずに歩けました。評価は、歩く力が先週より安定しています。計画は、明日から杖で歩く練習を始める予定です。",
+            AiDraftKind.IC to "検査の結果と、これからの治療を説明しました。手術をしないで、薬で様子を見る方法を選びました。気になることがあれば、いつでも電話してくださいと伝えました。",
+        )
         const val NOT_SPOKEN = "（発言なし）"
         val OBJECTIVE = listOf("所見", "聴診", "検査結果")
         val ASSESSMENT = listOf("と考え", "評価は", "診断")

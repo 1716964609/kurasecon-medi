@@ -2106,6 +2106,7 @@ AI が音声または記録から作った下書き。
 | confirmed_at | 確認日時 | DateTime | - | Optional |
 | vitals | 聞き取ったバイタルサイン。1 行に一つ、「体温=36.5」の形 ※ | String | - | Optional |
 | recording_keys | 録音の保存場所。区切りごとに 1 行 ※ | String | - | Optional |
+| made_by | 下書きを作ったもの。サマリーは、いつも「見本」※ | String | 20 | Not Null, Values: 本物, 見本, 上限で見本, 応答なしで見本 |
 
 #### Constraints
 
@@ -3453,3 +3454,19 @@ UKE の作成時に見つかった問題。
 | operation | 操作の名前 | String | 200 | Not Null |
 | is_succeeded | 成功したかどうか | Boolean | 1 | Not Null |
 | occurred_at | 日時 | DateTime | - | Not Null |
+
+### AI_USAGE ※
+
+本物の AI を使った回数（インフラ計画 9.1）。サーバー全体で数えるので、医療機関に分けない。前の日の行は、次に数えるときに消す。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| counted_on | 数えた日。朝 5 時に次の日に変わる | Date | - | Not Null |
+| ai_function | 機能 | String | 20 | Not Null, Values: 音声から記録, 薬の写真, 手引き |
+| visitor | 使った人。ブラウザごとの UUID か、職員の番号 | String | 50 | Not Null |
+| used_count | 回数 | Integer | 10 | Not Null |
+
+#### Constraints
+
+- 数えた日、機能、使った人の組は重ならない

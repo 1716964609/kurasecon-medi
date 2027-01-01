@@ -1,10 +1,8 @@
 package com.sunlightjetrans.kurasecon.medi.karte
 
-import com.sunlightjetrans.kurasecon.medi.common.AppClock
 import com.sunlightjetrans.kurasecon.medi.common.reject
 import io.ktor.server.config.ApplicationConfig
 import java.io.ByteArrayOutputStream
-import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -14,28 +12,30 @@ import java.time.Duration
 import java.time.LocalDate
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import org.slf4j.LoggerFactory
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
-/** [transcriptionModel] は文字起こし、[model] は文章と写真に使う。[dailyLimit] は、サーバー全体の 1 日の呼び出しの上限 */
-class OpenAiSettings(val apiKey: String, val transcriptionModel: String, val model: String, val dailyLimit: Int, val baseUrl: String = "https://api.openai.com", val timeout: Duration = Duration.ofSeconds(60))
+/** [transcriptionModel] は文字起こし、[model] は文章と写真に使う。[timeout] は、2 回呼んでも、BFF が待つ 30 秒の中で見本に切り替えられる長さにする */
+class OpenAiSettings(val apiKey: String, val transcriptionModel: String, val model: String, val baseUrl: String = "https://api.openai.com", val timeout: Duration = Duration.ofSeconds(12))
 
-/** 鍵があるときだけ、本物の AI を使う。公開しているサーバーには鍵を置かない */
+/** 鍵があるときだけ、本物の AI を使う。公開しているサーバーにも鍵を置くので、使う回数は [AiUsage] で止める */
 fun chooseAiAssistant(config: ApplicationConfig, simulated: SimulatedAiAssistant): AiAssistant {
     fun setting(name: String) = config.propertyOrNull("ai.$name")?.getString()?.trim().orEmpty()
     val key = setting("apiKey").ifEmpty { return simulated }
     val (transcription, model) = setting("transcriptionModel") to setting("model")
-    val limit = setting("dailyLimit").toIntOrNull()?.takeIf { it > 0 }
-    check(transcription.isNotEmpty() && model.isNotEmpty() && limit != null) {
-        "KURASECON_AI_API_KEY を渡すときは、KURASECON_AI_TRANSCRIPTION_MODEL、KURASECON_AI_MODEL、KURASECON_AI_DAILY_LIMIT（1 以上の数）も渡してください"
+    check(transcription.isNotEmpty() && model.isNotEmpty()) {
+        "KURASECON_AI_API_KEY を渡すときは、KURASECON_AI_TRANSCRIPTION_MODEL と KURASECON_AI_MODEL も渡してください"
     }
-    return OpenAiAssistant(OpenAiSettings(key, transcription, model, limit), simulated)
+    return OpenAiAssistant(OpenAiSettings(key, transcription, model), simulated)
 }
 
 /**
- * ChatGPT API（C-001）を呼ぶ実装。手元で、架空の録音と写真を試すために使う（C-004）。
+ * ChatGPT API（C-001）を呼ぶ実装。架空の録音と写真を試すために使う（C-004）。公開しているサーバーでも、回数を決めて使う（C-003）。
  * 送るのは、録音、写真、文字起こしの文だけ（NFR-062）。診療録の文は送らないので、サマリーは [local] で作る。
  * 鍵、送った内容、返ってきた内容は、ログにも例外の文にも出さない。
  */
@@ -46,22 +46,29 @@ class OpenAiAssistant(private val settings: OpenAiSettings, private val local: A
     private val log = LoggerFactory.getLogger(OpenAiAssistant::class.java)
     private val json = jacksonObjectMapper()
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
-    private var countedOn: LocalDate? = null
-    private var count = 0
+
+    /** 形式の見出しが一つもない録音は、送っても読めない */
+    override fun canTranscribe(recordings: List<ByteArray>) = recordings.any { extensionOf(it) != null }
+    override fun canReadPhoto(mimeType: String) = mimeType in PHOTO_TYPES
 
     /** 画面は、一つの録音を区切って送る。形式の見出しは先頭の区切りにしかないので、つなげて一つのファイルに戻す */
-    override fun transcribe(recordings: List<ByteArray>): String {
+    override fun transcribe(kind: AiDraftKind, recordings: List<ByteArray>): String {
+        // ファイルが二つ以上あっても、全部合わせて 1 回分の時間で終える
+        val deadline = System.nanoTime() + settings.timeout.toNanos()
+        return filesOf(recordings).map { (extension, content) -> transcribeFile(extension, content, deadline) ?: return "" }.joinToString("\n").trim()
+    }
+
+    private fun filesOf(recordings: List<ByteArray>): List<Pair<String, ByteArray>> {
         val files = mutableListOf<Pair<String, ByteArrayOutputStream>>()
         for (part in recordings) {
             val extension = extensionOf(part)
             if (extension != null) files += extension to ByteArrayOutputStream()
             files.lastOrNull()?.second?.write(part)
         }
-        return files.map { (extension, content) -> transcribeFile(extension, content.toByteArray()) ?: return "" }.joinToString("\n").trim()
+        return files.map { (extension, content) -> extension to content.toByteArray() }
     }
 
-    private fun transcribeFile(extension: String, content: ByteArray): String? {
-        if (content.size > MAX_AUDIO_BYTES) return null
+    private fun transcribeFile(extension: String, content: ByteArray, deadline: Long): String? {
         val boundary = "kurasecon-${UUID.randomUUID()}"
         val body = ByteArrayOutputStream().apply {
             write("--$boundary\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n${settings.transcriptionModel}\r\n".toByteArray())
@@ -69,7 +76,7 @@ class OpenAiAssistant(private val settings: OpenAiSettings, private val local: A
             write(content)
             write("\r\n--$boundary--\r\n".toByteArray())
         }
-        return call("/v1/audio/transcriptions", "multipart/form-data; boundary=$boundary", body.toByteArray())?.get("text")?.takeIf { it.isString }?.asString()?.trim()
+        return call("/v1/audio/transcriptions", "multipart/form-data; boundary=$boundary", body.toByteArray(), deadline)?.get("text")?.takeIf { it.isString }?.asString()?.trim()
     }
 
     override fun draftFromSpeech(kind: AiDraftKind, transcript: String): SpeechDraft {
@@ -90,7 +97,7 @@ class OpenAiAssistant(private val settings: OpenAiSettings, private val local: A
     override fun summarize(kind: AiDraftKind, records: List<Pair<LocalDate, String>>): String = local.summarize(kind, records)
 
     override fun readPhoto(photo: ByteArray, mimeType: String): PhotoText {
-        if (mimeType !in PHOTO_TYPES) return UNREADABLE
+        if (!canReadPhoto(mimeType)) return UNREADABLE
         val schema = objectOf("lines" to arrayOf(mapOf("type" to "string")), "hasUnreadableText" to mapOf("type" to "boolean"))
         val image = mapOf("type" to "input_image", "image_url" to "data:$mimeType;base64,${Base64.getEncoder().encodeToString(photo)}", "detail" to "high")
         val answer = ask(PHOTO_RULES, listOf(image), schema) ?: return UNREADABLE
@@ -105,7 +112,9 @@ class OpenAiAssistant(private val settings: OpenAiSettings, private val local: A
     /** 決まった形の答えだけを受け取る。断られたときと、途中で切れたときは null */
     private fun ask(instructions: String, content: List<Map<String, String>>, schema: Map<String, Any>): JsonNode? {
         val request = mapOf(
-            "model" to settings.model, "store" to false, "max_output_tokens" to MAX_OUTPUT_TOKENS, "instructions" to instructions,
+            "model" to settings.model, "store" to false, "max_output_tokens" to MAX_OUTPUT_TOKENS,
+            "reasoning" to mapOf("effort" to "low"), // 既定の medium では遅い
+            "instructions" to instructions,
             "input" to listOf(mapOf("role" to "user", "content" to content)),
             "text" to mapOf("format" to mapOf("type" to "json_schema", "name" to "answer", "strict" to true, "schema" to schema)),
         )
@@ -116,22 +125,30 @@ class OpenAiAssistant(private val settings: OpenAiSettings, private val local: A
         return parse(text)?.takeIf { answer -> keys.all { answer.has("$it") } }
     }
 
-    /** 失敗したら null を返す。原因は、状態の番号か、例外の種類だけを残す */
-    private fun call(path: String, contentType: String, body: ByteArray): JsonNode? {
-        countCall()
-        val request = HttpRequest.newBuilder(URI.create(settings.baseUrl + path)).timeout(settings.timeout)
+    /** 応答がなければ [AiUnavailableException]、答えを読めなければ null。原因は、状態の番号か、例外の種類だけを残す */
+    private fun call(path: String, contentType: String, body: ByteArray, deadline: Long = System.nanoTime() + settings.timeout.toNanos()): JsonNode? {
+        val request = HttpRequest.newBuilder(URI.create(settings.baseUrl + path))
             .header("Authorization", "Bearer ${settings.apiKey}").header("Content-Type", contentType).POST(HttpRequest.BodyPublishers.ofByteArray(body)).build()
+        // HttpRequest の時間切れは、見出しが届くと止まる。本文が届き終わるまでを測るため、答えの全体を待つ時間を決める
+        val answer = client.sendAsync(request, HttpResponse.BodyHandlers.ofString())
         val response = try {
-            client.send(request, HttpResponse.BodyHandlers.ofString())
-        } catch (e: IOException) {
-            log.warn("AI の呼び出しに失敗した：path={}, 種類={}", path, e.javaClass.simpleName)
-            return null
+            answer.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)
+        } catch (e: TimeoutException) {
+            answer.cancel(true)
+            unavailable(path, e)
+        } catch (e: ExecutionException) {
+            unavailable(path, e.cause ?: e)
         }
         if (response.statusCode() != 200) {
             log.warn("AI の呼び出しに失敗した：path={}, 状態={}", path, response.statusCode())
-            return null
+            throw AiUnavailableException()
         }
         return parse(response.body())
+    }
+
+    private fun unavailable(path: String, cause: Throwable): Nothing {
+        log.warn("AI の呼び出しに失敗した：path={}, 種類={}", path, cause.javaClass.simpleName)
+        throw AiUnavailableException()
     }
 
     private fun parse(text: String): JsonNode? = try {
@@ -141,21 +158,7 @@ class OpenAiAssistant(private val settings: OpenAiSettings, private val local: A
         null
     }
 
-    /** 失敗した呼び出しも費用がかかることがあるので、送る前に数える */
-    @Synchronized
-    private fun countCall() {
-        val today = AppClock.today()
-        if (countedOn != today) {
-            countedOn = today
-            count = 0
-        }
-        if (count >= settings.dailyLimit) reject("今日は、AI を使える回数の上限に達しました。手で入力するか、明日もう一度試してください")
-        count++
-    }
-
     private companion object {
-        /** API が受け取る 1 ファイルの最大 */
-        const val MAX_AUDIO_BYTES = 25 * 1024 * 1024
         const val MAX_OUTPUT_TOKENS = 8000
         val UNREADABLE = PhotoText(ForeignMedicineReadingResult.読めない, emptyList())
         val PHOTO_TYPES = setOf("image/jpeg", "image/png", "image/webp", "image/gif")
