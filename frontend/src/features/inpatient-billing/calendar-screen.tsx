@@ -12,6 +12,7 @@ import { Refusal } from "@/components/refusal";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useCombinations } from "@/features/billing/accounting";
+import { ownPrice } from "@/features/billing/own-price";
 import { PaymentDialog } from "@/features/billing/payment-dialog";
 import { isBlocking, ProblemList } from "@/features/billing/problem-list";
 import { useHints, useHintsStarted } from "@/features/hints/hint";
@@ -225,6 +226,11 @@ function Calendar({ view, stay, now }: { view: CalendarView; stay: CostCalendars
   const inquiries = useAccountingInquiries({ costCalendarId: calendarId }, isStarted);
   const sum = (key: "insuranceAmount" | "mealAmount") =>
     view.charges.reduce((total, charge) => total + Number(charge[key]), 0);
+  // 月の途中で単価が変わると、単価ごとに分かれて届く
+  const notes = [
+    view.charges.some(({ isLimited }) => isLimited) && "上限額まで",
+    ...new Set(view.charges.map(ownPrice)),
+  ].filter(Boolean);
   const blocked =
     billing?.state === "未作成"
       ? "月が終わるか、退院すると、請求を作れます。"
@@ -398,7 +404,7 @@ function Calendar({ view, stay, now }: { view: CalendarView; stay: CostCalendars
           <Total label="合計点数" value={`${formatNumber(view.totalPoints + view.dpcPoints)}点`} />
           {view.dpcPoints > 0 && <Total label="うち DPC の包括" value={`${formatNumber(view.dpcPoints)}点`} />}
           <Total
-            label={view.charges.some(({ isLimited }) => isLimited) ? "自己負担（上限額まで）" : "自己負担"}
+            label={`自己負担${notes.length > 0 ? `（${notes.join("、")}）` : ""}`}
             value={formatYen(sum("insuranceAmount"))}
           />
           <Total label="食事" value={formatYen(sum("mealAmount"))} />

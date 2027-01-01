@@ -7,6 +7,7 @@ import { ScreenTitle } from "@/components/layout/screen-title";
 import { Loaded } from "@/components/loaded";
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
+import { SelfPaySection } from "@/features/estimates/self-pay-section";
 import { graphql } from "@/gql";
 import type { ChargeStandardsQuery, CopaymentLimitInput, MealFeeInput } from "@/gql/graphql";
 import { formatPeriod } from "@/lib/format";
@@ -70,6 +71,7 @@ const TABS = {
   "OTC 類似薬": OtcSimilarSection,
   長期収載品: LongListedSection,
   公費制度: PublicSubsidySection,
+  保険のない患者: SelfPaySection,
 };
 
 /** S32 自己負担と公費（UC-006、UC-007） */

@@ -12,6 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AccidentDialog } from "@/features/accidents/accident-dialogs";
 import { usePatientAccidents } from "@/features/accidents/accidents";
+import { ForeignMedicinesSection } from "@/features/foreign-medicines/foreign-medicines-section";
+import { LanguageSection } from "@/features/languages/language-section";
 import { graphql } from "@/gql";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { useData } from "@/lib/query";
@@ -81,7 +83,9 @@ export const ProfileScreen = withPatient(function Profile({ patient, now }) {
         </dl>
       </Section>
 
+      <LanguageSection patientId={patient.id} />
       <CautionsSection patientId={patient.id} today={today} />
+      <ForeignMedicinesSection patientId={patient.id} today={today} />
       <CoverageSection patientId={patient.id} today={today} />
       <ConfirmationsSection patientId={patient.id} />
       <PriorStaysSection patientId={patient.id} />

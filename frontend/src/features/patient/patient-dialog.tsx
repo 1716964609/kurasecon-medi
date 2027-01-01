@@ -7,6 +7,7 @@ import type { PatientBasicsFragment } from "@/gql/graphql";
 import { formatShortDate } from "@/lib/format";
 import { useAction } from "@/lib/query";
 import { normalizeForSearch } from "@/lib/search";
+import { SimilarNameNotice } from "@/features/languages/similar-name-notice";
 import { usePatientChoices } from "./patient-search";
 
 graphql(`
@@ -116,6 +117,7 @@ export function PatientDialog({
       note={(values) => (
         <div className="flex flex-col gap-2.5">
           <SameNameNotice name={values.name ?? ""} kana={values.kana ?? ""} exceptId={patient?.id} />
+          <SimilarNameNotice name={values.name ?? ""} birthDate={values.birthDate || null} exceptId={patient?.id} />
           {!values.birthDate && (
             <p className="text-xs text-muted-foreground">
               生年月日は空のままでも登録できます。入れるまで会計はできません。

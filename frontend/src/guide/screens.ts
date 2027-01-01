@@ -40,6 +40,7 @@ export const SCREENS: { id: string; name: string; path: string }[] = [
   { id: "S35", name: "セットとテンプレート", path: "/settings/sets" },
   { id: "S36", name: "定期処方の締切", path: "/settings/prescription-schedules" },
   { id: "S37", name: "記録とデータの項目", path: "/settings/records" },
+  { id: "S47", name: "説明文書", path: "/settings/explanation-forms" },
   { id: "S38", name: "シミュレーター", path: "/simulators" },
 ];
 

@@ -10,6 +10,9 @@ import { PrintDialog } from "@/components/print-dialog";
 import { Refusal } from "@/components/refusal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CostEstimateDialog, NearLimitNotice } from "@/features/estimates/cost-estimate-dialog";
+import { ExplainDialog } from "@/features/explanations/explain-dialog";
+import { PatientLanguageBadges } from "@/features/languages/language-badges";
 import { graphql } from "@/gql";
 import { formatAge, formatDateTime, formatShortDate, formatTime, toLocal } from "@/lib/format";
 import { useAllWards, useDepartments } from "@/lib/masters";
@@ -102,7 +105,9 @@ function StayActions({ detail, now, onRemoved }: { detail: StayDetail; now: stri
   const act = useAction();
   const router = useRouter();
   const { isSending, reasons, submit } = useSubmit();
-  const [dialog, setDialog] = useState<keyof typeof DIALOGS | "入院の予定" | "入院の取消" | null>(null);
+  const [dialog, setDialog] = useState<keyof typeof DIALOGS | "入院の予定" | "入院の取消" | "説明" | "見込み" | null>(
+    null,
+  );
   const [label, setLabel] = useState<PatientLabel | null>(null);
   const { hospitalization: stay, outsideVisits } = detail;
   const { patient } = stay;
@@ -130,6 +135,9 @@ function StayActions({ detail, now, onRemoved }: { detail: StayDetail; now: stri
         <p className="text-xs text-muted-foreground">
           {patient.patientNumber}　{formatAge(patient.birthDate, now.slice(0, 10))} {patient.sex}
         </p>
+        <div className="mt-2 flex flex-wrap gap-1 empty:hidden">
+          <PatientLanguageBadges patientId={patient.id} />
+        </div>
         <p className="mt-2 text-xs text-muted-foreground">
           {formatBed(stay)}
           <span className="block">
@@ -148,6 +156,7 @@ function StayActions({ detail, now, onRemoved }: { detail: StayDetail; now: stri
         </p>
       </div>
       <Refusal reasons={reasons} />
+      <NearLimitNotice patientId={patient.id} encounter={{ hospitalizationId: id }} />
       {isInHospital(stay) && <PlannedMoves detail={detail} now={now} isSending={isSending} onSend={submit} />}
 
       {status === "入院予定" ? (
@@ -167,6 +176,13 @@ function StayActions({ detail, now, onRemoved }: { detail: StayDetail; now: stri
           <ActionItem onClick={() => router.push(`/patients/${patient.id}/records`)}>記録を開く</ActionItem>
           <ActionItem onClick={() => router.push(`/patients/${patient.id}/orders`)}>オーダーを開く</ActionItem>
           <ActionItem onClick={() => router.push(`/patients/${patient.id}/data`)}>データを開く</ActionItem>
+        </ActionGroup>
+      )}
+
+      {status !== "退院済" && (
+        <ActionGroup>
+          {open("説明", "説明する")}
+          {open("見込み", "費用の見込み")}
         </ActionGroup>
       )}
 
@@ -207,6 +223,22 @@ function StayActions({ detail, now, onRemoved }: { detail: StayDetail; now: stri
       {outsideVisits.length > 0 && <OutsideVisits detail={detail} now={now} />}
 
       {Dialog && <Dialog stay={stay} now={now} onClose={close} />}
+      {dialog === "説明" && (
+        <ExplainDialog
+          patientId={patient.id}
+          patientName={patient.name}
+          encounter={{ hospitalizationId: id }}
+          onClose={close}
+        />
+      )}
+      {dialog === "見込み" && (
+        <CostEstimateDialog
+          patientId={patient.id}
+          encounter={{ hospitalizationId: id }}
+          through={dischargedOn ?? now.slice(0, 10)}
+          onClose={close}
+        />
+      )}
       {dialog === "入院の予定" && <AdmissionDialog today={now.slice(0, 10)} stay={stay} onClose={close} />}
       <ConfirmDialog
         open={dialog === "入院の取消"}

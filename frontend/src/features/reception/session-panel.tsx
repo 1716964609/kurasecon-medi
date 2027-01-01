@@ -7,6 +7,8 @@ import { ActionGroup, ActionItem } from "@/components/layout/actions";
 import { Loaded } from "@/components/loaded";
 import { Notice } from "@/components/notice";
 import { SessionStatusBadge } from "@/components/session-status-badge";
+import { CostEstimateDialog, NearLimitNotice } from "@/features/estimates/cost-estimate-dialog";
+import { PatientLanguageBadges } from "@/features/languages/language-badges";
 import { AlertBadges } from "@/features/patient/alert-badges";
 import { insuranceLabel } from "@/features/patient/insurance-label";
 import { graphql } from "@/gql";
@@ -76,7 +78,7 @@ const CONFIRM_MANUALLY = graphql(`
   }
 `);
 
-type Opened = "資格確認" | "申立書" | "仮の保険" | "受付" | "取消";
+type Opened = "資格確認" | "申立書" | "仮の保険" | "受付" | "取消" | "見込み";
 
 /** 右の操作欄。一覧で選んだ受付への操作を並べる。 */
 export function SessionPanel({
@@ -111,6 +113,7 @@ export function SessionPanel({
         </p>
         <div className="mt-2 flex flex-wrap gap-1 empty:hidden">
           <AlertBadges patientId={patient.id} alerts={alerts} />
+          <PatientLanguageBadges patientId={patient.id} />
         </div>
         <div className="mt-2 flex items-center gap-2">
           <SessionStatusBadge status={session.status} />
@@ -129,6 +132,7 @@ export function SessionPanel({
         </Loaded>
       )}
 
+      <NearLimitNotice patientId={patient.id} encounter={{ sessionId: session.id }} />
       <ActionGroup>
         <ActionItem onClick={() => router.push(`/sessions/${session.id}`)}>カルテを開く</ActionItem>
         <ActionItem
@@ -138,12 +142,16 @@ export function SessionPanel({
         >
           会計を開く
         </ActionItem>
+        <ActionItem onClick={() => setOpened("見込み")}>費用の見込み</ActionItem>
       </ActionGroup>
       <ActionGroup>
         <ActionItem onClick={() => setOpened("受付")}>受付の内容を直す</ActionItem>
         {session.status === "受付" && <ActionItem onClick={() => setOpened("取消")}>受付を取り消す</ActionItem>}
       </ActionGroup>
 
+      {opened === "見込み" && (
+        <CostEstimateDialog patientId={patient.id} encounter={{ sessionId: session.id }} onClose={close} />
+      )}
       {opened === "受付" && <ReceptionDialog now={now} session={row} onClose={close} />}
       {opened === "資格確認" && (
         <QualificationDialog

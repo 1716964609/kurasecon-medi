@@ -13,6 +13,7 @@ const ME = graphql(`
         id
         name
         role
+        occupation
         hpkiVerifiedAt
       }
     }

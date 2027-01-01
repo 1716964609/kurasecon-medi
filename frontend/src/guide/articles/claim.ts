@@ -127,7 +127,7 @@ export const CLAIM: Article[] = [
       "半分以上の会計に出るものは、条件を足して絞ってください。多すぎると、だれも読まなくなります。",
       "知らせる文に、患者の名前や番号を書かないでください。",
     ],
-    covers: ["UC-095"],
+    covers: ["UC-094"],
   },
   {
     slug: "claim-hint-effect",
@@ -142,6 +142,6 @@ export const CLAIM: Article[] = [
       "役に立っていないものは、理由を書いて止めます。",
     ],
     notes: ["止めても、これまでに示した記録は残ります。"],
-    covers: ["UC-094"],
+    covers: ["UC-095"],
   },
 ];

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SessionStatusBadge } from "@/components/session-status-badge";
 import { Badge } from "@/components/ui/badge";
+import { PatientLanguageBadges } from "@/features/languages/language-badges";
 import { AlertBadges } from "@/features/patient/alert-badges";
 import { insuranceLabel } from "@/features/patient/insurance-label";
 import type { PatientBandQuery } from "@/gql/graphql";
@@ -39,6 +40,7 @@ export function PatientBand({ data, currentTab }: { data: PatientBandQuery; curr
         <Badge variant="secondary">
           {current ? insuranceLabel({ ...current.insurance, burdenRate: current.burdenRate }) : "保険の登録なし"}
         </Badge>
+        <PatientLanguageBadges patientId={patient.id} />
       </div>
       <p className="mt-0.5">
         <span className="mr-3.5 font-bold">{patient.patientNumber}</span>

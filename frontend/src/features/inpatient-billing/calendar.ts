@@ -76,6 +76,7 @@ const CALENDAR = graphql(`
         insuranceAmount
         mealAmount
         isLimited
+        yenPerPoint
         accident {
           ...AccidentChargeFields
         }

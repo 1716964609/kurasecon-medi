@@ -27,6 +27,8 @@ import { needsPregnancyAnswer, useOtcCheck, type OtcCheck } from "@/features/ord
 import { PregnancyCheck } from "@/features/orders/pregnancy-check";
 import { useSessionOrders } from "@/features/orders/session-orders";
 import { SetDialog } from "@/features/orders/set-dialog";
+import { ExplainDialog } from "@/features/explanations/explain-dialog";
+import { ForeignMedicineNote } from "@/features/foreign-medicines/foreign-medicine-note";
 import { SessionHints } from "@/features/hints/session-hints";
 import { useEncounters } from "@/features/patient/encounters";
 import { RecordImages } from "@/features/records/record-images";
@@ -84,7 +86,7 @@ function SessionLoader({ sessionId, now }: { sessionId: number; now: string }) {
 const ORDER_KINDS = ["処方", "注射", "検体検査", "生体検査", "照射", "リハビリ", "会計依頼"] as const;
 const DESTINATIONS = ["入院のオーダー", "外来のオーダー"] as const;
 
-type Dialog = "傷病名" | "セット" | "テンプレート" | "録音" | "シェーマ" | "変更履歴";
+type Dialog = "傷病名" | "セット" | "テンプレート" | "録音" | "シェーマ" | "変更履歴" | "説明";
 
 function Consultation({ view, now }: { view: OutpatientRecordQuery["outpatientRecord"]; now: string }) {
   const { session, record, pastRecords, editorName, aiConfirmedBy } = view;
@@ -150,6 +152,7 @@ function Consultation({ view, now }: { view: OutpatientRecordQuery["outpatientRe
     ...Object.fromEntries(ORDER_KINDS.map((kind, index) => [index + 1, () => setOrderTarget({ kind })])),
     S: () => setDialog("セット"),
     D: () => setDialog("傷病名"),
+    E: () => setDialog("説明"),
     ...(canEdit && {
       T: () => setDialog("テンプレート"),
       R: () => setDialog("録音"),
@@ -169,6 +172,9 @@ function Consultation({ view, now }: { view: OutpatientRecordQuery["outpatientRe
       past={
         <>
           {band && <PatientBand data={band} currentTab="外来" />}
+          <div className="mt-4 flex flex-col gap-2 pr-7 empty:hidden">
+            <ForeignMedicineNote patientId={patientId} />
+          </div>
           <PastRecords
             sessionId={session.id}
             recent={pastRecords}
@@ -214,6 +220,11 @@ function Consultation({ view, now }: { view: OutpatientRecordQuery["outpatientRe
             </ActionItem>
             <ActionItem shortcut="G" disabled={!canEdit} onClick={() => setDialog("シェーマ")}>
               シェーマを描く
+            </ActionItem>
+          </ActionGroup>
+          <ActionGroup>
+            <ActionItem shortcut="E" onClick={() => setDialog("説明")}>
+              説明する
             </ActionItem>
           </ActionGroup>
           <div className="mt-auto flex flex-col gap-2.5 pt-6">
@@ -479,6 +490,14 @@ function Consultation({ view, now }: { view: OutpatientRecordQuery["outpatientRe
           closeDialog();
         }}
       />
+      {dialog === "説明" && band && (
+        <ExplainDialog
+          patientId={patientId}
+          patientName={band.patient.patient.name}
+          encounter={{ sessionId: session.id }}
+          onClose={closeDialog}
+        />
+      )}
       {cancelling && <CancelOrderDialog view={cancelling} onClose={() => setCancelling(null)} />}
       {issuing && <IssueDialog view={issuing} today={today} onClose={() => setIssuing(null)} />}
     </WorkLayout>

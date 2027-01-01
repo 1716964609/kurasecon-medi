@@ -4,6 +4,7 @@ import { BILLING } from "./billing";
 import { CLAIM } from "./claim";
 import { CONSULTATION } from "./consultation";
 import { DEPARTMENT } from "./department";
+import { LANGUAGE } from "./language";
 import { ORDER } from "./order";
 import { RECEPTION } from "./reception";
 import { SETTING } from "./setting";
@@ -21,6 +22,7 @@ export const ARTICLES_BY_AREA: Record<AreaId, Article[]> = {
   billing: BILLING,
   claim: CLAIM,
   accident: ACCIDENT,
+  language: LANGUAGE,
   standard: STANDARD,
   setting: SETTING,
 };

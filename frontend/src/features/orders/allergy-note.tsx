@@ -1,6 +1,8 @@
 "use client";
 
 import { Notice } from "@/components/notice";
+import { ForeignMedicineNote } from "@/features/foreign-medicines/foreign-medicine-note";
+import { CareRequestNote } from "@/features/languages/care-request-note";
 import { graphql } from "@/gql";
 import { useData } from "@/lib/query";
 import type { OrderKind } from "./order-view";
@@ -33,6 +35,7 @@ export function AllergyNote({ patientId, kind }: { patientId: number; kind: Orde
       )}
       {isUnconfirmed && <Notice tone="pending">{category}のアレルギーは、まだ確認していません。</Notice>}
       {isNone && <p className="text-muted-foreground">{category}のアレルギー：なし</p>}
+      {kind === "食事" ? <CareRequestNote patientId={patientId} /> : <ForeignMedicineNote patientId={patientId} />}
     </>
   );
 }

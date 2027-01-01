@@ -13,6 +13,7 @@ const ITEMS = [
   { label: "セットとテンプレート", href: "/settings/sets" },
   { label: "定期処方の締切", href: "/settings/prescription-schedules" },
   { label: "記録とデータの項目", href: "/settings/records" },
+  { label: "説明文書", href: "/settings/explanation-forms" },
   { label: "シミュレーター", href: "/simulators" },
 ];
 

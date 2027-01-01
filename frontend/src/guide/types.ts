@@ -22,6 +22,7 @@ export const AREAS = [
   { id: "billing", name: "会計", lead: "外来と入院の費用、領収" },
   { id: "claim", name: "レセプト", lead: "点検、請求、返戻" },
   { id: "accident", name: "交通事故", lead: "自賠責の診療費と書類" },
+  { id: "language", name: "外国人の患者", lead: "言葉、説明、海外の薬、費用" },
   { id: "standard", name: "施設基準", lead: "実績の確認と届出" },
   { id: "setting", name: "設定", lead: "施設、職員、マスター" },
 ] as const;

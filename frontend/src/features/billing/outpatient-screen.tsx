@@ -32,6 +32,7 @@ import { isNonInsured, useCombinations, type Unit } from "./accounting";
 import { AccountingSetDialog } from "./accounting-set-dialog";
 import { AddUnit } from "./add-unit";
 import { PendingOrders } from "./order-costs";
+import { ownPrice } from "./own-price";
 import { PaymentDialog } from "./payment-dialog";
 import { isBlocking, ProblemList } from "./problem-list";
 import { useHints, useHintsStarted } from "@/features/hints/hint";
@@ -66,6 +67,7 @@ const ACCOUNTING = graphql(`
         points
         amount
         isLimited
+        yenPerPoint
         accident {
           ...AccidentChargeFields
         }
@@ -345,7 +347,7 @@ function Billing({ accounting, note, now }: { accounting: Accounting; note: stri
             {charges.map((charge, index) => (
               <div key={index} className="flex flex-col gap-1">
                 <Amount
-                  label={`${charge.insuranceName}${charge.isLimited ? "（上限額まで）" : ""}`}
+                  label={`${charge.insuranceName}${charge.isLimited ? "（上限額まで）" : ""}${ownPrice(charge) ? `（${ownPrice(charge)}）` : ""}`}
                   value={`${charges.length > 1 ? `${formatNumber(charge.points)}点　` : ""}${formatYen(Number(charge.amount))}`}
                 />
                 <AccidentPayer charge={charge.accident} patientId={patientId} />

@@ -1,6 +1,8 @@
 import { SessionStatusBadge } from "@/components/session-status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { usePatientLanguages } from "@/features/languages/language";
+import { LanguageBadges } from "@/features/languages/language-badges";
 import { AlertBadges } from "@/features/patient/alert-badges";
 import type { SessionRowFragment } from "@/gql/graphql";
 import { formatAge, formatTime } from "@/lib/format";
@@ -17,6 +19,7 @@ export function ReceptionTable({
   selectedId?: number;
   onSelect: (sessionId: string) => void;
 }) {
+  const languages = usePatientLanguages(rows.map(({ patient }) => patient.id));
   if (rows.length === 0) {
     return (
       <p className="rounded-lg bg-muted px-4 py-10 text-center text-muted-foreground">この条件の受付はありません。</p>
@@ -57,6 +60,7 @@ export function ReceptionTable({
               </span>
               <span className="ml-3 inline-flex gap-1 align-middle empty:hidden">
                 <AlertBadges patientId={patient.id} alerts={alerts} />
+                <LanguageBadges language={languages.get(patient.id)} />
               </span>
             </TableCell>
             <TableCell>{visitPurpose.name}</TableCell>

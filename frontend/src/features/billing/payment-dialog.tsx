@@ -27,6 +27,7 @@ import { useSubmit } from "@/lib/use-submit";
 import { cn } from "@/lib/utils";
 import { AccidentReceiptPrint, InpatientReceiptPrint, OutpatientPrint } from "./documents";
 import { MACHINE_POLL_SECONDS, PENDING_PAYMENTS } from "./machine-payments";
+import { TravelStatementButton } from "./travel-statement";
 import { usePaymentMethods } from "./payment-methods";
 
 const PAYMENTS = graphql(`
@@ -250,6 +251,7 @@ function PaymentBody({ screen, sessionId, onClose }: { screen: Screen; sessionId
                   {kind}
                 </Button>
               ))}
+              {isPaid && <TravelStatementButton patientId={screen.patient.id} sessionId={sessionId} />}
             </div>
           )}
         </section>

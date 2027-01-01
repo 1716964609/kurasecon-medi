@@ -19,6 +19,7 @@ import type { ApiError } from "@/lib/api";
 import { formatDate, formatDateTime, formatMonth, formatShortDate, toLocal } from "@/lib/format";
 import { formatNumber, formatYen } from "@/lib/money";
 import { useData } from "@/lib/query";
+import { ownPrice } from "./own-price";
 
 graphql(`
   fragment DocumentHeader on DocumentHeader {
@@ -68,6 +69,10 @@ const OUTPATIENT_DOCUMENTS = graphql(`
           points
           burdenRate
           amount
+          yenPerPoint
+          accident {
+            __typename
+          }
         }
         sections {
           section
@@ -132,6 +137,10 @@ graphql(`
       points
       burdenRate
       insuranceAmount
+      yenPerPoint
+      accident {
+        __typename
+      }
     }
     sections {
       section
@@ -320,8 +329,13 @@ type Row = [label: string, value: React.ReactNode];
 const yen = (value: string) => formatYen(Number(value));
 const points = (value: number) => `${formatNumber(value)}点`;
 
-const chargeRows = (charges: { insuranceName: string; points: number; burdenRate: number }[]): Row[] =>
-  charges.map((charge) => [`${charge.insuranceName}（${charge.burdenRate}割）`, points(charge.points)]);
+type ChargeRow = { insuranceName: string; points: number; burdenRate: number } & Parameters<typeof ownPrice>[0];
+
+const chargeRows = (charges: ChargeRow[]): Row[] =>
+  charges.map((charge) => [
+    `${charge.insuranceName}（${[`${charge.burdenRate}割`, ownPrice(charge)].filter(Boolean).join("、")}）`,
+    points(charge.points),
+  ]);
 
 /** 特別の料金は、独立した行で届く（UC-060 の手順 4） */
 const privateRows = (lines: PrivateLinesFragment[]): Row[] =>

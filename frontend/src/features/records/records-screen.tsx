@@ -10,6 +10,8 @@ import { MoreButton } from "@/components/more-button";
 import { Refusal } from "@/components/refusal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CorrectDialog, ExplainDialog, ExplanationPrintDialog } from "@/features/explanations/explain-dialog";
+import { useExplanationRecords, type ExplanationRecord } from "@/features/explanations/explanation";
 import { usePatientOrders } from "@/features/orders/patient-orders";
 import { useEncounters } from "@/features/patient/encounters";
 import { VisitsDialog } from "@/features/patient/visits-dialog";
@@ -100,6 +102,8 @@ type Dialog =
   | { kind: "録音" | "サマリー" | "リハビリの実施" | "外来の受付" }
   | { kind: "看護計画"; view?: NursingPlanView }
   | { kind: "計画の終了"; view: NursingPlanView }
+  | { kind: "説明"; recordId?: number }
+  | { kind: "説明の印刷" | "説明を直す"; view: ExplanationRecord }
   | { kind: "履歴"; documentId: number }
   | { kind: "記録の削除"; id: number }
   | { kind: "リハビリの削除"; id: number };
@@ -129,6 +133,7 @@ export const RecordsScreen = withPatient(function Records({ patient, now }) {
     { enabled: sessionId !== undefined },
   );
   const plans = useNursingPlans(patient.id).data?.nursingPlans ?? [];
+  const explanations = useExplanationRecords(patient.id).data?.explanationRecords ?? [];
   const orders = usePatientOrders(patient.id, "リハビリ").data;
   const rehabilitations = useRehabilitations(orders && [...orders.active, ...orders.ended]);
   const rehabilitationOrders = (orders?.active ?? []).filter(({ order }) => order.status === "有効");
@@ -136,6 +141,9 @@ export const RecordsScreen = withPatient(function Records({ patient, now }) {
   // 書く先は、いまの入院。退院した後も、サマリーなどを直前の入院に書ける
   const stay = encounters?.activeStay ?? stays.toSorted((a, b) => b.hospitalization.id - a.hospitalization.id)[0];
   const hospitalizationId = stay?.hospitalization.id;
+  // 説明は、いまの入院か、いちばん新しい受付に残す
+  const activeId = encounters?.activeStay?.hospitalization.id;
+  const encounter = activeId ? { hospitalizationId: activeId } : sessionId ? { sessionId } : undefined;
 
   // どの職種の記録も、一つの時間の流れに並べる（UC-028 の手順 2）
   const outpatientRecords = (outpatient.data ?? [])
@@ -164,6 +172,12 @@ export const RecordsScreen = withPatient(function Records({ patient, now }) {
         at: view.record.startedAt,
         node: <RehabilitationEntry view={view} onOpen={setDialog} />,
       })),
+    ...explanations.map((view) => ({
+      key: `explanation-${view.record.id}`,
+      type: "説明",
+      at: view.record.startedAt,
+      node: <ExplanationEntry view={view} onOpen={setDialog} />,
+    })),
     ...plans.map((view) => ({
       key: `plan-${view.plan.id}`,
       type: "看護計画",
@@ -207,6 +221,9 @@ export const RecordsScreen = withPatient(function Records({ patient, now }) {
                 onClick={() => setDialog({ kind: "リハビリの実施" })}
               >
                 リハビリの実施
+              </ActionItem>
+              <ActionItem disabled={!encounter} onClick={() => setDialog({ kind: "説明" })}>
+                説明する
               </ActionItem>
             </ActionGroup>
             <ActionGroup>
@@ -261,6 +278,26 @@ export const RecordsScreen = withPatient(function Records({ patient, now }) {
       )}
       {dialog?.kind === "看護計画" && (
         <NursingPlanDialog patientId={patient.id} view={dialog.view} now={now} onClose={close} />
+      )}
+      {dialog?.kind === "説明" && (
+        <ExplainDialog
+          key={dialog.recordId}
+          patientId={patient.id}
+          patientName={patient.name}
+          encounter={encounter}
+          recordId={dialog.recordId}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === "説明の印刷" && (
+        <ExplanationPrintDialog view={dialog.view} records={explanations} patientName={patient.name} onClose={close} />
+      )}
+      {dialog?.kind === "説明を直す" && (
+        <CorrectDialog
+          view={dialog.view}
+          onCorrected={(recordId) => setDialog({ kind: "説明", recordId })}
+          onClose={close}
+        />
       )}
       {dialog?.kind === "計画の終了" && <EndPlanDialog view={dialog.view} now={now} onClose={close} />}
       {dialog?.kind === "リハビリの実施" && (
@@ -444,6 +481,51 @@ function RehabilitationEntry({
           </p>
         </>
       )}
+    </Entry>
+  );
+}
+
+const EXPLANATION_VARIANT = { 下書き: "pending", 確定: "done", 訂正済: "outline" } as const;
+
+/** 患者への説明と、その答え（UC-101） */
+function ExplanationEntry({ view, onOpen }: EntryProps & { view: ExplanationRecord }) {
+  const staffName = useStaffName();
+  const { record, formName } = view;
+  return (
+    <Entry
+      title={`説明：${formName}`}
+      at={record.startedAt}
+      by={staffName(record.explainedBy)}
+      badge={
+        <>
+          <Badge variant={EXPLANATION_VARIANT[record.status]}>{record.status}</Badge>
+          {record.isLateEntry && <Badge variant="pending">後から記録</Badge>}
+        </>
+      }
+      actions={
+        record.status === "下書き" ? (
+          <EntryAction onClick={() => onOpen({ kind: "説明", recordId: record.id })}>続きを書く</EntryAction>
+        ) : (
+          <>
+            <EntryAction onClick={() => onOpen({ kind: "説明の印刷", view })}>印刷</EntryAction>
+            {record.status === "確定" && (
+              <EntryAction onClick={() => onOpen({ kind: "説明を直す", view })}>直す</EntryAction>
+            )}
+          </>
+        )
+      }
+    >
+      <dl className="grid grid-cols-[8rem_1fr] gap-y-1 rounded-lg bg-paper px-4 py-3">
+        <dt className="text-muted-foreground">相手と言語</dt>
+        <dd>
+          {record.listener}　{record.language}　{record.interpretation}
+          {record.interpreterName && `（${record.interpreterName}）`}
+        </dd>
+        <dt className="text-muted-foreground">患者の答え</dt>
+        <dd className="whitespace-pre-wrap">{record.patientWords ?? "まだ書いていません"}</dd>
+        <dt className="text-muted-foreground">患者の決めたこと</dt>
+        <dd className="font-bold">{record.decision ?? record.understanding ?? "まだ"}</dd>
+      </dl>
     </Entry>
   );
 }
