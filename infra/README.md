@@ -52,6 +52,8 @@ infra/server/reset-demo.sh
 | 前の版に戻す | Actions の「リリース」を、戻したい版の SHA を入れて動かす |
 | 見本のデータを元に戻す | 毎朝 5 時に自動で行う。すぐ戻すときは `infra/server/reset-demo.sh` |
 | サーバーの設定を変える | `server/` か `deploy/` を直し、`infra/server/publish.sh` |
+| 本物の AI を使う、鍵を替える | `infra/server/set-ai-key.sh`。1 分ほど、画面が使えなくなる |
+| 本物の AI をやめる | `infra/server/set-ai-key.sh --remove`。代わりの実装に戻る |
 | サーバーに入る | `aws ssm start-session --target <サーバーの番号>` |
 | ログを見る | サーバーで `journalctl -u kurasecon-medi-api -f` |
 | 切り替えの状態を見る | サーバーで `sudo cat /var/lib/kurasecon/medi/state.json` |

@@ -15,6 +15,7 @@ import * as types from './graphql';
  * Learn more about it here: https://the-guild.dev/graphql/codegen/plugins/presets/preset-client#reducing-bundle-size
  */
 type Documents = {
+    "\n  mutation StartGuideAi {\n    startGuideAi\n  }\n": typeof types.StartGuideAiDocument,
     "\n  mutation Logout($refreshToken: String!) {\n    logout(refreshToken: $refreshToken)\n  }\n": typeof types.LogoutDocument,
     "\n  mutation RefreshLogin($refreshToken: String!) {\n    refreshLogin(refreshToken: $refreshToken) {\n      accessToken\n    }\n  }\n": typeof types.RefreshLoginDocument,
     "\n  query Home {\n    home {\n      staff {\n        id\n        name\n        role\n        occupation\n      }\n      medicalInstitution {\n        name\n      }\n    }\n  }\n": typeof types.HomeDocument,
@@ -81,6 +82,7 @@ type Documents = {
     "\n  fragment TaskFields on Task {\n    id\n    orderId\n    scheduledDate\n    scheduledTime\n    timing\n  }\n": typeof types.TaskFieldsFragmentDoc,
     "\n  fragment AdministrationFields on AdministrationRecord {\n    performedAt\n    verifiedByBarcode\n    comment\n  }\n": typeof types.AdministrationFieldsFragmentDoc,
     "\n  mutation PrintCode($kind: BarcodeLabelKind!, $patientId: Long!, $date: Date!, $taskIds: [Long!]) {\n    printLabels(kind: $kind, patientId: $patientId, date: $date, taskIds: $taskIds) {\n      label {\n        code\n      }\n    }\n  }\n": typeof types.PrintCodeDocument,
+    "\n  query AiRemaining {\n    aiRemaining {\n      function\n      remaining\n    }\n  }\n": typeof types.AiRemainingDocument,
     "\n  fragment AccidentChargeFields on AccidentCharge {\n    method\n    payer\n    copayment\n    amounts {\n      technical\n      medicine\n      examination\n      other\n      total\n    }\n  }\n": typeof types.AccidentChargeFieldsFragmentDoc,
     "\n  query AccidentFeeItemsOn($on: Date!) {\n    accidentFeeItems(on: $on) {\n      id\n      code\n      name\n      appliesTo\n      valueType\n      value\n      isUpperLimit\n    }\n  }\n": typeof types.AccidentFeeItemsOnDocument,
     "\n  query AccountingSets($patientId: Long!, $on: Date!) {\n    orderSets(kind: \"会計\", patientId: $patientId, on: $on) {\n      orderSet {\n        id\n        name\n        accountingScope\n      }\n      items {\n        displayName\n      }\n    }\n  }\n": typeof types.AccountingSetsDocument,
@@ -273,7 +275,7 @@ type Documents = {
     "\n  mutation GiveUpForeignMedicine($id: Long!) {\n    markForeignMedicineUnknown(id: $id) {\n      ...PatientForeignMedicineFields\n    }\n  }\n": typeof types.GiveUpForeignMedicineDocument,
     "\n  fragment ForeignMedicineFields on ForeignMedicineView {\n    medicine {\n      id\n      country\n      name\n      genericName\n      approvalNumber\n      dosageForm\n      isTraditional\n      sourceName\n      sourceUrl\n      checkedBy\n      checkedOn\n    }\n    ingredients {\n      id\n      name\n      strength\n      facilityMedicineId\n      facilityMedicineName\n    }\n    needsReview\n  }\n": typeof types.ForeignMedicineFieldsFragmentDoc,
     "\n  fragment PatientForeignMedicineFields on PatientForeignMedicineView {\n    record {\n      id\n      patientId\n      photoFileId\n      readText\n      usageByPatient\n      status\n      patientConfirmedAt\n      checkedBy\n      checkedAt\n      endedOn\n    }\n    medicine {\n      ...ForeignMedicineFields\n    }\n    matches {\n      ingredientName\n      facilityMedicineId\n      facilityMedicineName\n      currentOrders\n      allergyNames\n    }\n  }\n": typeof types.PatientForeignMedicineFieldsFragmentDoc,
-    "\n  fragment ForeignMedicineReadingFields on ForeignMedicineReading {\n    result\n    lines\n    candidate {\n      country\n      name\n      genericName\n      approvalNumber\n      dosageForm\n      ingredients {\n        name\n        strength\n      }\n    }\n    known {\n      ...ForeignMedicineFields\n    }\n  }\n": typeof types.ForeignMedicineReadingFieldsFragmentDoc,
+    "\n  fragment ForeignMedicineReadingFields on ForeignMedicineReading {\n    result\n    madeBy\n    lines\n    candidate {\n      country\n      name\n      genericName\n      approvalNumber\n      dosageForm\n      ingredients {\n        name\n        strength\n      }\n    }\n    known {\n      ...ForeignMedicineFields\n    }\n  }\n": typeof types.ForeignMedicineReadingFieldsFragmentDoc,
     "\n  query PatientForeignMedicines($patientId: Long!) {\n    patientForeignMedicines(patientId: $patientId) {\n      ...PatientForeignMedicineFields\n    }\n  }\n": typeof types.PatientForeignMedicinesDocument,
     "\n  mutation EndForeignMedicine($id: Long!, $endedOn: Date) {\n    endForeignMedicine(id: $id, endedOn: $endedOn) {\n      ...PatientForeignMedicineFields\n    }\n  }\n": typeof types.EndForeignMedicineDocument,
     "\n  mutation ConfirmForeignMedicineByPatient($id: Long!, $usageByPatient: String!) {\n    confirmForeignMedicineByPatient(id: $id, usageByPatient: $usageByPatient) {\n      ...PatientForeignMedicineFields\n    }\n  }\n": typeof types.ConfirmForeignMedicineByPatientDocument,
@@ -475,7 +477,7 @@ type Documents = {
     "\n  query Sessions($on: Date!, $doctorId: Long) {\n    sessions(on: $on, doctorId: $doctorId) {\n      ...SessionRow\n    }\n  }\n\n  fragment SessionRow on SessionView {\n    session {\n      id\n      status\n      scheduledAt\n      patientMemo\n      countsAsVisitDay\n    }\n    patient {\n      id\n      patientNumber\n      name\n      kana\n      sex\n      birthDate\n    }\n    alerts {\n      ...PatientAlerts\n    }\n    visitPurpose {\n      id\n      name\n    }\n    doctor {\n      id\n      name\n    }\n    qualification {\n      insuranceConfirmedAt\n      hasOpenDeclaration\n      lastCheck {\n        checkedAt\n        method\n        result\n      }\n    }\n  }\n": typeof types.SessionsDocument,
     "\n  query CardOwner($patientId: Long!) {\n    patient(id: $patientId) {\n      patient {\n        patientNumber\n        name\n        kana\n        birthDate\n        sex\n      }\n    }\n    patientInsurances(patientId: $patientId) {\n      current {\n        burdenRate\n        insurance {\n          insuranceSystem\n          insurerNumber\n          symbol\n          number\n          relationship\n          validFrom\n          validTo\n        }\n      }\n    }\n  }\n": typeof types.CardOwnerDocument,
     "\n  mutation RegisterUnverified($patientId: Long!, $yearMonth: String!, $input: UnverifiedInsuranceInput!) {\n    registerUnverifiedInsurance(patientId: $patientId, yearMonth: $yearMonth, input: $input) {\n      id\n    }\n  }\n": typeof types.RegisterUnverifiedDocument,
-    "\n  fragment DraftFields on AiDraftView {\n    notice\n    draft {\n      id\n      kind\n      draft\n    }\n    vitals {\n      name\n      value\n    }\n  }\n": typeof types.DraftFieldsFragmentDoc,
+    "\n  fragment DraftFields on AiDraftView {\n    notice\n    madeBy\n    draft {\n      id\n      kind\n      draft\n      transcript\n    }\n    vitals {\n      name\n      value\n    }\n  }\n": typeof types.DraftFieldsFragmentDoc,
     "\n  mutation UpdateAiDraft($id: Long!, $draft: String!, $vitals: [HeardVitalInput!]) {\n    updateAiDraft(id: $id, draft: $draft, vitals: $vitals) {\n      notice\n    }\n  }\n": typeof types.UpdateAiDraftDocument,
     "\n  mutation ConfirmAiDraft($id: Long!, $input: ConfirmDraftInput!) {\n    confirmAiDraft(id: $id, input: $input) {\n      confirmedBy\n    }\n  }\n": typeof types.ConfirmAiDraftDocument,
     "\n  mutation DiscardAiDraft($id: Long!) {\n    discardAiDraft(id: $id) {\n      notice\n    }\n  }\n": typeof types.DiscardAiDraftDocument,
@@ -712,6 +714,7 @@ type Documents = {
     "\n  query StaffNames {\n    staffMembers {\n      staff {\n        id\n        name\n      }\n    }\n  }\n": typeof types.StaffNamesDocument,
 };
 const documents: Documents = {
+    "\n  mutation StartGuideAi {\n    startGuideAi\n  }\n": types.StartGuideAiDocument,
     "\n  mutation Logout($refreshToken: String!) {\n    logout(refreshToken: $refreshToken)\n  }\n": types.LogoutDocument,
     "\n  mutation RefreshLogin($refreshToken: String!) {\n    refreshLogin(refreshToken: $refreshToken) {\n      accessToken\n    }\n  }\n": types.RefreshLoginDocument,
     "\n  query Home {\n    home {\n      staff {\n        id\n        name\n        role\n        occupation\n      }\n      medicalInstitution {\n        name\n      }\n    }\n  }\n": types.HomeDocument,
@@ -778,6 +781,7 @@ const documents: Documents = {
     "\n  fragment TaskFields on Task {\n    id\n    orderId\n    scheduledDate\n    scheduledTime\n    timing\n  }\n": types.TaskFieldsFragmentDoc,
     "\n  fragment AdministrationFields on AdministrationRecord {\n    performedAt\n    verifiedByBarcode\n    comment\n  }\n": types.AdministrationFieldsFragmentDoc,
     "\n  mutation PrintCode($kind: BarcodeLabelKind!, $patientId: Long!, $date: Date!, $taskIds: [Long!]) {\n    printLabels(kind: $kind, patientId: $patientId, date: $date, taskIds: $taskIds) {\n      label {\n        code\n      }\n    }\n  }\n": types.PrintCodeDocument,
+    "\n  query AiRemaining {\n    aiRemaining {\n      function\n      remaining\n    }\n  }\n": types.AiRemainingDocument,
     "\n  fragment AccidentChargeFields on AccidentCharge {\n    method\n    payer\n    copayment\n    amounts {\n      technical\n      medicine\n      examination\n      other\n      total\n    }\n  }\n": types.AccidentChargeFieldsFragmentDoc,
     "\n  query AccidentFeeItemsOn($on: Date!) {\n    accidentFeeItems(on: $on) {\n      id\n      code\n      name\n      appliesTo\n      valueType\n      value\n      isUpperLimit\n    }\n  }\n": types.AccidentFeeItemsOnDocument,
     "\n  query AccountingSets($patientId: Long!, $on: Date!) {\n    orderSets(kind: \"会計\", patientId: $patientId, on: $on) {\n      orderSet {\n        id\n        name\n        accountingScope\n      }\n      items {\n        displayName\n      }\n    }\n  }\n": types.AccountingSetsDocument,
@@ -970,7 +974,7 @@ const documents: Documents = {
     "\n  mutation GiveUpForeignMedicine($id: Long!) {\n    markForeignMedicineUnknown(id: $id) {\n      ...PatientForeignMedicineFields\n    }\n  }\n": types.GiveUpForeignMedicineDocument,
     "\n  fragment ForeignMedicineFields on ForeignMedicineView {\n    medicine {\n      id\n      country\n      name\n      genericName\n      approvalNumber\n      dosageForm\n      isTraditional\n      sourceName\n      sourceUrl\n      checkedBy\n      checkedOn\n    }\n    ingredients {\n      id\n      name\n      strength\n      facilityMedicineId\n      facilityMedicineName\n    }\n    needsReview\n  }\n": types.ForeignMedicineFieldsFragmentDoc,
     "\n  fragment PatientForeignMedicineFields on PatientForeignMedicineView {\n    record {\n      id\n      patientId\n      photoFileId\n      readText\n      usageByPatient\n      status\n      patientConfirmedAt\n      checkedBy\n      checkedAt\n      endedOn\n    }\n    medicine {\n      ...ForeignMedicineFields\n    }\n    matches {\n      ingredientName\n      facilityMedicineId\n      facilityMedicineName\n      currentOrders\n      allergyNames\n    }\n  }\n": types.PatientForeignMedicineFieldsFragmentDoc,
-    "\n  fragment ForeignMedicineReadingFields on ForeignMedicineReading {\n    result\n    lines\n    candidate {\n      country\n      name\n      genericName\n      approvalNumber\n      dosageForm\n      ingredients {\n        name\n        strength\n      }\n    }\n    known {\n      ...ForeignMedicineFields\n    }\n  }\n": types.ForeignMedicineReadingFieldsFragmentDoc,
+    "\n  fragment ForeignMedicineReadingFields on ForeignMedicineReading {\n    result\n    madeBy\n    lines\n    candidate {\n      country\n      name\n      genericName\n      approvalNumber\n      dosageForm\n      ingredients {\n        name\n        strength\n      }\n    }\n    known {\n      ...ForeignMedicineFields\n    }\n  }\n": types.ForeignMedicineReadingFieldsFragmentDoc,
     "\n  query PatientForeignMedicines($patientId: Long!) {\n    patientForeignMedicines(patientId: $patientId) {\n      ...PatientForeignMedicineFields\n    }\n  }\n": types.PatientForeignMedicinesDocument,
     "\n  mutation EndForeignMedicine($id: Long!, $endedOn: Date) {\n    endForeignMedicine(id: $id, endedOn: $endedOn) {\n      ...PatientForeignMedicineFields\n    }\n  }\n": types.EndForeignMedicineDocument,
     "\n  mutation ConfirmForeignMedicineByPatient($id: Long!, $usageByPatient: String!) {\n    confirmForeignMedicineByPatient(id: $id, usageByPatient: $usageByPatient) {\n      ...PatientForeignMedicineFields\n    }\n  }\n": types.ConfirmForeignMedicineByPatientDocument,
@@ -1172,7 +1176,7 @@ const documents: Documents = {
     "\n  query Sessions($on: Date!, $doctorId: Long) {\n    sessions(on: $on, doctorId: $doctorId) {\n      ...SessionRow\n    }\n  }\n\n  fragment SessionRow on SessionView {\n    session {\n      id\n      status\n      scheduledAt\n      patientMemo\n      countsAsVisitDay\n    }\n    patient {\n      id\n      patientNumber\n      name\n      kana\n      sex\n      birthDate\n    }\n    alerts {\n      ...PatientAlerts\n    }\n    visitPurpose {\n      id\n      name\n    }\n    doctor {\n      id\n      name\n    }\n    qualification {\n      insuranceConfirmedAt\n      hasOpenDeclaration\n      lastCheck {\n        checkedAt\n        method\n        result\n      }\n    }\n  }\n": types.SessionsDocument,
     "\n  query CardOwner($patientId: Long!) {\n    patient(id: $patientId) {\n      patient {\n        patientNumber\n        name\n        kana\n        birthDate\n        sex\n      }\n    }\n    patientInsurances(patientId: $patientId) {\n      current {\n        burdenRate\n        insurance {\n          insuranceSystem\n          insurerNumber\n          symbol\n          number\n          relationship\n          validFrom\n          validTo\n        }\n      }\n    }\n  }\n": types.CardOwnerDocument,
     "\n  mutation RegisterUnverified($patientId: Long!, $yearMonth: String!, $input: UnverifiedInsuranceInput!) {\n    registerUnverifiedInsurance(patientId: $patientId, yearMonth: $yearMonth, input: $input) {\n      id\n    }\n  }\n": types.RegisterUnverifiedDocument,
-    "\n  fragment DraftFields on AiDraftView {\n    notice\n    draft {\n      id\n      kind\n      draft\n    }\n    vitals {\n      name\n      value\n    }\n  }\n": types.DraftFieldsFragmentDoc,
+    "\n  fragment DraftFields on AiDraftView {\n    notice\n    madeBy\n    draft {\n      id\n      kind\n      draft\n      transcript\n    }\n    vitals {\n      name\n      value\n    }\n  }\n": types.DraftFieldsFragmentDoc,
     "\n  mutation UpdateAiDraft($id: Long!, $draft: String!, $vitals: [HeardVitalInput!]) {\n    updateAiDraft(id: $id, draft: $draft, vitals: $vitals) {\n      notice\n    }\n  }\n": types.UpdateAiDraftDocument,
     "\n  mutation ConfirmAiDraft($id: Long!, $input: ConfirmDraftInput!) {\n    confirmAiDraft(id: $id, input: $input) {\n      confirmedBy\n    }\n  }\n": types.ConfirmAiDraftDocument,
     "\n  mutation DiscardAiDraft($id: Long!) {\n    discardAiDraft(id: $id) {\n      notice\n    }\n  }\n": types.DiscardAiDraftDocument,
@@ -1409,6 +1413,10 @@ const documents: Documents = {
     "\n  query StaffNames {\n    staffMembers {\n      staff {\n        id\n        name\n      }\n    }\n  }\n": types.StaffNamesDocument,
 };
 
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation StartGuideAi {\n    startGuideAi\n  }\n"): typeof import('./graphql').StartGuideAiDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -1673,6 +1681,10 @@ export function graphql(source: "\n  fragment AdministrationFields on Administra
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation PrintCode($kind: BarcodeLabelKind!, $patientId: Long!, $date: Date!, $taskIds: [Long!]) {\n    printLabels(kind: $kind, patientId: $patientId, date: $date, taskIds: $taskIds) {\n      label {\n        code\n      }\n    }\n  }\n"): typeof import('./graphql').PrintCodeDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query AiRemaining {\n    aiRemaining {\n      function\n      remaining\n    }\n  }\n"): typeof import('./graphql').AiRemainingDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2444,7 +2456,7 @@ export function graphql(source: "\n  fragment PatientForeignMedicineFields on Pa
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment ForeignMedicineReadingFields on ForeignMedicineReading {\n    result\n    lines\n    candidate {\n      country\n      name\n      genericName\n      approvalNumber\n      dosageForm\n      ingredients {\n        name\n        strength\n      }\n    }\n    known {\n      ...ForeignMedicineFields\n    }\n  }\n"): typeof import('./graphql').ForeignMedicineReadingFieldsFragmentDoc;
+export function graphql(source: "\n  fragment ForeignMedicineReadingFields on ForeignMedicineReading {\n    result\n    madeBy\n    lines\n    candidate {\n      country\n      name\n      genericName\n      approvalNumber\n      dosageForm\n      ingredients {\n        name\n        strength\n      }\n    }\n    known {\n      ...ForeignMedicineFields\n    }\n  }\n"): typeof import('./graphql').ForeignMedicineReadingFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3252,7 +3264,7 @@ export function graphql(source: "\n  mutation RegisterUnverified($patientId: Lon
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment DraftFields on AiDraftView {\n    notice\n    draft {\n      id\n      kind\n      draft\n    }\n    vitals {\n      name\n      value\n    }\n  }\n"): typeof import('./graphql').DraftFieldsFragmentDoc;
+export function graphql(source: "\n  fragment DraftFields on AiDraftView {\n    notice\n    madeBy\n    draft {\n      id\n      kind\n      draft\n      transcript\n    }\n    vitals {\n      name\n      value\n    }\n  }\n"): typeof import('./graphql').DraftFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

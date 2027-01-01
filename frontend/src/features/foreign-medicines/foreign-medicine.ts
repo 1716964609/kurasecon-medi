@@ -58,6 +58,7 @@ graphql(`
 graphql(`
   fragment ForeignMedicineReadingFields on ForeignMedicineReading {
     result
+    madeBy
     lines
     candidate {
       country

@@ -5,7 +5,7 @@ export const MAX_QUESTION_LENGTH = 200;
 
 export type GuideAnswer =
   /** 手引きに書いてあった。sources は、もとにした説明 */
-  | { kind: "見つかった"; text: string; sources: string[]; by: "AI" | "検索" }
+  | { kind: "見つかった"; text: string; sources: string[]; by: "AI" | "検索" | "上限で検索" }
   /** near は、近いかもしれない説明 */
   | { kind: "書いていない"; near: string[] }
   /** 診断、治療、薬の量など、人が決めること（C-005） */

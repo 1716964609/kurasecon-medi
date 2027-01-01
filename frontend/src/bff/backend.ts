@@ -4,6 +4,7 @@ import { graphql } from "@/gql";
 import type { RefreshLoginMutation } from "@/gql/graphql";
 import type { GraphQLError } from "@/lib/api";
 import { parseSession, SESSION_COOKIE, type Session } from "./session";
+import { readVisitorId } from "./visitor";
 
 const TIMEOUT_MS = 30_000;
 
@@ -26,10 +27,15 @@ export type Operation = { query: string; variables?: Record<string, unknown> };
 
 /** バックエンドの GraphQL を呼ぶ。つながらないときも、同じ形のエラーで返す。中身はログに出さない（NFR-022） */
 export async function callBackend<Data>(operation: Operation, session: Session | null): Promise<GraphQLResult<Data>> {
+  const visitorId = await readVisitorId();
   try {
     const response = await fetch(`${backendUrl()}/graphql`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders(session) },
+      headers: {
+        "Content-Type": "application/json",
+        ...authHeaders(session),
+        ...(visitorId && { "X-Visitor-Id": visitorId }),
+      },
       body: JSON.stringify(operation),
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),

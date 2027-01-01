@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { AI_REMAINING, AiNotice, useAiRemaining } from "@/features/ai/ai-notice";
 import { graphql } from "@/gql";
 import type { ConfirmDraftInput, DraftFieldsFragment } from "@/gql/graphql";
 import { uploadFile } from "@/lib/api";
@@ -32,7 +33,11 @@ const DRAFT = graphql(`
 export type DraftKind = DraftFieldsFragment["draft"]["kind"];
 
 /** 区切りごとに送ると、途中で切れても、届いた分から下書きを作れる（UC-032 の A1） */
-const CHUNK_MILLISECONDS = 60_000;
+const CHUNK_MILLISECONDS = 10_000;
+/** AI の費用を抑えるために、ここで止める */
+const MAX_SECONDS = 60;
+/** 声を聞き取れる範囲で、送る量を減らす */
+const AUDIO_BITS_PER_SECOND = 64_000;
 
 /** D11 録音と下書き（UC-032）。人が確かめるまで、正式な記録にしない（BR-073） */
 export function RecordingDialog({
@@ -85,11 +90,16 @@ function RecordingBody({
   const [seconds, setSeconds] = useState(0);
   const [kind, setKind] = useState<DraftKind>(kinds[0]);
   const [isBlocked, setIsBlocked] = useState(false);
+  const remaining = useAiRemaining("音声から記録");
 
   useEffect(() => {
     if (!isRecording) return;
     const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
-    return () => clearInterval(timer);
+    const limit = setTimeout(stop, MAX_SECONDS * 1000);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(limit);
+    };
   }, [isRecording]);
 
   // 途中で閉じたときも、マイクを使い続けない
@@ -100,7 +110,7 @@ function RecordingBody({
     setIsBlocked(!stream);
     if (!stream) return;
     uploads.current = [];
-    recorder.current = new MediaRecorder(stream);
+    recorder.current = new MediaRecorder(stream, { audioBitsPerSecond: AUDIO_BITS_PER_SECOND });
     recorder.current.ondataavailable = ({ data }) => {
       if (data.size === 0) return;
       const file = new File([data], "recording", { type: data.type.split(";")[0] });
@@ -124,17 +134,29 @@ function RecordingBody({
   async function makeDraft() {
     const sent = await Promise.allSettled(uploads.current);
     const keys = sent.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
-    onDraft((await act(DRAFT, { patientId, kind, keys }, [])).draftFromRecording);
+    onDraft((await act(DRAFT, { patientId, kind, keys }, [AI_REMAINING])).draftFromRecording);
   }
 
   const hasRecording = seconds > 0 && !isRecording;
   return (
     <>
+      <AiNotice
+        remaining={remaining}
+        title="架空の内容だけを話してください"
+        sends="声は、文字にするために"
+        sample="話した内容の代わりに、見本の文章"
+      />
       <div className="flex flex-col items-center gap-4 py-4">
-        <p role="timer" className="text-3xl font-bold tabular-nums">
-          {String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}
+        <p className="text-3xl font-bold tabular-nums">
+          <span role="timer">{clock(seconds)}</span>
+          <span className="text-base font-normal text-muted-foreground"> / {clock(MAX_SECONDS)}</span>
         </p>
-        <Button size="lg" variant={isRecording ? "secondary" : "default"} onClick={isRecording ? stop : start}>
+        <Button
+          size="lg"
+          variant={isRecording ? "secondary" : "default"}
+          disabled={remaining === undefined || isSending}
+          onClick={isRecording ? stop : start}
+        >
           {isRecording ? <SquareIcon aria-hidden /> : <MicIcon aria-hidden />}
           {isRecording ? "録音を止める" : hasRecording ? "録り直す" : "録音を始める"}
         </Button>
@@ -159,6 +181,9 @@ function RecordingBody({
     </>
   );
 }
+
+const clock = (seconds: number) =>
+  `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 
 function stopMicrophone(recorder: MediaRecorder | null) {
   if (!recorder || recorder.state === "inactive") return;

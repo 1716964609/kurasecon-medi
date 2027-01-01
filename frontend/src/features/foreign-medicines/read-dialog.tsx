@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { AI_REMAINING, AiNotice, SampleNotice, useAiRemaining } from "@/features/ai/ai-notice";
 import { useSavePatientFile } from "@/features/files/patient-files";
 import { graphql } from "@/gql";
 import type { ForeignMedicineReadingFieldsFragment } from "@/gql/graphql";
@@ -64,6 +65,7 @@ export function ReadDialog({ patientId, onClose }: { patientId: number; onClose:
   const input = useRef<HTMLInputElement>(null);
   const { isSending, reasons, submit, clear } = useSubmit();
   const [step, setStep] = useState<Step>({ name: "撮る" });
+  const remaining = useAiRemaining("薬の写真");
 
   async function save(readText: string, usageByPatient: string, photo?: File) {
     const photoFileId = photo
@@ -78,7 +80,8 @@ export function ReadDialog({ patientId, onClose }: { patientId: number; onClose:
 
   if (step.name === "文字を確かめる" || step.name === "手で入れる") {
     const reading = step.name === "文字を確かめる" ? step.reading : null;
-    const notice = reading && RESULT_NOTICES[reading.result];
+    const isSample = Boolean(reading?.madeBy && reading.madeBy !== "本物");
+    const notice = reading && !isSample && RESULT_NOTICES[reading.result];
     return (
       <FormDialog
         key={step.name}
@@ -100,6 +103,11 @@ export function ReadDialog({ patientId, onClose }: { patientId: number; onClose:
         note={() => (
           <div className="flex flex-col gap-2.5 empty:hidden">
             {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+            {reading?.madeBy && (
+              <SampleNotice madeBy={reading.madeBy} title="見本の箱の文字です">
+                撮った写真とは、関係がありません。
+              </SampleNotice>
+            )}
             {reading?.known && (
               <Notice tone="info" title="承認番号が同じ薬が、院内の辞書にあります">
                 {reading.known.medicine.name}（
@@ -165,9 +173,12 @@ export function ReadDialog({ patientId, onClose }: { patientId: number; onClose:
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={step.url} alt="撮った写真" className="max-h-72 rounded-lg object-contain" />
-            <Notice tone="pending" title="患者の氏名が写っていませんか">
-              写真は、文字を読むサービスに送ります。氏名や番号が写っていたら、撮り直してください。
-            </Notice>
+            <AiNotice
+              remaining={remaining}
+              title="氏名や番号が写っていたら、撮り直してください"
+              sends="写真は、文字を読むために"
+              sample="写真の代わりに、見本の箱の文字"
+            />
           </>
         )}
         <Refusal reasons={reasons} />
@@ -177,16 +188,16 @@ export function ReadDialog({ patientId, onClose }: { patientId: number; onClose:
               撮り直す
             </Button>
             <Button
-              disabled={isSending}
+              disabled={remaining === undefined || isSending}
               onClick={() =>
                 submit(async () => {
                   const { key } = await uploadFile(step.file);
-                  const { readForeignMedicine: reading } = await act(READ, { storageKey: key }, []);
+                  const { readForeignMedicine: reading } = await act(READ, { storageKey: key }, [AI_REMAINING]);
                   setStep({ name: "文字を確かめる", file: step.file, reading });
                 })
               }
             >
-              {isSending ? "読んでいます" : "写っていないので、文字を読む"}
+              {isSending ? "読んでいます" : remaining ? "写っていないので、文字を読む" : "文字を読む"}
             </Button>
           </DialogFooter>
         ) : (

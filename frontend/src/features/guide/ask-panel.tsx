@@ -99,13 +99,19 @@ export function AskPanel({
           </Button>
         </div>
         <p id="guide-ask-note" className="text-xs text-muted-foreground">
-          患者の氏名や番号は、書かないでください。AI の答えは参考です。迷ったときは、職場の人に確かめてください。
+          患者の氏名や番号は、書かないでください。質問は、外の AI（OpenAI）に送ることがあります。
         </p>
       </form>
       <div ref={end} />
     </div>
   );
 }
+
+const ANSWERED_BY = {
+  AI: "AI が、手引きをもとに書きました",
+  検索: "手引きから、近い説明を抜き出しました",
+  上限で検索: "今日の AI の回数を使い切ったので、手引きから抜き出しました",
+};
 
 const Question = ({ children }: { children: string }) => (
   <p className="max-w-[85%] self-end rounded-xl rounded-br-sm bg-accent px-3.5 py-2 whitespace-pre-wrap text-accent-foreground">
@@ -127,7 +133,7 @@ function Answer({
       <div className="flex flex-col gap-2.5 leading-relaxed">
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <SparklesIcon className="size-3.5" aria-hidden />
-          {answer.by === "AI" ? "AI が、手引きをもとに書きました" : "手引きから、近い説明を抜き出しました"}
+          {ANSWERED_BY[answer.by]}
         </p>
         <p className="whitespace-pre-wrap">{answer.text}</p>
         <Sources title="もとの説明" slugs={answer.sources} onRead={onRead} />

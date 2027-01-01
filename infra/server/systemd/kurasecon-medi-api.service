@@ -14,9 +14,11 @@ Group=kurasecon-medi
 WorkingDirectory=/opt/kurasecon/medi/current/backend
 Environment=LANG=C.UTF-8
 EnvironmentFile=/etc/kurasecon/medi.env
+EnvironmentFile=-/etc/kurasecon/medi-ai.env
 EnvironmentFile=/opt/kurasecon/medi/current/release.env
 # 先に効くのは、ここにある JVM 自身の設定。MemoryMax は最後の柵（計画の 4.2）
-ExecStart=/usr/bin/java -Xms96m -Xmx256m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=64m -XX:MaxMetaspaceSize=192m -Xss512k -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Tokyo -jar backend.jar
+# サーバーは IPv6 しか持たないので、外に出るときは IPv6 を先に選ぶ
+ExecStart=/usr/bin/java -Djava.net.preferIPv6Addresses=true -Xms96m -Xmx256m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=64m -XX:MaxMetaspaceSize=192m -Xss512k -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Tokyo -jar backend.jar
 # JVM は SIGTERM を受けて正しく終わったときも 143 を返す
 SuccessExitStatus=143
 TimeoutStopSec=20

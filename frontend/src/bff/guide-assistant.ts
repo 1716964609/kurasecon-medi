@@ -11,6 +11,8 @@ const MAX_NEAR = 3;
 export async function answerFromGuide(
   question: string,
   context: { role?: Role; screenId?: string },
+  /** AI を 1 回使う。回数を使い切っていれば false */
+  startAi: () => Promise<boolean>,
 ): Promise<GuideAnswer> {
   const { answers, near } = findAnswers(question, context);
   const candidates = [...answers, ...near].slice(0, MAX_SOURCES);
@@ -19,7 +21,9 @@ export async function answerFromGuide(
     near: candidates.slice(0, MAX_NEAR).map(({ article }) => article.slug),
   };
   if (candidates.length === 0) return notWritten;
-  if (process.env.GUIDE_AI_API_KEY) {
+  const hasAi = Boolean(process.env.GUIDE_AI_API_KEY);
+  const canUseAi = hasAi && (await startAi());
+  if (canUseAi) {
     try {
       return (await answerByAi(question, candidates)) ?? notWritten;
     } catch (error) {
@@ -27,11 +31,12 @@ export async function answerFromGuide(
       console.error("AI に聞けないので、検索で答えます：", error instanceof Error ? error.message : "不明");
     }
   }
-  return answers.length > 0 ? answerBySearch(question, answers) : notWritten;
+  if (answers.length === 0) return notWritten;
+  return answerBySearch(question, answers, hasAi && !canUseAi ? "上限で検索" : "検索");
 }
 
 /** 代わりの実装（C-003）。外には何も送らず、いちばん近い説明を抜き出す。文は作らない */
-function answerBySearch(question: string, found: Found[]): GuideAnswer {
+function answerBySearch(question: string, found: Found[], by: "検索" | "上限で検索"): GuideAnswer {
   const [{ article }, ...others] = found;
   const words = question.normalize("NFKC");
   const trouble = article.troubles?.find(({ when }) => sharesWords(when, words));
@@ -43,7 +48,7 @@ function answerBySearch(question: string, found: Found[]): GuideAnswer {
     kind: "見つかった",
     text,
     sources: [article, ...near.map((one) => one.article)].map((a) => a.slug),
-    by: "検索",
+    by,
   };
 }
 
@@ -94,6 +99,9 @@ async function answerByAi(question: string, found: Found[]): Promise<GuideAnswer
     body: JSON.stringify({
       model: process.env.GUIDE_AI_MODEL,
       store: false,
+      // 既定のままでは、答えるまでに時間がかかる
+      reasoning_effort: "low",
+      max_completion_tokens: 2000,
       messages: [
         { role: "system", content: INSTRUCTIONS },
         { role: "user", content: JSON.stringify({ 手引き: guide, 質問: question }) },

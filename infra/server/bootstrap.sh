@@ -109,6 +109,35 @@ systemctl start kurasecon-medi-recover.service
 systemctl enable kurasecon-medi-api.service kurasecon-medi-web.service kurasecon-medi-verify.service kurasecon-medi-demo-reset.timer
 systemctl start kurasecon-medi-demo-reset.timer
 
+say "本物の AI"
+# 鍵は、Mac の set-ai-key.sh で預ける。預けていなければ、アプリの中の代わりの実装で動く
+if ! ai_key="$(parameter medi/openai-key 2>&1)"; then
+  [[ "$ai_key" == *ParameterNotFound* ]] || { echo "$ai_key" >&2; exit 1; }
+  ai_key=""
+fi
+[[ "$ai_key" =~ ^(sk-[A-Za-z0-9_-]+)?$ ]] || { echo "預けた鍵の形が違います" >&2; exit 1; }
+ai_settings=/etc/kurasecon/medi-ai.env
+(
+  umask 077
+  : > "$ai_settings.new"
+  [ -z "$ai_key" ] || cat > "$ai_settings.new" << SETTINGS
+KURASECON_AI_API_KEY=$ai_key
+KURASECON_AI_TRANSCRIPTION_MODEL=gpt-transcribe
+KURASECON_AI_MODEL=gpt-6-luna
+KURASECON_AI_DAILY_LIMIT=50
+KURASECON_AI_DAILY_LIMIT_PER_VISITOR=5
+GUIDE_AI_API_KEY=$ai_key
+GUIDE_AI_MODEL=gpt-6-luna
+SETTINGS
+)
+if cmp -s "$ai_settings.new" "$ai_settings"; then
+  rm "$ai_settings.new"
+else
+  mv "$ai_settings.new" "$ai_settings"
+  # 動いているときだけ、読み直させる
+  systemctl try-restart kurasecon-medi-api.service kurasecon-medi-web.service
+fi
+
 say "入口"
 host="$(parameter medi/host)"
 origin="$(parameter medi/origin)"

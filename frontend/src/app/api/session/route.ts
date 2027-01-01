@@ -1,6 +1,7 @@
 import { callBackend, readSession } from "@/bff/backend";
 import { openSession } from "@/bff/login";
 import { refuseCrossSite, respond } from "@/bff/respond";
+import { giveVisitorId } from "@/bff/visitor";
 import { graphql } from "@/gql";
 
 const LOGOUT = graphql(`
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
 
   const session = await openSession(await request.json());
   if (!("accessToken" in session)) return respond(session);
-  return respond({ data: { needsInstitution: session.institutionId === undefined } }, session);
+  return giveVisitorId(respond({ data: { needsInstitution: session.institutionId === undefined } }, session));
 }
 
 /** UC-003 の手順 3：医療機関を選ぶ */

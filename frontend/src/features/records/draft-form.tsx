@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { SampleNotice } from "@/features/ai/ai-notice";
 import { graphql } from "@/gql";
 import type { ConfirmDraftInput, DraftFieldsFragment } from "@/gql/graphql";
 import { useAction } from "@/lib/query";
@@ -16,10 +17,12 @@ import { useSubmit } from "@/lib/use-submit";
 graphql(`
   fragment DraftFields on AiDraftView {
     notice
+    madeBy
     draft {
       id
       kind
       draft
+      transcript
     }
     vitals {
       name
@@ -54,7 +57,7 @@ const DISCARD = graphql(`
 
 /** 下書きを直し、確かめてから、正式な記録にする */
 export function DraftForm({
-  view: { notice, draft, vitals: heard },
+  view: { notice, madeBy, draft, vitals: heard },
   target,
   beforeConfirm,
   onClose,
@@ -80,7 +83,15 @@ export function DraftForm({
 
   return (
     <>
-      <Notice tone="pending">{notice}</Notice>
+      {madeBy === "本物" ? (
+        <Notice tone="pending">{notice}</Notice>
+      ) : draft.transcript === null ? (
+        <Notice tone="pending">AI は使わず、期間の中の記録を日付の順に並べました。直してから保存してください。</Notice>
+      ) : (
+        <SampleNotice madeBy={madeBy} title="見本の文章です">
+          話した内容とは、関係がありません。
+        </SampleNotice>
+      )}
       <Field id={`${id}-content`} label={draft.kind}>
         <Textarea
           id={`${id}-content`}

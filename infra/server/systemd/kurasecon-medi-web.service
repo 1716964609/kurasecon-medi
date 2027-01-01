@@ -13,6 +13,7 @@ Group=kurasecon-medi
 WorkingDirectory=/opt/kurasecon/medi/current/frontend
 Environment=LANG=C.UTF-8
 EnvironmentFile=/etc/kurasecon/medi.env
+EnvironmentFile=-/etc/kurasecon/medi-ai.env
 EnvironmentFile=/opt/kurasecon/medi/current/release.env
 Environment=NODE_ENV=production HOSTNAME=127.0.0.1 PORT=3000 BACKEND_URL=http://127.0.0.1:8080
 ExecStart=/usr/bin/node --max-old-space-size=160 server.js

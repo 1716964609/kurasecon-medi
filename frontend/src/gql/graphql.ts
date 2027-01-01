@@ -1942,6 +1942,11 @@ export type WardMeasurementRowInput = {
   values: Array<MeasurementValueInput>;
 };
 
+export type StartGuideAiMutationVariables = Exact<{ [key: string]: never; }>;
+
+
+export type StartGuideAiMutation = { startGuideAi: boolean };
+
 export type LogoutMutationVariables = Exact<{
   refreshToken: string;
 }>;
@@ -2387,6 +2392,11 @@ export type PrintCodeMutationVariables = Exact<{
 
 
 export type PrintCodeMutation = { printLabels: Array<{ label: { code: string } | null }> };
+
+export type AiRemainingQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AiRemainingQuery = { aiRemaining: Array<{ function: "音声から記録" | "薬の写真" | "手引き", remaining: number | null }> };
 
 export type AccidentChargeFieldsFragment = { method: "確認中" | "一括対応" | "窓口で全額" | "健康保険" | "労災" | null, payer: string | null, copayment: string | null, amounts: { technical: string, medicine: string, examination: string, other: string, total: string } | null };
 
@@ -3691,7 +3701,7 @@ export type ForeignMedicineCandidateQueryVariables = Exact<{
 }>;
 
 
-export type ForeignMedicineCandidateQuery = { foreignMedicineCandidate: { result: "読めた" | "一部だけ読めた" | "読めない", lines: Array<string>, candidate: { country: string | null, name: string | null, genericName: string | null, approvalNumber: string | null, dosageForm: string | null, ingredients: Array<{ name: string, strength: string | null }> }, known: { needsReview: boolean, medicine: { id: number, country: string, name: string, genericName: string | null, approvalNumber: string | null, dosageForm: string | null, isTraditional: boolean, sourceName: string, sourceUrl: string | null, checkedBy: number, checkedOn: string }, ingredients: Array<{ id: number, name: string, strength: string | null, facilityMedicineId: number | null, facilityMedicineName: string | null }> } | null } };
+export type ForeignMedicineCandidateQuery = { foreignMedicineCandidate: { result: "読めた" | "一部だけ読めた" | "読めない", madeBy: "本物" | "見本" | "上限で見本" | "応答なしで見本" | null, lines: Array<string>, candidate: { country: string | null, name: string | null, genericName: string | null, approvalNumber: string | null, dosageForm: string | null, ingredients: Array<{ name: string, strength: string | null }> }, known: { needsReview: boolean, medicine: { id: number, country: string, name: string, genericName: string | null, approvalNumber: string | null, dosageForm: string | null, isTraditional: boolean, sourceName: string, sourceUrl: string | null, checkedBy: number, checkedOn: string }, ingredients: Array<{ id: number, name: string, strength: string | null, facilityMedicineId: number | null, facilityMedicineName: string | null }> } | null } };
 
 export type CheckForeignMedicineMutationVariables = Exact<{
   id: number;
@@ -3712,7 +3722,7 @@ export type ForeignMedicineFieldsFragment = { needsReview: boolean, medicine: { 
 
 export type PatientForeignMedicineFieldsFragment = { record: { id: number, patientId: number, photoFileId: number | null, readText: string | null, usageByPatient: string | null, status: "確認待ち" | "患者確認済" | "確認済" | "成分不明", patientConfirmedAt: string | null, checkedBy: number | null, checkedAt: string | null, endedOn: string | null }, medicine: { needsReview: boolean, medicine: { id: number, country: string, name: string, genericName: string | null, approvalNumber: string | null, dosageForm: string | null, isTraditional: boolean, sourceName: string, sourceUrl: string | null, checkedBy: number, checkedOn: string }, ingredients: Array<{ id: number, name: string, strength: string | null, facilityMedicineId: number | null, facilityMedicineName: string | null }> } | null, matches: Array<{ ingredientName: string, facilityMedicineId: number | null, facilityMedicineName: string | null, currentOrders: Array<string>, allergyNames: Array<string> }> };
 
-export type ForeignMedicineReadingFieldsFragment = { result: "読めた" | "一部だけ読めた" | "読めない", lines: Array<string>, candidate: { country: string | null, name: string | null, genericName: string | null, approvalNumber: string | null, dosageForm: string | null, ingredients: Array<{ name: string, strength: string | null }> }, known: { needsReview: boolean, medicine: { id: number, country: string, name: string, genericName: string | null, approvalNumber: string | null, dosageForm: string | null, isTraditional: boolean, sourceName: string, sourceUrl: string | null, checkedBy: number, checkedOn: string }, ingredients: Array<{ id: number, name: string, strength: string | null, facilityMedicineId: number | null, facilityMedicineName: string | null }> } | null };
+export type ForeignMedicineReadingFieldsFragment = { result: "読めた" | "一部だけ読めた" | "読めない", madeBy: "本物" | "見本" | "上限で見本" | "応答なしで見本" | null, lines: Array<string>, candidate: { country: string | null, name: string | null, genericName: string | null, approvalNumber: string | null, dosageForm: string | null, ingredients: Array<{ name: string, strength: string | null }> }, known: { needsReview: boolean, medicine: { id: number, country: string, name: string, genericName: string | null, approvalNumber: string | null, dosageForm: string | null, isTraditional: boolean, sourceName: string, sourceUrl: string | null, checkedBy: number, checkedOn: string }, ingredients: Array<{ id: number, name: string, strength: string | null, facilityMedicineId: number | null, facilityMedicineName: string | null }> } | null };
 
 export type PatientForeignMedicinesQueryVariables = Exact<{
   patientId: number;
@@ -3749,7 +3759,7 @@ export type ReadForeignMedicineMutationVariables = Exact<{
 }>;
 
 
-export type ReadForeignMedicineMutation = { readForeignMedicine: { result: "読めた" | "一部だけ読めた" | "読めない", lines: Array<string>, candidate: { country: string | null, name: string | null, genericName: string | null, approvalNumber: string | null, dosageForm: string | null, ingredients: Array<{ name: string, strength: string | null }> }, known: { needsReview: boolean, medicine: { id: number, country: string, name: string, genericName: string | null, approvalNumber: string | null, dosageForm: string | null, isTraditional: boolean, sourceName: string, sourceUrl: string | null, checkedBy: number, checkedOn: string }, ingredients: Array<{ id: number, name: string, strength: string | null, facilityMedicineId: number | null, facilityMedicineName: string | null }> } | null } };
+export type ReadForeignMedicineMutation = { readForeignMedicine: { result: "読めた" | "一部だけ読めた" | "読めない", madeBy: "本物" | "見本" | "上限で見本" | "応答なしで見本" | null, lines: Array<string>, candidate: { country: string | null, name: string | null, genericName: string | null, approvalNumber: string | null, dosageForm: string | null, ingredients: Array<{ name: string, strength: string | null }> }, known: { needsReview: boolean, medicine: { id: number, country: string, name: string, genericName: string | null, approvalNumber: string | null, dosageForm: string | null, isTraditional: boolean, sourceName: string, sourceUrl: string | null, checkedBy: number, checkedOn: string }, ingredients: Array<{ id: number, name: string, strength: string | null, facilityMedicineId: number | null, facilityMedicineName: string | null }> } | null } };
 
 export type SavePatientForeignMedicineMutationVariables = Exact<{
   patientId: number;
@@ -5297,7 +5307,7 @@ export type RegisterUnverifiedMutationVariables = Exact<{
 
 export type RegisterUnverifiedMutation = { registerUnverifiedInsurance: { id: number } };
 
-export type DraftFieldsFragment = { notice: string, draft: { id: number, kind: "診察SOAP" | "看護記録" | "リハビリ記録" | "IC" | "退院サマリー" | "看護サマリー" | "リハビリサマリー", draft: string }, vitals: Array<{ name: string, value: string }> };
+export type DraftFieldsFragment = { notice: string, madeBy: "本物" | "見本" | "上限で見本" | "応答なしで見本", draft: { id: number, kind: "診察SOAP" | "看護記録" | "リハビリ記録" | "IC" | "退院サマリー" | "看護サマリー" | "リハビリサマリー", draft: string, transcript: string | null }, vitals: Array<{ name: string, value: string }> };
 
 export type UpdateAiDraftMutationVariables = Exact<{
   id: number;
@@ -5390,7 +5400,7 @@ export type DraftFromRecordingMutationVariables = Exact<{
 }>;
 
 
-export type DraftFromRecordingMutation = { draftFromRecording: { notice: string, draft: { id: number, kind: "診察SOAP" | "看護記録" | "リハビリ記録" | "IC" | "退院サマリー" | "看護サマリー" | "リハビリサマリー", draft: string }, vitals: Array<{ name: string, value: string }> } };
+export type DraftFromRecordingMutation = { draftFromRecording: { notice: string, madeBy: "本物" | "見本" | "上限で見本" | "応答なしで見本", draft: { id: number, kind: "診察SOAP" | "看護記録" | "リハビリ記録" | "IC" | "退院サマリー" | "看護サマリー" | "リハビリサマリー", draft: string, transcript: string | null }, vitals: Array<{ name: string, value: string }> } };
 
 export type InpatientRecordsQueryVariables = Exact<{
   hospitalizationId: number;
@@ -5459,7 +5469,7 @@ export type DraftSummaryMutationVariables = Exact<{
 }>;
 
 
-export type DraftSummaryMutation = { draftSummary: { notice: string, draft: { id: number, kind: "診察SOAP" | "看護記録" | "リハビリ記録" | "IC" | "退院サマリー" | "看護サマリー" | "リハビリサマリー", draft: string }, vitals: Array<{ name: string, value: string }> } };
+export type DraftSummaryMutation = { draftSummary: { notice: string, madeBy: "本物" | "見本" | "上限で見本" | "応答なしで見本", draft: { id: number, kind: "診察SOAP" | "看護記録" | "リハビリ記録" | "IC" | "退院サマリー" | "看護サマリー" | "リハビリサマリー", draft: string, transcript: string | null }, vitals: Array<{ name: string, value: string }> } };
 
 export type ApproveAllMutationVariables = Exact<{
   orderIds: Array<number> | number;
@@ -8183,6 +8193,7 @@ export const PatientForeignMedicineFieldsFragmentDoc = new TypedDocumentString(`
 export const ForeignMedicineReadingFieldsFragmentDoc = new TypedDocumentString(`
     fragment ForeignMedicineReadingFields on ForeignMedicineReading {
   result
+  madeBy
   lines
   candidate {
     country
@@ -8448,10 +8459,12 @@ export const SessionRowFragmentDoc = new TypedDocumentString(`
 export const DraftFieldsFragmentDoc = new TypedDocumentString(`
     fragment DraftFields on AiDraftView {
   notice
+  madeBy
   draft {
     id
     kind
     draft
+    transcript
   }
   vitals {
     name
@@ -9256,6 +9269,11 @@ export const WardMovementFieldsFragmentDoc = new TypedDocumentString(`
   }
 }
     `, {"fragmentName":"WardMovementFields"}) as unknown as TypedDocumentString<WardMovementFieldsFragment, unknown>;
+export const StartGuideAiDocument = new TypedDocumentString(`
+    mutation StartGuideAi {
+  startGuideAi
+}
+    `) as unknown as TypedDocumentString<StartGuideAiMutation, StartGuideAiMutationVariables>;
 export const LogoutDocument = new TypedDocumentString(`
     mutation Logout($refreshToken: String!) {
   logout(refreshToken: $refreshToken)
@@ -10743,6 +10761,14 @@ export const PrintCodeDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<PrintCodeMutation, PrintCodeMutationVariables>;
+export const AiRemainingDocument = new TypedDocumentString(`
+    query AiRemaining {
+  aiRemaining {
+    function
+    remaining
+  }
+}
+    `) as unknown as TypedDocumentString<AiRemainingQuery, AiRemainingQueryVariables>;
 export const AccidentFeeItemsOnDocument = new TypedDocumentString(`
     query AccidentFeeItemsOn($on: Date!) {
   accidentFeeItems(on: $on) {
@@ -13846,6 +13872,7 @@ export const ForeignMedicineCandidateDocument = new TypedDocumentString(`
 }
 fragment ForeignMedicineReadingFields on ForeignMedicineReading {
   result
+  madeBy
   lines
   candidate {
     country
@@ -14163,6 +14190,7 @@ export const ReadForeignMedicineDocument = new TypedDocumentString(`
 }
 fragment ForeignMedicineReadingFields on ForeignMedicineReading {
   result
+  madeBy
   lines
   candidate {
     country
@@ -17874,10 +17902,12 @@ export const DraftFromRecordingDocument = new TypedDocumentString(`
 }
     fragment DraftFields on AiDraftView {
   notice
+  madeBy
   draft {
     id
     kind
     draft
+    transcript
   }
   vitals {
     name
@@ -18017,10 +18047,12 @@ export const DraftSummaryDocument = new TypedDocumentString(`
 }
     fragment DraftFields on AiDraftView {
   notice
+  madeBy
   draft {
     id
     kind
     draft
+    transcript
   }
   vitals {
     name
