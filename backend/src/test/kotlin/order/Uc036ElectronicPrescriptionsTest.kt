@@ -50,6 +50,40 @@ class Uc036ElectronicPrescriptionsTest : KuraseconTest() {
         assertEquals("処方内容（控え）" to prescription.text("exchangeNumber"), issued["sheet"].let { it.text("title") to it.text("exchangeNumber") })
     }
 
+    private fun Scene.status(order: Long) = doctor.query("order", "id" to order, select = "order { status }")["order"].text("status")
+    private fun Scene.cancel(issued: JsonNode) = doctor.mutate("cancelPrescriptionIssue", "id" to issued["prescription"].recordId, select = "status")
+
+    @Test
+    fun `UC-036 BR-494 発行すると、紙でも電子でも「有効」になり、発行を取り消すと「未受諾」に戻る`() = with(scene()) {
+        authenticate()
+        for (type in listOf("電子", "紙（引換番号あり）", "紙（引換番号なし）")) {
+            val order = order()["order"].recordId
+            assertEquals("未受諾", status(order))
+            val issued = issue(order, type)
+            assertEquals("有効", status(order), type)
+            cancel(issued)
+            assertEquals("未受諾", status(order), type)
+            val history = doctor.query("orderHistory", "orderId" to order, select = "status reason").rows.map { it.text("status") to it.text("reason") }
+            assertEquals(listOf<Pair<String?, String?>>("未受諾" to null, "有効" to "処方箋の発行により有効", "未受諾" to "処方箋の発行の取消"), history)
+        }
+    }
+
+    @Test
+    fun `UC-036 BR-494 職員が受諾したオーダーは、発行を取り消しても「有効」のまま`() = with(scene()) {
+        val order = order()["order"].recordId
+        clinic.staff().mutate("acceptOrders", "ids" to listOf(order), select = "order { id }")
+        cancel(issue(order, "紙（引換番号なし）"))
+        assertEquals("有効", status(order))
+    }
+
+    @Test
+    fun `UC-036 BR-494 発行に失敗したオーダーは、「未受諾」のまま`() = with(scene()) {
+        val order = order()["order"].recordId
+        service.failure = "架空の障害"
+        issue(order, "紙（引換番号あり）")
+        assertEquals("未受諾", status(order))
+    }
+
     @Test
     fun `BR-086 UC-036 発行した処方箋と控えにも、保険の番号が入る`() = with(scene()) {
         val patient = clinic.patient()

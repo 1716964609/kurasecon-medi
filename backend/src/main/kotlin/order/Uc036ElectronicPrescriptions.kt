@@ -61,10 +61,25 @@ class ElectronicPrescriptions(private val hpki: HpkiAuthenticator, private val s
 
     fun cancel(id: Long): ElectronicPrescription {
         requireDoctor("処方箋の登録の取消")
+        // 発行と同じ順に、オーダーから先にロックする
+        val order = OrderTable.lock(ElectronicPrescriptionTable.get(id).orderId)
         val prescription = ElectronicPrescriptionTable.lock(id)
         if (prescription.status != ElectronicPrescriptionStatus.登録済) reject("取り消せるのは「登録済」のものだけです")
         prescription.exchangeNumber?.let { number -> service.cancel(number)?.let { reject("登録を取り消せません：$it") } }
+        deactivate(order, "処方箋の発行の取消")
         return ElectronicPrescriptionTable.save(prescription.copy(status = ElectronicPrescriptionStatus.取消済))
+    }
+
+    /** 処方箋を渡せば、薬局が受け取れるので、職員の受諾を待たない（BR-494） */
+    private fun activate(order: Order) {
+        if (order.status == OrderStatus.未受諾) Orders.close(order, OrderStatus.有効, ACTIVATED)
+    }
+
+    /** 発行で有効になったものだけを、未受諾に戻す。職員が受諾したものと、医師が承認したものは、そのまま（BR-494） */
+    private fun deactivate(order: Order, reason: String) {
+        if (order.status != OrderStatus.有効) return
+        val active = OrderStatusHistoryTable.list { OrderStatusHistoryTable.orderId eq order.id }.sortedBy { it.id }.takeLastWhile { it.status == OrderStatus.有効.name }
+        if (active.firstOrNull()?.reason == ACTIVATED) Orders.close(order, OrderStatus.未受諾, reason)
     }
 
     private fun register(order: Order, wanted: ElectronicPrescriptionIssueType): PrescriptionIssue {
@@ -79,12 +94,16 @@ class ElectronicPrescriptions(private val hpki: HpkiAuthenticator, private val s
             is RegistrationResult.Registered -> {
                 val signer = order.doctorId.takeIf { isElectronic }
                 val saved = ElectronicPrescriptionTable.add(ElectronicPrescription(0, order.id, wanted, result.exchangeNumber, signer, AppClock.now(), ElectronicPrescriptionStatus.登録済))
+                activate(order)
                 PrescriptionIssue(saved, null, Prescriptions.sheet(view, accounted))
             }
             is RegistrationResult.Unsupported -> onPaper(order, "登録できない薬を含むので、紙（引換番号なし）に変えました：${result.medicineNames.joinToString("、")}")
             RegistrationResult.Interrupted -> onPaper(order, "登録の途中で取り消したので、紙（引換番号なし）に変えました")
-            is RegistrationResult.Failed ->
+            is RegistrationResult.Failed -> {
+                // 登録し直しに失敗すると、有効な処方箋がなくなる
+                deactivate(order, "処方箋の登録し直しの失敗")
                 PrescriptionIssue(ElectronicPrescriptionTable.add(ElectronicPrescription(0, order.id, wanted, status = ElectronicPrescriptionStatus.失敗)), "登録に失敗しました：${result.cause}", null)
+            }
         }
     }
 
@@ -92,6 +111,7 @@ class ElectronicPrescriptions(private val hpki: HpkiAuthenticator, private val s
         val saved = ElectronicPrescriptionTable.add(
             ElectronicPrescription(0, order.id, ElectronicPrescriptionIssueType.`紙（引換番号なし）`, status = ElectronicPrescriptionStatus.登録済),
         )
+        activate(order)
         return PrescriptionIssue(saved, notice, Prescriptions.sheet(OrderViews.of(order), accounted))
     }
 
@@ -104,6 +124,8 @@ class ElectronicPrescriptions(private val hpki: HpkiAuthenticator, private val s
     private fun isAuthenticated(doctor: Staff) = doctor.hpkiVerifiedAt?.toJstDate() == AppClock.today()
 
     companion object {
+        private const val ACTIVATED = "処方箋の発行により有効"
+
         /** いま有効な発行 */
         fun activeOf(orderId: Long): ElectronicPrescription? = activeOf(listOf(orderId))[orderId]
 
