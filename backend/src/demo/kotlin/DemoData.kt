@@ -104,7 +104,9 @@ class DemoData(
             val careRoom = room(care, "401", 4)
             for (name in listOf("402", "403", "404")) room(care, name, 4)
             val masters = Masters()
-            hospitalMasters(doctors[0], masters, general)
+            hospitalMasters(doctors[0], masters)
+            wardStandard(general, "一般病棟入院基本料（急性期一般入院料６）", DemoMasters.WARD_STANDARD, 1, 10, "nursingNeedType" to "Ⅰ")
+            wardStandard(care, "地域包括ケア病棟入院料４", "地包ケア４", 11, 13, "nursingNeedType" to "Ⅰ")
 
             fun enroll(i: Int, patient: DemoPatient): Long {
                 val input = mapOf(
@@ -196,9 +198,11 @@ class DemoData(
 
                 // 患者を入れない病棟。画面から入院させて、病棟の種類と医療区分で変わる入院料を試す
                 val recovery = register("registerWard", "name" to "6 階回復期リハ病棟", "wardType" to "回復期リハ", "isCommunityCare" to false)
+                wardStandard(recovery, "回復期リハビリテーション病棟入院料５", "回５", 12, 15)
                 room(recovery, "601", 4)
                 room(recovery, "602", 1)
                 val longTerm = register("registerWard", "name" to "7 階療養病棟", "wardType" to "療養", "isCommunityCare" to false)
+                wardStandard(longTerm, "療養病棟入院基本料（療養病棟入院料２）", "療養入院", 13, 20)
                 room(longTerm, "701", 4)
                 room(longTerm, "702", 1, "areaPerBed" to "10.5", "roomCharge" to "4000")
 
@@ -208,6 +212,7 @@ class DemoData(
                     "input" to mapOf("basic" to "1.0000", "function1" to "0.2000", "function2" to "0.0500", "emergency" to "0.0100", "transition" to "0.0000"), select = "total",
                 )
                 val dpcWard = register("registerWard", "name" to "5 階 DPC 病棟", "wardType" to "一般", "isCommunityCare" to false, "isDpc" to true)
+                wardStandard(dpcWard, "一般病棟入院基本料（急性期一般入院料６）", DemoMasters.WARD_STANDARD, 14, 10, "nursingNeedType" to "Ⅰ")
                 val patient = enroll(next++, DemoPatient("架空 包括", "カクウ ホウカツ", "1952-03-15", "女"))
                 val admittedOn = today.minusDays(6)
                 val stay = admit(patient, 1, 1, 6, dpcWard, room(dpcWard, "501", 4), 1)
@@ -242,22 +247,24 @@ class DemoData(
 
         fun showcase() = DemoShowcase(today, ShowcaseDesk(DemoShowcase.ACCOUNTS.associateWith { signIn("$it@$domain") }, { name, type -> files.save(id, type, DemoShowcase.image(name)).key }, drainQueue)).fill()
 
+        /** 病棟の届出。入院料の区分は、病床の数と看護師の配置に合い、ほかの実績の条件が少ないものにする */
+        private fun wardStandard(ward: Long, name: String, notation: String, number: Int, nursingRatio: Int, vararg more: Pair<String, Any?>) = register(
+            "registerAcceptedStandard", "name" to name, "notation" to notation, "wardId" to ward, "nursingRatio" to nursingRatio,
+            "acceptanceNumber" to "架空 第 $number 号", "acceptedOn" to DemoMasters.FROM, "validFrom" to DemoMasters.FROM, *more,
+        )
+
         /** 支払方法、保険外診療、施設基準、セット、テンプレートなど。名称も金額も架空のもの */
-        private fun hospitalMasters(doctor: DemoApi, masters: Masters, ward: Long) {
+        private fun hospitalMasters(doctor: DemoApi, masters: Masters) {
             for ((i, method) in listOf("現金", "クレジットカード").withIndex()) register("registerPaymentMethod", "name" to method, "sortOrder" to i + 1, "isDefaultOutpatient" to (i == 0), "isDefaultInpatient" to (i == 0))
             register("registerNonInsuredService", "name" to "架空の診断書", "category" to "文書料", "isPosted" to true, "priceWithTax" to "3300", "taxRate" to 10)
             register("registerNonInsuredService", "name" to "架空の個室の利用", "category" to "室料", "selectiveKind" to "選定療養", "needsConsent" to true, "isPosted" to true, "priceWithTax" to "5000", "taxRate" to 10)
 
             // 条件は国のマスターと同じく、すべての医療機関に共通で、DemoMasters が入れる
-            register(
-                "registerAcceptedStandard", "name" to "架空の一般病棟入院基本料", "notation" to DemoMasters.WARD_STANDARD, "wardId" to ward, "nursingRatio" to 10, "nursingNeedType" to "Ⅰ",
-                "acceptanceNumber" to "架空 第 1 号", "acceptedOn" to DemoMasters.FROM, "validFrom" to DemoMasters.FROM,
-            )
             register("registerAcceptedStandard", "name" to "架空の連携加算", "notation" to DemoMasters.HOSPITAL_STANDARD, "acceptanceNumber" to "架空 第 2 号", "acceptedOn" to DemoMasters.FROM, "validFrom" to DemoMasters.FROM)
 
             // 届出の略称は、基本診療料と特掲診療料の施設基準の届出に関する通知のもの
-            for ((i, standard) in listOf("電子的診療情報連携体制整備加算１" to "外医ＤＸ１", "外来・在宅ベースアップ評価料（Ⅰ）" to "外在ベⅠ", "運動器リハビリテーション料（Ⅰ）" to "運Ⅰ").withIndex())
-                register("registerAcceptedStandard", "name" to standard.first, "notation" to standard.second, "acceptanceNumber" to "架空 第 ${i + 3} 号", "acceptedOn" to DemoMasters.FROM, "validFrom" to DemoMasters.FROM)
+            for ((i, standard) in (listOf("電子的診療情報連携体制整備加算１" to "外医ＤＸ１", "外来・在宅ベースアップ評価料（Ⅰ）" to "外在ベⅠ", "運動器リハビリテーション料（Ⅰ）" to "運Ⅰ") + INPATIENT_STANDARDS).withIndex())
+                register("registerAcceptedStandard", "name" to standard.first, "notation" to standard.second, "acceptanceNumber" to "架空 第 ${i + 21} 号", "acceptedOn" to DemoMasters.FROM, "validFrom" to DemoMasters.FROM)
 
             admin.mutate("importFacilityMedicines", "csv" to DemoPrices.formularyCsv(), select = "registered").let { check(it["registered"].asInt() == DemoPrices.formulary.size) { "登録できない採用薬の見本があります" } }
             admin.mutate("registerLabTestGroup", "name" to "架空の炎症のセット", "labTestIds" to masters.labTests, select = "group { id }")
@@ -342,6 +349,12 @@ class DemoData(
     private companion object {
         /** 先頭の 4 人は入院（3 人が入院中、1 人が予定）、ほかは外来 */
         const val INPATIENTS = 4
+
+        /** 入院料の加算の届出。規模の小さい病院でも届け出られるもの。地域加算は届出の対象ではないが、級地をここで決める（Q-611） */
+        val INPATIENT_STANDARDS = listOf(
+            "診療録管理体制加算２" to "診療録２", "療養環境加算" to "療", "医療安全対策加算２" to "医療安全２", "感染対策向上加算３" to "感染対策３", "患者サポート体制充実加算" to "患サポ",
+            "データ提出加算（データ提出加算２）" to "データ提", "地域加算（１級地）" to null,
+        )
 
         val VISIT_TIMES = listOf("09:00", "10:30", "13:00", "14:30", "16:00", "17:00")
 

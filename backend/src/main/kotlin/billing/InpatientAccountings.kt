@@ -3,6 +3,7 @@ package com.sunlightjetrans.kurasecon.medi.billing
 import com.sunlightjetrans.kurasecon.medi.common.atJst
 import com.sunlightjetrans.kurasecon.medi.common.reject
 import com.sunlightjetrans.kurasecon.medi.common.serialize
+import com.sunlightjetrans.kurasecon.medi.common.toJstDate
 import com.sunlightjetrans.kurasecon.medi.karte.Hospitalization
 import com.sunlightjetrans.kurasecon.medi.karte.HospitalizationTable
 import com.sunlightjetrans.kurasecon.medi.karte.Hospitalizations
@@ -10,8 +11,11 @@ import com.sunlightjetrans.kurasecon.medi.karte.Hospitalizations.at
 import com.sunlightjetrans.kurasecon.medi.karte.Hospitalizations.on
 import com.sunlightjetrans.kurasecon.medi.karte.LicensedBeds
 import com.sunlightjetrans.kurasecon.medi.karte.PatientTable
+import com.sunlightjetrans.kurasecon.medi.karte.WardTable
+import com.sunlightjetrans.kurasecon.medi.karte.WardWardType
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
@@ -116,6 +120,15 @@ object InpatientAccountings {
         /** その日の終わりにいた場所。転棟した日は、転棟先で計算する */
         fun locationOn(date: LocalDate) = locations.at(date.plusDays(1).atJst().minusNanos(1000))
         fun departmentOn(date: LocalDate) = departments.on(date)
+
+        private val wardTypes by lazy { WardTable.listByIds(locations.map { it.wardId }).mapValues { it.value.wardType } }
+
+        /** [type] の病棟に、この入院で最初に入った日からの日数。入院したときからその種類なら、入院の日数と同じに数える（BR-521） */
+        fun daysInWardType(type: WardWardType, date: LocalDate): Int {
+            val completed = locations.filter { it.isCompleted }
+            val entered = completed.firstOrNull { wardTypes.getValue(it.wardId) == type && it.movedAt!!.toJstDate() <= date } ?: return Hospitalizations.dayNumber(stay, date)
+            return if (entered == completed.first()) Hospitalizations.dayNumber(stay, date) else ChronoUnit.DAYS.between(entered.movedAt!!.toJstDate(), date).toInt() + 1
+        }
 
         fun dayFor(date: LocalDate): InpatientDay {
             if (YearMonth.from(date).toString() != calendar.yearMonth || !Hospitalizations.isStayingOn(stay, date)) reject("$date は、このカレンダーの入院の日ではありません")

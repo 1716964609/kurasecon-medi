@@ -4272,6 +4272,8 @@ type Mutation {
   registerAutoLiabilityStandard(effectiveFrom: Date!, input: AutoLiabilityStandardInput!): AutoLiabilityStandardView!
   "UC-005：算定ルールを「準備中」の版に登録する"
   registerCalculationRule(input: CalculationRuleInput!): CalculationRule!
+  "UC-005：算定ルールを「準備中」の版に、まとめて登録する。結果は、渡した順に返す"
+  registerCalculationRules(inputs: [CalculationRuleInput!]!): [CalculationRule!]!
   "UC-010：診療科を登録する"
   registerDepartment(input: DepartmentInput!): Department!
   "UC-081 手順 5・6：同意書を登録する。書いていない相手と内容には使えない（BR-319）"

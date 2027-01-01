@@ -6,6 +6,7 @@ import com.sunlightjetrans.kurasecon.medi.common.JST
 import com.sunlightjetrans.kurasecon.medi.demo.DemoData
 import com.sunlightjetrans.kurasecon.medi.demo.DemoMasters
 import com.sunlightjetrans.kurasecon.medi.demo.DemoPrices
+import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import com.sunlightjetrans.kurasecon.medi.demo.Transport
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterTable
@@ -122,7 +123,7 @@ class DemoDataTest : KuraseconTest() {
             assertEquals(setOf<String?>("外来診療録", "入院オーダー", "会計", "会計依頼"), sets.map { it["orderSet"].text("kind") }.toSet())
             for (set in sets) assertEquals(0, admin.query("expandOrderSet", "orderSetId" to set["orderSet"].recordId, select = "items { unusableCodes }")["items"].rows.sumOf { it["unusableCodes"].size() })
             val statuses = admin.query("facilityCriteriaStatus", "yearMonth" to "2026-11", select = "standard { name } criteria { criterion { name } }").rows
-            assertEquals(listOf(1, 1, 0, 0, 0), statuses.map { it["criteria"].size() }, "架空の施設基準には条件があり、本物の名前の三つは届出だけ")
+            assertEquals(mapOf<String?, Int>("一般病棟入院基本料（急性期一般入院料６）" to 1, "架空の連携加算" to 1), statuses.associate { it["standard"].text("name") to it["criteria"].size() }.filterValues { it > 0 }, "条件を登録したもののほかは、届出だけ")
         }
     }
 
@@ -281,19 +282,38 @@ class DemoDataTest : KuraseconTest() {
         }
 
         val days = (5..14).map { "2026-12-%02d".format(it) }
-        assertEquals(mapOf("架空の回復期リハ病棟入院料" to days), calendar(admit("6 階回復期リハ病棟", 1)).first)
-        for (category in 1..3) {
-            val stay = admit("7 階療養病棟", category)
-            if (category == 1) {
-                val (fees, problems) = calendar(stay)
-                assertEquals(emptyMap(), fees)
-                assertTrue(problems.any { "医療区分とADL 区分の評価がないので、入院料を決められません（BR-068）" in it }, "$problems")
-            }
-            doctor.mutate("registerMedicalCategory", "hospitalizationId" to stay, "input" to mapOf("medicalCategory" to category, "startDate" to "2026-12-05", "targetCategory" to "架空の対象"), select = "id")
-            val (fees, problems) = calendar(stay)
-            assertEquals(mapOf("架空の療養病棟入院基本料（医療区分 $category）" to days), fees)
-            assertTrue(problems.any { it.startsWith("ADL 区分の評価がない") }, "$problems")
+        fun name(key: String) = DemoScore.code(key).let { code -> DemoScore.procedures.first { it["code"] == code }["name"] as String }
+        val (rehabilitation, others) = calendar(admit("6 階回復期リハ病棟", 1)).first.entries.partition { it.key == name("A308/5") }
+        assertEquals(listOf(days), rehabilitation.map { it.value })
+        // 告示 Ａ３０８ 注３ で、回復期リハビリテーション病棟でも算定できる加算。診療録管理体制加算と療養環境加算は付かない
+        assertEquals(mapOf(name("A218/1") to days) + listOf("A234/2", "A234-2/3", "A234-3", "A245/2ロ").associate { name(it) to days.take(1) }, others.associate { it.key to it.value })
+
+        // 療養病棟。65 歳以上なので、生活療養を受ける場合の点数になる。医療区分は、疾患・状態と処置等の二つで見る
+        val category = clerk.query("measurementCategories", select = "category { id name } items { item { id name } }").rows.first { it["category"].text("name") == "ADL と医療区分" }
+        val items = category["items"].rows.associate { it["item"].text("name")!! to it["item"].recordId }
+        fun evaluate(stay: Long, vararg grades: Pair<String, Int>) {
+            val patient = clerk.query("hospitalization", "id" to stay, select = "patient { id }")["patient"].recordId
+            doctor.mutate(
+                "saveMeasurement", "patientId" to patient,
+                "input" to mapOf("measurementCategoryId" to category["category"].recordId, "values" to grades.map { (name, grade) -> mapOf("measurementItemId" to items.getValue(name), "value" to "$grade") }, "recordedAt" to "2026-12-05T11:00:00+09:00"),
+                select = "recordedBy",
+            )
         }
+        val first = admit("7 階療養病棟", 1)
+        val (none, problems) = calendar(first)
+        assertEquals(emptyMap(), none, "入院料が決まるまでは、加算も付けない")
+        assertTrue(problems.any { "医療区分とADL 区分の評価がないので、入院料を決められません（BR-068）" in it }, "$problems")
+        // 全体が 1 なら、二つとも 1 に決まる
+        evaluate(first, "医療区分" to 1, "ADL 区分" to 2)
+        assertEquals(days, calendar(first).first[name("A101/2ノ/生活療養を受ける場合")])
+        val second = admit("7 階療養病棟", 2)
+        evaluate(second, "医療区分" to 3, "ADL 区分" to 2)
+        val undecided = calendar(second)
+        assertEquals(emptyMap(), undecided.first)
+        assertTrue(undecided.second.any { "二つとも記録してください（BR-522）" in it }, "${undecided.second}")
+        val third = admit("7 階療養病棟", 3)
+        evaluate(third, "医療区分（疾患・状態）" to 2, "医療区分（処置等）" to 1, "ADL 区分" to 3)
+        assertEquals(days, calendar(third).first[name("A101/2タ/生活療養を受ける場合")])
     }
 
     @Test
@@ -409,7 +429,7 @@ class DemoDataTest : KuraseconTest() {
         val before = results()
         assertEquals("291", clerk.query("procedureOn", "code" to DemoMasters.FIRST_VISIT, "date" to "2027-04-01", select = "points").text("points")?.toBigDecimal()?.toInt().toString(), "準備中の内容は、施行日を過ぎても使わない")
 
-        val rule = rules(next.recordId).first { it.text("requirement") == "病名=架空の貧血" }.recordId
+        val rule = rules(next.recordId).first { it.text("requirement") == "病名=架空の心不全" }.recordId
         assertTrue(admin.mutate("deleteCalculationRule", "ruleId" to rule).asBoolean())
         val example = mapOf("source" to "架空の計算例", "kind" to "診療行為の点数", "procedureCodes" to listOf(DemoMasters.FIRST_VISIT), "expected" to listOf(mapOf("item" to "点数", "amount" to "310")))
         val verified = admin.query("verifyRevision", "revisionId" to next.recordId, "examples" to listOf(example), select = "examples differences { item }")

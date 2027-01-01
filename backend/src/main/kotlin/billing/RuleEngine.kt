@@ -46,8 +46,12 @@ class RuleEngine(
 ) {
     private val revision = catalog.revisionOn(date)
     private val age: Int? = birthDate?.let { Ages.yearsOn(it, date) }
-    private val codes = mutableMapOf<Long, String>()
-    private val names = mutableMapOf<String, String>()
+    private val cache = revision?.let { catalog.rulesOf(it.id) } ?: RuleCache()
+    private val codes = cache.codes
+    private val names = cache.names
+
+    /** 前提となる行為を決めていない加算のルールのうち、この日の条件を満たすかもしれないもの */
+    private val standing by lazy { allStanding.filter { it.requirement.isPossible(facts) } }
 
     /** 算定ルールごとの、必要な記載と、行ったことを示す語句 */
     private val requirements = mutableMapOf<Long, List<RecordRequirement>>()
@@ -57,22 +61,39 @@ class RuleEngine(
         val requirement = RuleRequirement.parse(record.requirement)
     }
 
-    /** 今ある行為のルールと、自動で算定できるかもしれない加算のルール */
-    private fun rulesFor(present: Set<String>): List<Rule> {
-        if (revision == null) return emptyList()
-        val ids = MedicalProcedureMasterTable.list { MedicalProcedureMasterTable.code inList present }.map { it.id }
-        val records = CalculationRuleTable.list {
-            (CalculationRuleTable.scoreTableRevisionId eq revision.id) and (
-                (CalculationRuleTable.medicalProcedureMasterId inList ids) or (CalculationRuleTable.relatedProcedureId inList ids) or
-                    ((CalculationRuleTable.ruleType eq CalculationRuleRuleType.加算) and CalculationRuleTable.relatedProcedureId.isNull())
-                )
-        }
+    private val allStanding: List<Rule> by lazy {
+        if (revision == null) emptyList()
+        else cache.standing ?: rulesOf(CalculationRuleTable.list {
+            (CalculationRuleTable.scoreTableRevisionId eq revision.id) and (CalculationRuleTable.ruleType eq CalculationRuleRuleType.加算) and CalculationRuleTable.relatedProcedureId.isNull()
+        }).also { cache.standing = it }
+    }
+
+    private fun rulesOf(records: List<CalculationRule>): List<Rule> {
         MedicalProcedureMasterTable.listByIds(records.flatMap { listOfNotNull(it.medicalProcedureMasterId, it.relatedProcedureId) } - codes.keys).values.forEach {
             codes[it.id] = it.code
             names[it.code] = it.name
         }
-        if (this.records != null) loadRequirements(records)
         return records.map { Rule(it, codes.getValue(it.medicalProcedureMasterId), it.relatedProcedureId?.let(codes::getValue)) }
+    }
+
+    /** 今ある行為のルールと、自動で算定できるかもしれない加算のルール */
+    private fun rulesFor(present: Set<String>): List<Rule> {
+        if (revision == null) return emptyList()
+        val touching = touching(present)
+        val rules = (touching + standing).distinctBy { it.record.id }
+        if (records != null) loadRequirements(rules.map { it.record })
+        return rules
+    }
+
+    private val touched = mutableMapOf<Set<String>, List<Rule>>()
+
+    /** [present] の行為か、相手側の行為が [present] にあるルール。計算の間に何度も調べるので、読んだものを覚える */
+    private fun touching(present: Set<String>): List<Rule> = touched.getOrPut(present) {
+        if (present.isEmpty()) return@getOrPut emptyList()
+        val ids = MedicalProcedureMasterTable.list { MedicalProcedureMasterTable.code inList present }.map { it.id }
+        rulesOf(CalculationRuleTable.list {
+            (CalculationRuleTable.scoreTableRevisionId eq revision!!.id) and ((CalculationRuleTable.medicalProcedureMasterId inList ids) or (CalculationRuleTable.relatedProcedureId inList ids))
+        })
     }
 
     private fun loadRequirements(rules: List<CalculationRule>) {
@@ -111,7 +132,7 @@ class RuleEngine(
     /** 入院料を決める評価の不足（UC-091 手順 1）。根拠は、[lacking] だけが足りない入院料のルール。どの入院料になるかは決まっていないので、項目は示さない */
     fun evaluationFinding(lacking: List<String>): Finding? {
         if (records == null) return null
-        val rule = rulesFor(emptySet()).filter { it.record.ruleType == CalculationRuleRuleType.加算 && !it.record.source.isNullOrBlank() }.sortedBy { it.record.id }
+        val rule = allStanding.filter { !it.record.source.isNullOrBlank() }.sortedBy { it.record.id }
             .firstOrNull { rule -> rule.requirement.unmet(facts).let { unmet -> unmet.isNotEmpty() && unmet.all { it.name in lacking } } } ?: return null
         val message = "${lacking.joinToString("と")}の評価が見つかりません。評価した結果があれば記録してください"
         return Finding(CalculationHintKind.請求できないおそれ, null, EVALUATION, message, rule.record.source!!, ResponsibleRole.看護師, rule.record.id)
@@ -136,6 +157,8 @@ class RuleEngine(
         val count = past.count(code, date.withDayOfMonth(1), date, null) + (present.firstOrNull { it.code == code }?.count ?: 0)
         val others = present.filter { it.code != code }
         return facts + performed(present) + mapOf(
+            // 自分の区分番号は入れない。注の加算が、元の項目なしで付いてしまう
+            RuleRequirement.SECTION to others.mapNotNull { it.section }.toSet(),
             // ほかの項目の、国のマスターの列から求める
             "外来管理加算" to setOfNotNull("算定できない".takeIf { others.any { it.master?.blocksOutpatientManagement == true } }), "判断料" to others.mapNotNull { it.master?.judgmentGroup }.toSet(),
             "当月の回数" to setOf(count.toString()), "含む項目の種類数" to setOf(includedKinds(code, present, rules).toString()), "疾患別リハビリの単位数" to setOf(present.filter { it.section in REHABILITATION }.sumOf { it.count }.toString()),
@@ -334,7 +357,8 @@ class RuleEngine(
     /** 加算のルールの条件を満たす、まだない行為。[ignored] の名前の条件は調べない */
     private fun addable(present: Collection<CountedProcedure>, ignored: String?, needsConfirmation: Boolean = false, isTarget: (Rule) -> Boolean): List<Rule> {
         val first = rulesFor(present.map { it.code }.toSet())
-        val candidates = first.filter { it.record.ruleType == CalculationRuleRuleType.加算 && (it.requirement.confirmation != null) == needsConfirmation && present.none { p -> p.code == it.code } && isTarget(it) }
+        val found = first.filter { it.record.ruleType == CalculationRuleRuleType.加算 && (it.requirement.confirmation != null) == needsConfirmation && present.none { p -> p.code == it.code } && isTarget(it) }
+        val candidates = found.filter { it.code !in refusedByWard(present, found) }
         if (candidates.isEmpty()) return emptyList()
         // 候補の行為そのものにも、回数や病名のルールがある
         val rules = rulesFor(present.map { it.code }.toSet() + candidates.map { it.code })
@@ -348,6 +372,15 @@ class RuleEngine(
             val group = rules.firstOrNull { it.code == rule.code && it.record.ruleType == CalculationRuleRuleType.主たるもの }?.requirement?.valueOf("グループ")
             !hasUnknown && missing(rule, present + target, past, rules, ignored).isEmpty() && judge(target, present, rules, past, ignored).problems.isEmpty() && (group == null || groups.add(group))
         }.distinctBy { it.code }.sortedBy { it.record.id }
+    }
+
+    /** 入院料の加算のうち、今ある入院料では算定できないもの。入院料がまだなければ、どの加算も付けない（BR-518） */
+    private fun refusedByWard(present: Collection<CountedProcedure>, candidates: List<Rule>): Set<String> {
+        val relations = catalog.relationsOn(date) ?: return emptySet()
+        val additions = relations.wardAdditionsOf(candidates.map { it.code }.toSet())
+        if (additions.isEmpty()) return emptySet()
+        val groups = relations.wardFeesOf(present.map { it.code }.toSet()).map { it.groupCode }.toSet()
+        return additions.filterValues { all -> all.none { it.groupCode in groups } }.keys
     }
 
     fun judgeAll(present: Collection<CountedProcedure>): Map<String, RuleJudgement> {
@@ -440,12 +473,22 @@ class RuleEngine(
         return ranges.flatMap { rule ->
             val included = SectionRanges(rule.requirement.valueOf(RuleRequirement.INCLUDED_SECTIONS).orEmpty())
             val excepted = SectionRanges(rule.requirement.valueOf(RuleRequirement.EXCEPT_SECTIONS).orEmpty())
-            val procedures = rule.requirement.valueOf(RuleRequirement.EXCEPT_PROCEDURES).orEmpty().split("|").map { it.trim() }.toSet()
-            present.filter { it.code != rule.code && it.code !in procedures && it.section != null && it.section in included && it.section !in excepted }.mapNotNull { target -> containers[rule.code]?.let { target.code to it } }
+            val procedures = rule.requirement.codesOf(RuleRequirement.EXCEPT_PROCEDURES)
+            val listed = rule.requirement.codesOf(RuleRequirement.INCLUDED_PROCEDURES)
+            present.filter { it.code != rule.code && it.code !in procedures && (it.code in listed || it.section != null && it.section in included && it.section !in excepted) }.mapNotNull { target -> containers[rule.code]?.let { target.code to it } }
         }.groupBy({ it.first }, { it.second })
     }
 
+    /** 部の全体を含む入院料（BR-519）。行為のない薬と器材は、どの部のものかで見分ける */
+    fun wardFeesIncluding(present: Collection<CountedProcedure>): Map<Char, List<MedicalProcedureMaster>> {
+        val fees = present.filter { it.master != null && it.categoryCode.startsWith("9") }.associateBy { it.code }
+        val rules = rulesFor(present.map { it.code }.toSet()).filter { it.record.ruleType == CalculationRuleRuleType.範囲の包括 && it.code in fees }
+        if (rules.isEmpty()) return emptyMap()
+        return PARTS.associateWith { part -> rules.filter { SectionRanges(it.requirement.valueOf(RuleRequirement.INCLUDED_SECTIONS).orEmpty()).hasWhole(part) }.map { fees.getValue(it.code).master!! } }.filterValues { it.isNotEmpty() }
+    }
+
     companion object {
+        private val PARTS = 'B'..'N'
         /** 疾患別リハビリテーション料の区分番号。1 単位を 1 回として数える */
         val REHABILITATION = setOf("H000", "H001", "H001-2", "H002", "H003")
         /** 足りない条件を表す言葉 */

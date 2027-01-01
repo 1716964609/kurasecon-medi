@@ -43,6 +43,12 @@
 
 電子点数表とは、手元で突き合わせただけで、行は写していない。
 
+## 入院料と加算
+
+`python3 -I wards.py <ページのフォルダ> ../../src/demo/resources/score/items ../../src/demo/resources/score/wards.csv ../../src/demo/resources/score/rules-wards.csv`
+
+`wards.py` は、入院料の注から、入院料ごとに算定できる加算の表と、入院料を決めるルールを書き出す。読めない加算の名前があれば、止まって名前を表示する。
+
 ## 読み取れない注
 
 次の注は、点数を上げ下げするのではなく、複数の項目の合計の上限や、ほかの項目の点数の読み替えを定めているので、行にしない。`build.py` が番号を表示する。

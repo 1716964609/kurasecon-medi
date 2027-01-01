@@ -16,7 +16,9 @@ object DemoScore {
     private val local: LocalMasters? = LocalMasters.fromEnvironment()
 
     private val read: List<Item> = CHAPTERS.flatMap { rows("items/$it.csv") }.map { Item(it.getValue("key"), it.getValue("code"), it.getValue("name"), it.getValue("points").toInt(), it.getValue("pointType"), it.getValue("categoryCode"), it.getValue("sectionCode"), it.getValue("basis"), othersOf(it)) }
-    private val rules = rows("rules.csv")
+
+    /** 入院料のルールは、告示の区分と条件の組み合わせから作る（tools/score-table/wards.py） */
+    private val rules = rows("rules.csv") + rows("rules-wards.csv")
     private val REFERENCE = Regex("\\{(.+?)}")
 
     /** 手元のマスターがあれば、見本のコードを、区分番号と点数が同じで、名前の近い本物のコードに替える */
@@ -97,8 +99,11 @@ object DemoScore {
     }
 
     /** 一緒に取れない項目、含まれる項目、回数の表（resources/score/relations）を、登録する操作の入力にする（UC-004） */
-    fun relationInputs(revision: Long): Sequence<Map<String, Any?>> = if (local?.hasRelations == true) local.relationInputs(revision)
-        else LocalMasters.numbered(relationTables().asSequence().flatMap { (name, rows) -> LocalMasters.inParts(name, rows) }, revision)
+    fun relationInputs(revision: Long): Sequence<Map<String, Any?>> = if (local?.hasRelations == true) local.relationInputs(revision) else noticeRelationInputs(revision)
+
+    /** 手元の電子点数表があっても、告示から作った表のほうを返す */
+    fun noticeRelationInputs(revision: Long): Sequence<Map<String, Any?>> =
+        LocalMasters.numbered(relationTables().asSequence().flatMap { (name, rows) -> LocalMasters.inParts(name, rows) }, revision)
 
     private fun relationTables(): Map<String, Sequence<Map<String, Any?>>> {
         val rows = CHAPTERS.flatMap { rows("relations/$it.csv") }
@@ -116,10 +121,19 @@ object DemoScore {
             "exclusions" to exclusions,
             "bundles" to bundles.asSequence().flatMap { row -> matching(row.getValue("item")).map { mapOf("procedureCode" to it, "period" to row["period"], "groupCode" to groups.getValue(row["other"] to exception(row)), "source" to row["basis"]) } },
             "bundleMembers" to groups.asSequence().flatMap { (key, group) -> matchingAll(key.first!!).map { mapOf("groupCode" to group, "procedureCode" to it, "hasException" to key.second) } },
+            "wardFees" to wards.asSequence().flatMap { row -> wardItems(row, "fees").map { mapOf("procedureCode" to it, "groupCode" to row["group"]) } },
+            "wardAdditions" to wards.asSequence().flatMap { row -> wardItems(row, "additions").map { mapOf("groupCode" to row["group"], "procedureCode" to it, "choice" to null) } },
             "countLimits" to rows.asSequence().filter { it["kind"] == "回数" }.flatMap { row -> matching(row.getValue("item")).map { Triple(it, row["period"], row) } }.distinctBy { it.first to it.second }
                 .map { (code, unit, row) -> mapOf("procedureCode" to code, "unit" to unit, "maxCount" to row.getValue("count").toInt(), "hasException" to exception(row), "source" to row["basis"]) },
         )
     }
+
+    /** 入院料ごとに算定できる加算（告示の入院料の注）。加算は、区分番号だけなら、その区分の注の加算も入る */
+    private val wards by lazy { rows("wards.csv") }
+
+    private fun wardItems(row: Map<String, String>, column: String): List<String> = row.getValue(column).split("、").filter { it.isNotEmpty() }.flatMap { key ->
+        items.filter { it.key == key || (column == "additions" && it.key.startsWith("$key/")) }.map { it.code }.also { check(it.isNotEmpty()) { "点数表に項目がありません：$key" } }
+    }.distinct()
 
     private fun matchingAll(names: String): List<String> {
         val (excluded, included) = names.split("、").partition { it.startsWith("-") }

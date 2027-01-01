@@ -10,6 +10,7 @@ import com.sunlightjetrans.kurasecon.medi.karte.CareEvaluations
 import com.sunlightjetrans.kurasecon.medi.karte.ClinicalDocumentStatus
 import com.sunlightjetrans.kurasecon.medi.karte.ClinicalDocumentTable
 import com.sunlightjetrans.kurasecon.medi.karte.DepartmentTable
+import com.sunlightjetrans.kurasecon.medi.karte.HospitalizationStatus
 import com.sunlightjetrans.kurasecon.medi.karte.HospitalizationTable
 import com.sunlightjetrans.kurasecon.medi.karte.Hospitalizations
 import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinations
@@ -18,6 +19,7 @@ import com.sunlightjetrans.kurasecon.medi.karte.RoomTable
 import com.sunlightjetrans.kurasecon.medi.karte.WardCatalog
 import com.sunlightjetrans.kurasecon.medi.karte.WardWardType
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
+import com.sunlightjetrans.kurasecon.medi.order.MedicineMaster
 import com.sunlightjetrans.kurasecon.medi.order.NonInsuredServiceTable
 import com.sunlightjetrans.kurasecon.medi.order.OrderKind
 import com.sunlightjetrans.kurasecon.medi.order.OrderStatusHistoryTable
@@ -47,8 +49,12 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     private val location = work.locationOn(date)
     private val ward = location?.let { WardCatalog.wardOn(it.wardId, date) }
     private val departmentId = work.departmentOn(date)?.departmentId
-    private val notations by lazy { FacilityStandards.notationsOn(date, ward?.id) }
+    private val standards by lazy { FacilityStandards.claimableOn(date, ward?.id) }
+    private val notations by lazy { FacilityStandards.notationsOf(standards) }
     override val dayNumber: Int = Hospitalizations.dayNumber(stay, date)
+
+    /** この種類の病棟に入ってからの日数 */
+    private val wardDays: Int by lazy { ward?.let { work.daysInWardType(it.wardType, date) } ?: dayNumber }
     private val insurance = Hospitalizations.insuranceOn(stay.id, date)
     private val evaluations by lazy { CareEvaluations.on(stay, date) }
     private val meals by lazy { InpatientMeals(patient, date, ward, notations) }
@@ -296,7 +302,10 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     fun bundledItems(): List<BundledItem> {
         val units = units()
         val masters = ItemMasters.of(units.flatMap { it.items })
-        val containers = engine().containers(presentIn(units, masters))
+        val engine = engine()
+        val present = presentIn(units, masters)
+        val containers = engine.containers(present)
+        val (bundles, wardFees) = engine.bundles(present) to engine.wardFeesIncluding(present)
         return units.flatMap { target ->
             target.items.mapNotNull { item ->
                 val reasons = when {
@@ -305,7 +314,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
                     item.bundledBy == CalculationItemBundledBy.DPC -> listOf("DPC の分類 ${DpcCodings.classificationCodeOf(stay.id)}")
                     item.bundledBy == null || item.bundledBy == CalculationItemBundledBy.なし -> return@mapNotNull null
                     item.bundledBy == CalculationItemBundledBy.回数の上限 -> listOf("前に、上限の回数まで算定しています")
-                    else -> containers[masters.procedureOf(item)?.code].orEmpty().map { it.name }.distinct()
+                    else -> (containers[masters.procedureOf(item)?.code].orEmpty() + supplyFees(target, item, masters, bundles, wardFees)).map { it.name }.distinct()
                 }
                 BundledItem(target.unit.id, item.id, masters.nameOf(item), item.bundledBy, reasons)
             }
@@ -341,7 +350,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     /** 室料差額と食事は、単価を持つ。取り込んだときの単価を変えないので、付け直さない（BR-187） */
     override fun isRefreshed(item: CalculationItem) = item.origin == CalculationItemOrigin.自動 && (item.unitPrice == null || item.medicalProcedureMasterId != null)
 
-    private val isBeyondCommunityCare = ward != null && (ward.isCommunityCare || ward.wardType == WardWardType.地域包括ケア) && dayNumber > COMMUNITY_CARE_DAYS
+    private val isBeyondCommunityCare = ward != null && (ward.isCommunityCare || ward.wardType == WardWardType.地域包括ケア) && wardDays > COMMUNITY_CARE_DAYS
 
     override fun allowsAutomatic(procedure: MedicalProcedureMaster): Boolean = when {
         !procedure.categoryCode.startsWith(WARD_CATEGORY) -> true
@@ -378,18 +387,33 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
             "病棟の種別" to setOfNotNull(ward?.wardType?.name),
             "入院日数" to setOf(dayNumber.toString()),
             "診療科" to setOfNotNull(departmentId?.let { DepartmentTable.get(it).name }),
+            "届出の区分" to FacilityStandards.divisionsOf(standards),
+            "病棟での日数" to setOf(wardDays.toString()),
+            "生活療養" to setOf(if (meals.isLivingCare) "対象" else "対象外"),
+            "退院の日" to setOf(if (isDischargeDay) "対象" else "対象外"),
+            "室料差額の病室" to setOf(if (hasRoomCharge) "対象" else "対象外"),
             "医療区分" to setOfNotNull(evaluations["医療区分"]),
+            CareEvaluations.CONDITION to setOfNotNull(evaluations[CareEvaluations.CONDITION]),
+            CareEvaluations.TREATMENT to setOfNotNull(evaluations[CareEvaluations.TREATMENT]),
             "ADL 区分" to setOfNotNull(evaluations["ADL 区分"]),
             "90 日ルール" to setOf(if (isOver90Days) "対象" else "対象外"),
         )
     }
 
+    private val isDischargeDay get() = stay.dischargedOn == date && stay.status in setOf(HospitalizationStatus.退院済, HospitalizationStatus.退院予定)
+
+    /** 室料差額を取る病室か。患者の同意がなく、徴収しない日も含む */
+    private val hasRoomCharge by lazy { location?.roomId?.let { (WardCatalog.roomOn(it, date).roomCharge ?: BigDecimal.ZERO).signum() > 0 } == true }
+
     private val liability by lazy { AccidentAccountings.liabilityOf(units().map { it.unit.insuranceCombinationId }) }
+
+    override fun isForDischarge(target: UnitWithItems) =
+        target.unit.costInvocationId != null && synced.values.any { it.invocation.id == target.unit.costInvocationId && it.key.id in sources.dischargeOrders && it.key.kind == CostInvocationSourceKind.オーダー }
 
     /** DPC の点数に含まれる項目 */
     private fun dpcBundle(target: UnitWithItems, item: CalculationItem, masters: ItemMasters): CalculationItemBundledBy? {
         if (dpcState != DpcDayState.包括 || target.unit.categoryCode in setOf(Categories.NON_INSURED, Categories.MEAL) || item.commentMasterId != null) return null
-        if (target.unit.costInvocationId != null && synced.values.any { it.invocation.id == target.unit.costInvocationId && it.key.id in sources.dischargeOrders && it.key.kind == CostInvocationSourceKind.オーダー }) return null
+        if (isForDischarge(target)) return null
         // 事故の分は、出来高で計算する（BR-329）
         if (target.unit.insuranceCombinationId in liability) return null
         // 薬と器材は、一緒に行った行為と同じ扱いにする
@@ -461,6 +485,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         sources.notes.forEach { add(YELLOW to it) }
         sources.infos.forEach { add(BLUE to it) }
         addAll(wardProblems(units, calculated.engine))
+        addAll(excludedMedicineProblems(units, calculated.masters))
         addAll(mealProblems(units, calculated.masters))
         addAll(orderProblems(units))
     }
@@ -468,17 +493,27 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     private fun wardProblems(units: List<UnitWithItems>, engine: RuleEngine): List<Problem> = buildList {
         if (synced[wardKey]?.openConflict != null) add(RED to "同じ日に入院が二つあります。入院料と室料差額を、どちらに計上するかを選んでください")
         if (ownsWard && units.none { it.unit.categoryCode in WARD_FEES }) add(YELLOW to "入院料が算定されていません。病棟の種別、届出、評価を確かめてください")
-        if (isBeyondCommunityCare) add(YELLOW to "地域包括ケアの $COMMUNITY_CARE_DAYS 日を超えています（$dayNumber 日目）。入院料を確かめてください（BR-181）")
-        if (dayNumber == LONG_STAY_DAYS + 1) {
-            add(BLUE to if (stay.isOver90DaysExempt) "入院が $LONG_STAY_DAYS 日を超えましたが、例外として登録されています（理由：${stay.over90DaysReason ?: "なし"}）" else "入院が $LONG_STAY_DAYS 日を超えたので、特定入院基本料に切り替わります。例外に当たるときは、理由を登録してください（BR-182）")
+        if (isBeyondCommunityCare) add(YELLOW to "地域包括ケアの $COMMUNITY_CARE_DAYS 日を超えています（$wardDays 日目）。一般病棟なら特別入院基本料、療養病棟なら療養病棟入院料の入院料 27 の例で算定します。入院料を確かめてください（BR-181）")
+        if (ward?.wardType == WardWardType.回復期リハ && wardDays - 1 in RECOVERY_LIMITS) add(BLUE to "回復期リハビリテーション病棟に入って ${wardDays - 1} 日を過ぎました。この患者の状態で算定できる日数の上限（60 日、90 日、150 日、180 日のどれか）を過ぎていないか確かめてください（BR-521）")
+        if (dayNumber == LONG_STAY_DAYS + 1 && ward?.wardType in LONG_STAY_WARDS) {
+            add(BLUE to if (stay.isOver90DaysExempt) "入院が $LONG_STAY_DAYS 日を超えましたが、例外として登録されています（理由：${stay.over90DaysReason ?: "なし"}）" else "入院が $LONG_STAY_DAYS 日を超えたので、入院料が変わることがあります。一般病棟では、90 日を超えた患者を療養病棟の例で算定すると届け出た病棟、障害者施設等では、特定患者に当たるときです。例外に当たるときは、理由を登録してください（BR-182）")
         }
         if (ward?.wardType == WardWardType.療養) {
             val lacking = listOf("医療区分", "ADL 区分").filter { it !in evaluations }
             if (lacking.isNotEmpty()) add(Problem(YELLOW, "${lacking.joinToString("と")}の評価がないので、入院料を決められません（BR-068）", if (ownsWard) engine.evaluationFinding(lacking) else null))
+            else if (ownsWard && units.none { it.unit.categoryCode in WARD_FEES } && listOf(CareEvaluations.CONDITION, CareEvaluations.TREATMENT).any { it !in evaluations })
+                add(YELLOW to "医療区分の「疾患・状態」と「処置等」の両方が分からないので、入院料を決められません。二つとも記録してください（BR-522）")
         }
         if (dpcState == DpcDayState.未決定) add(YELLOW to "DPC の分類が決まっていないので、出来高で計算しています")
         if (ownsWard && units.flatMap { it.items }.none(::isRoomCharge)) roomCharge.problem?.let { add(YELLOW to it) }
     }
+
+    /** 入院料に含めた薬に、別に算定できる薬（基本診療料の施設基準等 別表第五の一の二）があるかもしれないこと。患者の病気で決まる薬もあるので、外さずに知らせる */
+    private fun excludedMedicineProblems(units: List<UnitWithItems>, masters: ItemMasters): List<Problem> =
+        units.flatMap { it.items }.filter { it.bundledBy == CalculationItemBundledBy.入院料 }.mapNotNull { it.medicineMasterId?.let(masters.medicines::getValue) }.filter(::mayBeExcluded).map { it.name }.distinct()
+            .map { BLUE to "「$it」は、入院料に含まれない薬（抗悪性腫瘍剤、医療用麻薬、生物学的製剤など）かもしれません。当たるときは「常に出来高」にしてください（BR-519）" }
+
+    private fun mayBeExcluded(medicine: MedicineMaster) = EXCLUDED_CLASSES.any { medicine.listCode?.startsWith(it) == true } || medicine.ingredient?.let { name -> EXCLUDED_INGREDIENTS.any { it in name } } == true
 
     private fun mealProblems(units: List<UnitWithItems>, masters: ItemMasters): List<Problem> = buildList {
         val expected = meals.countsOf(servings)
@@ -541,6 +576,16 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     companion object {
         private const val COMMUNITY_CARE_DAYS = 60
         private const val LONG_STAY_DAYS = 90
+        private val LONG_STAY_WARDS = setOf(WardWardType.一般, WardWardType.障害者施設等)
+
+        /** 回復期リハビリテーション病棟で算定できる日数の上限（基本診療料の施設基準等 別表第九） */
+        private val RECOVERY_LIMITS = setOf(60, 90, 150, 180)
+
+        /** 薬価基準のコードの先頭。42 腫瘍用薬、81 と 82 麻薬、625 抗ウイルス剤、634 血液製剤類、342 腹膜透析用剤 */
+        private val EXCLUDED_CLASSES = listOf("42", "81", "82", "625", "634", "342")
+
+        /** 生物学的製剤、ヤヌスキナーゼ阻害薬、HIF-PH 阻害剤の成分の名前に付く語 */
+        private val EXCLUDED_INGREDIENTS = listOf("遺伝子組換え", "シチニブ", "フィルゴチニブ", "デュスタット")
         private const val WARD_CATEGORY = "9"
         private val IMPORTS = setOf(AccountingRevisionTrigger.自動取り込み, AccountingRevisionTrigger.手動取り込み)
         private val FIXED_CATEGORIES = setOf(Categories.NON_INSURED, Categories.MEAL)

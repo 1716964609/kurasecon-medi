@@ -27,6 +27,13 @@ val equipmentTimeline = Timeline(
     { r, p -> r.copy(validFrom = p.from ?: LocalDate.EPOCH, validTo = p.to) }, { r, id -> r.copy(id = id) },
 )
 
+/** 一つの版の、読み終えたルール。行為の番号とコード、コードと名前も覚える */
+class RuleCache {
+    val codes = mutableMapOf<Long, String>()
+    val names = mutableMapOf<String, String>()
+    var standing: List<RuleEngine.Rule>? = null
+}
+
 /**
  * 計算に使うマスター。「準備中」の版の内容は、施行日を過ぎても使わず、前の内容を使い続ける（BR-017）。
  * [testing] に版を渡すと、その版だけは「準備中」でも使う（UC-009 の照合）。
@@ -47,6 +54,11 @@ class MasterCatalog(private val testing: ScoreTableRevision? = null) {
     /** その日に使う版。同じ施行日の版が複数あるときは、最後に確定したものを使う */
     fun revisionOn(date: LocalDate): ScoreTableRevision? =
         usable.filter { it.effectiveFrom <= date }.maxWithOrNull(compareBy({ it.effectiveFrom }, { it.id == testing?.id }, { it.confirmedAt }, { it.id }))
+
+    private val rules = mutableMapOf<Long, RuleCache>()
+
+    /** 版のルールを、何日分を調べても 1 回だけ読むための入れ物 */
+    fun rulesOf(revisionId: Long): RuleCache = rules.getOrPut(revisionId, ::RuleCache)
 
     private val relations = mutableMapOf<Long, ProcedureRelations>()
 

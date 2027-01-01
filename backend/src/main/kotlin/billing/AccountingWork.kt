@@ -245,6 +245,21 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
     /** 包括を判定し、点数を計算した結果 */
     protected class Calculated(val units: List<UnitWithItems>, val masters: ItemMasters, val present: List<CountedProcedure>, val engine: RuleEngine, val fees: AccidentFees?)
 
+    /**
+     * 行為のない薬と器材を含む入院料（BR-519）。同じ算定単位に行為があれば、その行為も入院料に含まれるときだけにする。
+     * 退院時に出した薬は、含まれない（入院料等の通則の通知 10）
+     */
+    protected fun supplyFees(target: UnitWithItems, item: CalculationItem, masters: ItemMasters, bundles: Map<String, CalculationItemBundledBy>, wardFees: Map<Char, List<MedicalProcedureMaster>>): List<MedicalProcedureMaster> {
+        if (wardFees.isEmpty() || (item.medicineMasterId == null && item.equipmentMasterId == null) || isForDischarge(target)) return emptyList()
+        val procedures = target.items.mapNotNull(masters::procedureOf)
+        if (procedures.any { bundles[it.code] != CalculationItemBundledBy.入院料 }) return emptyList()
+        val part = procedures.firstNotNullOfOrNull { it.sectionCode?.firstOrNull() } ?: PARTS[target.unit.categoryCode.firstOrNull()] ?: return emptyList()
+        return wardFees[if (target.unit.categoryCode == Categories.HOME) 'C' else part].orEmpty()
+    }
+
+    /** 退院した後に使う薬のオーダーか */
+    protected open fun isForDischarge(target: UnitWithItems) = false
+
     /** [otherBundle] は、ルールのほかに項目を包括するもの（DPC） */
     protected fun calculate(engine: RuleEngine, otherBundle: (UnitWithItems, CalculationItem, ItemMasters) -> CalculationItemBundledBy? = { _, _, _ -> null }): Calculated {
         val stored = units()
@@ -253,10 +268,11 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         val masters = ItemMasters.of(before.flatMap { it.items })
         val present = presentIn(before, masters)
         val bundles = engine.bundles(present)
+        val wardFees = engine.wardFeesIncluding(present)
         val judged = before.map { target ->
             target.copy(
                 items = target.items.map { item ->
-                    val bundle = if (target.unit.claimType == CalculationUnitClaimType.常に出来高) null else otherBundle(target, item, masters) ?: bundles[masters.procedureOf(item)?.code]
+                    val bundle = if (target.unit.claimType == CalculationUnitClaimType.常に出来高) null else otherBundle(target, item, masters) ?: if (supplyFees(target, item, masters, bundles, wardFees).isNotEmpty()) CalculationItemBundledBy.入院料 else bundles[masters.procedureOf(item)?.code]
                     if (bundle == item.bundledBy) item else item.copy(bundledBy = bundle).also(CalculationItemTable::overwrite)
                 },
             )
@@ -456,6 +472,9 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         val WITHOUT_CODE = setOf(OrderKind.照射, OrderKind.リハビリ, OrderKind.輸血)
         private const val MAX_CHAIN = 5
         private const val TEMPORARY_DAYS = 14
+
+        /** 診療識別の 1 桁目と、点数表の部 */
+        private val PARTS = mapOf('2' to 'F', '3' to 'G', '4' to 'J', '5' to 'K', '6' to 'D', '7' to 'E')
 
         /** 1 剤 1 日分の薬価がこの額以下なら、1 種類と数える（F200 の通知の（6）） */
         private val ONE_KIND_PRICE = BigDecimal(205)

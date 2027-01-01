@@ -18,6 +18,7 @@ import com.sunlightjetrans.kurasecon.medi.karte.MASTER_EDIT
 import com.sunlightjetrans.kurasecon.medi.karte.Ward
 import com.sunlightjetrans.kurasecon.medi.karte.WardCensus
 import com.sunlightjetrans.kurasecon.medi.karte.WardTable
+import java.text.Normalizer
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
@@ -110,9 +111,34 @@ object FacilityStandards {
     }
 
     /** その日に算定できる略称。病院全体の届出と、その病棟の届出。BR-143 により、同じグループのほかの区分を含む */
-    fun notationsOn(date: LocalDate, wardId: Long?): Set<String> {
+    fun notationsOn(date: LocalDate, wardId: Long?): Set<String> = notationsOf(claimableOn(date, wardId))
+
+    fun notationsOf(standards: List<FacilityStandard>): Set<String> = standards.flatMap { listOfNotNull(it.notation) + it.coveredNotations?.lines().orEmpty() }.toSet()
+
+    /** その日に算定できる届出。病院全体のものと、その病棟のもの */
+    fun claimableOn(date: LocalDate, wardId: Long?): List<FacilityStandard> {
         val wards = wardId?.let { id -> WardCensus.sameWards(WardTable.get(id)).map { it.id } }.orEmpty()
-        return acceptedOn(date).filter { it.wardId == null || it.wardId in wards }.flatMap { listOfNotNull(it.notation) + it.coveredNotations?.lines().orEmpty() }.toSet()
+        return acceptedOn(date).filter { it.wardId == null || it.wardId in wards }
+    }
+
+    /**
+     * 届出の名前が表す区分。「療養病棟入院基本料（療養病棟入院料２）」なら、全体、かっこの前、かっこの中の三つ。かっこの中は「、」で並べられる。
+     * 全角と半角の違いは、そろえて比べる（BR-520）
+     */
+    fun divisionsOf(standards: List<FacilityStandard>): Set<String> = standards.flatMap { standard ->
+        val name = Normalizer.normalize(standard.name, Normalizer.Form.NFKC).filterNot { it.isWhitespace() }
+        val inside = name.substringAfter('(', "").removeSuffix(")")
+        listOf(name, name.substringBefore('(')) + partsOf(inside)
+    }.filter { it.isNotEmpty() }.toSet()
+
+    /** かっこの外の「、」で分ける */
+    private fun partsOf(text: String): List<String> {
+        var depth = 0
+        return text.fold(mutableListOf(StringBuilder())) { parts, c ->
+            if (c == '(') depth++ else if (c == ')') depth--
+            if (c == '、' && depth == 0) parts += StringBuilder() else parts.last().append(c)
+            parts
+        }.map { it.toString() }
     }
 
     fun nursingRatioOn(wardIds: List<Long>, date: LocalDate): Int? = acceptedOn(wardIds, date).firstNotNullOfOrNull { it.nursingRatio }

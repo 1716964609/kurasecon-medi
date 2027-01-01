@@ -285,7 +285,7 @@ object Measurements {
             // 食事の前か後かで範囲が変わるので、正常範囲を持たない（BR-251）
             number(GLUCOSE, "mg/dL"),
         )
-        listOf(VITALS to vitals, ADL to listOf(grade("ADL 区分"), grade("医療区分"))).forEachIndexed { i, (name, items) ->
+        listOf(VITALS to vitals, ADL to listOf(grade("ADL 区分"), grade("医療区分"), grade(CareEvaluations.CONDITION), grade(CareEvaluations.TREATMENT))).forEachIndexed { i, (name, items) ->
             val category = MeasurementCategoryTable.add(MeasurementCategory(0, institutionId(), name, true, i + 1))
             items.forEach { addItem(category.id, it, INITIALLY, acceptsOutOfRange = it.name == GLUCOSE) }
         }
@@ -444,6 +444,12 @@ object Measurements {
 
 /** 入院料に関わる評価（BR-068） */
 object CareEvaluations {
+    const val TOTAL = "医療区分"
+
+    /** 療養病棟入院基本料で見る、二つの医療区分 */
+    const val CONDITION = "医療区分（疾患・状態）"
+    const val TREATMENT = "医療区分（処置等）"
+
     /** その日までの、この入院でいちばん新しい評価。項目名から、選んだ区分へ */
     fun on(stay: Hospitalization, date: LocalDate): Map<String, String> {
         val category = MeasurementCategoryTable.list { (MeasurementCategoryTable.name eq Measurements.ADL) and (MeasurementCategoryTable.isStandard eq true) }.firstOrNull() ?: return emptyMap()
@@ -456,8 +462,23 @@ object CareEvaluations {
         val evaluated = values.associate { items.getValue(it.measurementItemId).name to it.value }
         // 評価の記録がなければ、期間で登録した医療区分を使う
         val registered = MedicalCategories.of(stay.id).firstOrNull { date in Period(it.startDate, it.endDate) }?.let { mapOf("医療区分" to it.medicalCategory.toString()) }.orEmpty()
-        return registered + evaluated
+        return withParts(registered + evaluated)
     }
+
+    /** 全体の医療区分は、二つの区分の高いほうになる。全体と片方から決まる分は、補う（BR-522） */
+    private fun withParts(values: Map<String, String>): Map<String, String> {
+        val total = values[TOTAL]
+        val (condition, treatment) = values[CONDITION] to values[TREATMENT]
+        fun other(known: String?): String? = total?.takeIf { it == LOWEST || (known != null && known < it) }
+        return values + listOfNotNull(
+            (TOTAL to (total ?: if (condition != null && treatment != null) maxOf(condition, treatment) else null)).known(),
+            (CONDITION to (condition ?: other(treatment))).known(), (TREATMENT to (treatment ?: other(condition))).known(),
+        )
+    }
+
+    private fun Pair<String, String?>.known(): Pair<String, String>? = second?.let { first to it }
+
+    private const val LOWEST = "1"
 }
 
 object MedicalCategories {

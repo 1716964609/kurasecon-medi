@@ -24,13 +24,16 @@ object DemoMasters {
     /** 算定ナビを試す病名と検査（UC-090 の確認の例） */
     const val HYPERTENSION = "201"
     const val TUMOR = "207"
-    const val TUMOR_MARKER = "62"
-    const val MONTHLY_TEST = "63"
-    const val ANEMIA_TEST = "64"
-    private const val TUMOR_CARE = "31"
+    const val HEART_FAILURE = "209"
+
+    /** 癌胎児性抗原、BNP、NT-proBNP、悪性腫瘍特異物質治療管理料 */
+    val TUMOR_MARKER = DemoScore.code("D009/3")
+    val MONTHLY_TEST = DemoScore.code("D008/19/脳性Na利尿ペプチド（BNP）")
+    val HEART_TEST = DemoScore.code("D008/21")
+    private val TUMOR_CARE = DemoScore.code("B001/3ロ（1）")
 
     /** 施設基準の略称。病棟ごとに届け出るものと、病院全体のもの */
-    const val WARD_STANDARD = "架空入院"
+    const val WARD_STANDARD = "一般入院"
     const val HOSPITAL_STANDARD = "架空連携"
 
     private fun procedure(code: String, name: String, points: Int, category: String, section: String? = null) =
@@ -38,16 +41,7 @@ object DemoMasters {
 
     private val PROCEDURES = listOf(
         procedure(STRONG_TREATMENT, "強い処置", 1200, "400", "J999") + ("isDpcBundled" to false), procedure(SURGERY, "骨をつなぐ手術", 9000, "500", "K999"),
-        procedure(TUMOR_CARE, "腫瘍の管理料", 250, "130"),
-        procedure(TUMOR_MARKER, "腫瘍マーカー検査", 110, "600"), procedure(MONTHLY_TEST, "月 1 回までの検査", 75, "600"), procedure(ANEMIA_TEST, "貧血の検査", 40, "600"),
-        procedure("90", "一般病棟入院基本料", 1500, "900"), procedure("91", "地域包括ケア入院料", 2500, "920"),
-        procedure("92", "回復期リハ病棟入院料", 2100, "920"), procedure("93", "療養病棟入院基本料（医療区分 1）", 900, "900"), procedure("94", "療養病棟入院基本料（医療区分 2）", 1300, "900"),
-        procedure("95", "療養病棟入院基本料（医療区分 3）", 1700, "900"),
     ) + DemoScore.procedures
-
-    /** ルールの条件。入院料は、病棟の種別で決める。療養病棟は、医療区分でも分ける（BR-068） */
-    private val REQUIREMENTS = listOf("90" to "入外=入院\n病棟の種別=一般", "91" to "病棟の種別=地域包括ケア", "92" to "病棟の種別=回復期リハ") +
-        listOf("93", "94", "95").mapIndexed { i, code -> code to "病棟の種別=療養\n医療区分=${i + 1}" }
 
     val MEDICINES = listOf(
         Medicine("101", "架空の降圧錠", "錠", "10.40", "内用"), Medicine("102", "架空の解熱鎮痛錠", "錠", "6.10", "内用"), Medicine("103", "架空の胃薬カプセル", "カプセル", "12.30", "内用"),
@@ -64,7 +58,7 @@ object DemoMasters {
 
     data class Medicine(val code: String, val name: String, val unit: String, val price: String, val form: String)
 
-    private val DISEASES = listOf(HYPERTENSION to "架空の高血圧症", "202" to "架空の肺炎", "203" to "架空の大腿骨骨折", "204" to "架空のかぜ", "205" to "架空の打撲と捻挫", DPC_DISEASE to "架空の股関節の病気", TUMOR to "架空の悪性腫瘍", "208" to "架空の貧血")
+    private val DISEASES = listOf(HYPERTENSION to "架空の高血圧症", "202" to "架空の肺炎", "203" to "架空の大腿骨骨折", "204" to "架空のかぜ", "205" to "架空の打撲と捻挫", DPC_DISEASE to "架空の股関節の病気", TUMOR to "架空の悪性腫瘍", "208" to "架空の貧血", HEART_FAILURE to "架空の心不全")
 
     /** 見せるための患者の病名。名前は本物で、コードは見本のもの。ICD10 は決めていない */
     private val SHOWCASE_DISEASES = listOf("肺炎", "2型糖尿病", "高血圧症", "大腿骨頸部骨折", "骨粗鬆症", "脂質異常症", "感染性粉瘤", "気管支喘息", "アトピー性皮膚炎", "帯状疱疹").mapIndexed { i, name -> "${211 + i}" to name }
@@ -120,17 +114,18 @@ object DemoMasters {
 
     /** 算定ナビの手がかりが出るルールと、必要な記載。確定する前に登録する（UC-093） */
     private fun registerHintRules(admin: DemoApi, revision: Long, lifestyleCare: Long, referral: Long) {
-        fun rule(code: String, type: String, vararg more: Pair<String, Any?>) =
-            admin.mutate("registerCalculationRule", "input" to mapOf("scoreTableRevisionId" to revision, "procedureCode" to code, "ruleType" to type, "source" to SOURCE, *more), select = "id").recordId
-        fun require(rule: Long, role: String, name: String, vararg keywords: String) = admin.mutate(
+        fun rule(code: String, type: String, source: String, vararg more: Pair<String, Any?>) =
+            admin.mutate("registerCalculationRule", "input" to mapOf("scoreTableRevisionId" to revision, "procedureCode" to code, "ruleType" to type, "source" to source, *more), select = "id").recordId
+        fun require(rule: Long, role: String, name: String, vararg keywords: String, source: String = SOURCE) = admin.mutate(
             "saveRecordRequirement",
-            "input" to mapOf("calculationRuleId" to rule, "role" to role, "name" to name, "keywords" to keywords.joinToString("\n"), "recordKind" to "診療録", "responsibleRole" to "医師", "source" to SOURCE), select = "id",
+            "input" to mapOf("calculationRuleId" to rule, "role" to role, "name" to name, "keywords" to keywords.joinToString("\n"), "recordKind" to "診療録", "responsibleRole" to "医師", "source" to source), select = "id",
         )
-        require(rule(TUMOR_CARE, "加算", "requirement" to "実施=$TUMOR_MARKER\n病名=架空の悪性腫瘍", "needsRecord" to true), "必要な記載", "検査の結果と治療計画の要点", "治療計画", "治療方針")
-        rule(MONTHLY_TEST, "算定回数", "unit" to "月", "maxCount" to 1)
+        val tumorCare = rule(TUMOR_CARE, "加算", "告示 Ｂ００１ ３ ロ、注２", "requirement" to "実施=$TUMOR_MARKER\n病名=架空の悪性腫瘍", "needsRecord" to true)
+        require(tumorCare, "必要な記載", "検査の結果と治療計画の要点", "治療計画", "治療方針", source = "通知 Ｂ００１ ３ (３)")
+        rule(MONTHLY_TEST, "算定回数", "通知 Ｄ００８ (７) ア", "unit" to "月", "maxCount" to 1)
         require(lifestyleCare, "行ったことを示す語句", "療養計画書", "療養計画書")
         require(referral, "行ったことを示す語句", "診療情報提供書", "診療情報提供書を作成", "診療情報提供書を渡", "紹介状を書", "紹介状を作成", "紹介状を渡")
-        rule(ANEMIA_TEST, "病名", "requirement" to "病名=架空の貧血")
+        rule(HEART_TEST, "病名", "通知 Ｄ００８ (10) ア", "requirement" to "病名=架空の心不全")
     }
 
     /** 「準備中」の版の初診料。前の版との差と、照合の答えが見えるように、点数を変えてある */
@@ -160,6 +155,7 @@ object DemoMasters {
     }
 
     private const val PRICE_ROWS = 5000
+    private const val RULES = 250
 
     /** [includesPrices] なら、本物の薬と器材の一覧も入れる。件数が多いので、使わないテストでは入れない */
     fun register(admin: DemoApi, includesPrices: Boolean = false) {
@@ -172,11 +168,9 @@ object DemoMasters {
         val revision = admin.mutateLarge("importNationalMasters", "files" to files, "NationalMasterFilesInput", select = "id").recordId
         DemoScore.relationInputs(revision).forEach { admin.mutateLarge("importProcedureRelations", "files" to it, "ProcedureRelationFilesInput", select = "id") }
         if (includesPrices) registerPrices(admin)
-        for ((code, requirement) in REQUIREMENTS) {
-            val rule = mapOf("scoreTableRevisionId" to revision, "procedureCode" to code, "ruleType" to "加算", "requirement" to requirement, "source" to SOURCE)
-            admin.mutate("registerCalculationRule", "input" to rule, select = "id")
+        val registered = DemoScore.ruleInputs(revision).chunked(RULES).flatMap { inputs ->
+            inputs.zip(admin.mutateLarge("registerCalculationRules", "inputs" to inputs, "[CalculationRuleInput!]", select = "id").values().map { it.recordId })
         }
-        val registered = DemoScore.ruleInputs(revision).map { it to admin.mutate("registerCalculationRule", "input" to it, select = "id").recordId }
         fun additionOf(key: String) = registered.single { (input, _) -> input["procedureCode"] == DemoScore.code(key) && input["ruleType"] == "加算" }.second
         registerHintRules(admin, revision, additionOf("B001-3-3"), additionOf("B009"))
         importDpc(admin)
@@ -208,8 +202,8 @@ object DemoMasters {
             ),
             select = "id",
         )
-        // 自動で計算する条件と、職員が分子と分母を入れる条件。基準値は架空の値
-        criterion(WARD_STANDARD, "架空の在院日数", "平均在院日数\n在院した患者の延べ日数÷（新しく入った患者と出た患者の数÷2）", "直近３月", "以下", "99")
+        // 自動で計算する条件と、職員が分子と分母を入れる条件。在院日数は、急性期一般入院料６の基準（基本診療料の施設基準等 第五の二）。紹介率の基準値は架空の値
+        criterion(WARD_STANDARD, "平均在院日数", "平均在院日数\n在院した患者の延べ日数÷（新しく入った患者と出た患者の数÷2）", "直近３月", "以下", "21")
         criterion(HOSPITAL_STANDARD, "架空の紹介率", "架空の紹介率\n紹介された患者の数÷初診の患者の数", "直近１月", "以上", "11")
         // 1 食の金額は docs/requirements.md の C-035、加算は BR-183 のテストと同じ値。患者が払う標準負担額は、架空の値
         val fees = listOf("食事（Ⅰ）" to 730, "食事（Ⅱ）" to 596, "特別食" to 76, "食堂" to 50).map { (kind, amount) -> mapOf("kind" to kind, "amount" to "$amount") } +

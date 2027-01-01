@@ -110,7 +110,7 @@ object RuleForms {
         主たるもの -> listOf(required("requirement", "一つだけ算定するグループの名前。「グループ=…」"), optional("maxCount", "一つではなく、いくつまで算定できるか"))
         建物の人数 -> listOf(required("requirement", "同じ建物の人数の条件。「建物の人数>=2」など"))
         条件 -> listOf(required("requirement", "算定するときに満たしていること。自動で算定する条件は「加算」に書く。記録から判断できないことは「確認=…」と書く"))
-        範囲の包括 -> listOf(required("requirement", "対象の行為に含まれる範囲。「含む区分=D|G|B000」と、除くものの「除く区分=…」「除く項目=…」（コード）"))
+        範囲の包括 -> listOf(required("requirement", "対象の行為に含まれる範囲。「含む区分=D|G|B000」と「含む項目=…」（コード）、除くものの「除く区分=…」「除く項目=…」（コード）"))
     }
 
     fun check(input: CalculationRuleInput, problems: Problems) {
@@ -154,7 +154,13 @@ class RuleRequirement private constructor(val terms: List<Term>) {
         }
     }
 
+    /** 一緒に行う行為で変わらない条件を、すべて満たすか */
+    fun isPossible(facts: Map<String, Set<String>>): Boolean = unmet(facts).all { it.name in VARIABLE }
+
     fun valueOf(name: String): String? = terms.firstOrNull { it.name == name }?.value
+
+    /** 「|」で並べたコード */
+    fun codesOf(name: String): Set<String> = valueOf(name).orEmpty().split("|").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
     /** 記録から判断できないので、職員が確かめること（BR-496）。なければ null */
     val confirmation: String? get() = valueOf(CONFIRMATION)
@@ -168,6 +174,7 @@ class RuleRequirement private constructor(val terms: List<Term>) {
             "診察", "入外", "病名", "病名コード", "施設基準", "実施", "記録", "内服薬の種類数", "グループ", "建物の人数",
             "病棟の種別", "入院日数", "診療科", "医療区分", "ADL 区分", "90 日ルール", "診療の方法", "初診からの日数", "当月の回数", "許可病床数",
             "主病", "医療機関の種別", "一般病床数", "実施区分", "含む項目の種類数", "処方日数", "退院からの月数", "確認",
+            "届出の区分", "病棟での日数", "生活療養", "医療区分（疾患・状態）", "医療区分（処置等）", "退院の日", "室料差額の病室",
             "時間帯", "院内処方の剤形", "注射の方法", "点滴の量", "皮内・皮下・筋肉内注射の回数", "静脈内注射の回数", "疾患別リハビリの単位数", "外来管理加算", "判断料",
         )
         const val CONFIRMATION = "確認"
@@ -178,8 +185,12 @@ class RuleRequirement private constructor(val terms: List<Term>) {
         const val INCLUDED_SECTIONS = "含む区分"
         const val EXCEPT_SECTIONS = "除く区分"
         const val EXCEPT_PROCEDURES = "除く項目"
+        const val INCLUDED_PROCEDURES = "含む項目"
         private val SECTIONS = setOf(SECTION, INCLUDED_SECTIONS, EXCEPT_SECTIONS)
-        val RANGE = setOf(INCLUDED_SECTIONS, EXCEPT_SECTIONS, EXCEPT_PROCEDURES)
+        val RANGE = setOf(INCLUDED_SECTIONS, INCLUDED_PROCEDURES, EXCEPT_SECTIONS, EXCEPT_PROCEDURES)
+
+        /** 一緒に行った行為で変わる条件。ほかの条件は、その日の記録だけで決まる */
+        private val VARIABLE = setOf("実施", SECTION, "記録", "外来管理加算", "判断料", "当月の回数", "含む項目の種類数", "疾患別リハビリの単位数")
         private val TERM = Regex("^(.+?)(>=|<=|!=|=)(.+)$")
 
         fun parse(text: String?): RuleRequirement =
@@ -211,6 +222,9 @@ class SectionRanges(text: String) {
 
     operator fun contains(section: String): Boolean = parse(section)?.let { target -> ranges.any { range -> isIn(target, range.first(), range.last()) } } ?: false
 
+    /** 部の全体を含むか */
+    fun hasWhole(part: Char): Boolean = ranges.any { range -> range.size == 1 && range.single()?.let { it.part == part && it.numbers.isEmpty() } == true }
+
     /** 書き方が正しいか */
     val isValid: Boolean get() = ranges.isNotEmpty() && ranges.all { range -> range.size <= 2 && range.all { it != null } }
 
@@ -228,6 +242,9 @@ class SectionRanges(text: String) {
 }
 
 private val scopedCounts = setOf(算定回数)
+
+/** 一度に登録できるルールの数 */
+private const val MAX_RULES = 500
 
 object RuleBook {
     fun rulesOf(revisionId: Long) = CalculationRuleTable.list { CalculationRuleTable.scoreTableRevisionId eq revisionId }
@@ -312,6 +329,18 @@ class CalculationRuleMutation : Mutation {
     fun registerCalculationRule(input: CalculationRuleInput): CalculationRule {
         requirePermission(MASTER_EDIT)
         return CalculationRuleTable.add(checked(input, 0))
+    }
+
+    @GraphQLDescription("UC-005：算定ルールを「準備中」の版に、まとめて登録する。結果は、渡した順に返す")
+    fun registerCalculationRules(inputs: List<CalculationRuleInput>): List<CalculationRule> {
+        requirePermission(MASTER_EDIT)
+        if (inputs.isEmpty() || inputs.size > MAX_RULES) reject("一度に登録できるルールは、1～$MAX_RULES 件です")
+        val codes = inputs.flatMap { listOfNotNull(it.procedureCode, it.relatedProcedureCode) }.toSet()
+        val revisions = inputs.map { it.scoreTableRevisionId }.distinct().associateWith { id -> RuleBook.openRevision(id).let { it to NationalMasterLookup.proceduresOn(codes, it.effectiveFrom) } }
+        return inputs.map { input ->
+            val (revision, procedures) = revisions.getValue(input.scoreTableRevisionId)
+            CalculationRuleTable.add(checked(input, 0, revision, procedures::get))
+        }
     }
 
     @GraphQLDescription("UC-005：「準備中」の版のルールを直す")
@@ -405,12 +434,16 @@ class CalculationRuleMutation : Mutation {
 
     private fun checked(input: CalculationRuleInput, id: Long): CalculationRule {
         val revision = RuleBook.openRevision(input.scoreTableRevisionId)
+        return checked(input, id, revision) { procedureAt(it, revision.effectiveFrom) }
+    }
+
+    private fun checked(input: CalculationRuleInput, id: Long, revision: ScoreTableRevision, procedureOf: (String) -> MedicalProcedureMaster?): CalculationRule {
         val problems = Problems()
         RuleForms.check(input, problems)
-        val procedure = procedureAt(input.procedureCode, revision.effectiveFrom)
+        val procedure = procedureOf(input.procedureCode)
         if (procedure == null) problems.add("この版にないコードです：${input.procedureCode}")
         val related = input.relatedProcedureCode?.let { code ->
-            procedureAt(code, revision.effectiveFrom).also { if (it == null) problems.add("この版にないコードです：$code") }
+            procedureOf(code).also { if (it == null) problems.add("この版にないコードです：$code") }
         }
         problems.throwIfAny()
         val rule = CalculationRule(

@@ -6,6 +6,7 @@ import com.sunlightjetrans.kurasecon.medi.TestApp
 import com.sunlightjetrans.kurasecon.medi.User
 import com.sunlightjetrans.kurasecon.medi.demo.DemoApi
 import com.sunlightjetrans.kurasecon.medi.demo.DemoPrices
+import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import com.sunlightjetrans.kurasecon.medi.demo.LocalMasters
 import com.sunlightjetrans.kurasecon.medi.demo.Transport
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
@@ -198,6 +199,29 @@ class Uc004LocalMastersTest : KuraseconTest() {
             val expected = if (type == "割合加算") base.points() + changed else base.points() - changed
             assertEquals(expected.toInt(), scene.billTogether(base.getValue("code") as String, row.getValue("code") as String).text("totalPoints")!!.toInt(), type)
         }
+    }
+
+    @Test
+    fun `BR-518 告示から作った、入院料ごとに算定できる加算の表が、電子点数表と合う`() {
+        val local = local()
+        fun pairsOf(inputs: Sequence<Map<String, Any?>>): Map<String, Set<String>> {
+            val all = inputs.toList()
+            fun rows(name: String) = all.flatMap { (it[name] as? List<*>).orEmpty() }.map { @Suppress("UNCHECKED_CAST") (it as Map<String, Any?>) }
+            val additions = rows("wardAdditions").groupBy({ it["groupCode"] }, { it["procedureCode"] as String })
+            return rows("wardFees").groupBy({ it["procedureCode"] as String }, { additions[it["groupCode"]].orEmpty() }).mapValues { it.value.flatten().toSet() }
+        }
+        val (own, official) = pairsOf(DemoScore.noticeRelationInputs(0)) to pairsOf(local.relationInputs(0))
+        val fees = own.keys intersect official.keys
+        // 片方の表にしかない加算のコード（見本のコードと、告示から一つにまとめた項目）は比べない
+        val known = own.values.flatten().toSet() intersect official.values.flatten().toSet()
+        val both = fees.sumOf { (own.getValue(it) intersect official.getValue(it) intersect known).size }
+        val onlyOwn = fees.sumOf { ((own.getValue(it) intersect known) - official.getValue(it)).size }
+        val onlyOfficial = fees.sumOf { ((official.getValue(it) intersect known) - own.getValue(it)).size }
+        println("入院料 ${fees.size} 件と加算 ${known.size} 件の組：両方にある $both、告示から作った表だけ $onlyOwn、電子点数表だけ $onlyOfficial")
+        // 告示 Ａ３０８ 注３ などは、入退院支援加算１を「ロ」に限っているので、「イ」は告示のとおり入れない。告示の表だけにある組は、加算の側の条件（入院の初日だけ、など）で付かないもの
+        val unexpected = fees.flatMap { fee -> (official.getValue(fee) intersect known) - own.getValue(fee) }.toSet()
+        assertEquals(setOf(DemoScore.code("A246/1イ")), unexpected)
+        assertTrue(both > 1000)
     }
 
     private companion object {
