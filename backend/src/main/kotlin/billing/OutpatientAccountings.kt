@@ -46,7 +46,6 @@ import com.sunlightjetrans.kurasecon.medi.order.Prescription
 import com.sunlightjetrans.kurasecon.medi.order.Task
 import com.sunlightjetrans.kurasecon.medi.order.TaskTable
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
@@ -280,7 +279,7 @@ object OutpatientAccountings {
 
         val accountingId get() = accounting.id
         private val notations by lazy { FacilityStandards.notationsOn(date, null) }
-        private val licensedBeds by lazy { LicensedBeds().countOn(date) }
+        private val licensedBeds by lazy { LicensedBeds() }
         private val orderCosts = OrderCosts(catalog, date, patient) { notations }
 
         override fun units() = unitsOf(accounting.id)
@@ -469,13 +468,11 @@ object OutpatientAccountings {
         private fun factsOf(views: List<OrderView>): Map<String, Set<String>> {
             val types = documents().map { it.clinicalDocumentTypeId }
             val firstVisit = if (accounting.visitKind == SessionAccountingVisitKind.初診) date else PastCalculations.lastFirstVisit(patient.id, date, accounting.id)
-            return diseaseFacts(diseasesOf(PatientDiseaseScope.入院)) + orderFacts(views, types) + mapOf(
+            return diseaseFacts(diseasesOf(PatientDiseaseScope.入院)) + orderFacts(views, types) + institutionFacts(licensedBeds) + elapsedFacts(firstVisit) + mapOf(
                 "診察" to setOf(accounting.visitKind.name).minus(SessionAccountingVisitKind.なし.name),
                 "入外" to setOf("外来"),
                 "施設基準" to notations,
                 "診療科" to setOfNotNull(departmentId()?.let { DepartmentTable.get(it).name }, VisitPurposeTable.get(session.visitPurposeId).name),
-                "初診からの日数" to setOfNotNull(firstVisit?.let { ChronoUnit.DAYS.between(it, date).toString() }),
-                "許可病床数" to setOf(licensedBeds.toString()),
             )
         }
 

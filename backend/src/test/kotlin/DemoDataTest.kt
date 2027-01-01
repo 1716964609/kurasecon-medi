@@ -3,6 +3,7 @@ package com.sunlightjetrans.kurasecon.medi
 import com.sunlightjetrans.kurasecon.medi.common.FileStorage
 import com.sunlightjetrans.kurasecon.medi.common.JST
 import com.sunlightjetrans.kurasecon.medi.demo.DemoData
+import com.sunlightjetrans.kurasecon.medi.demo.DemoMasters
 import com.sunlightjetrans.kurasecon.medi.demo.Transport
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
 import java.time.OffsetDateTime
@@ -42,7 +43,7 @@ class DemoDataTest : KuraseconTest() {
         val demo = demo()
         demo.load()
         // DPC を試すほうの医療機関には、DPC の病棟と、そこに入院中の患者が一人ずつ多い。回復期リハと療養の病棟には、患者がいない
-        for ((domain, visits, rooms) in listOf(Triple("minato.example", 6 to 4, listOf(2, 2, 2, 2, 1)), Triple("yamanote.example", 4 to 3, listOf(2, 2)))) {
+        for ((domain, visits, rooms) in listOf(Triple("minato.example", 6 to 4, listOf(2, 4, 2, 2, 1)), Triple("yamanote.example", 4 to 3, listOf(2, 4)))) {
             val clerk = demo.user("clerk@$domain")
             val wards = clerk.query("hospitalSettings", select = "wards { rooms { name } }")["wards"].rows
             assertEquals(rooms, wards.map { it["rooms"].size() })
@@ -78,8 +79,8 @@ class DemoDataTest : KuraseconTest() {
             val visits = clerk.query("patientSessions", "patientId" to patient, select = "sessions { session { id scheduledAt } }")["sessions"].rows.map { it["session"] }
             return visits.filter { it.text("scheduledAt")!!.startsWith(date) }.map { clerk.query("previewCostEstimate", "sessionId" to it.recordId, select = "points").text("points")!!.toBigDecimal().toInt() }
         }
-        assertEquals(listOf(listOf(410), listOf(370), listOf(150)), listOf(points("00005", TODAY), points("00011", "2026-10-15"), points("00011", "2026-11-15")))
-        assertEquals(listOf(510), points("00006", TODAY), "院外処方のない受診は変わらない")
+        assertEquals(listOf(listOf(731), listOf(385), listOf(196)), listOf(points("00005", TODAY), points("00011", "2026-10-15"), points("00011", "2026-11-15")))
+        assertEquals(listOf(535), points("00006", TODAY), "院外処方のない受診は変わらない")
     }
 
     @Test
@@ -114,7 +115,7 @@ class DemoDataTest : KuraseconTest() {
             assertEquals(setOf<String?>("外来診療録", "入院オーダー", "会計", "会計依頼"), sets.map { it["orderSet"].text("kind") }.toSet())
             for (set in sets) assertEquals(0, admin.query("expandOrderSet", "orderSetId" to set["orderSet"].recordId, select = "items { unusableCodes }")["items"].rows.sumOf { it["unusableCodes"].size() })
             val statuses = admin.query("facilityCriteriaStatus", "yearMonth" to "2026-11", select = "standard { name } criteria { criterion { name } }").rows
-            assertEquals(listOf(1, 1), statuses.map { it["criteria"].size() }, "施設基準には、条件がある")
+            assertEquals(listOf(1, 1, 0, 0), statuses.map { it["criteria"].size() }, "架空の施設基準には条件があり、本物の名前の二つは届出だけ")
         }
     }
 
@@ -287,7 +288,7 @@ class DemoDataTest : KuraseconTest() {
             setOf(
                 "記録の不足" to "検査の結果と治療計画の要点が、診療録に見つかりません",
                 "請求できないおそれ" to "月 1 回までです。今月は算定済みです",
-                "算定漏れのおそれ" to "療養計画書の記載がありますが、架空の生活習慣病の管理料が入っていません",
+                "算定漏れのおそれ" to "療養計画書の記載がありますが、生活習慣病管理料（Ⅱ）が入っていません",
                 "請求できないおそれ" to "この検査に対応する傷病名が登録されていません。診断したものがあれば登録してください",
             ),
             hintsOf("minato.example").also { assertEquals(4, it.size) }.toSet(),
@@ -351,7 +352,7 @@ class DemoDataTest : KuraseconTest() {
         demo.load()
         val (admin, doctor, clerk) = listOf("admin", "doctor2", "clerk").map { demo.user("$it@minato.example") }
         val (current, next) = admin.query("scoreTableRevisions", select = "id name effectiveFrom status").rows.toList()
-        assertEquals(listOf<String?>("架空の点数表", "確定"), listOf("name", "status").map(current::text))
+        assertEquals(listOf<String?>("見本の点数表（令和8年6月）", "確定"), listOf("name", "status").map(current::text))
         assertEquals(listOf<String?>("架空の点数表（次の版）", "2027-04-01", "準備中"), listOf("name", "effectiveFrom", "status").map(next::text))
 
         // 前の版のルールと、必要な記載が、すべて写してある
@@ -380,22 +381,22 @@ class DemoDataTest : KuraseconTest() {
                 sessions.map { doctor.query("calculationHints", "sessionId" to it, select = "hint { kind message status }").toString() } +
                 clerk.query("costCalendar", "id" to calendar, select = "totalPoints dpcPoints mealAmount patientAmount problems { message }").toString() +
                 receipts().map { it.toString() } +
-                clerk.query("procedureOn", "code" to "11", "date" to TODAY, select = "points").toString() +
-                clerk.query("applicableRules", "procedureCode" to "11", "serviceDate" to TODAY, select = "id").toString()
+                clerk.query("procedureOn", "code" to DemoMasters.FIRST_VISIT, "date" to TODAY, select = "points").toString() +
+                clerk.query("applicableRules", "procedureCode" to DemoMasters.FIRST_VISIT, "serviceDate" to TODAY, select = "id").toString()
         }
         val before = results()
-        assertEquals("300", clerk.query("procedureOn", "code" to "11", "date" to "2027-04-01", select = "points").text("points")?.toBigDecimal()?.toInt().toString(), "準備中の内容は、施行日を過ぎても使わない")
+        assertEquals("291", clerk.query("procedureOn", "code" to DemoMasters.FIRST_VISIT, "date" to "2027-04-01", select = "points").text("points")?.toBigDecimal()?.toInt().toString(), "準備中の内容は、施行日を過ぎても使わない")
 
         val rule = rules(next.recordId).first { it.text("requirement") == "病名=架空の貧血" }.recordId
         assertTrue(admin.mutate("deleteCalculationRule", "ruleId" to rule).asBoolean())
-        val example = mapOf("source" to "架空の計算例", "kind" to "診療行為の点数", "procedureCodes" to listOf("11"), "expected" to listOf(mapOf("item" to "点数", "amount" to "310")))
+        val example = mapOf("source" to "架空の計算例", "kind" to "診療行為の点数", "procedureCodes" to listOf(DemoMasters.FIRST_VISIT), "expected" to listOf(mapOf("item" to "点数", "amount" to "310")))
         val verified = admin.query("verifyRevision", "revisionId" to next.recordId, "examples" to listOf(example), select = "examples differences { item }")
         assertEquals(listOf(1, 0), listOf(verified["examples"].asInt(), verified["differences"].size()))
         val confirmed = admin.mutate("confirmRevision", "revisionId" to next.recordId, "examples" to listOf(example), select = "revision { status } toRecalculate { sessionAccountingId costCalendarId }")
         assertEquals("確定" to 0, confirmed["revision"].text("status") to confirmed["toRecalculate"].size())
 
         assertEquals(before, results())
-        assertEquals(listOf(300, 310), listOf("2027-03-31", "2027-04-01").map { clerk.query("procedureOn", "code" to "11", "date" to it, select = "points").text("points")!!.toBigDecimal().toInt() })
+        assertEquals(listOf(291, 310), listOf("2027-03-31", "2027-04-01").map { clerk.query("procedureOn", "code" to DemoMasters.FIRST_VISIT, "date" to it, select = "points").text("points")!!.toBigDecimal().toInt() })
     }
 
     @Test

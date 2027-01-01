@@ -300,7 +300,7 @@ object CalculationUnitTable : RecordTable<CalculationUnit>("calculation_unit", "
 }
 
 /** 算定単位の中の 1 項目：何に包括されているか */
-enum class CalculationItemBundledBy { 入院料, DPC, 管理料, 手術, なし }
+enum class CalculationItemBundledBy { 入院料, DPC, 管理料, 手術, なし, まとめ, 回数の上限 }
 
 /** 算定単位の中の 1 項目：どのように入ったか。取り込み直しても「手動」は残る */
 enum class CalculationItemOrigin { 取り込み, 自動, 手動 }

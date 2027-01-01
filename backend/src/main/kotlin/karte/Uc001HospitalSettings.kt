@@ -83,6 +83,13 @@ class LicensedBeds {
     private val rooms = RoomTable.listAll()
 
     fun countOn(date: LocalDate): Int = rooms.filter { date in it.period && date in wards.getValue(it.wardId).period }.sumOf { it.bedCount }
+
+    /** 一般病床の数。療養病棟と精神病棟のほかを、一般病床とみなす（BR-495） */
+    fun generalOn(date: LocalDate): Int = rooms.filter { date in it.period && date in wards.getValue(it.wardId).period && wards.getValue(it.wardId).wardType !in OTHER_BEDS }.sumOf { it.bedCount }
+
+    private companion object {
+        val OTHER_BEDS = setOf(WardWardType.療養, WardWardType.精神)
+    }
 }
 
 /** 病棟と病室。内容を変えるときは上書きせず、適用日から新しい 1 件を作る（NFR-035） */

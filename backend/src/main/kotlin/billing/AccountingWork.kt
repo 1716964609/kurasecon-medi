@@ -7,8 +7,11 @@ import com.sunlightjetrans.kurasecon.medi.karte.AccidentPaymentRouteMethod
 import com.sunlightjetrans.kurasecon.medi.karte.ClinicalDocumentTypeTable
 import com.sunlightjetrans.kurasecon.medi.karte.DiseaseMasterTable
 import com.sunlightjetrans.kurasecon.medi.karte.Diseases
+import com.sunlightjetrans.kurasecon.medi.karte.HospitalizationStatus
+import com.sunlightjetrans.kurasecon.medi.karte.Hospitalizations
 import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinationTable
 import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinations
+import com.sunlightjetrans.kurasecon.medi.karte.LicensedBeds
 import com.sunlightjetrans.kurasecon.medi.karte.Patient
 import com.sunlightjetrans.kurasecon.medi.karte.PatientDisease
 import com.sunlightjetrans.kurasecon.medi.karte.PatientDiseaseScope
@@ -27,6 +30,7 @@ import com.sunlightjetrans.kurasecon.medi.order.Prescription
 import com.sunlightjetrans.kurasecon.medi.order.RpView
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 /** 会計で見つけた問題。[finding] があれば、診察と病棟の手がかりにもなる。[hintKey] は、同じ手がかりへの答えを並べるために使う */
 data class Problem(val severity: AccountingProblemReportSeverity, val message: String, val finding: Finding? = null, val hintKey: String? = finding?.key)
@@ -99,6 +103,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         // BR-063：特定疾患は、主病のときだけ当てはまる
         val isSpecific = diseases.any { it.isMain && masters.getValue(it.diseaseMasterId).isSpecificDisease }
         return mapOf(
+            "主病" to diseases.filter { it.isMain }.flatMap { listOf(it.displayName, masters.getValue(it.diseaseMasterId).name) }.toSet(),
             "病名" to diseases.flatMap { listOf(it.displayName, masters.getValue(it.diseaseMasterId).name) }.toSet() + setOfNotNull("特定疾患".takeIf { isSpecific }),
             "病名コード" to masters.values.map { it.code }.toSet(),
         )
@@ -112,7 +117,20 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             "実施" to views.map { it.order.kind.name }.toSet() + rps.mapNotNull { it.rp.dispensing }.map { if (it == OrderRpDispensing.院内) "院内処方" else "院外処方" },
             "記録" to ClinicalDocumentTypeTable.listByIds(types.filterNotNull()).values.map { it.name }.toSet() + setOfNotNull("診療録".takeIf { null in types }),
             "内服薬の種類数" to setOf(internalMedicines(rps).toString()),
+            "処方日数" to setOfNotNull(rps.filter { it.rp.dosageForm == OrderRpDosageForm.内用 && !it.rp.isAsNeeded }.mapNotNull { it.rp.days }.maxOrNull()?.toString()),
         )
+    }
+
+    /** 医療機関の規模から求める事実。病院は、病床が 20 以上のもの（医療法第 1 条の 5） */
+    protected fun institutionFacts(beds: LicensedBeds): Map<String, Set<String>> {
+        val count = beds.countOn(date)
+        return mapOf("許可病床数" to setOf(count.toString()), "一般病床数" to setOf(beds.generalOn(date).toString()), "医療機関の種別" to setOf(if (count >= HOSPITAL_BEDS) "病院" else "診療所"))
+    }
+
+    /** 最後の初診料からの日数と、最後の退院からの月数。なければ空 */
+    protected fun elapsedFacts(firstVisit: LocalDate?): Map<String, Set<String>> {
+        val discharged = Hospitalizations.ofPatient(patient.id).filter { it.status == HospitalizationStatus.退院済 }.mapNotNull { it.dischargedOn }.filter { it <= date }.maxOrNull()
+        return mapOf("初診からの日数" to setOfNotNull(firstVisit?.let { ChronoUnit.DAYS.between(it, date).toString() }), "退院からの月数" to setOfNotNull(discharged?.let { ChronoUnit.MONTHS.between(it, date).toString() }))
     }
 
     /** BR-155：頓用を除く内服薬の種類。14 日以内の臨時の投薬は数えない */
@@ -128,7 +146,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
 
     protected fun presentIn(units: List<UnitWithItems>, masters: ItemMasters): List<CountedProcedure> = units.filter { it.unit.claimType != CalculationUnitClaimType.算定しない }
         .flatMap { target -> target.items.mapNotNull { item -> masters.procedureOf(item)?.let { it to PastCalculations.countOf(item.quantity, target.unit.times, it.stepSize != null) } } }
-        .groupBy { it.first.code }.map { (code, all) -> CountedProcedure(code, all.first().first.name, all.first().first.categoryCode, all.sumOf { it.second }) }
+        .groupBy { it.first.code }.map { (code, all) -> CountedProcedure(code, all.first().first.name, all.first().first.categoryCode, all.sumOf { it.second }, all.first().first.sectionCode) }
 
     /** 自動で付けた項目（★）をいったん外し、条件を満たすものを付け直す */
     protected fun refreshAutomatic(engine: () -> RuleEngine) {
@@ -153,7 +171,8 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         // 前提となる行為があれば、同じ算定単位に入れる
         val base = suggestion.related?.let { code -> units.firstOrNull { unit -> unit.items.any { masters.procedureOf(it)?.code == code } } }
         val category = Categories.of(procedure.categoryCode)
-        if (base != null) {
+        // 基本の行為と診療識別が違う加算（物価対応料など）は、別の算定単位にする
+        if (base != null && base.unit.categoryCode == category) {
             CalculationItemTable.add(item.copy(calculationUnitId = base.unit.id))
         } else if (procedure.pointType == MedicalProcedureMasterPointType.割合加算 || procedure.pointType == MedicalProcedureMasterPointType.割合減算) {
             // 割合は、同じ診療識別の算定単位の合計に、保険組合せごとに掛ける
@@ -289,6 +308,10 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             val finding = omitted[code]?.takeIf { !isAccident }
             add(Problem(BLUE, if (code in suggested) "算定漏れのおそれ：「${procedure.name}」の条件を満たしています" else "算定漏れのおそれ：${omitted.getValue(code).message}", finding))
         }
+        val unconfirmed = calculated.engine.unconfirmed(calculated.present)
+        for ((code, procedure) in catalog.proceduresOn(unconfirmed.keys, date).filterValues(::allowsAutomatic)) {
+            if (code !in notDone) add(BLUE to "「${procedure.name}」は、自動では算定していません。次のことを確かめて、当てはまれば足してください：${unconfirmed.getValue(code)}（BR-496）")
+        }
     }
 
     /** 支払方法が未定、計算基準がない、事故の分か決められない（BR-320、UC-082 手順 2） */
@@ -347,6 +370,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         val WITHOUT_CODE = setOf(OrderKind.照射, OrderKind.リハビリ, OrderKind.輸血)
         private const val MAX_CHAIN = 5
         private const val TEMPORARY_DAYS = 14
+        private const val HOSPITAL_BEDS = 20
         const val MAX_MESSAGE = 500
 
         /** 問題を作り直す。前と同じ内容なら、解決済みの印を残す（BR-151） */

@@ -74,7 +74,7 @@ object CommentMasterTable : RecordTable<CommentMaster>("comment_master", "レセ
 }
 
 /** 算定ルール。加算の条件、包括、背反、回数など：種類。最初の 7 種類は Henry が書いたもので、残りは点数表に基づいて補足した */
-enum class CalculationRuleRuleType { 加算, 包括, 背反, 算定回数, 施設基準, 病名, 年齢, 読み替え, 準用, 割合, 時間帯, 主たるもの, 建物の人数 }
+enum class CalculationRuleRuleType { 加算, 包括, 背反, 算定回数, 施設基準, 病名, 年齢, 読み替え, 準用, 割合, 時間帯, 主たるもの, 建物の人数, 範囲の包括 }
 
 /** 算定ルール。加算の条件、包括、背反、回数など：回数の単位 */
 enum class CalculationRuleUnit { 日, 週, 月, 入院中, 一連 }

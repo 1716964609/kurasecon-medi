@@ -305,6 +305,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
                     target.unit.claimType != CalculationUnitClaimType.自動 -> return@mapNotNull null
                     item.bundledBy == CalculationItemBundledBy.DPC -> listOf("DPC の分類 ${DpcCodings.classificationCodeOf(stay.id)}")
                     item.bundledBy == null || item.bundledBy == CalculationItemBundledBy.なし -> return@mapNotNull null
+                    item.bundledBy == CalculationItemBundledBy.回数の上限 -> listOf("前に、上限の回数まで算定しています")
                     else -> containers[masters.procedureOf(item)?.code].orEmpty().map { it.name }.distinct()
                 }
                 BundledItem(target.unit.id, item.id, masters.nameOf(item), item.bundledBy, reasons)
@@ -372,7 +373,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         val documents = documents()
         val taken = synced.filterValues { it.openConflict == null && it.resolution != CostSyncConflictResolution.取り込まない }.keys
         val orders = sources.sources.filter { it.key in taken }.map { it.order.id }.toSet()
-        return diseaseFacts(diseasesOf(PatientDiseaseScope.外来)) + orderFacts(sources.views.filter { it.order.id in orders }, documents.map { it.clinicalDocumentTypeId }) + mapOf(
+        return diseaseFacts(diseasesOf(PatientDiseaseScope.外来)) + orderFacts(sources.views.filter { it.order.id in orders }, documents.map { it.clinicalDocumentTypeId }) + institutionFacts(work.licensedBeds) + mapOf(
             "入外" to setOf("入院"),
             "施設基準" to notations,
             "病棟の種別" to setOfNotNull(ward?.wardType?.name),
@@ -381,7 +382,6 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
             "医療区分" to setOfNotNull(evaluations["医療区分"]),
             "ADL 区分" to setOfNotNull(evaluations["ADL 区分"]),
             "90 日ルール" to setOf(if (isOver90Days) "対象" else "対象外"),
-            "許可病床数" to setOf(work.licensedBeds.countOn(date).toString()),
         )
     }
 

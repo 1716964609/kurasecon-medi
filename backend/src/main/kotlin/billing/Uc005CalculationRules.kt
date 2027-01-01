@@ -94,6 +94,7 @@ object RuleForms {
         背反 -> listOf(required("relatedProcedureCode", "同時に算定できない行為"), optional("unit", "どの範囲で同時に算定できないか。空なら同じ日"))
         算定回数 -> listOf(
             required("unit", "回数の単位"), required("maxCount", "回数の上限"), optional("countScope", "回数を合計する範囲"),
+            optional("requirement", "「上限を超えた分=算定しない」と書くと、前に上限まで算定していれば、点数に入れない"),
             optional("startPoint", "どの日から数えるか"), optional("maxDays", "起算日からの最大日数"),
         )
         施設基準 -> listOf(required("requirement", "必要な届出。「施設基準=略称」"))
@@ -106,8 +107,9 @@ object RuleForms {
             optional("relatedProcedureCode", "相手側の行為"),
         )
         時間帯 -> listOf(required("timeCondition", "算定できる時間帯"))
-        主たるもの -> listOf(required("requirement", "一つだけ算定するグループの名前。「グループ=…」"))
+        主たるもの -> listOf(required("requirement", "一つだけ算定するグループの名前。「グループ=…」"), optional("maxCount", "一つではなく、いくつまで算定できるか"))
         建物の人数 -> listOf(required("requirement", "同じ建物の人数の条件。「建物の人数>=2」など"))
+        範囲の包括 -> listOf(required("requirement", "対象の行為に含まれる範囲。「含む区分=D|G|B000」と、除くものの「除く区分=…」「除く項目=…」（コード）"))
     }
 
     fun check(input: CalculationRuleInput, problems: Problems) {
@@ -121,7 +123,12 @@ object RuleForms {
         problems.check(input.ageFrom == null || input.ageTo == null || input.ageFrom <= input.ageTo) { "年齢の上限が下限より小さいです" }
         problems.check(!input.source.isNullOrBlank()) { "根拠を入力してください" }
         problems.check(input.relatedProcedureCode != input.procedureCode) { "対象の行為と相手側の行為が同じです" }
-        input.requirement?.let { text -> RuleRequirement.problemsIn(text).forEach { problems.add(it, "BR-011") } }
+        val names = when (input.ruleType) {
+            範囲の包括 -> RuleRequirement.RANGE
+            算定回数 -> RuleRequirement.FACTS + RuleRequirement.EXCESS
+            else -> RuleRequirement.FACTS
+        }
+        input.requirement?.let { text -> RuleRequirement.problemsIn(text, names).forEach { problems.add(it, "BR-011") } }
     }
 }
 
@@ -135,7 +142,9 @@ class RuleRequirement private constructor(val terms: List<Term>) {
     /** 足りない条件を返す。すべて満たせば空 */
     fun unmet(facts: Map<String, Set<String>>): List<Term> = terms.filterNot { term ->
         val actual = facts[term.name].orEmpty()
-        when (term.operator) {
+        if (term.name == CONFIRMATION) true
+        else if (term.name == SECTION) SectionRanges(term.value).let { ranges -> if (term.operator == "!=") actual.none { it in ranges } else actual.any { it in ranges } }
+        else when (term.operator) {
             "=" -> term.value.split("|").any { it.trim() in actual }
             "!=" -> term.value.split("|").none { it.trim() in actual }
             else -> actual.mapNotNull { it.toBigDecimalOrNull() }.any {
@@ -146,12 +155,29 @@ class RuleRequirement private constructor(val terms: List<Term>) {
 
     fun valueOf(name: String): String? = terms.firstOrNull { it.name == name }?.value
 
+    /** 記録から判断できないので、職員が確かめること（BR-496）。なければ null */
+    val confirmation: String? get() = valueOf(CONFIRMATION)
+
+    /** 上限を超えた分を、点数に入れないか（BR-498） */
+    val excludesExcess: Boolean get() = valueOf(EXCESS) == "算定しない"
+
     companion object {
         /** 会計が、診療の記録から求められる事実の名前 */
         val FACTS = setOf(
             "診察", "入外", "病名", "病名コード", "施設基準", "実施", "記録", "内服薬の種類数", "グループ", "建物の人数",
             "病棟の種別", "入院日数", "診療科", "医療区分", "ADL 区分", "90 日ルール", "診療の方法", "初診からの日数", "当月の回数", "許可病床数",
+            "主病", "医療機関の種別", "一般病床数", "実施区分", "含む項目の種類数", "処方日数", "退院からの月数", "確認",
         )
+        const val CONFIRMATION = "確認"
+
+        /** 一緒に行った行為の、区分番号 */
+        const val SECTION = "実施区分"
+        const val EXCESS = "上限を超えた分"
+        const val INCLUDED_SECTIONS = "含む区分"
+        const val EXCEPT_SECTIONS = "除く区分"
+        const val EXCEPT_PROCEDURES = "除く項目"
+        private val SECTIONS = setOf(SECTION, INCLUDED_SECTIONS, EXCEPT_SECTIONS)
+        val RANGE = setOf(INCLUDED_SECTIONS, EXCEPT_SECTIONS, EXCEPT_PROCEDURES)
         private val TERM = Regex("^(.+?)(>=|<=|!=|=)(.+)$")
 
         fun parse(text: String?): RuleRequirement =
@@ -165,10 +191,37 @@ class RuleRequirement private constructor(val terms: List<Term>) {
             when {
                 term == null -> "条件の書き方が正しくありません：$line"
                 term.name !in names -> "条件に使えない名前です：${term.name}"
+                term.name in SECTIONS && !SectionRanges(term.value).isValid -> "区分番号の書き方が正しくありません：$line"
                 term.operator in setOf(">=", "<=") && term.value.toBigDecimalOrNull() == null -> "数で比べる条件に、数ではない値があります：$line"
                 else -> null
             }
         }
+    }
+}
+
+/** 点数表の区分番号の範囲。「D」は部の全体、「D005」は一つの区分、「D215～D217」は枝番も含めた続き。「|」で並べる */
+class SectionRanges(text: String) {
+    private data class Section(val part: Char, val numbers: List<Int>) : Comparable<Section> {
+        override fun compareTo(other: Section): Int = compareValuesBy(this, other, { it.part }, { it.numbers.getOrElse(0) { 0 } }, { it.numbers.getOrElse(1) { 0 } }, { it.numbers.getOrElse(2) { 0 } })
+    }
+
+    private val ranges = text.split("|").map { it.trim() }.filter { it.isNotEmpty() }.map { range -> range.split("～").map(::parse) }
+
+    operator fun contains(section: String): Boolean = parse(section)?.let { target -> ranges.any { range -> isIn(target, range.first(), range.last()) } } ?: false
+
+    /** 書き方が正しいか */
+    val isValid: Boolean get() = ranges.isNotEmpty() && ranges.all { range -> range.size <= 2 && range.all { it != null } }
+
+    private fun isIn(target: Section, from: Section?, to: Section?): Boolean = when {
+        from == null || to == null -> false
+        from.numbers.isEmpty() -> target.part == from.part
+        from == to -> target == from
+        else -> target >= from && (target <= to || target.part == to.part && target.numbers.take(to.numbers.size) == to.numbers)
+    }
+
+    private companion object {
+        val FORM = Regex("([A-Z])((?:[0-9]+(?:-[0-9]+)*)?)")
+        fun parse(text: String): Section? = FORM.matchEntire(text.trim())?.destructured?.let { (part, numbers) -> Section(part.single(), numbers.split("-").filter { it.isNotEmpty() }.map { it.toInt() }) }
     }
 }
 

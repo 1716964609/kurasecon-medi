@@ -2,6 +2,7 @@ package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
 import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import com.sunlightjetrans.kurasecon.medi.recordId
 import com.sunlightjetrans.kurasecon.medi.rows
 import com.sunlightjetrans.kurasecon.medi.text
@@ -58,6 +59,26 @@ class Uc069ClaimFilesTest : KuraseconTest() {
             "GO,1,100,99",
         )
         assertEquals(expected, text.removeSuffix("\u001A").trim().split("\r\n"))
+    }
+
+    @Test
+    fun `UC-069 見本の点数表で会計をすると、国のコードと点数がファイルに出て、まとめの点数に含まれる検査は出ない`() {
+        val score = ScoreScene(this)
+        with(ClaimScene(this, score)) {
+            val patient = patient()
+            score.disease(patient, "204", from = "2026-06-15")
+            val tests = arrayOf("D005/5", "D007/1/総蛋白", "D007/1/尿酸", "D007/1/カリウム", "D007/1/クレアチニン", "D007/1/グルコース")
+            confirm(visit(patient) {
+                score.perform(it, *tests)
+                score.prescribe(it, score.rp(1, 2, days = 5), dispensing = "院外")
+            })
+            val items = records(make()).of("SI").associate { it[3] to it[5] }
+            // 一緒に算定する初診料と加算は、最後の行に 291 + 15 点を書く。ほかは、末梢血液一般、採血、血液と生化学の判断料、処方箋料、ベースアップ評価料。コードは NDB オープンデータ、点数は告示
+            val expected = mapOf("111000110" to "", DemoScore.code("A000/注16イ") to "306", "160008010" to "21", "160095710" to "40", "160061810" to "125", "160061910" to "144", "120002910" to "60", "180725710" to "17")
+            assertEquals(expected, items.filterKeys { it in expected })
+            assertEquals("93", items[DemoScore.code("D007/注イ")])
+            assertTrue(tests.drop(1).none { DemoScore.code(it) in items }, "$items")
+        }
     }
 
     @Test

@@ -12,8 +12,7 @@ import tools.jackson.databind.JsonNode
 const val CLAIM_FILE = "deadline file { id status storageKey fileName receiptCount totalPoints submittedAt resultMessage } problems { patient { patientNumber } isExcluded error { kind message } }"
 
 /** 請求の場面。患者、保険、点数は、すべて架空。外来の初診は 100 点で、2026 年 6 月に診療する */
-class ClaimScene(private val test: KuraseconTest) {
-    val scene = OutpatientScene(test)
+class ClaimScene(private val test: KuraseconTest, val scene: VisitScene = OutpatientScene(test)) {
     val clinic = scene.clinic
     val clerk: User = scene.clerk
 

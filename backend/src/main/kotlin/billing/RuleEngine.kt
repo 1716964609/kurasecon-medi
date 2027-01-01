@@ -12,7 +12,7 @@ import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.or
 
 /** 1 回の会計の中の、診療行為 1 種類 */
-data class CountedProcedure(val code: String, val name: String, val categoryCode: String, val count: Int)
+data class CountedProcedure(val code: String, val name: String, val categoryCode: String, val count: Int, val section: String? = null)
 
 /** 会計に示す文と、同じことを診療の画面に示すときの内容。手がかりにしないものと、算定ナビを使わないときは [finding] が空 */
 data class Judged(val message: String, val finding: Finding? = null)
@@ -82,7 +82,7 @@ class RuleEngine(
 
     /** 自院の手がかりの条件を、すべて満たすか（UC-094）。[code] は診療行為のコードで、医薬品なら null */
     fun meets(requirement: RuleRequirement, code: String?, present: Collection<CountedProcedure>): Boolean {
-        val known = if (code == null) facts + mapOf("実施" to facts["実施"].orEmpty() + present.map { it.code }) else factsOf(code, present, PastCalculations.of(patientId, setOf(code), date, accountingId))
+        val known = if (code == null) facts + performed(present) else factsOf(code, present, PastCalculations.of(patientId, setOf(code), date, accountingId), rulesFor(present.map { it.code }.toSet()))
         return requirement.unmet(known).isEmpty()
     }
 
@@ -95,13 +95,33 @@ class RuleEngine(
         return Finding(CalculationHintKind.請求できないおそれ, null, EVALUATION, message, rule.record.source!!, ResponsibleRole.看護師, rule.record.id)
     }
 
-    private fun factsOf(code: String, present: Collection<CountedProcedure>, past: PastCalculations): Map<String, Set<String>> {
-        val performed = facts["実施"].orEmpty() + present.map { it.code }
+    private fun performed(present: Collection<CountedProcedure>) =
+        mapOf("実施" to facts["実施"].orEmpty() + present.map { it.code }, RuleRequirement.SECTION to present.mapNotNull { it.section }.toSet())
+
+    /** [code] に包括される項目のうち、一緒に行ったものの種類の数。「主たるもの 2 つ」のようなグループは、算定できる数までしか数えない（BR-497） */
+    private fun includedKinds(code: String, present: Collection<CountedProcedure>, rules: List<Rule>): Int {
+        val codes = present.map { it.code }.toSet()
+        val included = rules.filter { it.record.ruleType == CalculationRuleRuleType.包括 && it.related == code && it.code in codes }.map { it.code }.toSet()
+        val groups = rules.filter { it.record.ruleType == CalculationRuleRuleType.主たるもの && it.code in included }.groupBy { it.requirement.valueOf("グループ") }.values
+        return included.size - groups.sumOf { group -> (group.map { it.code }.toSet().size - limitOf(group.first())).coerceAtLeast(0) }
+    }
+
+    /** 「主たるもの」のグループの中で、算定できる数 */
+    private fun limitOf(rule: Rule) = rule.record.maxCount ?: 1
+
+    private fun factsOf(code: String, present: Collection<CountedProcedure>, past: PastCalculations, rules: List<Rule>): Map<String, Set<String>> {
         val count = past.count(code, date.withDayOfMonth(1), date, null) + (present.firstOrNull { it.code == code }?.count ?: 0)
-        return facts + mapOf("実施" to performed, "当月の回数" to setOf(count.toString()))
+        return facts + performed(present) + mapOf("当月の回数" to setOf(count.toString()), "含む項目の種類数" to setOf(includedKinds(code, present, rules).toString()))
     }
 
     private fun describe(terms: List<RuleRequirement.Term>) = terms.joinToString("、") { "${it.name}${it.operator}${it.value}" }
+
+    /** 画面に出す文。行為は、コードではなく名前で書く（BR-495） */
+    private fun explain(terms: List<RuleRequirement.Term>): String {
+        val values = terms.filter { it.name == "実施" }.flatMap { term -> term.value.split("|").map { it.trim() } }
+        names += catalog.proceduresOn(values - names.keys, date).mapValues { it.value.name }
+        return describe(terms.map { term -> if (term.name == "実施") term.copy(value = term.value.split("|").joinToString("|") { nameOf(it.trim()) }) else term })
+    }
 
     private fun nameOf(code: String) = names[code] ?: code
 
@@ -109,9 +129,9 @@ class RuleEngine(
         (rule.ageFrom == null && rule.ageTo == null) || (age != null && (rule.ageFrom == null || age >= rule.ageFrom) && (rule.ageTo == null || age <= rule.ageTo))
 
     /** 加算のルールの、足りない条件。満たせば空。[ignored] の名前の条件は調べない */
-    private fun missing(rule: Rule, present: Collection<CountedProcedure>, past: PastCalculations, ignored: String? = null): List<String> = buildList {
-        val unmet = rule.requirement.unmet(factsOf(rule.code, present, past)).filter { it.name != ignored }
-        if (unmet.isNotEmpty()) add(describe(unmet))
+    private fun missing(rule: Rule, present: Collection<CountedProcedure>, past: PastCalculations, rules: List<Rule>, ignored: String? = null): List<String> = buildList {
+        val unmet = rule.requirement.unmet(factsOf(rule.code, present, past, rules)).filter { it.name != ignored }
+        if (unmet.isNotEmpty()) add(explain(unmet))
         if (rule.related != null && present.none { it.code == rule.related }) add("前提となる「${nameOf(rule.related)}」がありません")
         if (!isInAge(rule.record)) add("年齢の条件に合いません")
     }
@@ -123,8 +143,8 @@ class RuleEngine(
         val own = rules.filter { it.code == target.code }
         val others = present.filter { it.code != target.code }
         val withTarget = others + target
-        val known = factsOf(target.code, withTarget, past)
-        val additions = own.filter { it.record.ruleType == CalculationRuleRuleType.加算 }.associateWith { missing(it, withTarget, past, ignored) }
+        val known = factsOf(target.code, withTarget, past, rules)
+        val additions = own.filter { it.record.ruleType == CalculationRuleRuleType.加算 }.associateWith { missing(it, withTarget, past, rules, if (isToldInRecords(it)) RECORD else ignored) }
         if (additions.isNotEmpty() && additions.values.none { it.isEmpty() }) {
             val (rule, lacking) = additions.entries.first()
             val message = "条件を満たしていません（${lacking.joinToString("、")}）"
@@ -134,19 +154,20 @@ class RuleEngine(
             CalculationRuleRuleType.施設基準, CalculationRuleRuleType.病名, CalculationRuleRuleType.建物の人数 -> {
                 val unmet = rule.requirement.unmet(known)
                 if (unmet.isNotEmpty()) {
-                    val message = "${rule.record.ruleType}の条件を満たしていません（${describe(unmet)}）"
+                    val message = "${rule.record.ruleType}の条件を満たしていません（${explain(unmet)}）"
                     problems += Judged(message, if (rule.record.ruleType == CalculationRuleRuleType.病名) diseaseFinding(rule, target) else finding(rule, target.code, "${rule.record.ruleType}:${describe(unmet)}", message))
                 }
             }
             CalculationRuleRuleType.年齢 -> if (!isInAge(rule.record)) problems += Judged("年齢の条件に合いません", finding(rule, target.code, "年齢", "年齢の条件に合いません"))
             CalculationRuleRuleType.算定回数 -> checkCount(rule, target, past, problems, notes)
             CalculationRuleRuleType.時間帯 -> notes += "時間帯（${rule.record.timeCondition}）の条件を確かめてください"
-            CalculationRuleRuleType.主たるもの -> {
+            // まとめの点数に含まれていれば、数はまとめのほうで数えている
+            CalculationRuleRuleType.主たるもの -> if (own.none { it.record.ruleType == CalculationRuleRuleType.包括 && others.any { other -> other.code == it.related } }) {
                 val group = rule.requirement.valueOf("グループ")
                 val same = rules.filter { it.record.ruleType == CalculationRuleRuleType.主たるもの && it.requirement.valueOf("グループ") == group }.map { it.code }.toSet()
                 val others = others.filter { it.code in same }
-                if (others.isNotEmpty()) {
-                    val message = "「$group」の中で算定できるのは一つだけです（${others.joinToString("、") { it.name }}）"
+                if (others.size >= limitOf(rule)) {
+                    val message = "「$group」の中で算定できるのは${if (limitOf(rule) == 1) "一つ" else " ${limitOf(rule)} つ"}だけです（${others.joinToString("、") { it.name }}）"
                     problems += Judged(message, finding(rule, target.code, "主たるもの:$group", message))
                 }
             }
@@ -157,6 +178,8 @@ class RuleEngine(
             val isTogether = others.any { it.code == other } || windowOf(rule.record.unit)?.let { past.count(other, it, date, null) > 0 } == true
             if (isTogether) "「${nameOf(other)}」と同時に算定できません".let { problems += Judged(it, finding(rule, target.code, "同時:$other", it)) }
         }
+        // ほかのルールで条件を満たしていれば、確かめなくてよい
+        additions.filterValues { it.isEmpty() }.keys.map { it.requirement.confirmation }.takeIf { null !in it }?.firstOrNull()?.let { notes += "次のことを確かめてください：$it" }
         // 加算のルールがいくつもあるときは、条件を満たしたルールの記載だけを見る
         val unused = if (additions.values.any { it.isEmpty() }) additions.filterValues { it.isNotEmpty() }.keys else emptySet()
         val written = own.filter { it.record.needsRecord || it.record.needsDocument }
@@ -168,6 +191,9 @@ class RuleEngine(
         val lacks = (written - unused).values.flatten().filter { !records!!.has(it, extra) }.map { lackOf(it, target.code) }
         return RuleJudgement(problems.distinct(), lacks.distinct(), notes.distinct())
     }
+
+    /** 行ったことを示す語句が、記録にあるか。あれば、職員が足した項目の「記録=…」の条件は、満たしたものとする（BR-499） */
+    private fun isToldInRecords(rule: Rule) = records != null && requirementsOf(rule, RecordRequirementRole.行ったことを示す語句).any { records.has(it, settings.wordsOf(rule.code, CalculationHintKind.算定漏れのおそれ)) }
 
     /** 検査や記録を新しく行わなければ満たせない条件は、手がかりにしない（BR-403） */
     private fun additionFinding(rule: Rule, target: CountedProcedure, message: String, unmet: List<RuleRequirement.Term>, present: Collection<CountedProcedure>): Finding? = when {
@@ -196,7 +222,8 @@ class RuleEngine(
         if (from == null) notes += "${record.unit}に ${record.maxCount} 回までです。回数を確かめてください"
         else {
             val before = past.count(target.code, from, date, record.countScope)
-            if (before + target.count > record.maxCount!!) problems += Judged("${record.unit} ${record.maxCount} 回までの上限を超えています", finding(rule, target.code, "回数:${record.unit}${record.maxCount}", countMessage(record, before)))
+            if (isExcess(rule, past)) notes += "${countMessage(record, before)}。点数に入れていません"
+            else if (before + target.count > record.maxCount!!) problems += Judged("${record.unit} ${record.maxCount} 回までの上限を超えています", finding(rule, target.code, "回数:${record.unit}${record.maxCount}", countMessage(record, before)))
         }
         if (record.maxDays == null) return
         if (record.startPoint == CalculationRuleStartPoint.初回算定日) {
@@ -207,6 +234,13 @@ class RuleEngine(
         } else {
             notes += "${record.startPoint ?: "起算日"}から ${record.maxDays} 日までです。期間を確かめてください"
         }
+    }
+
+    /** 前に上限まで算定していて、点数に入れないもの（BR-498） */
+    private fun isExcess(rule: Rule, past: PastCalculations): Boolean {
+        if (rule.record.ruleType != CalculationRuleRuleType.算定回数 || !rule.requirement.excludesExcess) return false
+        val from = windowOf(rule.record.unit) ?: return false
+        return past.count(rule.code, from, date, rule.record.countScope) >= rule.record.maxCount!!
     }
 
     private fun countMessage(record: CalculationRule, before: Int): String {
@@ -229,7 +263,20 @@ class RuleEngine(
     /** 条件を満たすのに、まだない行為。[Suggestion.related] は、前提となる行為のコード */
     data class Suggestion(val code: String, val related: String?)
 
+    /** ほかの項目に包括されるものも出す。0 点の項目として示すためである（BR-157） */
     fun suggestions(present: Collection<CountedProcedure>): List<Suggestion> = addable(present, null) { true }.map { Suggestion(it.code, it.related) }
+
+    /** 記録から判断できないことのほかは、条件を満たしている、まだない行為と、職員が確かめること（BR-496） */
+    fun unconfirmed(present: Collection<CountedProcedure>): Map<String, String> =
+        withoutBundled(present, addable(present, null, needsConfirmation = true) { true }).associate { it.code to it.requirement.confirmation!! }
+
+    private fun withoutBundled(present: Collection<CountedProcedure>, found: List<Rule>): List<Rule> {
+        if (found.isEmpty()) return found
+        val bundled = containers(present + catalog.proceduresOn(found.map { it.code }, date).values.map(::countedOnce)).keys
+        return found.filter { it.code !in bundled }
+    }
+
+    private fun countedOnce(master: MedicalProcedureMaster) = CountedProcedure(master.code, master.name, master.categoryCode, 1, master.sectionCode)
 
     /** 行ったことを示す語句が記録にあり、記録の種類のほかの条件も満たすのに、まだない行為（BR-402 の「算定漏れのおそれ」） */
     fun omissions(present: Collection<CountedProcedure>): Map<String, Finding> {
@@ -240,7 +287,7 @@ class RuleEngine(
         if (found.isEmpty()) return emptyMap()
         // ほかの項目に包括されるものは、足しても請求できない（BR-412）
         val masters = catalog.proceduresOn(found.map { it.code }, date)
-        val bundled = containers(present + found.map { rule -> masters.getValue(rule.code).let { CountedProcedure(it.code, it.name, it.categoryCode, 1) } }).keys
+        val bundled = containers(present + found.map { rule -> countedOnce(masters.getValue(rule.code)) }).keys
         return found.filter { it.code !in bundled }.associate { rule ->
             val word = wordOf(rule)!!
             val message = "${word.name}の記載がありますが、${masters.getValue(rule.code).name}が入っていません"
@@ -249,9 +296,9 @@ class RuleEngine(
     }
 
     /** 加算のルールの条件を満たす、まだない行為。[ignored] の名前の条件は調べない */
-    private fun addable(present: Collection<CountedProcedure>, ignored: String?, isTarget: (Rule) -> Boolean): List<Rule> {
+    private fun addable(present: Collection<CountedProcedure>, ignored: String?, needsConfirmation: Boolean = false, isTarget: (Rule) -> Boolean): List<Rule> {
         val first = rulesFor(present.map { it.code }.toSet())
-        val candidates = first.filter { it.record.ruleType == CalculationRuleRuleType.加算 && present.none { p -> p.code == it.code } && isTarget(it) }
+        val candidates = first.filter { it.record.ruleType == CalculationRuleRuleType.加算 && (it.requirement.confirmation != null) == needsConfirmation && present.none { p -> p.code == it.code } && isTarget(it) }
         if (candidates.isEmpty()) return emptyList()
         // 候補の行為そのものにも、回数や病名のルールがある
         val rules = rulesFor(present.map { it.code }.toSet() + candidates.map { it.code })
@@ -260,10 +307,10 @@ class RuleEngine(
         val groups = mutableSetOf<String>()
         return candidates.sortedWith(compareByDescending<Rule> { masters[it.code]?.points }.thenBy { it.code }).filter { rule ->
             val master = masters[rule.code] ?: return@filter false
-            val target = CountedProcedure(master.code, master.name, master.categoryCode, 1)
+            val target = countedOnce(master)
             val hasUnknown = rules.any { it.code == rule.code && it.record.ruleType == CalculationRuleRuleType.時間帯 }
             val group = rules.firstOrNull { it.code == rule.code && it.record.ruleType == CalculationRuleRuleType.主たるもの }?.requirement?.valueOf("グループ")
-            !hasUnknown && missing(rule, present + target, past, ignored).isEmpty() && judge(target, present, rules, past, ignored).problems.isEmpty() && (group == null || groups.add(group))
+            !hasUnknown && missing(rule, present + target, past, rules, ignored).isEmpty() && judge(target, present, rules, past, ignored).problems.isEmpty() && (group == null || groups.add(group))
         }.distinctBy { it.code }.sortedBy { it.record.id }
     }
 
@@ -278,19 +325,29 @@ class RuleEngine(
         val rules = rulesFor(present.map { it.code }.toSet()).filter { it.record.ruleType == CalculationRuleRuleType.読み替え && present.any { p -> p.code == it.code } }
         if (rules.isEmpty()) return emptyMap()
         val past = pastOf(present, rules)
-        return rules.filter { it.requirement.unmet(factsOf(it.code, present, past)).isEmpty() }.associate { it.code to it.related!! }
+        return rules.filter { it.requirement.unmet(factsOf(it.code, present, past, rules)).isEmpty() }.associate { it.code to it.related!! }
     }
 
     /** 包括される行為と、それを含む行為の種類 */
-    fun bundles(present: Collection<CountedProcedure>): Map<String, CalculationItemBundledBy> = containers(present).mapValues { (_, all) -> bundledBy(all.last().categoryCode) }
+    fun bundles(present: Collection<CountedProcedure>): Map<String, CalculationItemBundledBy> =
+        excesses(present).associateWith { CalculationItemBundledBy.回数の上限 } + containers(present).mapValues { (_, all) -> bundledBy(all.last().categoryCode) }
+
+    private fun excesses(present: Collection<CountedProcedure>): List<String> {
+        val rules = rulesFor(present.map { it.code }.toSet()).filter { rule -> rule.record.ruleType == CalculationRuleRuleType.算定回数 && rule.requirement.excludesExcess && present.any { it.code == rule.code } }
+        if (rules.isEmpty()) return emptyList()
+        val past = pastOf(present, rules)
+        return rules.filter { isExcess(it, past) }.map { it.code }
+    }
 
     /** 包括される行為と、それを含む行為 */
     fun containers(present: Collection<CountedProcedure>): Map<String, List<MedicalProcedureMaster>> {
-        val rules = rulesFor(present.map { it.code }.toSet()).filter { it.record.ruleType == CalculationRuleRuleType.包括 && present.any { p -> p.code == it.code } }
-        if (rules.isEmpty()) return emptyMap()
+        val all = rulesFor(present.map { it.code }.toSet())
+        val rules = all.filter { it.record.ruleType == CalculationRuleRuleType.包括 && present.any { p -> p.code == it.code } }
+        val ranged = rangeContainers(present, all)
+        if (rules.isEmpty()) return ranged
         val past = pastOf(present, rules)
         val related = catalog.proceduresOn(rules.mapNotNull { it.related }, date)
-        return rules.filter { rule ->
+        val paired = rules.filter { rule ->
             val code = rule.related!!
             present.any { it.code == code } || when (rule.record.unit) {
                 CalculationRuleUnit.月 -> past.datesOf(code).any { date < it.plusMonths(1) }
@@ -298,6 +355,20 @@ class RuleEngine(
                 else -> past.count(code, date, date, null) > 0
             }
         }.mapNotNull { rule -> related[rule.related]?.let { rule.code to it } }.groupBy({ it.first }, { it.second })
+        return (paired.keys + ranged.keys).associateWith { paired[it].orEmpty() + ranged[it].orEmpty() }
+    }
+
+    /** 区分番号の範囲で、同じ会計のほかの行為を含む行為（BR-497） */
+    private fun rangeContainers(present: Collection<CountedProcedure>, rules: List<Rule>): Map<String, List<MedicalProcedureMaster>> {
+        val ranges = rules.filter { it.record.ruleType == CalculationRuleRuleType.範囲の包括 && present.any { p -> p.code == it.code } }
+        if (ranges.isEmpty()) return emptyMap()
+        val containers = catalog.proceduresOn(ranges.map { it.code }, date)
+        return ranges.flatMap { rule ->
+            val included = SectionRanges(rule.requirement.valueOf(RuleRequirement.INCLUDED_SECTIONS).orEmpty())
+            val excepted = SectionRanges(rule.requirement.valueOf(RuleRequirement.EXCEPT_SECTIONS).orEmpty())
+            val procedures = rule.requirement.valueOf(RuleRequirement.EXCEPT_PROCEDURES).orEmpty().split("|").map { it.trim() }.toSet()
+            present.filter { it.code != rule.code && it.code !in procedures && it.section != null && it.section in included && it.section !in excepted }.mapNotNull { target -> containers[rule.code]?.let { target.code to it } }
+        }.groupBy({ it.first }, { it.second })
     }
 
     companion object {
@@ -313,6 +384,7 @@ class RuleEngine(
     private fun bundledBy(category: String) = when {
         category.startsWith("9") -> CalculationItemBundledBy.入院料
         category.startsWith("5") -> CalculationItemBundledBy.手術
+        category.startsWith(EXAMINATION) -> CalculationItemBundledBy.まとめ
         else -> CalculationItemBundledBy.管理料
     }
 
@@ -325,7 +397,7 @@ class RuleEngine(
         return rules.groupBy { it.code }.mapValues { (_, own) ->
             PointAdjustment(
                 own.firstOrNull { it.record.ruleType == CalculationRuleRuleType.準用 }?.let { borrowed[it.related]?.points },
-                own.filter { it.record.ruleType == CalculationRuleRuleType.割合 && missing(it, present, past).isEmpty() }.map { it.record.ratePercent!! },
+                own.filter { it.record.ruleType == CalculationRuleRuleType.割合 && missing(it, present, past, rules).isEmpty() }.map { it.record.ratePercent!! },
             )
         }
     }

@@ -1,0 +1,49 @@
+package com.sunlightjetrans.kurasecon.medi.demo
+
+/**
+ * 告示と通知から自分で作った、点数表の一部と算定ルール（resources/score）。出典は SOURCES.md に書く。
+ * ルールは、コードではなく、区分番号と注の番号（「A001/注8」など）で項目を指す。
+ */
+object DemoScore {
+    data class Item(val key: String, val code: String, val name: String, val points: Int, val categoryCode: String, val sectionCode: String, val basis: String) {
+        fun toRow() = mapOf("code" to code, "name" to name, "points" to "$points", "categoryCode" to categoryCode, "sectionCode" to sectionCode)
+    }
+
+    private val items: List<Item> = rows("items.csv").map { Item(it.getValue("key"), it.getValue("code"), it.getValue("name"), it.getValue("points").toInt(), it.getValue("categoryCode"), it.getValue("sectionCode"), it.getValue("basis")) }
+    private val byKey = items.associateBy { it.key }
+    private val rules = rows("rules.csv")
+    private val REFERENCE = Regex("\\{(.+?)}")
+
+    val procedures: List<Map<String, Any?>> = items.map { it.toRow() }
+
+    fun code(key: String): String = item(key).code
+
+    private fun item(key: String): Item = checkNotNull(byKey[key]) { "点数表に項目がありません：$key" }
+
+    /** 空白で並べた項目。末尾の「*」は、その前が同じ項目のすべて */
+    private fun codesOf(keys: String): List<String> = keys.split(" ").filter { it.isNotEmpty() }.flatMap { key ->
+        if (key.endsWith("*")) items.filter { it.key.startsWith(key.dropLast(1)) }.map { it.code }.also { check(it.isNotEmpty()) { "点数表に項目がありません：$key" } } else listOf(code(key))
+    }
+
+    /** 登録する操作の入力を 1 件ずつ。一つの行に項目を並べたものは、項目ごとのルールに分ける */
+    fun ruleInputs(revision: Long): List<Map<String, Any?>> = rules.flatMap { row ->
+        fun text(name: String) = row.getValue(name).ifEmpty { null }
+        val requirement = text("requirement")?.split("; ")?.joinToString("\n") { term -> REFERENCE.replace(term) { code(it.groupValues[1]) } }
+        val related = text("related")?.let(::codesOf) ?: listOf(null)
+        codesOf(row.getValue("items")).flatMap { code ->
+            related.map { other ->
+                mapOf(
+                    "scoreTableRevisionId" to revision, "procedureCode" to code, "ruleType" to text("type"), "requirement" to requirement, "relatedProcedureCode" to other, "unit" to text("unit"),
+                    "maxCount" to text("maxCount")?.toInt(), "countScope" to text("countScope"), "ageFrom" to text("ageFrom")?.toInt(), "ageTo" to text("ageTo")?.toInt(), "needsRecord" to (text("record") != null), "source" to text("source"),
+                ).filterValues { it != null }
+            }
+        }
+    }
+
+    /** 値に「,」を含む行は作らない */
+    private fun rows(file: String): List<Map<String, String>> {
+        val lines = checkNotNull(DemoScore::class.java.getResourceAsStream("/score/$file")) { "見本のファイルがありません：$file" }.bufferedReader().use { it.readLines() }
+        val names = lines.first().split(",")
+        return lines.drop(1).map { line -> line.split(",").also { check(it.size == names.size) { "$file の列の数が合いません：$line" } }.let { names.zip(it).toMap() } }
+    }
+}

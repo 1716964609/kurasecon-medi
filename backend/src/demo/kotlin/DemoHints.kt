@@ -9,7 +9,7 @@ internal data class HintVisit(val doctor: DemoApi, val patient: Long, val sessio
 internal class DemoHints(private val clerk: DemoApi, private val today: LocalDate, private val drainQueue: () -> Unit) {
     /** 例 1 と 4：腫瘍マーカーの検査をしたが、治療計画の要点を書いていない。月 1 回までの検査は、今月の 1 回目が確定した会計に入っている。[earlier] は、その 1 回目の受付 */
     fun plan(visit: HintVisit, earlier: Long) {
-        disease(visit, DemoMasters.TUMOR, earlier = true)
+        disease(visit, DemoMasters.TUMOR, today.withDayOfMonth(1))
         val past = visit.copy(session = earlier)
         write(past, "S: 架空の経過の確認\nO: 架空の所見\nP: 次は、腫瘍マーカーを調べる")
         request(past, DemoMasters.MONTHLY_TEST)
@@ -23,9 +23,12 @@ internal class DemoHints(private val clerk: DemoApi, private val today: LocalDat
         refresh(visit)
     }
 
-    /** 例 5：療養計画書を渡したと書いてあるが、管理料が入っていない */
-    fun omission(visit: HintVisit) {
-        disease(visit, DemoMasters.HYPERTENSION)
+    /** 例 5：療養計画書を渡したと書いてあるが、管理料が入っていない。[first] は、先月の初診の受付 */
+    fun omission(visit: HintVisit, first: Long) {
+        disease(visit, DemoMasters.HYPERTENSION, today.minusMonths(1))
+        write(visit.copy(session = first), "S: 架空の頭痛がある\nO: 血圧 150/90\nP: 来月もう一度測る")
+        visit.doctor.mutate("finishConsultation", "sessionId" to first, select = "session { id }")
+        drainQueue()
         write(visit, "S: 架空の頭痛はない\nO: 血圧 140/85\nP: 療養計画書を渡して説明した")
         refresh(visit)
     }
@@ -37,9 +40,9 @@ internal class DemoHints(private val clerk: DemoApi, private val today: LocalDat
         refresh(visit)
     }
 
-    private fun disease(visit: HintVisit, code: String, earlier: Boolean = false) = visit.doctor.mutate(
+    private fun disease(visit: HintVisit, code: String, from: LocalDate) = visit.doctor.mutate(
         "registerPatientDisease", "patientId" to visit.patient,
-        "input" to mapOf("diseaseCode" to code, "isMain" to true, "scope" to "外来", "startDate" to if (earlier) today.withDayOfMonth(1) else today), select = "disease { id }",
+        "input" to mapOf("diseaseCode" to code, "isMain" to true, "scope" to "外来", "startDate" to from), select = "disease { id }",
     )
 
     private fun write(visit: HintVisit, content: String) {

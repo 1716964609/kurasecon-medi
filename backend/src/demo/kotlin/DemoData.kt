@@ -102,7 +102,7 @@ class DemoData(
             val shared = room(general, "301", 4)
             val single = room(general, "302", 1, "areaPerBed" to "12.5", "roomCharge" to "5000")
             val careRoom = room(care, "401", 4)
-            room(care, "402", 4)
+            for (name in listOf("402", "403", "404")) room(care, name, 4)
             val masters = Masters()
             hospitalMasters(doctors[0], masters, general)
 
@@ -231,7 +231,8 @@ class DemoData(
                 // 同じ月の 1 回目。1 日に入れたときは、今日の朝にする
                 val earlier = if (today.dayOfMonth == 1) today to "08:30" else today.minusDays(1) to "10:00"
                 hints.plan(target(3), visit(outpatients[3], 1, 0, earlier.first, earlier.second))
-                hints.omission(target(5))
+                // 初診料を算定した月は、生活習慣病管理料を算定できない（B001-3-3 の通知）ので、先月に初診がある患者にする
+                hints.omission(target(5), visit(outpatients[5], 1, 0, today.minusMonths(1), "10:00"))
                 DemoForeigners(admin, doctors[0], clerk, signIn("pharmacist@$domain"), today).fill(outpatients[3], masters.medicine("102"))
                 drainQueue()
             }
@@ -253,6 +254,10 @@ class DemoData(
                 "acceptanceNumber" to "架空 第 1 号", "acceptedOn" to DemoMasters.FROM, "validFrom" to DemoMasters.FROM,
             )
             register("registerAcceptedStandard", "name" to "架空の連携加算", "notation" to DemoMasters.HOSPITAL_STANDARD, "acceptanceNumber" to "架空 第 2 号", "acceptedOn" to DemoMasters.FROM, "validFrom" to DemoMasters.FROM)
+
+            // 届出の略称は、基本診療料と特掲診療料の施設基準の届出に関する通知のもの
+            for ((i, standard) in listOf("電子的診療情報連携体制整備加算１" to "外医ＤＸ１", "外来・在宅ベースアップ評価料（Ⅰ）" to "外在ベⅠ").withIndex())
+                register("registerAcceptedStandard", "name" to standard.first, "notation" to standard.second, "acceptanceNumber" to "架空 第 ${i + 3} 号", "acceptedOn" to DemoMasters.FROM, "validFrom" to DemoMasters.FROM)
 
             admin.mutate("registerLabTestGroup", "name" to "架空の炎症のセット", "labTestIds" to masters.labTests, select = "group { id }")
             for (folder in listOf("紹介状", "同意書", "検査結果")) admin.mutate("registerPatientFileFolder", "name" to folder, select = "id")
@@ -287,7 +292,7 @@ class DemoData(
             val labTests = listOf(
                 listOf("name" to "架空の白血球数", "testCode" to "K001", "unit" to "/μL", "maleLowerLimit" to "3000", "maleUpperLimit" to "9000", "femaleLowerLimit" to "3000", "femaleUpperLimit" to "9000"),
                 listOf("name" to "架空の炎症反応", "testCode" to "K002", "unit" to "mg/dL", "decimalPlaces" to 2, "maleUpperLimit" to "0.30", "femaleUpperLimit" to "0.30"),
-            ).mapIndexed { i, test -> register("registerLabTest", *test.toTypedArray(), "sortOrder" to i + 1, "procedureCode" to "60") }
+            ).mapIndexed { i, test -> register("registerLabTest", *test.toTypedArray(), "sortOrder" to i + 1, "procedureCode" to DemoScore.code(if (i == 0) "D005/5" else "D015/1")) }
             val xray = named("架空の一般撮影装置", admin.query("imagingDevices", select = "id name"))
             val ct = named("架空の CT 装置", admin.query("imagingDevices", select = "id name"))
             val chest = named("胸部", admin.query("imagingOptions", "kind" to "部位", select = "id name"))
