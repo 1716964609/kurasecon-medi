@@ -1,20 +1,26 @@
 package com.sunlightjetrans.kurasecon.medi.demo
 
 /**
- * 告示と通知から自分で作った、点数表の一部と算定ルール（resources/score）。出典は SOURCES.md に書く。
+ * 告示と通知から自分で作った、医科の点数表の全項目と算定ルール（resources/score）。項目は、部ごとのファイル（items/A.csv など）に分ける。出典は SOURCES.md に書く。
  * ルールは、コードではなく、区分番号と注の番号（「A001/注8」など）で項目を指す。
  */
 object DemoScore {
-    data class Item(val key: String, val code: String, val name: String, val points: Int, val categoryCode: String, val sectionCode: String, val basis: String, val steps: Map<String, Any>) {
-        fun toRow() = mapOf("code" to code, "name" to name, "points" to "$points", "categoryCode" to categoryCode, "sectionCode" to sectionCode) + steps
+    data class Item(val key: String, val code: String, val name: String, val points: Int, val pointType: String, val categoryCode: String, val sectionCode: String, val basis: String, val steps: Map<String, Any>) {
+        fun toRow() = mapOf("code" to code, "name" to name, "points" to "$points", "pointType" to pointType, "categoryCode" to categoryCode, "sectionCode" to sectionCode) + steps
     }
 
-    private val items: List<Item> = rows("items.csv").map { Item(it.getValue("key"), it.getValue("code"), it.getValue("name"), it.getValue("points").toInt(), it.getValue("categoryCode"), it.getValue("sectionCode"), it.getValue("basis"), it.filter { (name, value) -> name.startsWith("step") && value.isNotEmpty() }.mapValues { (name, value) -> if (name == "stepPoints") value else value.toInt() }) }
+    /** 点数表の部。A 基本診療料、B 医学管理等、C 在宅、D 検査、E 画像、F 投薬、G 注射、H リハビリ、I 精神、J 処置、K 手術と輸血、L 麻酔、M 放射線、N 病理、O その他 */
+    private val CHAPTERS = 'A'..'O'
+
+    private val items: List<Item> = CHAPTERS.flatMap { rows("items/$it.csv") }.map { Item(it.getValue("key"), it.getValue("code"), it.getValue("name"), it.getValue("points").toInt(), it.getValue("pointType"), it.getValue("categoryCode"), it.getValue("sectionCode"), it.getValue("basis"), it.filter { (name, value) -> name.startsWith("step") && value.isNotEmpty() }.mapValues { (name, value) -> if (name == "stepPoints") value else value.toInt() }) }
     private val byKey = items.associateBy { it.key }
     private val rules = rows("rules.csv")
     private val REFERENCE = Regex("\\{(.+?)}")
 
     val procedures: List<Map<String, Any?>> = items.map { it.toRow() }
+
+    /** 国のマスターにあるコードと、告示から読んだ点数。見本のコードは入れない */
+    fun officialPoints(): Map<String, java.math.BigDecimal> = items.filter { it.code.startsWith("1") }.associate { it.code to it.points.toBigDecimal() }
 
     fun code(key: String): String = item(key).code
 

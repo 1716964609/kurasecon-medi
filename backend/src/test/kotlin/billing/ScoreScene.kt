@@ -20,7 +20,7 @@ class ScoreScene(private val test: KuraseconTest, beds: Int = 40, vararg standar
     init {
         val token = test.guest.mutate("login", "email" to clerk.email, "password" to clerk.password, "otp" to SimulatedIdentityProvider.currentOtp(clerk.otpSecret), select = "accessToken").text("accessToken")
         // 点数表はすべての医療機関に共通なので、二つ目の医療機関では入れない
-        if (clerk.query("scoreTableRevisions", select = "id").isEmpty) DemoMasters.register(DemoApi(Transport(TestApp::send), token, clinic.id))
+        if (clerk.query("scoreTableRevisions", select = "id").isEmpty) DemoMasters.register(DemoApi(Transport(TestApp::sendWith), token, clinic.id))
         if (beds > 0) clinic.room(clinic.ward(), "101", "bedCount" to beds)
         for ((i, notation) in standards.withIndex()) {
             val input = mapOf("name" to "架空の届出$i", "notation" to notation, "acceptanceNumber" to "架空 第 $i 号", "acceptedOn" to "2026-06-01", "validFrom" to "2026-06-01")

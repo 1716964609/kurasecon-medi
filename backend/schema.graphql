@@ -8788,7 +8788,7 @@ scalar MeasurementItemInputType
 "次のどれか：H、L"
 scalar MeasurementValueAbnormalFlag
 
-"次のどれか：点数、金額、割合加算、割合減算"
+"次のどれか：点数、金額、割合加算、割合減算、減点"
 scalar MedicalProcedureMasterPointType
 
 "次のどれか：内用、外用、注射、歯科"

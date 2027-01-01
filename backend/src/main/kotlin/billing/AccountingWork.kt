@@ -193,6 +193,9 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         } else if (procedure.pointType == MedicalProcedureMasterPointType.割合加算 || procedure.pointType == MedicalProcedureMasterPointType.割合減算) {
             // 割合は、同じ診療識別の算定単位の合計に、保険組合せごとに掛ける
             units.filter { it.unit.categoryCode == category }.map { it.unit.insuranceCombinationId }.distinct().forEach { addUnit(UnitDraft(category, 1, listOf(item)), it, null) }
+        } else if (procedure.pointType == MedicalProcedureMasterPointType.減点) {
+            // BR-504：引く元がある算定単位に入れる。元がなければ付けない
+            units.firstOrNull { it.unit.categoryCode == category && it.items.any { item -> masters.procedureOf(item)?.pointType == MedicalProcedureMasterPointType.点数 } }?.let { CalculationItemTable.add(item.copy(calculationUnitId = it.unit.id)) }
         } else {
             addUnit(UnitDraft(category, 1, listOf(item)), combinationForAutomatic(units), null)
         }

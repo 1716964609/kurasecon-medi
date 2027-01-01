@@ -10,7 +10,7 @@ import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.javatime.date
 
 /** 診療行為マスター（厚生労働省、支払基金）：点数の意味 */
-enum class MedicalProcedureMasterPointType { 点数, 金額, 割合加算, 割合減算 }
+enum class MedicalProcedureMasterPointType { 点数, 金額, 割合加算, 割合減算, 減点 }
 
 @GraphQLDescription("診療行為マスター（厚生労働省、支払基金）。")
 data class MedicalProcedureMaster(

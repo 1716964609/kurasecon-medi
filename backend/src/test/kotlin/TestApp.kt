@@ -119,12 +119,17 @@ object TestApp {
         return result!!.getOrThrow()
     }
 
-    fun send(document: String, token: String? = null, institutionId: Long? = null, visitorId: String? = null): JsonNode = runBlocking {
+    fun send(document: String, token: String? = null, institutionId: Long? = null, visitorId: String? = null): JsonNode = sendWith(document, emptyMap(), token, institutionId, visitorId)
+
+    /** 見本のデータを入れるときに使う */
+    fun sendWith(document: String, variables: Map<String, Any?>, token: String?, institutionId: Long?): JsonNode = sendWith(document, variables, token, institutionId, null)
+
+    private fun sendWith(document: String, variables: Map<String, Any?>, token: String?, institutionId: Long?, visitorId: String?): JsonNode = runBlocking {
         val response = client.post("/graphql") {
             token?.let { header("Authorization", "Bearer $it") }
             institutionId?.let { header("X-Medical-Institution-Id", it.toString()) }
             visitorId?.let { header("X-Visitor-Id", it) }
-            setBody(json.writeValueAsString(mapOf("query" to document)))
+            setBody(json.writeValueAsString(mapOf("query" to document, "variables" to variables)))
         }
         json.readTree(response.bodyAsText())
     }

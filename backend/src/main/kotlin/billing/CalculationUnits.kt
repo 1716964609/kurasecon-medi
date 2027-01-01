@@ -1,5 +1,6 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
+import com.sunlightjetrans.kurasecon.medi.common.reject
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMaster
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
@@ -73,6 +74,9 @@ data class PointAdjustment(
 class PointCalculator(private val masters: ItemMasters, private val adjustments: Map<String, PointAdjustment>, private val specials: SpecialPrices = SpecialPrices.NONE, private val accident: AccidentRates = AccidentRates.NONE) {
     private val rates = setOf(MedicalProcedureMasterPointType.割合加算, MedicalProcedureMasterPointType.割合減算)
 
+    /** 合計を出した後に、足したり引いたりするもの */
+    private val separate = rates + MedicalProcedureMasterPointType.減点
+
     fun isCounted(unit: CalculationUnit, item: CalculationItem): Boolean = Companion.isCounted(unit, item)
 
     /** 算定単位ごとの、1 回の点数。[includes] を渡すと、合計のうち、当てはまる項目の分だけを求める */
@@ -88,7 +92,10 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
                 val part = percentOf(base, it.points).let { part -> if (AccidentRates.isExtraHours(it)) accident.apply(target.unit, it, part) else part }
                 if (it.pointType == MedicalProcedureMasterPointType.割合加算) sum + part else sum - part
             }
-            target.unit.id to (baseOf(target.copy(items = target.items.filter(includes)), accident, isOriginal = false) + rated).intValueExact()
+            val deducted = target.items.filter { isCounted(target.unit, it) && includes(it) }.mapNotNull { item -> masters.procedureOf(item)?.takeIf { it.pointType == MedicalProcedureMasterPointType.減点 }?.let { it.points * item.quantity } }.fold(BigDecimal.ZERO, BigDecimal::add)
+            val points = baseOf(target.copy(items = target.items.filter(includes)), accident, isOriginal = false) + rated - deducted
+            if (deducted.signum() > 0 && points.signum() < 0) reject("減点の項目は、引く元になる項目と同じ算定単位に入れてください", "BR-504")
+            target.unit.id to points.intValueExact()
         }
     }
 
@@ -97,7 +104,7 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
     /** 割合の行為を除いた点数。[isOriginal] なら、労災と自賠責の項目に置き換える前の、健康保険の点数 */
     private fun baseOf(target: UnitWithItems, accident: AccidentRates, isOriginal: Boolean): BigDecimal {
         val counted = target.items.filter { isCounted(target.unit, it) }
-        val procedures = counted.filter { isOriginal || it.accidentFeeItemId == null }.mapNotNull { item -> masters.procedureOf(item)?.takeIf { it.pointType !in rates }?.let { item to it } }.fold(BigDecimal.ZERO) { sum, (item, procedure) ->
+        val procedures = counted.filter { isOriginal || it.accidentFeeItemId == null }.mapNotNull { item -> masters.procedureOf(item)?.takeIf { it.pointType !in separate }?.let { item to it } }.fold(BigDecimal.ZERO) { sum, (item, procedure) ->
             val points = pointsOf(item, procedure)
             sum + if (procedure.pointType == MedicalProcedureMasterPointType.点数) accident.apply(target.unit, procedure, points) else points
         }

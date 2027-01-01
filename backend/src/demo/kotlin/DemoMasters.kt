@@ -147,7 +147,7 @@ object DemoMasters {
     fun registerNext(admin: DemoApi, from: LocalDate) {
         val current = admin.query("scoreTableRevisions", select = "id").single().recordId
         val procedures = PROCEDURES.map { if (it["code"] == FIRST_VISIT) it + ("points" to "$NEXT_FIRST_VISIT") else it }
-        val next = admin.mutate("importNationalMasters", "files" to mapOf("name" to NEXT_NAME, "effectiveFrom" to "$from", "procedures" to procedures), select = "id").recordId
+        val next = admin.mutateLarge("importNationalMasters", "files" to mapOf("name" to NEXT_NAME, "effectiveFrom" to "$from", "procedures" to procedures), "NationalMasterFilesInput", select = "id").recordId
         admin.mutate("copyCalculationRules", "fromRevisionId" to current, "toRevisionId" to next, select = "copied")
     }
 
@@ -158,7 +158,7 @@ object DemoMasters {
             "diseases" to (DISEASES + SHOWCASE_DISEASES).map { (code, name) -> mapOf("code" to code, "name" to name, "isSpecificDisease" to (name in SPECIFIC_DISEASES), "icd10Code" to DPC_ICD10.takeIf { code == DPC_DISEASE }) },
             "comments" to COMMENTS.map { (code, text) -> mapOf("code" to code, "text" to text, "needsValue" to (code == "903")) },
         )
-        val revision = admin.mutate("importNationalMasters", "files" to files, select = "id").recordId
+        val revision = admin.mutateLarge("importNationalMasters", "files" to files, "NationalMasterFilesInput", select = "id").recordId
         for ((code, requirement) in REQUIREMENTS) {
             val rule = mapOf("scoreTableRevisionId" to revision, "procedureCode" to code, "ruleType" to "加算", "requirement" to requirement, "source" to SOURCE)
             admin.mutate("registerCalculationRule", "input" to rule, select = "id")

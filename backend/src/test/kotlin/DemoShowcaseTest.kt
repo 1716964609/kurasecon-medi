@@ -24,7 +24,7 @@ class DemoShowcaseTest : KuraseconTest() {
     /** テストの設定の上限は、見本の PDF より小さい。アプリと同じ場所に、上限を上げて置く */
     private val storage = LocalFileStorage(Path.of(ApplicationConfig("application-test.yaml").property("simulator.fileDirectory").getString()), maxBytes = 1_000_000)
 
-    private fun demo() = DemoData(Transport(TestApp::send), TestApp.koin.get<SimulatedIdentityProvider>(), TestApp.SETUP_KEY, PASSWORD, storage, drainQueue = ::drainQueue)
+    private fun demo() = DemoData(Transport(TestApp::sendWith), TestApp.koin.get<SimulatedIdentityProvider>(), TestApp.SETUP_KEY, PASSWORD, storage, drainQueue = ::drainQueue)
 
     private fun DemoData.user(email: String): User {
         val key = accounts.single { it.email == email }.otpKey

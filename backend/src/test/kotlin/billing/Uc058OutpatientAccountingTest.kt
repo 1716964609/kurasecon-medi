@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.Masters.procedure
 import com.sunlightjetrans.kurasecon.medi.User
 import com.sunlightjetrans.kurasecon.medi.billing.OutpatientScene.Companion.rule
 import com.sunlightjetrans.kurasecon.medi.recordId
@@ -49,6 +50,18 @@ class Uc058OutpatientAccountingTest : KuraseconTest() {
         assertEquals(emptyList(), view.messages("青"))
         val next = visit(patient, "2026-06-16T10:00:00+09:00").also { finish(it) }
         assertEquals("初診", accounting(next)["accounting"].text("visitKind"), "次の日からは、病名で決める")
+    }
+
+    @Test
+    fun `BR-504 減点の項目は同じ算定単位の点数から引き、引く元がなければ断る`(): Unit = with(OutpatientScene(this, extraProcedures = listOf(procedure("20", "架空の減点", 40, "400", "減点")))) {
+        val session = visit(clinic.patient())
+        request(session, mapOf("procedureCode" to "6"))
+        finish(session)
+        val view = accounting(session)
+        val added = act("addCalculationItems", "calculationUnitId" to view.unit("架空の処置")["unit"].recordId, "items" to listOf(mapOf("procedureCode" to "20")))
+        assertEquals("30", added.unit("架空の処置")["unit"].text("points"), "70 点から 40 点を引く")
+        val refusal = refuse("addCalculationUnit", "sessionAccountingId" to view.id(), "input" to mapOf("items" to listOf(mapOf("procedureCode" to "20"))))
+        assertRule("BR-504", refusal)
     }
 
     @Test

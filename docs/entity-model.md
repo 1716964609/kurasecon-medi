@@ -522,7 +522,7 @@ erDiagram
 | code | 診療行為コード | String | 9 | Not Null |
 | name | 名称 | String | 300 | Not Null |
 | points | 点数、金額、または割合 | Decimal | 10,2 | Not Null, Min: 0, Max: 99999999 |
-| point_type | 点数の意味 | String | 20 | Not Null, Values: 点数, 金額, 割合加算, 割合減算 |
+| point_type | 点数の意味 | String | 20 | Not Null, Values: 点数, 金額, 割合加算, 割合減算, 減点 |
 | category_code | 診療識別 | String | 3 | Not Null |
 | valid_from | 開始日 | Date | - | Not Null |
 | valid_to | 廃止日 | Date | - | Optional |

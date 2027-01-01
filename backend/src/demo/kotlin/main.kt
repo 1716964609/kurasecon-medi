@@ -76,12 +76,12 @@ private fun load(): String {
         }
     }
     val json = jacksonObjectMapper()
-    val transport = Transport { document, token, institutionId ->
+    val transport = Transport { document, variables, token, institutionId ->
         runBlocking {
             val response = app.client.post("/graphql") {
                 token?.let { header("Authorization", "Bearer $it") }
                 institutionId?.let { header("X-Medical-Institution-Id", "$it") }
-                setBody(json.writeValueAsString(mapOf("query" to document)))
+                setBody(json.writeValueAsString(mapOf("query" to document, "variables" to variables)))
             }
             json.readTree(response.bodyAsText())
         }
