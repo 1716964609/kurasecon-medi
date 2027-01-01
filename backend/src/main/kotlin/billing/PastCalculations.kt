@@ -9,6 +9,7 @@ import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.innerJoin
 import org.jetbrains.exposed.v1.core.isNull
@@ -35,6 +36,8 @@ class PastCalculations private constructor(private val counts: Map<Pair<String, 
             }
         }
 
+    val codes: Set<String> get() = counts.keys.map { it.first }.toSet()
+
     fun datesOf(code: String): List<LocalDate> = counts.keys.filter { it.first == code }.map { it.second }.sorted()
 
     companion object {
@@ -43,6 +46,9 @@ class PastCalculations private constructor(private val counts: Map<Pair<String, 
             if (codes.isEmpty()) return PastCalculations(emptyMap())
             return read(patientId, until, exceptAccountingId) { MedicalProcedureMasterTable.code inList codes }
         }
+
+        /** [from] から [until] までに算定した、すべての行為。短い期間だけで使う */
+        fun since(patientId: Long, from: LocalDate, until: LocalDate, exceptAccountingId: Long): PastCalculations = read(patientId, until, exceptAccountingId, from) { Op.TRUE }
 
         /** 最後に初診料（診療識別 11）を算定した日 */
         fun lastFirstVisit(patientId: Long, until: LocalDate, exceptAccountingId: Long): LocalDate? =
@@ -54,17 +60,17 @@ class PastCalculations private constructor(private val counts: Map<Pair<String, 
         /** 一つの項目を、何回の算定と数えるか。枚数や量で点数が変わる行為（[isStepped]）の数量は、回数ではない */
         fun countOf(quantity: BigDecimal, times: Int, isStepped: Boolean): Int = ((if (isStepped) BigDecimal.ONE else quantity).toLong().coerceIn(1, MAX_COUNT.toLong()) * times).coerceAtMost(MAX_COUNT.toLong()).toInt()
 
-        private fun read(patientId: Long, until: LocalDate, exceptAccountingId: Long, procedures: () -> Op<Boolean>): PastCalculations {
+        private fun read(patientId: Long, until: LocalDate, exceptAccountingId: Long, from: LocalDate? = null, procedures: () -> Op<Boolean>): PastCalculations {
             val exceptDate = SessionAccountingTable.innerJoin(SessionTable, { sessionId }, { id }).select(SessionTable.scheduledAt).where { SessionAccountingTable.id eq exceptAccountingId }.singleOrNull()?.get(SessionTable.scheduledAt)?.toJstDate()
             val confirmed = CalculationHistoryTable.innerJoin(MedicalProcedureMasterTable, { medicalProcedureMasterId }, { id })
                 .select(MedicalProcedureMasterTable.code, CalculationHistoryTable.calculatedOn, CalculationHistoryTable.scope)
-                .where { (CalculationHistoryTable.patientId eq patientId) and (CalculationHistoryTable.calculatedOn lessEq until) and procedures() }
+                .where { (CalculationHistoryTable.patientId eq patientId) and (CalculationHistoryTable.calculatedOn lessEq until) and (from?.let { CalculationHistoryTable.calculatedOn greaterEq it } ?: Op.TRUE) and procedures() }
                 .map { Triple(it[MedicalProcedureMasterTable.code], it[CalculationHistoryTable.calculatedOn], it[CalculationHistoryTable.scope]) }
             val current = SessionTable.innerJoin(SessionAccountingTable, { id }, { sessionId }).innerJoin(CalculationUnitTable, { SessionAccountingTable.id }, { sessionAccountingId })
                 .innerJoin(CalculationItemTable, { CalculationUnitTable.id }, { calculationUnitId }).innerJoin(MedicalProcedureMasterTable, { CalculationItemTable.medicalProcedureMasterId }, { id })
                 .select(MedicalProcedureMasterTable.code, SessionTable.scheduledAt, CalculationItemTable.quantity, CalculationUnitTable.times, MedicalProcedureMasterTable.stepSize)
                 .where {
-                    (SessionTable.patientId eq patientId) and (SessionAccountingTable.id neq exceptAccountingId) and (SessionTable.scheduledAt less until.plusDays(1).atJst()) and
+                    (SessionTable.patientId eq patientId) and (SessionAccountingTable.id neq exceptAccountingId) and (SessionTable.scheduledAt less until.plusDays(1).atJst()) and (from?.let { SessionTable.scheduledAt greaterEq it.atJst() } ?: Op.TRUE) and
                         (CalculationItemTable.bundledBy.isNull() or (CalculationItemTable.bundledBy eq CalculationItemBundledBy.なし)) and (CalculationUnitTable.claimType neq CalculationUnitClaimType.算定しない) and procedures()
                 }
                 .map { (it[MedicalProcedureMasterTable.code] to it[SessionTable.scheduledAt].toJstDate()) to countOf(it[CalculationItemTable.quantity], it[CalculationUnitTable.times], it[MedicalProcedureMasterTable.stepSize] != null) }

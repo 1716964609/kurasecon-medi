@@ -4112,6 +4112,8 @@ type Mutation {
   importNursingShifts(csv: String!, isCheckOnly: Boolean, nightStartsAt: String!, wardId: Long!, yearMonth: String!): CsvImportResult!
   "UC-010 A1：支払方法を CSV でまとめて登録し、登録できない行を一覧にする。isCheckOnly なら検査だけを行う"
   importPaymentMethods(csv: String!, isCheckOnly: Boolean): CsvImportResult!
+  "UC-004：一緒に取れない項目、含まれる項目、回数の表を、「準備中」の版に登録する。登録しない版は、前の版の表を使い続ける"
+  importProcedureRelations(files: ProcedureRelationFilesInput!): ScoreTableRevision!
   "UC-071 手順 1・2：POST /files でアップロードした返戻ファイルを取り込む。元のレセプトは「請求保留」になる"
   importReturnFile(storageKey: String!): ReturnFileView!
   "UC-073 手順 1・2：通知を取り込み、元のレセプトと対応させる"
@@ -7537,6 +7539,8 @@ type ScoreTableRevision {
   confirmedAt: DateTime
   "施行日"
   effectiveFrom: Date!
+  "一緒に取れない項目、含まれる項目、回数の表を持つか。持たない版は、前の版の表を使う"
+  hasRelations: Boolean!
   id: Long!
   "名称（例：「令和8年6月改定」）"
   name: String!
@@ -8962,6 +8966,9 @@ scalar PatientTrafficAccidentWorkRelation
 "次のどれか：退院証明書、本人・家族、電話で照会"
 scalar PriorHospitalizationSource
 
+"次のどれか：この項目、相手、どちらか"
+scalar ProcedureExclusionKept
+
 "次のどれか：本人支払額なし、本人支払額あり（入外合算）、本人支払額あり（入外別）"
 scalar PublicAssistanceKind
 
@@ -9039,6 +9046,9 @@ scalar RehabilitationOrderDetailDiseaseCategory
 
 "次のどれか：発症日、手術日、急性増悪日、治療開始日"
 scalar RehabilitationOrderDetailStartReason
+
+"次のどれか：日、月、同時、週"
+scalar RelationPeriod
 
 "次のどれか：患者、保険会社"
 scalar ResidualDisabilityCertificateHandedTo
@@ -9331,6 +9341,21 @@ input AutoLiabilityStandardInput {
   technicalUnitPrice: Decimal
 }
 
+"グループに入る項目"
+input BundleMemberRowInput {
+  groupCode: String!
+  hasException: Boolean
+  procedureCode: String!
+}
+
+"ほかの項目を含む項目。含まれる項目は、グループで指す"
+input BundleRowInput {
+  groupCode: String!
+  period: RelationPeriod!
+  procedureCode: String!
+  source: String
+}
+
 input BurdenExemptionInput {
   kind: PatientBurdenExemptionKind!
   validFrom: Date!
@@ -9533,6 +9558,15 @@ input CostEstimateInput {
   sessionId: Long
 }
 
+input CountLimitRowInput {
+  hasException: Boolean
+  maxCount: Int!
+  procedureCode: String!
+  source: String
+  "日、週、月、3月、2週、入院中、患者 など"
+  unit: String!
+}
+
 input DailyCountInput {
   count: Int!
   date: Date!
@@ -9651,6 +9685,18 @@ input EquipmentRowInput {
   name: String!
   price: Decimal!
   unit: String
+}
+
+"一緒に取れない二つの項目"
+input ExclusionRowInput {
+  "条件によっては、両方を算定できるか"
+  hasException: Boolean
+  "どちらを算定するか"
+  kept: ProcedureExclusionKept!
+  otherCode: String!
+  period: RelationPeriod!
+  procedureCode: String!
+  source: String
 }
 
 input ExpectedAmountInput {
@@ -10584,6 +10630,16 @@ input PriorHospitalizationInput {
   selectiveDays: Int
   "根拠。以前の医療機関に電話で問い合わせたときは「電話で照会」（A1）"
   source: PriorHospitalizationSource!
+}
+
+input ProcedureRelationFilesInput {
+  bundleMembers: [BundleMemberRowInput!]
+  bundles: [BundleRowInput!]
+  "大きい表を分けて送るときの、2 回目より後か。false なら、その版の表を初めから入れ直す"
+  continues: Boolean
+  countLimits: [CountLimitRowInput!]
+  exclusions: [ExclusionRowInput!]
+  scoreTableRevisionId: Long!
 }
 
 input ProcedureRowInput {

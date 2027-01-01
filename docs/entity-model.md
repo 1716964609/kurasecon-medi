@@ -17,7 +17,7 @@
 | 領域 | エンティティ数 | 内容 |
 |---|---|---|
 | 医療機関・アカウント | 5 | 医療機関、病棟、病室、職員、権限 |
-| 国のマスター・算定ルール | 21 | 点数・医薬品・病名などのマスター、算定ルール、上限額、特別の料金がかかる薬、公費制度、DPC |
+| 国のマスター・算定ルール | 25 | 点数・医薬品・病名などのマスター、算定ルール、一緒に取れない項目などの表、上限額、特別の料金がかかる薬、公費制度、DPC |
 | 院内マスター | 20 | 診療科、来院目的、採用薬、検査項目、食事の項目、撮影の装置、オーダーセット、定期処方 |
 | 患者・受付 | 6 | 患者、ファイル、受付、アレルギーと感染症 |
 | 保険・資格 | 12 | 資格確認、医療保険、労災、公費、限度額、減免、保険組合せ |
@@ -29,7 +29,7 @@
 | 外来会計 | 14 | 同意書、自動取り込み、算定単位、請求、特別の料金、領収 |
 | 入院会計 | 8 | DPC の分類、コストカレンダー、毎月の自己負担、一括請求 |
 | レセプト・請求 | 12 | レセプト、UKE、返戻、労災、審査支払機関の通知 |
-| 合計 | 151 | － |
+| 合計 | 155 | － |
 
 自賠責の 17 のエンティティは、この表に含めず、[自賠責 補足文書](kurasecon-medi-jibaiseki-v1.0.md)の 6 章にまとめた ※。
 
@@ -95,6 +95,10 @@ erDiagram
     direction LR
     SCORE_TABLE_REVISION ||--o{ CALCULATION_RULE : "score_table_revision_id"
     MEDICAL_PROCEDURE_MASTER ||--o{ CALCULATION_RULE : "medical_procedure_master_id"
+    SCORE_TABLE_REVISION ||--o{ PROCEDURE_EXCLUSION : "score_table_revision_id"
+    SCORE_TABLE_REVISION ||--o{ PROCEDURE_BUNDLE : "score_table_revision_id"
+    SCORE_TABLE_REVISION ||--o{ PROCEDURE_BUNDLE_MEMBER : "score_table_revision_id"
+    SCORE_TABLE_REVISION ||--o{ PROCEDURE_COUNT_LIMIT : "score_table_revision_id"
     SCORE_TABLE_REVISION ||--o{ ORDER_COST_RULE : "score_table_revision_id"
     MEDICAL_PROCEDURE_MASTER ||--o{ ORDER_COST_RULE : "medical_procedure_master_id"
     MEDICAL_PROCEDURE_MASTER |o--o{ NURSING_NEED_ITEM : "medical_procedure_master_id"
@@ -504,10 +508,12 @@ erDiagram
 | effective_from | 施行日 | Date | - | Not Null |
 | status | 状態 ※ | String | 10 | Not Null, Values: 準備中, 確定 |
 | confirmed_at | 確定した日時 ※ | DateTime | - | Optional |
+| has_relations | 一緒に取れない項目、含まれる項目、回数の表を持つか（BR-505） ※ | Boolean | 1 | Not Null |
 
 #### Constraints
 
 - 「確定」の版だけを計算に使う ※
+- PROCEDURE_EXCLUSION など四つの表を持たない版は、それより前の版の表を使う ※
 - 同じ施行日に複数の版があるときは、最後に確定したものを使う ※
 
 ### MEDICAL_PROCEDURE_MASTER
@@ -666,6 +672,68 @@ erDiagram
 | 上限を超えた分 | 「算定回数」で使う。「算定しない」と書くと、超えた分を点数に入れない（BR-498） | D005 の 9 |
 | 含む区分、除く区分、除く項目 | 「範囲の包括」で使う（BR-497） | B001-3、B001-3-3 |
 | 診療科、診療の方法、建物の人数、病棟の種別、入院日数、医療区分、ADL 区分、90 日ルール | 受付、入院、病棟と、評価の記録から求める | 入院料 |
+
+### PROCEDURE_EXCLUSION ※
+
+一緒に取れない二つの項目（BR-505）。告示と通知の文から作る。数が多いので、CALCULATION_RULE とは別に持ち、会計にある項目のコードだけで引く。条件の付くものや、自動の算定に使うものは、CALCULATION_RULE に置く。
+
+所管：レセコン。書き込み：UC-004。読み取り：UC-058、UC-064。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| score_table_revision_id | 改定の版 | Long | 19 | Not Null, Foreign Key (SCORE_TABLE_REVISION.id) |
+| procedure_code | 項目のコード。版が変わっても同じなので、番号ではなくコードで持つ | String | 9 | Not Null |
+| other_code | 相手の項目のコード | String | 9 | Not Null |
+| period | 見比べる期間。「同時」は同じ会計の中だけ | String | 4 | Not Null, Values: 日, 月, 同時, 週 |
+| kept | どちらを算定するか | String | 5 | Not Null, Values: この項目, 相手, どちらか |
+| has_exception | 条件によっては両方を算定できるか（BR-506） | Boolean | 1 | Not Null |
+| source | 根拠（区分番号と注の番号、通知の項目） | String | 200 | Optional |
+
+### PROCEDURE_BUNDLE ※
+
+ほかの項目を含む項目（BR-505）。含まれる項目は、グループで指す。同じグループを、いくつもの項目が指せる。
+
+所管：レセコン。書き込み：UC-004。読み取り：UC-058、UC-064。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| score_table_revision_id | 改定の版 | Long | 19 | Not Null, Foreign Key (SCORE_TABLE_REVISION.id) |
+| procedure_code | 含むほうの項目のコード | String | 9 | Not Null |
+| period | 見比べる期間 | String | 4 | Not Null, Values: 日, 月, 同時, 週 |
+| group_code | 含まれる項目のグループ | String | 20 | Not Null |
+| source | 根拠（区分番号と注の番号、通知の項目） | String | 200 | Optional |
+
+### PROCEDURE_BUNDLE_MEMBER ※
+
+グループに入る項目。
+
+所管：レセコン。書き込み：UC-004。読み取り：UC-058、UC-064。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| score_table_revision_id | 改定の版 | Long | 19 | Not Null, Foreign Key (SCORE_TABLE_REVISION.id) |
+| group_code | グループ | String | 20 | Not Null |
+| procedure_code | 含まれる項目のコード | String | 9 | Not Null |
+| has_exception | 条件によっては別に算定できるか（BR-506） | Boolean | 1 | Not Null |
+
+### PROCEDURE_COUNT_LIMIT ※
+
+回数の上限（BR-508）。
+
+所管：レセコン。書き込み：UC-004。読み取り：UC-058、UC-064。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| score_table_revision_id | 改定の版 | Long | 19 | Not Null, Foreign Key (SCORE_TABLE_REVISION.id) |
+| procedure_code | 項目のコード | String | 9 | Not Null |
+| unit | 回数を数える期間。日、週、月の前に数を付けられる（例：「3月」は、その月を入れた 3 か月）。「患者」は一生、「入院中」と「一連」は調べない | String | 20 | Not Null |
+| max_count | 回数の上限 | Integer | 10 | Not Null, Min: 1, Max: 999 |
+| has_exception | 条件によっては超えて算定できるか（BR-506） | Boolean | 1 | Not Null |
+| source | 根拠（区分番号と注の番号、通知の項目） | String | 200 | Optional |
 
 ### ORDER_COST_RULE ※
 

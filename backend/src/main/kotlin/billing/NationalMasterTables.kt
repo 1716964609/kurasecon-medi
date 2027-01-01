@@ -22,6 +22,7 @@ data class ScoreTableRevision(
     @GraphQLDescription("施行日") val effectiveFrom: LocalDate,
     @GraphQLDescription("状態") val status: ScoreTableRevisionStatus,
     @GraphQLDescription("確定した日時") val confirmedAt: OffsetDateTime? = null,
+    @GraphQLDescription("一緒に取れない項目、含まれる項目、回数の表を持つか。持たない版は、前の版の表を使う") val hasRelations: Boolean = false,
 )
 
 object ScoreTableRevisionTable : RecordTable<ScoreTableRevision>("score_table_revision", "点数表の一つの版") {
@@ -29,6 +30,7 @@ object ScoreTableRevisionTable : RecordTable<ScoreTableRevision>("score_table_re
     val effectiveFrom = date("effective_from")
     val status = enumerationByName("status", 10, ScoreTableRevisionStatus::class)
     val confirmedAt = timestampWithTimeZone("confirmed_at").nullable()
+    val hasRelations = bool("has_relations")
 
     override fun idOf(record: ScoreTableRevision) = record.id
     override fun read(row: ResultRow) = ScoreTableRevision(
@@ -37,12 +39,14 @@ object ScoreTableRevisionTable : RecordTable<ScoreTableRevision>("score_table_re
         row[effectiveFrom],
         row[status],
         row[confirmedAt],
+        row[hasRelations],
     )
     override fun write(to: UpdateBuilder<*>, record: ScoreTableRevision) {
         to[name] = record.name
         to[effectiveFrom] = record.effectiveFrom
         to[status] = record.status
         to[confirmedAt] = record.confirmedAt
+        to[hasRelations] = record.hasRelations
     }
 }
 

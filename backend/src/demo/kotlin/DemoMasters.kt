@@ -159,6 +159,7 @@ object DemoMasters {
             "comments" to COMMENTS.map { (code, text) -> mapOf("code" to code, "text" to text, "needsValue" to (code == "903")) },
         )
         val revision = admin.mutateLarge("importNationalMasters", "files" to files, "NationalMasterFilesInput", select = "id").recordId
+        admin.mutateLarge("importProcedureRelations", "files" to DemoScore.relationInput(revision), "ProcedureRelationFilesInput", select = "id")
         for ((code, requirement) in REQUIREMENTS) {
             val rule = mapOf("scoreTableRevisionId" to revision, "procedureCode" to code, "ruleType" to "加算", "requirement" to requirement, "source" to SOURCE)
             admin.mutate("registerCalculationRule", "input" to rule, select = "id")

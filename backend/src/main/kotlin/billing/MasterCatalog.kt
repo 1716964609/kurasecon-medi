@@ -45,6 +45,15 @@ class MasterCatalog(private val testing: ScoreTableRevision? = null) {
     fun revisionOn(date: LocalDate): ScoreTableRevision? =
         usable.filter { it.effectiveFrom <= date }.maxWithOrNull(compareBy({ it.effectiveFrom }, { it.id == testing?.id }, { it.confirmedAt }, { it.id }))
 
+    private val relations = mutableMapOf<Long, ProcedureRelations>()
+
+    /** その日に使う、一緒に取れない項目などの表。版が持っていなければ、それより前の版のもの。どれも持っていなければ null */
+    fun relationsOn(date: LocalDate): ProcedureRelations? {
+        val current = revisionOn(date) ?: return null
+        val source = if (current.hasRelations) current else usable.filter { it.hasRelations && it.effectiveFrom < current.effectiveFrom }.maxWithOrNull(compareBy({ it.effectiveFrom }, { it.confirmedAt }, { it.id })) ?: return null
+        return relations.getOrPut(source.id) { ProcedureRelations(source.id) }
+    }
+
     fun procedureOn(code: String, date: LocalDate): MedicalProcedureMaster? = proceduresOn(listOf(code), date)[code]
     fun medicineOn(code: String, date: LocalDate): MedicineMaster? = medicinesOn(listOf(code), date)[code]
     fun equipmentOn(code: String, date: LocalDate): EquipmentMaster? = equipmentOn(listOf(code), date)[code]

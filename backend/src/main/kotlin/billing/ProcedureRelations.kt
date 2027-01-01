@@ -1,0 +1,148 @@
+package com.sunlightjetrans.kurasecon.medi.billing
+
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.innerJoin
+import org.jetbrains.exposed.v1.jdbc.selectAll
+
+/** 回数の単位。「3月」「2週」は、その月（週）を入れて数えた期間 */
+internal class CountUnit private constructor(private val number: Int, private val kind: String) {
+    /** 数え始める日。分からない単位では null */
+    fun startOn(date: LocalDate): LocalDate? = when (kind) {
+        "日" -> date.minusDays(number - 1L)
+        "週" -> date.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY)).minusWeeks(number - 1L)
+        "月" -> date.withDayOfMonth(1).minusMonths(number - 1L)
+        "患者" -> LocalDate.EPOCH
+        else -> null
+    }
+
+    val label = when {
+        kind == "患者" -> "1 人の患者に"
+        kind == "日" && number == 1 -> "1 日"
+        number == 1 -> kind
+        kind == "月" -> "$number か月に"
+        kind == "週" -> "$number 週間に"
+        else -> "$number 日に"
+    }
+
+    companion object {
+        private val PATTERN = Regex("(\\d{1,3})?(日|週|月|入院中|患者|一連)")
+        fun isKnown(unit: String) = PATTERN.matches(unit)
+        fun parse(unit: String): CountUnit? = PATTERN.matchEntire(unit)?.let { CountUnit(it.groupValues[1].toIntOrNull() ?: 1, it.groupValues[2]) }
+    }
+}
+
+/**
+ * 版にひも付く「一緒に取れない、含まれる、回数」の表で、会計の項目を見比べる（BR-505～508）。
+ * 表は大きいので、会計にある項目のコードだけで引く。
+ */
+class ProcedureRelations(private val revisionId: Long) {
+    data class Pair(val code: String, val other: String, val period: RelationPeriod, val kept: ProcedureExclusionKept, val hasException: Boolean, val isBundled: Boolean)
+
+    private val pairs = mutableMapOf<Set<String>, List<Pair>>()
+    private val limits = mutableMapOf<String, List<ProcedureCountLimit>>()
+
+    /** [codes] の中の、一緒に取れない組と、含まれる組。含まれる組では、[Pair.code] が含まれる項目になる */
+    fun among(codes: Set<String>): List<Pair> = pairs.getOrPut(codes) { if (codes.size < 2) emptyList() else exclusions(codes) + bundles(codes) }
+
+    private fun exclusions(codes: Set<String>) = ProcedureExclusionTable
+        .list { (ProcedureExclusionTable.scoreTableRevisionId eq revisionId) and (ProcedureExclusionTable.procedureCode inList codes) and (ProcedureExclusionTable.otherCode inList codes) }
+        .map { Pair(it.procedureCode, it.otherCode, it.period, it.kept, it.hasException, isBundled = false) }
+
+    private fun bundles(codes: Set<String>): List<Pair> = ProcedureBundleTable
+        .innerJoin(ProcedureBundleMemberTable, { groupCode }, { groupCode }) { ProcedureBundleTable.scoreTableRevisionId eq ProcedureBundleMemberTable.scoreTableRevisionId }
+        .selectAll()
+        .where { (ProcedureBundleTable.scoreTableRevisionId eq revisionId) and (ProcedureBundleTable.procedureCode inList codes) and (ProcedureBundleMemberTable.procedureCode inList codes) }
+        .map { Pair(it[ProcedureBundleMemberTable.procedureCode], it[ProcedureBundleTable.procedureCode], it[ProcedureBundleTable.period], ProcedureExclusionKept.相手, it[ProcedureBundleMemberTable.hasException], isBundled = true) }
+        .filter { it.code != it.other }
+
+    /** 回数の上限。項目ごとに 1 回だけ読む */
+    fun limitsOf(codes: Set<String>): List<ProcedureCountLimit> {
+        val new = codes - limits.keys
+        if (new.isNotEmpty()) {
+            val found = ProcedureCountLimitTable.list { (ProcedureCountLimitTable.scoreTableRevisionId eq revisionId) and (ProcedureCountLimitTable.procedureCode inList new) }.groupBy { it.procedureCode }
+            new.forEach { limits[it] = found[it].orEmpty() }
+        }
+        return codes.flatMap(limits::getValue)
+    }
+
+    companion object {
+        fun startOf(period: RelationPeriod, date: LocalDate): LocalDate = when (period) {
+            RelationPeriod.日, RelationPeriod.同時 -> date
+            RelationPeriod.週 -> date.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
+            RelationPeriod.月 -> date.withDayOfMonth(1)
+        }
+    }
+}
+
+/** 会計の 1 日分を、表で見比べた結果の文。[known] は、算定ルールですでに見ている組で、二度は知らせない */
+internal class RelationCheck(private val relations: ProcedureRelations, private val catalog: MasterCatalog, private val patientId: Long, private val accountingId: Long, private val date: LocalDate) {
+    /** 例外のない組は黄、例外のある組は青で知らせる（BR-506） */
+    fun problems(present: List<CountedProcedure>, known: Set<Set<String>>, countedByRules: Set<String>): List<Problem> {
+        if (present.isEmpty()) return emptyList()
+        val codes = present.map { it.code }.toSet()
+        // 今月（今週）の、ほかの日と、ほかの会計で算定したもの
+        val past = PastCalculations.since(patientId, minOf(ProcedureRelations.startOf(RelationPeriod.月, date), ProcedureRelations.startOf(RelationPeriod.週, date)), date, accountingId)
+        return pairProblems(present, codes, past, known) + countProblems(present, codes, countedByRules)
+    }
+
+    private fun pairProblems(present: List<CountedProcedure>, codes: Set<String>, past: PastCalculations, known: Set<Set<String>>): List<Problem> {
+        fun isSeen(code: String, pair: ProcedureRelations.Pair) = code in codes || (pair.period != RelationPeriod.同時 && past.count(code, ProcedureRelations.startOf(pair.period, date), date, null) > 0)
+        val found = relations.among(codes + past.codes)
+            .filter { (it.code in codes || it.other in codes) && isSeen(it.code, it) && isSeen(it.other, it) && setOf(it.code, it.other) !in known }
+            // 同じ組がいくつもあれば、含まれるもの、例外のないもの、長い期間の順に一つだけ
+            .groupBy { setOf(it.code, it.other) }.values.map { same -> same.minWith(compareBy({ !it.isBundled }, { it.hasException }, { it.period != RelationPeriod.月 })) }
+        if (found.isEmpty()) return emptyList()
+        val labels = labelsOf(present, found.flatMap { listOf(it.code, it.other) }.toSet())
+        return found.map { pair ->
+            val (one, other) = labels.getValue(pair.code) to labels.getValue(pair.other)
+            val elsewhere = listOf(pair.code, pair.other).firstOrNull { it !in codes }?.let { code ->
+                past.datesOf(code).last { it >= ProcedureRelations.startOf(pair.period, date) }.let { day -> if (day == date) "（もう一方は、同じ日のほかの会計にあります）" else "（もう一方は、${day.monthValue} 月 ${day.dayOfMonth} 日に算定しています）" }
+            }.orEmpty()
+            when {
+                pair.isBundled && pair.hasException -> AccountingProblemReportSeverity.`青（要確認）` to "「$one」は、「$other」に含まれることがあります。例外があるので、確かめてください$elsewhere"
+                pair.isBundled -> AccountingProblemReportSeverity.`黄（請求に問題のおそれ）` to "「$one」は、「$other」に含まれます$elsewhere"
+                pair.hasException -> AccountingProblemReportSeverity.`青（要確認）` to "「$one」と「$other」は、${pair.period.label}取れないことがあります。例外があるので、確かめてください$elsewhere"
+                else -> AccountingProblemReportSeverity.`黄（請求に問題のおそれ）` to "「$one」と「$other」は、${pair.period.label}取れません$elsewhere"
+            }
+        }.sortedBy { it.severity.ordinal }
+    }
+
+    private fun countProblems(present: List<CountedProcedure>, codes: Set<String>, countedByRules: Set<String>): List<Problem> {
+        val limits = relations.limitsOf(codes - countedByRules).mapNotNull { limit -> CountUnit.parse(limit.unit)?.let { unit -> unit.startOn(date)?.let { Triple(limit, unit, it) } } }
+        if (limits.isEmpty()) return emptyList()
+        // 長い期間の上限を持つ項目だけ、前の会計をさかのぼって数える
+        val past = PastCalculations.of(patientId, limits.map { it.first.procedureCode }.toSet(), date, accountingId)
+        val counts = present.associateBy { it.code }
+        val over = limits.mapNotNull { (limit, unit, from) ->
+            val before = past.count(limit.procedureCode, from, date, null)
+            if (before + counts.getValue(limit.procedureCode).count <= limit.maxCount) null else Triple(limit, unit, before)
+        }.distinctBy { it.first.procedureCode to it.first.unit }
+        val labels = labelsOf(present, over.map { it.first.procedureCode }.toSet())
+        return over.map { (limit, unit, before) ->
+            val state = if (before == 0) "今回の分で超えます" else "この期間に、前に $before 回算定しています"
+            val message = "「${labels.getValue(limit.procedureCode)}」は、${unit.label} ${limit.maxCount} 回までです。$state"
+            if (limit.hasException) AccountingProblemReportSeverity.`青（要確認）` to "$message。例外があるので、確かめてください" else AccountingProblemReportSeverity.`黄（請求に問題のおそれ）` to message
+        }
+    }
+
+    /** 「創傷処置（J000）」のように、名前と区分番号で示す（BR-505） */
+    private fun labelsOf(present: List<CountedProcedure>, codes: Set<String>): Map<String, String> {
+        val here = present.associate { it.code to (it.name to it.section) }
+        val others = catalog.proceduresOn(codes - here.keys, date).mapValues { it.value.name to it.value.sectionCode }
+        return codes.associateWith { code ->
+            val (name, section) = here[code] ?: others[code] ?: (code to null)
+            val short = if (name.length > NAME_LENGTH) name.take(NAME_LENGTH) + "…" else name
+            if (section == null) short else "$short（$section）"
+        }
+    }
+
+    private companion object {
+        /** 点数表の名前には、とても長いものがある */
+        const val NAME_LENGTH = 100
+    }
+}

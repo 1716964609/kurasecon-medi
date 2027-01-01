@@ -279,7 +279,7 @@ object OutpatientAccountings {
     class Work private constructor(private var accounting: SessionAccounting, val session: Session) : AccountingWork(PatientTable.get(session.patientId), session.scheduledAt.toJstDate(), MasterCatalog()) {
         constructor(accounting: SessionAccounting) : this(accounting, SessionTable.get(accounting.sessionId))
 
-        val accountingId get() = accounting.id
+        override val accountingId get() = accounting.id
         private val notations by lazy { FacilityStandards.notationsOn(date, null) }
         private val licensedBeds by lazy { LicensedBeds() }
         private val orderCosts = OrderCosts(catalog, date, patient) { notations }

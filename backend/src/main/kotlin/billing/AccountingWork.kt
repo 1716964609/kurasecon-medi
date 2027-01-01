@@ -168,6 +168,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
     protected fun refreshAutomatic(engine: () -> RuleEngine) {
         removeItems(units().flatMap { it.items }.filter(::isRefreshed))
         val rules = engine()
+        val dropped = mutableSetOf<String>()
         // 自動で付けた行為が、次の加算の前提になることがある
         repeat(MAX_CHAIN) {
             val units = units()
@@ -175,11 +176,32 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             val present = presentIn(units, masters)
             replaceProcedures(rules, units, masters, present)
             val suggestions = rules.suggestions(present)
-            val procedures = catalog.proceduresOn(suggestions.map { it.code }, date).filterValues { allowsAutomatic(it) && it.code !in notDone }
-            val found = suggestions.filter { it.code in procedures }
+            val procedures = catalog.proceduresOn(suggestions.map { it.code }, date).filterValues { allowsAutomatic(it) && it.code !in notDone && it.code !in dropped }
+            dropped += untakable(units, masters, procedures, rules.knownPairs(present + procedures.values.map { CountedProcedure(it.code, it.name, it.categoryCode, 1, it.sectionCode) }))
+            val found = suggestions.filter { it.code in procedures && it.code !in dropped }
             if (found.isEmpty()) return
             for (suggestion in found) add(suggestion, procedures.getValue(suggestion.code), units, masters)
         }
+    }
+
+    /** 自動で付ける項目どうしが一緒に取れないときの、付けないほう。職員が足した項目とオーダーの項目は変えず、例外のある組も付けたままにする（BR-507） */
+    private fun untakable(units: List<UnitWithItems>, masters: ItemMasters, found: Map<String, MedicalProcedureMaster>, known: Set<Set<String>>): Set<String> {
+        if (found.isEmpty()) return emptySet()
+        val relations = catalog.relationsOn(date) ?: return emptySet()
+        val automatic = units.flatMap { it.items }.filter(::isRefreshed).mapNotNull(masters::procedureOf).associateBy { it.code } + found
+        val excluded = mutableSetOf<String>()
+        for (pair in relations.among(automatic.keys.toSet()).filter { !it.hasException && setOf(it.code, it.other) !in known }) {
+            if (pair.code in excluded || pair.other in excluded) continue
+            val loser = when (pair.kept) {
+                ProcedureExclusionKept.この項目 -> pair.other
+                ProcedureExclusionKept.相手 -> pair.code
+                // どちらか一方だけなら、点数の高いほうを残す
+                ProcedureExclusionKept.どちらか -> listOf(pair.code, pair.other).minWith(compareBy({ automatic.getValue(it).points }, { it }))
+            }
+            // 先に付けたものは外さない。外すと、その項目を前提にした加算だけが残る
+            excluded += if (loser in found) loser else if (pair.code in found) pair.code else if (pair.other in found) pair.other else continue
+        }
+        return excluded
     }
 
     private fun add(suggestion: RuleEngine.Suggestion, procedure: MedicalProcedureMaster, units: List<UnitWithItems>, masters: ItemMasters) {
@@ -270,9 +292,21 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             judgement.notes.forEach { add(BLUE to "「$name」：$it") }
             notDone[code]?.let { add(Problem(YELLOW, "「$name」：${answererOf(it)}が『行っていない』と答えました（BR-431）", hintKey = it.hintKey)) }
         }
+        addAll(relationProblems(calculated))
         if (usesHints) addAll(institutionProblems(calculated, InstitutionHintRules.effectiveOn(date, claimed + claimedMedicines(calculated))))
         addAll(omissionProblems(calculated))
         items.filter { it.origin == CalculationItemOrigin.手動 && it.commentMasterId == null }.map(masters::nameOf).distinct().forEach { add(BLUE to "「$it」は会計で追加した項目です。診療録に記載があるか確かめてください（BR-149）") }
+    }
+
+    /** この会計の番号。入院では 0 */
+    protected open val accountingId: Long = 0
+
+    /** 一緒に取れない項目、含まれる項目、回数の表で調べる（BR-505）。点数に入れない項目は調べない */
+    private fun relationProblems(calculated: Calculated): List<Problem> {
+        val relations = catalog.relationsOn(date) ?: return emptyList()
+        val counted = calculated.units.flatMap { target -> target.items.filter { PointCalculator.isCounted(target.unit, it) } }.mapNotNull { calculated.masters.procedureOf(it)?.code }.toSet()
+        val present = calculated.present.filter { it.code in counted }
+        return RelationCheck(relations, catalog, patient.id, accountingId, date).problems(present, calculated.engine.knownPairs(calculated.present), calculated.engine.countedByRules(calculated.present))
     }
 
     /** 手がかりを出してよい項目。包括されるものと、労災と自賠責の分は出さない（BR-412） */

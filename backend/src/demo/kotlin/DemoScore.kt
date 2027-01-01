@@ -46,6 +46,52 @@ object DemoScore {
         }
     }
 
+    /** 一緒に取れない項目、含まれる項目、回数の表（resources/score/relations）を、登録する操作の入力にする（UC-004） */
+    fun relationInput(revision: Long): Map<String, Any?> {
+        val rows = CHAPTERS.flatMap { rows("relations/$it.csv") }
+        fun exception(row: Map<String, String>) = row.getValue("exception").isNotEmpty()
+        // 同じ組は、先に書いたものだけを登録する
+        val exclusions = rows.filter { it["kind"] == "背反" }.flatMap { row ->
+            matching(row.getValue("item")).flatMap { one -> matching(row.getValue("other")).filter { it != one }.map { other -> Triple(one, other, row) } }
+        }.distinctBy { (one, other, row) -> setOf(one, other) to row["period"] }.map { (one, other, row) ->
+            mapOf("procedureCode" to one, "otherCode" to other, "period" to row["period"], "kept" to row["keeps"], "hasException" to exception(row), "source" to row["basis"])
+        }
+        val bundles = rows.filter { it["kind"] == "包括" }
+        // 含まれる項目の並びが同じなら、同じグループにする
+        val groups = bundles.map { it["other"] to exception(it) }.distinct().withIndex().associate { (i, key) -> key to "G%03d".format(i + 1) }
+        return mapOf(
+            "scoreTableRevisionId" to revision, "exclusions" to exclusions,
+            "bundles" to bundles.flatMap { row -> matching(row.getValue("item")).map { mapOf("procedureCode" to it, "period" to row["period"], "groupCode" to groups.getValue(row["other"] to exception(row)), "source" to row["basis"]) } },
+            "bundleMembers" to groups.flatMap { (key, group) -> matchingAll(key.first!!).map { mapOf("groupCode" to group, "procedureCode" to it, "hasException" to key.second) } },
+            "countLimits" to rows.filter { it["kind"] == "回数" }.flatMap { row -> matching(row.getValue("item")).map { Triple(it, row["period"], row) } }.distinctBy { it.first to it.second }
+                .map { (code, unit, row) -> mapOf("procedureCode" to code, "unit" to unit, "maxCount" to row.getValue("count").toInt(), "hasException" to exception(row), "source" to row["basis"]) },
+        )
+    }
+
+    private fun matchingAll(names: String): List<String> {
+        val (excluded, included) = names.split("、").partition { it.startsWith("-") }
+        return (included.flatMap(::matching).toSet() - excluded.flatMap { matching(it.drop(1)) }.toSet()).toList()
+    }
+
+    /**
+     * 表のキーが指す項目のコード。区分番号や部を指したときは、注と通則の加算を入れない。
+     * 「=」で始まればその項目だけ、「/注*」で終われば、その区分の注の加算のすべて。読み方は tools/score-table/relations.py と同じ
+     */
+    private fun matching(key: String): List<String> = matched.getOrPut(key) {
+        fun isUnder(item: Item) = item.key.startsWith(key) && item.key.getOrNull(key.length)?.isDigit() != true
+        val isAddition = { item: Item -> "/注" in item.key || "通則" in item.key }
+        when {
+            key.startsWith("=") -> items.filter { it.key == key.drop(1) }
+            key.endsWith("/注*") -> items.filter { it.key.startsWith(key.dropLast(1)) }
+            "/注" in key || "通則" in key -> items.filter(::isUnder)
+            key.length == 1 -> items.filter { it.sectionCode.startsWith(key) && !isAddition(it) }
+            "/" !in key -> items.filter { it.sectionCode == key && !isAddition(it) }
+            else -> items.filter { isUnder(it) && !isAddition(it) }
+        }.map { it.code }.also { check(it.isNotEmpty()) { "点数表に項目がありません：$key" } }
+    }
+
+    private val matched = mutableMapOf<String, List<String>>()
+
     /** 値に「,」を含む行は作らない */
     private fun rows(file: String): List<Map<String, String>> {
         val lines = checkNotNull(DemoScore::class.java.getResourceAsStream("/score/$file")) { "見本のファイルがありません：$file" }.bufferedReader().use { it.readLines() }

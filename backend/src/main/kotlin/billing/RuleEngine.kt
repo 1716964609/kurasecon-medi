@@ -344,6 +344,17 @@ class RuleEngine(
         return rules.filter { isExcess(it, past) }.map { it.code }
     }
 
+    /** 算定ルールで見ている組。一緒に取れない項目などの表（BR-505）では、二度は知らせない */
+    fun knownPairs(present: Collection<CountedProcedure>): Set<Set<String>> {
+        val rules = rulesFor(present.map { it.code }.toSet())
+        val related = rules.filter { it.related != null && it.record.ruleType in setOf(CalculationRuleRuleType.背反, CalculationRuleRuleType.包括) }.map { setOf(it.code, it.related!!) }
+        val groups = rules.filter { it.record.ruleType == CalculationRuleRuleType.主たるもの }.groupBy { it.requirement.valueOf("グループ") }.values.flatMap { group -> group.flatMap { one -> group.filter { it.code > one.code }.map { setOf(one.code, it.code) } } }
+        return (related + groups).toSet() + rangeContainers(present, rules).flatMap { (code, all) -> all.map { setOf(code, it.code) } }
+    }
+
+    /** 算定ルールに、回数の上限がある行為 */
+    fun countedByRules(present: Collection<CountedProcedure>): Set<String> = rulesFor(present.map { it.code }.toSet()).filter { it.record.ruleType == CalculationRuleRuleType.算定回数 }.map { it.code }.toSet()
+
     /** 包括される行為と、それを含む行為 */
     fun containers(present: Collection<CountedProcedure>): Map<String, List<MedicalProcedureMaster>> {
         val all = rulesFor(present.map { it.code }.toSet())
