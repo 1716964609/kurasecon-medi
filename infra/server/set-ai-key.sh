@@ -11,8 +11,13 @@ else
   read -rsp "鍵を貼り付けて、Enter を押してください（画面には出ません）：" key
   echo
   [[ "$key" =~ ^sk-[A-Za-z0-9_-]+$ ]] || { echo "鍵の形が違います。sk- で始まる値を、そのまま貼り付けてください" >&2; exit 1; }
-  # 標準入力で渡し、プロセスの一覧に鍵を出さない
-  printf '{"Name": "%s", "Type": "SecureString", "Overwrite": true, "Value": "%s"}' "$name" "$key" |
-    aws ssm put-parameter --cli-input-json file:///dev/stdin > /dev/null
+  # 引数で渡すと、プロセスの一覧に鍵が出る。AWS CLI は入力を何度か読み、標準入力では二度目が空になる。
+  # そのため、自分だけが読めるファイルで渡し、すぐに消す
+  request="$(mktemp)"
+  trap 'rm -f -- "$request"' EXIT
+  printf '{"Name": "%s", "Type": "SecureString", "Overwrite": true, "Value": "%s"}' "$name" "$key" > "$request"
+  aws ssm put-parameter --cli-input-json "file://$request" > /dev/null
+  rm -f -- "$request"
+  echo "鍵を預けました。続けて、サーバーに渡します。"
 fi
 exec "$(dirname "$0")/publish.sh"

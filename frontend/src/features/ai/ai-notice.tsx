@@ -35,12 +35,15 @@ export function AiNotice({
   remaining,
   title,
   sends,
+  caution,
   sample,
 }: {
   remaining: number | null | undefined;
   title: string;
   /** 外に送るもの。文の初めに置く */
   sends: string;
+  /** 送る前に、気を付けてもらうこと */
+  caution?: string;
   /** 本物の AI を使わないときに、代わりに出るもの */
   sample: string;
 }) {
@@ -53,8 +56,8 @@ export function AiNotice({
     );
   }
   return (
-    <Notice tone="pending" title={title}>
-      {sends}外の AI（OpenAI）に送ります。今日は、あと {remaining} 回使えます。
+    <Notice tone="info" title={title}>
+      {sends}外の AI（OpenAI）に送ります。{caution}今日は、あと {remaining} 回使えます。
     </Notice>
   );
 }

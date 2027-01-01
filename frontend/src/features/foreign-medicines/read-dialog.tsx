@@ -18,6 +18,7 @@ import { useSavePatientFile } from "@/features/files/patient-files";
 import { graphql } from "@/gql";
 import type { ForeignMedicineReadingFieldsFragment } from "@/gql/graphql";
 import { uploadFile } from "@/lib/api";
+import { withoutHeic } from "@/lib/photo";
 import { useAction } from "@/lib/query";
 import { useSubmit } from "@/lib/use-submit";
 
@@ -63,7 +64,7 @@ export function ReadDialog({ patientId, onClose }: { patientId: number; onClose:
   const act = useAction();
   const saveFile = useSavePatientFile();
   const input = useRef<HTMLInputElement>(null);
-  const { isSending, reasons, submit, clear } = useSubmit();
+  const { isSending, reasons, submit } = useSubmit();
   const [step, setStep] = useState<Step>({ name: "撮る" });
   const remaining = useAiRemaining("薬の写真");
 
@@ -165,8 +166,11 @@ export function ReadDialog({ patientId, onClose }: { patientId: number; onClose:
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
-            clear();
-            if (file) setStep({ name: "写真を確かめる", file, url: URL.createObjectURL(file) });
+            if (!file) return;
+            submit(async () => {
+              const photo = await withoutHeic(file);
+              setStep({ name: "写真を確かめる", file: photo, url: URL.createObjectURL(photo) });
+            });
           }}
         />
         {step.name === "写真を確かめる" && (
@@ -175,8 +179,9 @@ export function ReadDialog({ patientId, onClose }: { patientId: number; onClose:
             <img src={step.url} alt="撮った写真" className="max-h-72 rounded-lg object-contain" />
             <AiNotice
               remaining={remaining}
-              title="氏名や番号が写っていたら、撮り直してください"
+              title="この写真を送ります"
               sends="写真は、文字を読むために"
+              caution="患者の氏名や番号が写っているときだけ、撮り直してください。"
               sample="写真の代わりに、見本の箱の文字"
             />
           </>
@@ -202,8 +207,8 @@ export function ReadDialog({ patientId, onClose }: { patientId: number; onClose:
           </DialogFooter>
         ) : (
           <div className="flex flex-col gap-2.5">
-            <Button size="lg" onClick={() => input.current?.click()}>
-              箱の写真を撮る
+            <Button size="lg" disabled={isSending} onClick={() => input.current?.click()}>
+              {isSending ? "写真を開いています" : "箱の写真を撮る"}
             </Button>
             <Button variant="secondary" onClick={() => setStep({ name: "手で入れる" })}>
               箱の文字を手で入れる
