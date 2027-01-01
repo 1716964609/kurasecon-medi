@@ -2,6 +2,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.expediagroup.graphql.generator.annotations.GraphQLDescription
+import com.expediagroup.graphql.generator.annotations.GraphQLIgnore
 import com.sunlightjetrans.kurasecon.medi.common.RecordTable
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -196,6 +197,8 @@ data class SessionAccounting(
     @GraphQLDescription("状態") val status: SessionAccountingStatus,
     @GraphQLDescription("確定日時") val confirmedAt: OffsetDateTime? = null,
     @GraphQLDescription("診察の区分。基本診療料の自動算定に使う") val visitKind: SessionAccountingVisitKind,
+    /** 職員が区分を選んだか。選んだ後は、来院目的との違いを知らせない（BR-486） */
+    @get:GraphQLIgnore val isVisitKindChosen: Boolean = false,
 )
 
 object SessionAccountingTable : RecordTable<SessionAccounting>("session_accounting", "1 回の外来受診の会計") {
@@ -203,6 +206,7 @@ object SessionAccountingTable : RecordTable<SessionAccounting>("session_accounti
     val status = enumerationByName("status", 20, SessionAccountingStatus::class)
     val confirmedAt = timestampWithTimeZone("confirmed_at").nullable()
     val visitKind = enumerationByName("visit_kind", 10, SessionAccountingVisitKind::class)
+    val isVisitKindChosen = bool("is_visit_kind_chosen")
 
     override fun idOf(record: SessionAccounting) = record.id
     override fun read(row: ResultRow) = SessionAccounting(
@@ -211,12 +215,14 @@ object SessionAccountingTable : RecordTable<SessionAccounting>("session_accounti
         row[status],
         row[confirmedAt],
         row[visitKind],
+        row[isVisitKindChosen],
     )
     override fun write(to: UpdateBuilder<*>, record: SessionAccounting) {
         to[sessionId] = record.sessionId
         to[status] = record.status
         to[confirmedAt] = record.confirmedAt
         to[visitKind] = record.visitKind
+        to[isVisitKindChosen] = record.isVisitKindChosen
     }
 }
 

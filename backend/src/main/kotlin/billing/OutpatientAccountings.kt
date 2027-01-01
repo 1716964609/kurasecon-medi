@@ -138,8 +138,22 @@ object OutpatientAccountings {
         return CostSyncRequestTable.add(CostSyncRequest(0, session.patientId, date, date, trigger, AppClock.now()))
     }
 
-    /** 診療中の病気が前の受診から続いていれば再診、そうでなければ初診とみなす。職員が直せる */
+    /**
+     * 同じ日に診察を終えた、前の受診があるか。同じ診療科なら再診（true）、違う診療科だけなら決められない（false）、なければ null（BR-485）。
+     * 診療科は担当医のもので比べ、どちらかの医師に診療科がなければ、同じとみなす
+     */
+    private fun followsSameDepartment(session: Session): Boolean? {
+        val earlier = Sessions.on(session.scheduledAt.toJstDate(), patientId = session.patientId)
+            .filter { it.status in FINISHED && compareValuesBy(it, session, { s -> s.scheduledAt }, { s -> s.id }) < 0 }
+        if (earlier.isEmpty()) return null
+        val doctors = StaffTable.listByIds(earlier.map { it.doctorId } + session.doctorId)
+        val own = doctors.getValue(session.doctorId).departmentId
+        return earlier.any { visit -> doctors.getValue(visit.doctorId).departmentId.let { own == null || it == null || it == own } }
+    }
+
+    /** 同じ日の二度目か、診療中の病気が前の受診から続いていれば再診、そうでなければ初診とみなす。職員が直せる */
     private fun visitKindOf(session: Session): SessionAccountingVisitKind {
+        if (followsSameDepartment(session) == true) return SessionAccountingVisitKind.再診
         val date = session.scheduledAt.toJstDate()
         val hasVisited = SessionTable.exists { (SessionTable.patientId eq session.patientId) and (SessionTable.scheduledAt less session.scheduledAt) and (SessionTable.status inList FINISHED) }
         val isContinuing = Diseases.of(session.patientId).any { it.status == PatientDiseaseStatus.承認済 && it.startDate < date && (it.endDate == null || it.endDate >= date) }
@@ -432,7 +446,7 @@ object OutpatientAccountings {
         }
 
         fun changeVisitKind(kind: SessionAccountingVisitKind) {
-            accounting = SessionAccountingTable.save(accounting.copy(visitKind = kind))
+            accounting = SessionAccountingTable.save(accounting.copy(visitKind = kind, isVisitKindChosen = true))
             refreshAutomatic()
         }
 
@@ -491,9 +505,19 @@ object OutpatientAccountings {
                 .forEach { CostSyncConflictTable.overwrite(it.copy(resolution = CostSyncConflictResolution.変更を確認済み, isResolved = true)) }
         }
 
+        /** 初診か再診かを、職員に確かめてもらうこと（BR-485、BR-486） */
+        private fun visitKindProblems(): List<Problem> = buildList {
+            if (followsSameDepartment(session) == false) add(BLUE to "同じ日に、別の診療科の受診があります。初診か再診かを確かめてください")
+            if (accounting.isVisitKindChosen) return@buildList
+            val purpose = VisitPurposeTable.get(session.visitPurposeId).name
+            val told = listOf(SessionAccountingVisitKind.初診, SessionAccountingVisitKind.再診).filter { it.name in purpose }.singleOrNull() ?: return@buildList
+            if (told != accounting.visitKind) add(BLUE to "来院目的は「$told」ですが、会計は「${accounting.visitKind}」です。確かめてください")
+        }
+
         private fun problemsOf(calculated: Calculated, views: List<OrderView>): List<Problem> = buildList {
             val units = calculated.units
             if (OutpatientRecords.of(session.id)?.status != ClinicalDocumentStatus.承認済) add(RED to NO_RECORD)
+            addAll(visitKindProblems())
             addAll(commonProblems(calculated))
             addAll(waitingInquiries(accounting.id, null))
             val combinations = InsuranceCombinations.of(patient.id)

@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.User
 import com.sunlightjetrans.kurasecon.medi.billing.OutpatientScene.Companion.rule
 import com.sunlightjetrans.kurasecon.medi.recordId
 import com.sunlightjetrans.kurasecon.medi.rows
@@ -35,6 +36,58 @@ class Uc058OutpatientAccountingTest : KuraseconTest() {
         assertEquals(listOf("205", "620", "0"), view.amounts())
         assertEquals("未確定" to "true", view["accounting"].text("status") to view.text("canConfirm"))
         assertEquals(view.names(), act("openSessionAccounting", "sessionId" to session).names(), "会計を開いても、二重には取り込まない")
+    }
+
+    @Test
+    fun `BR-485 同じ日に同じ診療科をもう一度受診すると、病名がなくても再診になる`(): Unit = with(OutpatientScene(this)) {
+        val patient = clinic.patient()
+        finish(visit(patient))
+        val second = visit(patient, "2026-06-15T15:00:00+09:00", "架空の二度目").also { finish(it) }
+        val view = accounting(second)
+        assertEquals("再診", view["accounting"].text("visitKind"))
+        assertEquals(listOf("架空の再診料"), view.names())
+        assertEquals(emptyList(), view.messages("青"))
+        val next = visit(patient, "2026-06-16T10:00:00+09:00").also { finish(it) }
+        assertEquals("初診", accounting(next)["accounting"].text("visitKind"), "次の日からは、病名で決める")
+    }
+
+    @Test
+    fun `BR-485 前の受診の診察が終わっていなければ、再診にしない`(): Unit = with(OutpatientScene(this)) {
+        val patient = clinic.patient()
+        visit(patient)
+        val second = visit(patient, "2026-06-15T15:00:00+09:00", "架空の二度目").also { finish(it) }
+        assertEquals("初診", accounting(second)["accounting"].text("visitKind"))
+    }
+
+    @Test
+    fun `BR-485 同じ日に別の診療科を受診すると、区分は変えずに青の問題を出し、診療科のない医師は同じ診療科とみなす`(): Unit = with(OutpatientScene(this)) {
+        val message = "同じ日に、別の診療科の受診があります。初診か再診かを確かめてください"
+        fun doctorOf(department: String) = clinic.doctor(input = mapOf("departmentId" to clinic.department(department)))
+        fun visit(patient: Long, doctor: User, hour: Int): Long = clinic.session(patient, doctor, "2026-06-15T$hour:00:00+09:00", "架空の目的$hour").also {
+            doctor.mutate("openOutpatientRecord", "sessionId" to it, select = "session { id }")
+            doctor.mutate("saveOutpatientRecord", "sessionId" to it, "input" to mapOf("content" to "架空の診療録"), select = "id")
+            doctor.mutate("finishConsultation", "sessionId" to it, select = "session { id }")
+            drainQueue()
+        }
+        val patient = clinic.patient()
+        val internist = doctorOf("内科")
+        val first = visit(patient, internist, 10)
+        val other = accounting(visit(patient, doctorOf("架空の外科"), 11))
+        assertEquals("初診" to listOf(message), other["accounting"].text("visitKind") to other.messages("青"))
+        assertEquals(emptyList(), act("openSessionAccounting", "sessionId" to first).messages("青"), "先の受診には出さない")
+        val again = accounting(visit(patient, internist, 12))
+        assertEquals("再診" to emptyList<String>(), again["accounting"].text("visitKind") to again.messages("青"))
+        val unknown = clinic.patient().also { visit(it, internist, 10) }
+        assertEquals("再診", accounting(visit(unknown, doctor, 11))["accounting"].text("visitKind"))
+    }
+
+    @Test
+    fun `BR-486 来院目的の初診と再診が会計と違えば青の問題を出し、職員が区分を選ぶと消える`(): Unit = with(OutpatientScene(this)) {
+        val view = accounting(visit(clinic.patient(), purpose = "架空の再診").also { finish(it) })
+        val message = "来院目的は「再診」ですが、会計は「初診」です。確かめてください"
+        assertEquals(listOf(message), view.messages("青"))
+        assertEquals(emptyList(), act("changeVisitKind", "sessionAccountingId" to view.id(), "visitKind" to "初診").messages("青"), "同じ区分を選んでも、確かめたことになる")
+        for (purpose in listOf("架空の初診", "架空の初診と再診", "内科")) assertEquals(emptyList(), accounting(visit(clinic.patient(), purpose = purpose).also { finish(it) }).messages("青"), purpose)
     }
 
     @Test

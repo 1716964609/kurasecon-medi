@@ -2821,6 +2821,7 @@ Rp の中の薬品または器材。
 | status | 状態 | String | 20 | Not Null, Values: 未確定, 確定, 要再確定 |
 | confirmed_at | 確定日時 | DateTime | - | Optional |
 | visit_kind | 診察の区分。基本診療料の自動算定に使う ※ | String | 10 | Not Null, Values: 初診, 再診, なし |
+| is_visit_kind_chosen | 職員が診察の区分を自分で選んだか（BR-486） ※ | Boolean | 1 | Not Null, Default: false |
 
 ### CALCULATION_UNIT
 
