@@ -22,6 +22,7 @@ data class SessionInput(
     val scheduledAt: OffsetDateTime,
     @GraphQLDescription("当日の備考。この受付だけで有効（BR-031）") val patientMemo: String? = null,
     @GraphQLDescription("実日数に数えるか") val countsAsVisitDay: Boolean = true,
+    @GraphQLDescription("同じ日の同じ来院目的で、もう一度受け付ける。省けば断る（BR-030）") val isRepeatVisit: Boolean? = null,
 )
 
 data class SessionView(
@@ -88,7 +89,9 @@ class SessionMutation : Mutation {
         val isMoved = new.visitPurposeId != old.visitPurposeId || new.doctorId != old.doctorId || !new.scheduledAt.isEqual(old.scheduledAt)
         if (isMoved) {
             if (old.status != SessionStatus.受付) reject("診察が始まった受付の、日時、来院目的、担当医は変えられません")
-            check(old.patientId, input, id)
+            // 来院目的と日が同じなら、もう一度受け付けてよいことは確かめてある
+            val isSameVisit = new.visitPurposeId == old.visitPurposeId && new.scheduledAt.toJstDate() == old.scheduledAt.toJstDate()
+            check(old.patientId, if (isSameVisit) input.copy(isRepeatVisit = true) else input, id)
         }
         return view(SessionTable.save(new))
     }
@@ -107,7 +110,7 @@ class SessionMutation : Mutation {
         val doctor = StaffTable.get(input.doctorId)
         if (doctor.role != StaffRole.医師 || date !in doctor.employment) reject("担当医には、その日に在籍している医師を選んでください")
         serialize("session:$patientId")
-        if (Sessions.on(date, patientId = patientId).any { it.visitPurposeId == purpose.id && it.id != id }) {
+        if (input.isRepeatVisit != true && Sessions.on(date, patientId = patientId).any { it.visitPurposeId == purpose.id && it.id != id }) {
             reject("この患者は、同じ日に「${purpose.name}」で受付済みです", "BR-030")
         }
     }

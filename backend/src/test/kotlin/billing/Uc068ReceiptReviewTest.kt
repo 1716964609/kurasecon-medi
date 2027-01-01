@@ -67,6 +67,18 @@ class Uc068ReceiptReviewTest : KuraseconTest() {
     }
 
     @Test
+    fun `BR-030 UC-068 同じ日に同じ来院目的で 2 回受診しても、実日数は 1 日と数え、2 回目は再診になる`(): Unit = with(Desk()) {
+        val patient = settled()
+        val input = mapOf("visitPurposeId" to scene.clinic.visitPurpose(), "doctorId" to scene.doctor.staffId, "scheduledAt" to "2026-06-15T15:00:00+09:00", "isRepeatVisit" to true)
+        val second = clerk.mutate("registerSession", "patientId" to patient, "input" to input, select = "session { id }")["session"].recordId
+        scene.doctor.mutate("openOutpatientRecord", "sessionId" to second, select = "session { id }")
+        scene.finish(second)
+        confirm(second)
+        val receipt = clerk.receipts()["receipts"].rows.single()["receipt"]
+        assertEquals(1 to 150, receipt["actualDays"].asInt() to receipt["totalPoints"].asInt())
+    }
+
+    @Test
     fun `UC-068 プレビューで、病名、摘要、点数を照合できる`(): Unit = with(Desk()) {
         val patient = patient()
         scene.disease(patient)

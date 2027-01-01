@@ -10864,6 +10864,8 @@ input SessionInput {
   "実日数に数えるか"
   countsAsVisitDay: Boolean
   doctorId: Long!
+  "同じ日の同じ来院目的で、もう一度受け付ける。省けば断る（BR-030）"
+  isRepeatVisit: Boolean
   "当日の備考。この受付だけで有効（BR-031）"
   patientMemo: String
   scheduledAt: DateTime!

@@ -3,6 +3,7 @@ package com.sunlightjetrans.kurasecon.medi.karte
 import com.sunlightjetrans.kurasecon.medi.Clinic
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
 import com.sunlightjetrans.kurasecon.medi.User
+import com.sunlightjetrans.kurasecon.medi.recordId
 import com.sunlightjetrans.kurasecon.medi.rows
 import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
@@ -53,6 +54,23 @@ class Uc016SessionsTest : KuraseconTest() {
         clinic.session(patient, doctor)
         assertRule("BR-030", clinic.admin.refused("registerSession", "patientId" to patient, "input" to clinic.input(doctor), select = select))
         clinic.session(patient, doctor, at = "2026-06-16T10:00:00+09:00")
+    }
+
+    @Test
+    fun `BR-030 もう一度受け付けると確かめれば、同じ日の同じ来院目的でも受け付け、その受付の時刻も直せる`() {
+        val clinic = clinic()
+        val doctor = clinic.doctor()
+        val patient = clinic.patient()
+        clinic.session(patient, doctor)
+        val again = clinic.input(doctor, at = "2026-06-15T15:00:00+09:00")
+        assertRule("BR-030", clinic.admin.refused("registerSession", "patientId" to patient, "input" to again + ("isRepeatVisit" to false), select = select))
+        val second = clinic.admin.mutate("registerSession", "patientId" to patient, "input" to again + ("isRepeatVisit" to true), select = select)["session"].recordId
+        assertEquals(2, clinic.admin.query("sessions", "patientId" to patient, select = select).size())
+        clinic.admin.mutate("updateSession", "id" to second, "input" to clinic.input(doctor, at = "2026-06-15T15:30:00+09:00"), select = select)
+        val other = clinic.session(patient, doctor, at = "2026-06-16T10:00:00+09:00")
+        val moved = clinic.input(doctor, at = "2026-06-15T16:00:00+09:00")
+        assertRule("BR-030", clinic.admin.refused("updateSession", "id" to other, "input" to moved, select = select))
+        clinic.admin.mutate("updateSession", "id" to other, "input" to moved + ("isRepeatVisit" to true), select = select)
     }
 
     @Test
