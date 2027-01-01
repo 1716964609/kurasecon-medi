@@ -61,7 +61,7 @@ class Uc066InpatientInvoicesTest : KuraseconTest() {
         assertEquals("確定済", confirm(created.invoiceId())[0]["invoice"]["invoice"].text("status"))
         at("2026-06-20T10:00")
         val document = print(created.invoiceId())["documents"].rows.single()
-        assertEquals(listOf<String?>("架空 花子", "2026-06-15", "2026-06-16", "外科", "2026-06-20"), listOf("patientName", "from", "to", "departmentName", "issuedOn").map(document::text))
+        assertEquals(listOf<String?>("架空　花子", "2026-06-15", "2026-06-16", "外科", "2026-06-20"), listOf("patientName", "from", "to", "departmentName", "issuedOn").map(document::text))
         assertEquals(mapOf<String?, String?>("処置" to "70", "入院料等" to "2000"), document["sections"].rows.associate { it.text("section") to it.text("points") })
         assertEquals("${6210 + 400 * meals}", document.yen("totalAmount"))
     }

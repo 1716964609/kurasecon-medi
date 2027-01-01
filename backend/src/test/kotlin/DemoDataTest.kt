@@ -149,25 +149,25 @@ class DemoDataTest : KuraseconTest() {
         val clerk = demo.user("clerk@minato.example")
         val rows = clerk.query("trafficAccidentList", select = "accidents { patient { id name } accident { id status } route { route { method illnessReportStatus } } tasks { kind days } }")["accidents"].rows.associateBy { it["patient"].text("name")!! }
         assertEquals(
-            mapOf<String, String?>("架空 追突" to "一括対応", "架空 確認中" to "確認中", "架空 切替" to "健康保険", "架空 窓口" to "窓口で全額", "架空 通勤" to "労災", "架空 固定" to "一括対応", "架空 患者2" to "一括対応"),
+            mapOf<String, String?>("架空　追突" to "一括対応", "架空　確認中" to "確認中", "架空　切替" to "健康保険", "架空　窓口" to "窓口で全額", "架空　通勤" to "労災", "架空　固定" to "一括対応", "架空　患者2" to "一括対応"),
             rows.mapValues { it.value["route"]["route"].text("method") },
         )
         fun tasks(name: String) = rows.getValue(name)["tasks"].rows.associate { it.text("kind") to it.text("days") }
         fun months(name: String) = clerk.query("accidentMonths", "accidentId" to rows.getValue(name)["accident"].recordId, select = "treatmentMonth scope route { method } missing { kind } statement { id status } collection { remainingAmount paidAmount }").rows.toList()
-        assertEquals(listOf<String?>("診断書がない"), months("架空 追突").single()["missing"].rows.map { it.text("kind") }.toList())
-        assertTrue(tasks("架空 確認中").getValue("支払方法が未定")!!.toInt() > 31)
-        assertTrue("傷病届が未提出" in tasks("架空 切替"))
-        val claimed = months("架空 切替").single { it["statement"].isObject }
+        assertEquals(listOf<String?>("診断書がない"), months("架空　追突").single()["missing"].rows.map { it.text("kind") }.toList())
+        assertTrue(tasks("架空　確認中").getValue("支払方法が未定")!!.toInt() > 31)
+        assertTrue("傷病届が未提出" in tasks("架空　切替"))
+        val claimed = months("架空　切替").single { it["statement"].isObject }
         assertEquals("一部入金", claimed["statement"].text("status"))
         assertTrue(listOf("remainingAmount", "paidAmount").all { claimed["collection"].text(it)!!.toBigDecimal().signum() > 0 })
-        assertTrue("書類が未交付" in tasks("架空 窓口"))
-        assertEquals("確定", months("架空 窓口").single()["statement"].text("status"))
-        val lines = clerk.query("accidentStatement", "id" to months("架空 窓口").single()["statement"].recordId, select = "lines { name amount }")["lines"].rows.associate { it.text("name") to it.text("amount")?.toBigDecimal()?.toInt() }
+        assertTrue("書類が未交付" in tasks("架空　窓口"))
+        assertEquals("確定", months("架空　窓口").single()["statement"].text("status"))
+        val lines = clerk.query("accidentStatement", "id" to months("架空　窓口").single()["statement"].recordId, select = "lines { name amount }")["lines"].rows.associate { it.text("name") to it.text("amount")?.toBigDecimal()?.toInt() }
         assertEquals(listOf<Int?>(3850, 1430), listOf("初診料（労災・自賠責）", "再診料（労災・自賠責）").map { lines[it] })
-        assertEquals("症状固定", rows.getValue("架空 固定")["accident"].text("status"))
-        val residual = clerk.query("patientTrafficAccidents", "patientId" to rows.getValue("架空 固定")["patient"].recordId, select = "residualCertificates { certificate { status } }").rows.single()["residualCertificates"]
+        assertEquals("症状固定", rows.getValue("架空　固定")["accident"].text("status"))
+        val residual = clerk.query("patientTrafficAccidents", "patientId" to rows.getValue("架空　固定")["patient"].recordId, select = "residualCertificates { certificate { status } }").rows.single()["residualCertificates"]
         assertEquals(listOf<String?>("下書き"), residual.rows.map { it["certificate"].text("status") }.toList())
-        assertEquals(listOf<String?>("入院"), months("架空 患者2").map { it.text("scope") })
+        assertEquals(listOf<String?>("入院"), months("架空　患者2").map { it.text("scope") })
         assertEquals(3, clerk.query("autoInsurers", select = "id").size())
         assertEquals(15, clerk.query("accidentFeeItems", select = "id").size())
     }
@@ -178,7 +178,7 @@ class DemoDataTest : KuraseconTest() {
         demo.load()
         val (doctor, clerk) = listOf("doctor2", "clerk").map { demo.user("$it@minato.example") }
         val stay = clerk.query("inpatients", select = "hospitalization { id admittedOn } patient { name } ward { name isDpc }").rows.single { it["ward"]["isDpc"].asBoolean() }
-        assertEquals("架空 包括" to "2026-12-09", stay["patient"].text("name") to stay["hospitalization"].text("admittedOn"))
+        assertEquals("架空　包括" to "2026-12-09", stay["patient"].text("name") to stay["hospitalization"].text("admittedOn"))
         val id = stay["hospitalization"].recordId
         fun coding() = doctor.query("dpcCoding", "hospitalizationId" to id, select = "coding { status } classification { code } candidates { classification { code } } obstacles doubts stage { dayNumber period } diseases { disease { dpcRole } }")
         val decided = coding()
@@ -296,7 +296,7 @@ class DemoDataTest : KuraseconTest() {
         val demo = demo()
         demo.load()
         val (doctor, clerk) = listOf("doctor2", "clerk").map { demo.user("$it@minato.example") }
-        val row = clerk.query("sessions", "on" to TODAY, select = "session { id } patient { id name }").rows.single { it["patient"].text("name") == "架空 患者8" }
+        val row = clerk.query("sessions", "on" to TODAY, select = "session { id } patient { id name }").rows.single { it["patient"].text("name") == "架空　患者8" }
         val (session, patient) = row["session"].recordId to row["patient"].recordId
         val language = clerk.query("patientLanguage", "patientId" to patient, select = "spokenLanguage needsInterpreter names { kind name }")
         assertEquals("中国語（簡体）" to true, language.text("spokenLanguage") to language["needsInterpreter"].asBoolean())

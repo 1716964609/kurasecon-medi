@@ -95,10 +95,10 @@ class Uc014PatientsTest : KuraseconTest() {
     @Test
     fun `BR-025 請求に使えない漢字を含むときは、請求ではカタカナを使う`() {
         val staff = clinic().staff()
-        assertEquals("架空 太郎", staff.register(input("1")).text("claimName"))
+        assertEquals("架空　太郎", staff.register(input("1")).text("claimName"))
         val patient = staff.register(input("2", name = "𠮷野 花子", kana = "ヨシノ ハナコ"))
-        assertEquals("𠮷野 花子", patient["patient"].text("name"), "氏名は保険証のとおりに残す")
-        assertEquals("ヨシノ ハナコ", patient.text("claimName"))
+        assertEquals("𠮷野　花子", patient["patient"].text("name"), "氏名は保険証のとおりに残す")
+        assertEquals("ヨシノ　ハナコ", patient.text("claimName"))
     }
 
     @Test

@@ -75,6 +75,7 @@ val karteModule = module {
     single { AiUsageQuery(get()) } bind Query::class
     single { AiUsageMutation(get()) } bind Mutation::class
     single { PatientListQuery() } bind Query::class
+    single { PatientCandidateQuery() } bind Query::class
     single { WardStatusQuery() } bind Query::class
     single { TrafficAccidentQuery(get()) } bind Query::class
     single { TrafficAccidentMutation() } bind Mutation::class

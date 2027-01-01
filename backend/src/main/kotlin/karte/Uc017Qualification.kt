@@ -38,14 +38,14 @@ private object QualificationChecks {
 
     fun differences(patient: Patient, q: Qualification, today: LocalDate): List<QualificationDifference> {
         val current = HealthInsurances.of(patient.id).firstOrNull { today in it.period }
-        val pairs = listOf(
-            Triple("氏名", patient.name, q.name), Triple("生年月日", patient.birthDate, q.birthDate), Triple("性別", patient.sex, q.sex),
+        val pairs = listOfNotNull(
+            Triple("氏名", patient.name, q.name).takeUnless { PersonNames.tidy(patient.name) == PersonNames.tidy(q.name) }, Triple("生年月日", patient.birthDate, q.birthDate), Triple("性別", patient.sex, q.sex),
             Triple("保険制度", current?.insuranceSystem, q.insuranceSystem), Triple("保険者番号", current?.insurerNumber, q.insurerNumber),
             Triple("記号", current?.symbol, q.symbol), Triple("番号", current?.number, q.number), Triple("本人・家族", current?.relationship, q.relationship),
             Triple("負担割合", current?.let { HealthInsurances.burdenRateOn(it, patient.birthDate, today) }, q.burdenRate),
             Triple("開始日", current?.validFrom, q.validFrom),
         ) + listOfNotNull(q.validTo?.let { Triple("終了日", current?.validTo, it) })
-        // 1 文字でも違えば不一致とする（BR-032）
+        // 1 文字でも違えば不一致とする（BR-032）。氏名の空白だけは、保存するときにそろえるので、違いにしない（BR-490）
         return pairs.map { (item, a, b) -> QualificationDifference(item, a?.toString(), b?.toString()) }.filter { it.registered != it.fetched }
     }
 

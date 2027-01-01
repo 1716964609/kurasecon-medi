@@ -877,6 +877,18 @@ class QueryCountTest : KuraseconTest() {
     }
 
     @Test
+    fun `NFR-005 UC-016 受付で探す患者の候補`() {
+        val clinic = clinic()
+        val select = "rows { patient { hasSameName alerts { __typename } } lastVisitedOn todayVisitPurposes isInHospital } total"
+        assertConstant(clinic.admin.reading("patientCandidates", "search" to "架空", select = select)) {
+            val doctor = clinic.doctor()
+            val patient = clinic.patient()
+            clinic.session(patient, doctor, purpose = "架空の目的${clinic.patient()}")
+            clinic.admit(patient, doctor)
+        }
+    }
+
+    @Test
     fun `NFR-005 UC-030 数値の変更履歴`() {
         val clinic = clinic()
         val vitals = clinic.admin.query("measurementCategories", select = "category { id name } items { item { id name } }").rows.first { it["category"].text("name") == "バイタルサイン" }

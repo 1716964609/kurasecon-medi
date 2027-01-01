@@ -112,6 +112,21 @@ class DataMigrationTest {
     }
 
     @Test
+    fun `BR-490 V101 前からある患者の氏名の空白をそろえ、そろえると重なる表記は残す`() {
+        migrate("100")
+        fun name(id: Int, kind: String, name: String) = "INSERT INTO patient_name (id, patient_id, kind, name, source, confirmed_by, confirmed_at) VALUES ($id, 1, '$kind', '$name', '旅券', 1, now())"
+        insert(
+            1, "UPDATE patient SET name = ' 架空  患者　', kana = 'カクウ 　カンジャ', former_name = '　'",
+            name(1, "ローマ字", "Kakuu　Kanja"), name(2, "漢字", "架空 暁明"), name(3, "漢字", "架空　暁明"), name(4, "通称", "架空  通"), name(5, "通称", "架空 通"),
+        )
+        insert(2, "UPDATE patient SET name = 'Kakuu 　Kanja', former_name = '架空 𠮷野'")
+        migrate("101")
+        assertEquals(listOf("架空　患者|カクウ　カンジャ|-"), rows(1, "SELECT name, kana, former_name FROM patient"))
+        assertEquals(listOf("1|Kakuu Kanja", "2|架空 暁明", "3|架空　暁明", "4|架空　通", "5|架空 通"), rows(1, "SELECT id, name FROM patient_name ORDER BY id"))
+        assertEquals(listOf("Kakuu Kanja|カクウ|架空　𠮷野"), rows(2, "SELECT name, kana, former_name FROM patient"))
+    }
+
+    @Test
     fun `BR-277 V73 前からある病棟と病室の版は、同じ名前どうしでつながる`() {
         migrate("72")
         fun ward(id: Int, name: String, from: String, to: String) = "INSERT INTO ward (id, medical_institution_id, name, is_community_care, ward_type, is_dpc, valid_from, valid_to) VALUES ($id, 1, '$name', false, '一般', false, $from, $to)"

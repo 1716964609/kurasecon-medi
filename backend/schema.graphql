@@ -5380,6 +5380,23 @@ type PatientCalendar {
   undatedOrderCount: Int!
 }
 
+"受付で探した患者の 1 人（BR-491）"
+type PatientCandidate {
+  "いま入院しているか（入院中、退院予定）"
+  isInHospital: Boolean!
+  "今日までの、最後の外来の受付の日"
+  lastVisitedOn: Date
+  patient: PatientView!
+  "今日の受付の来院目的の名前。受付の順。なければ空の配列"
+  todayVisitPurposes: [String!]!
+}
+
+type PatientCandidates {
+  rows: [PatientCandidate!]!
+  "条件に合う患者の数。rows より多ければ、画面が「ほかにも○件」と示す"
+  total: Int!
+}
+
 "介護保険の認定。登録だけを行い、請求はしない。"
 type PatientCareInsurance {
   "要介護度"
@@ -6287,6 +6304,8 @@ type Query {
   costInvocations(costSyncRequestId: Long!): [CostInvocation!]!
   "UC-027：患者の費用を取り込む依頼"
   costSyncRequests(patientId: Long!): [CostSyncRequest!]!
+  "UC-019 BR-492：医療保険を登録するときの、負担割合（割）の初めの値。生年月日が分からなければ空。職員が直せる"
+  defaultBurdenRate(insuranceSystem: PatientHealthInsuranceInsuranceSystem!, patientId: Long!, validFrom: Date!): Int
   "UC-051：部門の、1 日分の依頼一覧。日付を省けば今日。日付未定のオーダーは含まない"
   departmentOrders(date: Date, department: DepartmentReceptionDepartment!, patientId: Long): [DepartmentOrderView!]!
   "UC-010：診療科。その日（省けば今日）に使えるものだけを返す"
@@ -6422,6 +6441,8 @@ type Query {
   missingQualification(patientId: Long!): MissingQualification!
   "UC-024：転棟、転室、転科の履歴と予定"
   movementHistory(hospitalizationId: Long!): MovementHistory!
+  "UC-014 BR-489：次の患者番号。数字だけの番号のうち、いちばん大きいものに 1 を足す。患者がいなければ 00001。違う番号で登録してもよい"
+  nextPatientNumber: String!
   "UC-013：病棟の、締切に間に合う次の定期処方日。入院中の内服薬の初期値に使う（BR-022）"
   nextRegularPrescriptionDate(wardId: Long!): RegularPrescriptionDate
   "UC-010：保険外診療。その日（省けば今日）に使えるものだけを返す"
@@ -6480,6 +6501,8 @@ type Query {
   patientByWristband(code: String!): WristbandView!
   "UC-075：患者のカレンダー。期間は 14 日まで（BR-225）。投与の記録は、administer、skipTask、cancelAdministration を使う（A6）"
   patientCalendar(from: Date!, patientId: Long!, to: Date!): PatientCalendar!
+  "UC-016 手順 1・2、BR-491：受付で患者を探す。患者番号、氏名、読み、氏名のほかの表記の一部と、生年月日（1990-05-24、1990/5/24、19900524、H2.5.24、平成2年5月24日）で探せる。最後に来た日の新しい順。limit を省けば 8、最大 50"
+  patientCandidates(limit: Int, search: String): PatientCandidates!
   "UC-029：患者の傷病名。主病を先に並べる"
   patientDiseases(patientId: Long!): [DiseaseView!]!
   "UC-010：患者ファイルのフォルダ"

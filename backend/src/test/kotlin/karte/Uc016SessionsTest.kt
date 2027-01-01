@@ -23,7 +23,7 @@ class Uc016SessionsTest : KuraseconTest() {
         val saved = clinic.staff().mutate("registerSession", "patientId" to patient, "input" to clinic.input(doctor), select = select)
         assertEquals("受付", saved["session"].text("status"))
         val waiting = doctor.query("sessions", "doctorId" to doctor.staffId, "status" to "受付", select = select)
-        assertEquals("架空 花子", waiting[0]["patient"].text("name"))
+        assertEquals("架空　花子", waiting[0]["patient"].text("name"))
         assertEquals(0, doctor.query("sessions", "doctorId" to clinic.doctor().staffId, select = select).size())
     }
 

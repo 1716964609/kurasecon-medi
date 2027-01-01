@@ -65,7 +65,7 @@ class Uc018DeclarationsTest : KuraseconTest() {
         val view = clerk.query("unverifiedClaim", "patientId" to patient, "yearMonth" to "2026-06", select = claim)
         assertEquals(listOf("77777777", null, "777777777"), listOf(view.text("insurerNumber"), view.text("symbol"), view.text("number")))
         assertEquals(
-            listOf("不詳", "カクウ ハナコ", "社保", "架空健康保険組合", "架空商事", "東京都架空区1-1", "大阪府架空市2-2", "03-0000-0000", "2026年6月20日"), view["remarks"].rows.map { it.asString() },
+            listOf("不詳", "カクウ　ハナコ", "社保", "架空健康保険組合", "架空商事", "東京都架空区1-1", "大阪府架空市2-2", "03-0000-0000", "2026年6月20日"), view["remarks"].rows.map { it.asString() },
         )
         assertEquals(0, view["missingItems"].size())
 

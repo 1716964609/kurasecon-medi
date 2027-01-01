@@ -79,7 +79,7 @@ class Uc067InpatientPaymentsTest : KuraseconTest() {
             // 保険診療と食事に充ててから、保険外の費用に充てる
             assertEquals(listOf("${minOf(4000, 3000 + meals)}", "${maxOf(0, 1000 - meals)}"), listOf("insurancePaid", "privatePaid").map { paid["allocation"].yen(it) })
             val document = clerk.query("inpatientReceipt", "paymentId" to paid.payment(), select = receipt)
-            assertEquals(listOf<String?>("架空 花子", "内科", "2026-06", "2026-06-20"), listOf("patientName", "departmentName", "yearMonth", "issuedOn").map(document["invoice"]::text))
+            assertEquals(listOf<String?>("架空　花子", "内科", "2026-06", "2026-06-20"), listOf("patientName", "departmentName", "yearMonth", "issuedOn").map(document["invoice"]::text))
             assertEquals(listOf("3000", "$meals", "${8500 + meals}"), listOf("insuranceAmount", "mealAmount", "totalAmount").map { document["invoice"].yen(it) })
             assertEquals("5500", document["invoice"]["privateLines"].rows.single().yen("amount"))
             assertEquals(listOf("4000", "4000", "${4500 + meals}"), listOf("receivedAmount", "paidAmount", "balance").map { document.yen(it) })

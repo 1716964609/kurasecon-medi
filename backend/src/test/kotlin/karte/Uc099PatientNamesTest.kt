@@ -182,7 +182,7 @@ class Uc099PatientNamesTest : KuraseconTest() {
         val clinic = clinic()
         val patient = clinic.patient("架空 暁明")
         clinic.staff().addName(patient, "KAKUU Xiaoming")
-        assertEquals("架空 暁明", clinic.admin.query("patient", "id" to patient, select = "claimName").text("claimName"))
+        assertEquals("架空　暁明", clinic.admin.query("patient", "id" to patient, select = "claimName").text("claimName"))
     }
 
     @Test

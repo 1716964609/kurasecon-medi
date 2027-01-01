@@ -52,7 +52,7 @@ class Uc104TravelInsuranceStatementsTest : KuraseconTest() {
         pay(session, 1720)
         at("2026-06-16T09:00")
         val shown = statement(session)
-        assertEquals(listOf<String?>("架空病院", "KAKUU SHAOMING", "架空 暁明", "1980-04-01", "2026-06-15", "2026-06-16"), listOf("institutionName", "romanName", "officialName", "birthDate", "visitedOn", "issuedOn").map(shown::text))
+        assertEquals(listOf<String?>("架空病院", "KAKUU SHAOMING", "架空　暁明", "1980-04-01", "2026-06-15", "2026-06-16"), listOf("institutionName", "romanName", "officialName", "birthDate", "visitedOn", "issuedOn").map(shown::text))
         // 保険の負担 620 円を、1,000 円、350 円、700 円の割合で分け、1 円ずつの残りを端数の大きい順に足す
         assertEquals(mapOf<String?, String>("初・再診料" to "302", "投薬" to "106", "処置" to "212", "保険外負担" to "1100"), shown.lines())
         assertEquals(listOf<String?>("Charges not covered by insurance", "Consultation", "Medical procedures", "Medication"), shown["lines"].rows.map { it.text("sectionInEnglish") }.sortedBy { it })
@@ -100,7 +100,7 @@ class Uc104TravelInsuranceStatementsTest : KuraseconTest() {
         val content = clerk.download(file.text("storageKey")!!).second
         File("build/tmp/travel-insurance.pdf").apply { parentFile.mkdirs() }.writeBytes(content)
         val pdf = decoded(content)
-        for (part in listOf("KAKUU SHAOMING", "架空 暁明", "初・再診料 / Consultation　302 円 / JPY 302", "合計 / Total　1,720 円 / JPY 1,720", "架空のかぜ")) assertContains(pdf, part)
+        for (part in listOf("KAKUU SHAOMING", "架空　暁明", "初・再診料 / Consultation　302 円 / JPY 302", "合計 / Total　1,720 円 / JPY 1,720", "架空のかぜ")) assertContains(pdf, part)
         assertTrue(listOf("USD", "CNY", "$", "元").none { it in pdf })
     }
 

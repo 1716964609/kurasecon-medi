@@ -35,7 +35,8 @@ data class PatientInput(
     val diedAt: OffsetDateTime? = null,
 ) {
     internal fun toRecord(id: Long) = Patient(
-        id, institutionId(), patientNumber, name, kana, birthDate, sex, postalCode, address, phoneNumber, note, isTest, formerName, diedAt,
+        id, institutionId(), patientNumber, PersonNames.tidy(name), PersonNames.tidy(kana), birthDate, sex, postalCode, address, phoneNumber, note, isTest,
+        formerName?.let(PersonNames::tidy)?.ifEmpty { null }, diedAt,
     )
 }
 
@@ -69,6 +70,17 @@ object Ages {
             else -> "${age.months}か月${maxOf(age.days - 1, 0)}日"
         }
     }
+}
+
+/** 患者の氏名の空白を、そろえて保存する（BR-490）。職員の氏名には使わない */
+object PersonNames {
+    private val SPACES = Regex("[\\s\u00A0\u3000]+")
+
+    /** 漢字と仮名。前からあるデータをそろえた V101 と同じ範囲 */
+    private val JAPANESE = Regex("[\u3005\u3007\u3041-\u30FA\u30FC-\u30FF\u31F0-\u31FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF66-\uFF9F\\x{20000}-\\x{3FFFF}]")
+
+    /** 前後の空白を取り、続いた空白は 1 個にする。漢字か仮名が入っていれば全角、なければ半角にする */
+    fun tidy(name: String): String = SPACES.split(name).filter { it.isNotEmpty() }.joinToString(if (JAPANESE.containsMatchIn(name)) "\u3000" else " ")
 }
 
 /** 空白を除いた氏名と読み。データベースが自動で作る列なので、読むだけにする */

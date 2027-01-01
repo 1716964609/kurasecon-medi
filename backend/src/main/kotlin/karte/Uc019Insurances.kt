@@ -60,6 +60,10 @@ data class PatientInsurances(
 )
 
 class InsuranceQuery : Query {
+    @GraphQLDescription("UC-019 BR-492：医療保険を登録するときの、負担割合（割）の初めの値。生年月日が分からなければ空。職員が直せる")
+    fun defaultBurdenRate(patientId: Long, insuranceSystem: PatientHealthInsuranceInsuranceSystem, validFrom: LocalDate): Int? =
+        HealthInsurances.defaultBurdenRate(insuranceSystem, PatientTable.get(patientId).birthDate, validFrom)
+
     @GraphQLDescription("UC-019：患者の保険。日を省けば今日の内容と通知を返す")
     fun patientInsurances(patientId: Long, on: LocalDate? = null): PatientInsurances {
         val patient = PatientTable.get(patientId)

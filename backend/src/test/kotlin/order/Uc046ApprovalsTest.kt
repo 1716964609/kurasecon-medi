@@ -110,7 +110,7 @@ class Uc046ApprovalsTest : KuraseconTest() {
         val (record, disease) = requests()
         val clerkName = clerk.query("home", select = "staff { name }")["staff"].text("name")
         val expected = doctor.query("patientDiseases", "patientId" to patient, select = "disease { displayName }")[0]["disease"].text("displayName")
-        assertEquals(listOf("架空 外来", clerkName, "架空の本文", null, null), listOf(record["patient"].text("name"), record.text("requestedByName"), record.text("currentContent"), record.text("diseaseName"), record.text("diseaseStartDate")))
+        assertEquals(listOf("架空　外来", clerkName, "架空の本文", null, null), listOf(record["patient"].text("name"), record.text("requestedByName"), record.text("currentContent"), record.text("diseaseName"), record.text("diseaseStartDate")))
         assertEquals(listOf(null, expected, "2026-06-15"), listOf("currentContent", "diseaseName", "diseaseStartDate").map(disease::text))
         assertEquals(patient, disease["patient"].recordId)
         assertEquals(listOf(emptyList(), listOf("架空の薬")), listOf(record, disease).map { it["alerts"]["allergyNames"].rows.map { name -> name.asString() } })

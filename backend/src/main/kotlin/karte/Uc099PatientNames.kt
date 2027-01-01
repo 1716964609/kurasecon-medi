@@ -58,10 +58,14 @@ object PatientNotations {
         "SELECT 1 FROM patient_name n WHERE n.patient_id = p.id AND strpos(n.name_fold, person_name_fold(?)) > 0)))"
     const val WORD_VALUES = 3
 
+    /** SQL の条件：患者番号、氏名、読み、表記のどれかに [word] を含む患者。値は [WORD_CONDITION_VALUES] 個の [word] */
+    const val WORD_CONDITION = "(strpos(p.patient_number, ?) > 0 OR strpos(p.name, ?) > 0 OR strpos(p.kana, ?) > 0 OR $HAS_WORD)"
+    const val WORD_CONDITION_VALUES = 3 + WORD_VALUES
+
     /** すべての言葉が、どれかの表記にある患者 */
     fun idsWithWords(words: List<String>, limit: Int): List<Long> {
-        val where = words.joinToString(" AND ") { "(strpos(p.patient_number, ?) > 0 OR strpos(p.name, ?) > 0 OR strpos(p.kana, ?) > 0 OR $HAS_WORD)" }
-        return query("SELECT p.id FROM patient p WHERE $where ORDER BY p.id LIMIT $limit", words.flatMap { word -> List(3 + WORD_VALUES) { TextColumnType() to word } }) { it.getLong(1) }
+        val where = words.joinToString(" AND ") { WORD_CONDITION }
+        return query("SELECT p.id FROM patient p WHERE $where ORDER BY p.id LIMIT $limit", words.flatMap { word -> List(WORD_CONDITION_VALUES) { TextColumnType() to word } }) { it.getLong(1) }
     }
 
     /** 登録した表記が、ほかの患者の氏名、読み、表記と同じ患者（UC-014、BR-024） */
@@ -205,7 +209,7 @@ class PatientNameMutation : Mutation {
         PatientTable.get(patientId)
         val old = id?.let(PatientNameTable::lock)
         if (old != null && old.patientId != patientId) reject("ほかの患者の表記です")
-        val name = input.name.trim()
+        val name = PersonNames.tidy(input.name)
         validate {
             check(PatientNotations.isComparable(name)) { "氏名の表記を入力してください" }
             check(UNREADABLE !in name) { "「$UNREADABLE」を含む氏名は登録できません。身分証を見て、正しい字を入力してください" }

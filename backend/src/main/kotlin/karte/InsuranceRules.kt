@@ -68,6 +68,18 @@ object HealthInsurances {
         others.filter { it.overlaps(period) }.forEach { add("ほかの$label（${it.from}～${it.to ?: ""}）と期間が重なります") }
     }
 
+    /** 登録の画面で初めに選ばれる負担割合（割）。職員が直せる。年齢の区切りは [burdenRateOn] と同じ。生年月日がなければ決められない（BR-492） */
+    fun defaultBurdenRate(system: PatientHealthInsuranceInsuranceSystem, birthDate: LocalDate?, validFrom: LocalDate): Int? = when {
+        isSpecialCare(system) -> 10
+        system in ELDERLY -> 1
+        birthDate == null -> null
+        validFrom < startOfNextMonth(Ages.dateOfTurning(birthDate, CHILD_AGE)) || validFrom >= startOfNextMonth(Ages.dateOfTurning(birthDate, OLD_AGE)) -> 2
+        else -> 3
+    }
+
+    private const val CHILD_AGE = 6
+    private const val OLD_AGE = 70
+
     private fun startOfNextMonth(date: LocalDate) = date.withDayOfMonth(1).plusMonths(1)
 
     /**
@@ -77,7 +89,7 @@ object HealthInsurances {
     fun burdenRateOn(insurance: PatientHealthInsurance, birthDate: LocalDate?, date: LocalDate): Int {
         if (birthDate == null || insurance.insuranceSystem !in WITH_AGE_RULE) return insurance.burdenRate
         var rate = insurance.burdenRate
-        for ((age, before, after) in listOf(Triple(6, 2, 3), Triple(70, 3, 2))) {
+        for ((age, before, after) in listOf(Triple(CHILD_AGE, 2, 3), Triple(OLD_AGE, 3, 2))) {
             val switchedOn = startOfNextMonth(Ages.dateOfTurning(birthDate, age))
             if (rate == before && insurance.validFrom < switchedOn && date >= switchedOn) rate = after
         }

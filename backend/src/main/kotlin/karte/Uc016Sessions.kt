@@ -10,6 +10,7 @@ import com.sunlightjetrans.kurasecon.medi.common.serialize
 import com.sunlightjetrans.kurasecon.medi.common.toJstDate
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.compoundAnd
 import org.jetbrains.exposed.v1.core.eq
@@ -35,9 +36,11 @@ data class SessionView(
 )
 
 object Sessions {
+    fun isOn(date: LocalDate): Op<Boolean> = (SessionTable.scheduledAt greaterEq date.atJst()) and (SessionTable.scheduledAt less date.plusDays(1).atJst())
+
     fun on(date: LocalDate, doctorId: Long? = null, patientId: Long? = null, status: SessionStatus? = null): List<Session> = SessionTable.list {
         listOfNotNull(
-            SessionTable.scheduledAt greaterEq date.atJst(), SessionTable.scheduledAt less date.plusDays(1).atJst(),
+            isOn(date),
             doctorId?.let { SessionTable.doctorId eq it }, patientId?.let { SessionTable.patientId eq it }, status?.let { SessionTable.status eq it },
         ).compoundAnd()
     }

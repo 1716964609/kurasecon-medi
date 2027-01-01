@@ -83,7 +83,7 @@ class Uc101ExplanationsTest : KuraseconTest() {
         val file = scene.files().single()
         assertEquals(listOf("説明の記録 2026-06-15 架空の検査の説明", "application/pdf"), listOf("title", "mimeType").map(file::text))
         val pdf = decoded(scene.doctor.download(file.text("storageKey")!!).second)
-        for (part in listOf("架空 暁明", "第 1 版", "2026-06-15 09:00", "2026-06-15 09:25", "医療通訳（電話）　架空通訳 1 番", "まれに血が出ます。", "In rare cases, bleeding may occur.", "I will have a tube inserted.", "架空の補足", "患者の答え　同意する", "空の項目　署名")) assertContains(pdf, part)
+        for (part in listOf("架空　暁明", "第 1 版", "2026-06-15 09:00", "2026-06-15 09:25", "医療通訳（電話）　架空通訳 1 番", "まれに血が出ます。", "In rare cases, bleeding may occur.", "I will have a tube inserted.", "架空の補足", "患者の答え　同意する", "空の項目　署名")) assertContains(pdf, part)
         assertContains(scene.note().text("content")!!, "【説明の記録】架空の検査の説明（第 1 版）")
         assertEquals(1, scene.clinic.admin.query("explanationForms", select = EXPLANATION_FORM)[0]["usedCount"].asInt())
         scene.doctor.refused("deletePatientFile", "id" to file.recordId, "acceptsWarnings" to true)
