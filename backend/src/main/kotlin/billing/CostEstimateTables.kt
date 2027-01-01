@@ -46,6 +46,23 @@ object SelfPayStandardTable : RecordTable<SelfPayStandard>("self_pay_standard", 
     }
 }
 
+/** 請求の計算に使った、自院の単価。確定した請求の額を、後から登録した単価で変えないために残す（BR-479） */
+data class InvoiceSelfPayStandard(val id: Long = 0, val invoiceId: Long, val selfPayStandardId: Long, val lastUsedOn: LocalDate)
+
+object InvoiceSelfPayStandardTable : RecordTable<InvoiceSelfPayStandard>("invoice_self_pay_standard", "請求の計算に使った単価") {
+    val invoiceId = long("invoice_id")
+    val selfPayStandardId = long("self_pay_standard_id")
+    val lastUsedOn = date("last_used_on")
+
+    override fun idOf(record: InvoiceSelfPayStandard) = record.id
+    override fun read(row: ResultRow) = InvoiceSelfPayStandard(row[id], row[invoiceId], row[selfPayStandardId], row[lastUsedOn])
+    override fun write(to: UpdateBuilder<*>, record: InvoiceSelfPayStandard) {
+        to[invoiceId] = record.invoiceId
+        to[selfPayStandardId] = record.selfPayStandardId
+        to[lastUsedOn] = record.lastUsedOn
+    }
+}
+
 @GraphQLDescription("患者に伝えた費用の見込み（UC-103）。")
 data class CostEstimate(
     val id: Long = 0,

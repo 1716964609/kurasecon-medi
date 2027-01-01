@@ -27,6 +27,13 @@ object AccidentPrice {
         if (combination.patientAccidentInsuranceId == null) Calculators.medicalCost(points) else yen(points, isTaxExemptOn(institution, date)) + feeAmount
 }
 
+/** 示すための、1 点の額。自賠責は、加算率を掛ける前の、技術の単価 */
+internal fun yenPerPointOf(combination: InsuranceCombination, institution: MedicalInstitution, liability: LiabilityCosts, date: LocalDate): BigDecimal = when {
+    liability.isLiability(combination) -> liability.standardOn(date)?.technicalUnitPrice ?: AccidentPrice.unitPriceOn(institution, date)
+    combination.patientAccidentInsuranceId != null -> AccidentPrice.unitPriceOn(institution, date)
+    else -> Calculators.medicalCost(BigDecimal.ONE)
+}
+
 /** 労災の点数の倍率（BR-214）。自賠責にも同じものを使う（BR-321）。項目ごとの健保の点数を求めた後に掛け、その場で 1 点単位にする（NFR-025） */
 class AccidentRates private constructor(private val combinationIds: Set<Long>, private val dayNumber: Int?) {
     /** 四肢と手は 1 点未満を切り上げ、入院基本料は四捨五入する */

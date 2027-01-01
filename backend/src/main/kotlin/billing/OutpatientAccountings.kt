@@ -500,6 +500,7 @@ object OutpatientAccountings {
             val usable = InsuranceCombinations.usable(combinations, date)
             val used = units.map { it.unit.insuranceCombinationId }.toSet()
             addAll(insuranceProblems(units, combinations, usable))
+            addAll(SelfPayProblems.of(units, combinations.map { it.record }, date))
             val costs = orderCosts.of(views)
             val withUnits = units.mapNotNull { it.unit.costInvocationId }.toSet()
             val invocations = syncsOf(session.id).associate { it.order.id to it.invocation?.id }

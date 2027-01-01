@@ -10,8 +10,8 @@
 | ゴール | 1 か月分、または退院までの費用を患者に請求する |
 | 状態 | Implemented |
 | 対応する要求 | FR-114 入院請求の作成、FR-115 費用の概算、FR-116 請求の取消、FR-117 高額療養費の新しい上限※ |
-| 書き込むエンティティ | INVOICE、MONTHLY_BURDEN_AMOUNT、INVOICE_BATCH、INVOICE_BATCH_ITEM |
-| 読み取るエンティティ | COPAYMENT_LIMIT、PATIENT、PATIENT_PUBLIC_SUBSIDY、OTHER_INSTITUTION_PAYMENT、INSURANCE_COMBINATION、PATIENT_CEILING_AMOUNT_APPLICATION、PATIENT_BURDEN_EXEMPTION、CALCULATION_UNIT、COST_CALENDAR |
+| 書き込むエンティティ | INVOICE、INVOICE_SELF_PAY_STANDARD、MONTHLY_BURDEN_AMOUNT、INVOICE_BATCH、INVOICE_BATCH_ITEM |
+| 読み取るエンティティ | COPAYMENT_LIMIT、PATIENT、PATIENT_PUBLIC_SUBSIDY、OTHER_INSTITUTION_PAYMENT、INSURANCE_COMBINATION、PATIENT_CEILING_AMOUNT_APPLICATION、PATIENT_BURDEN_EXEMPTION、CALCULATION_UNIT、COST_CALENDAR、SELF_PAY_STANDARD |
 
 ## 事前条件
 
@@ -67,3 +67,4 @@
 - **BR-192 高額療養費の上限※**：2026-08-01 から、70 歳未満の区分ウは 85,800 円＋（医療費－286,000 円）×1%、多数回該当は 44,400 円である
 - **BR-193 高額療養費の計算例※**：区分ウで医療費が 100 万円のとき、上限は 92,940 円である
 - **自賠責の分※**：高額療養費の上限も標準負担額も当てはめない。一括対応なら患者への請求は 0 円とする（[自賠責 補足文書](../kurasecon-medi-jibaiseki-v1.0.md)）
+- **日本の公的な保険を使わない分※**：診療日の自院の単価で計算する（BR-479）。範囲は、医療保険、労災、自賠責、公費のどれも使わない組合せとし、保険の種類「自費」を含む。保険を使う分と混ざるときは、使わない分だけに使う。単価を決めていない日は 1 点 10 円で計算し、「保険のない患者の単価が決まっていません」という黄の問題を出す。会計は止めない。月の途中で単価が変わるときは、単価ごとに日を分けて計算する。すでに確定した請求の額は変えず、取り消して作り直すときに計算し直す（[外国人患者の受入れ 補足文書](../kurasecon-medi-gaikokujin-v1.0.md)）

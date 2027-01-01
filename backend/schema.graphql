@@ -2647,7 +2647,7 @@ type InpatientBilling {
   state: InpatientBillingState!
 }
 
-"入院 1 か月の、保険組合せごとの費用と自己負担額"
+"入院 1 か月の、保険組合せごとの費用と自己負担額。月の途中で自院の単価が変わると、組合せが同じでも、単価ごとに分けて返す（BR-479）"
 type InpatientCharge {
   "事故の組合せのとき、A～D と払う人（UC-082）。自賠責の食事は D に入れ、mealCost と mealAmount は 0 にする。月の途中で支払方法が変わると、組合せが同じでも分けて返す"
   accident: AccidentCharge
@@ -2674,6 +2674,8 @@ type InpatientCharge {
   "保険外の金額（税込）"
   privateAmount: Decimal!
   subsidies: [SubsidyCharge!]!
+  "1 点の額（円）。公的な保険では、その制度の額"
+  yenPerPoint: Decimal!
 }
 
 "入院の、請求と領収の一覧の 1 行"
@@ -2859,6 +2861,8 @@ type InsuranceCharge {
   medicalCost: Decimal!
   points: Int!
   subsidies: [SubsidyCharge!]!
+  "1 点の額（円）。公的な保険では、その制度の額"
+  yenPerPoint: Decimal!
 }
 
 "1 回の会計で使う保険と公費の組合せ。ドメイン図の InsuranceCombination。"

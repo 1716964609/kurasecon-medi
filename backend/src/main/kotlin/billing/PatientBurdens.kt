@@ -56,10 +56,13 @@ data class InsuranceCharge(
     @GraphQLDescription("医療保険の負担割合（割）。医療保険がなければ 10、労災と、保険会社が払う自賠責は 0") val burdenRate: Int,
     @GraphQLDescription("外来の月の上限額で、自己負担を減らしたか") val isLimited: Boolean,
     val subsidies: List<SubsidyCharge>,
+    @GraphQLDescription("1 点の額（円）。公的な保険では、その制度の額") val yenPerPoint: BigDecimal,
     @GraphQLDescription("窓口で受け取る額。自賠責の分は 1 円単位（BR-326）。保険会社が一部負担金を払うときは 0 円で、その額は accident の copayment にある") val amount: BigDecimal,
     @GraphQLDescription("事故の組合せのとき、A～D と払う人（UC-082）") val accident: AccidentCharge? = null,
     /** その月の外来の、高額療養費の上限額。限度額適用の登録がなければ空 */
     @get:GraphQLIgnore val limitAmount: BigDecimal? = null,
+    /** 自院の単価の使い方。公的な保険を使う分では空（BR-479） */
+    @get:GraphQLIgnore val selfPay: SelfPayUse? = null,
 )
 
 /** レセプトに書く負担額。[subsidies] は、給付のある公費ごとの患者の負担額 */
@@ -74,7 +77,8 @@ object PatientBurdens {
 
         /** 自賠責の分は 1 円単位で請求する（BR-326） */
         val isLiability = liability.isLiability(combination)
-        val cost: BigDecimal = if (isLiability) accident?.amounts?.total ?: BigDecimal.ZERO else AccidentPrice.costOf(combination, BigDecimal(points), feeAmount, institution, date)
+        var yenPerPoint: BigDecimal = yenPerPointOf(combination, institution, liability, date)
+        var cost: BigDecimal = if (isLiability) accident?.amounts?.total ?: BigDecimal.ZERO else AccidentPrice.costOf(combination, BigDecimal(points), feeAmount, institution, date)
         var rate = 10
         var burden: BigDecimal = BigDecimal.ZERO
         var counter: BigDecimal = BigDecimal.ZERO
@@ -120,6 +124,8 @@ object PatientBurdens {
         val itemsOf: Map<Long, UnitWithItems> = CalculationUnits.withItems(rows.map { it.unit }.filter { AccidentSystem.of(combinations.getValue(it.insuranceCombinationId)) == AccidentSystem.自賠責 }).associateBy { it.unit.id }
         val liability = LiabilityCosts(combinations.values, itemsOf.values, from, until.toJstDate())
 
+        val prices = SelfPayPrices.of(combinations.values) { InvoiceSelfPayPrices.ofAccountings(rows.map { it.accountingId }.toSet()) }
+
         fun limitsOn(date: LocalDate) = limits.filter { date in Period(it.effectiveFrom, it.effectiveTo) }
         fun uses(combination: InsuranceCombination, subsidyId: Long) = subsidyId in subsidyIds[combination.id].orEmpty()
     }
@@ -140,7 +146,8 @@ object PatientBurdens {
             calculate(materials, session.scheduledAt).filter { it.accountingId == accountingId }.map {
                 val isCovered = materials.liability.isCopaymentCovered(it.combination, it.date)
                 InsuranceCharge(
-                    it.combination.id, it.combination.name, it.points, it.cost, it.rate, it.isLimited, it.subsidies, if (isCovered) BigDecimal.ZERO else it.counter, if (isCovered) it.accident?.copy(copayment = it.counter) else it.accident, it.limit,
+                    it.combination.id, it.combination.name, it.points, it.cost, it.rate, it.isLimited, it.subsidies, it.yenPerPoint, if (isCovered) BigDecimal.ZERO else it.counter, if (isCovered) it.accident?.copy(copayment = it.counter) else it.accident, it.limit,
+                    materials.prices.useOf(it.combination.id, it.accountingId, listOf(it.date)),
                 )
             }
         }
@@ -160,7 +167,22 @@ object PatientBurdens {
             it.counter = if (it.isLiability) it.burden else Calculators.roundToTen(it.burden)
         }
         applySubsidies(materials, entries)
+        applySelfPay(materials, entries)
         return entries
+    }
+
+    /** 公的な保険を使わない分は、自院の単価で全額を払う（BR-479）。最後に直すので、公的な保険の分の計算には影響しない */
+    private fun applySelfPay(materials: Materials, entries: List<Entry>) {
+        for (entry in entries) {
+            val standard = materials.prices.standardFor(entry.combination.id, entry.accountingId, entry.date) ?: continue
+            entry.yenPerPoint = standard.yenPerPoint
+            entry.cost = BigDecimal(entry.points) * standard.yenPerPoint
+            entry.rate = 10
+            entry.burden = entry.cost
+            entry.counter = Calculators.roundToTen(entry.cost)
+            entry.limit = null
+            entry.isLimited = false
+        }
     }
 
     /** その月の外来の、受診と保険組合せごとの負担額（UC-069） */

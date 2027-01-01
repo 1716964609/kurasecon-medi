@@ -558,7 +558,7 @@ flowchart LR
 
 #### 業務ルール
 
-- **BR-479 日本の保険がない患者の単価**：1 点の単価は、自院で期間ごとに決める。決めるまでは、見込みを出せない。
+- **BR-479 日本の保険がない患者の単価**：1 点の単価は、自院で期間ごとに決める。決めるまでは、見込みを出せない。自院の単価は、見込み、会計、請求、領収、明細のすべてに同じように使う。単価を決めていない日の会計は、1 点 10 円で計算し、黄の問題で知らせる。見込みか会計に使った単価は、終了日だけを変えられ、消せない。すでに確定した請求の額は、後から単価を登録しても変えない。
 - **BR-480 国籍で変えない**：単価は、日本の公的な保険の有無だけで決める。
 - **BR-481 見込みの書き方**：一つの額ではなく幅で示し、「変わることがある」と必ず書く。
 - **BR-482 会計と同じ計算**：見込みは会計と同じ計算を使い、別の計算を作らない。計算の結果は、会計に残さない。
@@ -623,6 +623,8 @@ flowchart LR
 | UC-042 食事を指示する | 配慮してほしいことのうち、食事に関わるものを示す |
 | UC-044 輸血を指示する | 同意書の代わりに、確定した説明の記録（同意）を選べる |
 | UC-057 保険外費用の同意を得る | 同意書の代わりに、確定した説明の記録（同意）を選べる |
+| UC-058、UC-059 外来会計 | 日本の公的な保険を使わない分を、診療日の自院の単価で計算する（BR-479）。確定したときに使った単価を残す |
+| UC-066 入院請求を作成する | 同じ。月の途中で単価が変わるときは、単価ごとに分けて計算する |
 
 ## 6. エンティティモデル
 
@@ -642,8 +644,8 @@ flowchart LR
 | 患者 | カルテ | 1 | PATIENT_NAME |
 | 説明 | カルテ | 3 | EXPLANATION_FORM、EXPLANATION_FORM_TEXT、EXPLANATION_RECORD |
 | 海外の薬 | オーダー | 3 | FOREIGN_MEDICINE、FOREIGN_MEDICINE_INGREDIENT、PATIENT_FOREIGN_MEDICINE |
-| 費用 | レセコン | 2 | SELF_PAY_STANDARD、COST_ESTIMATE |
-| 合計 | － | 9 | － |
+| 費用 | レセコン | 3 | SELF_PAY_STANDARD、INVOICE_SELF_PAY_STANDARD、COST_ESTIMATE |
+| 合計 | － | 10 | － |
 
 ### 6.3 関係図
 
@@ -665,6 +667,8 @@ erDiagram
     PATIENT ||--o{ PATIENT_FOREIGN_MEDICINE : "patient_id"
     FOREIGN_MEDICINE |o--o{ PATIENT_FOREIGN_MEDICINE : "foreign_medicine_id"
     PATIENT_FILE |o--o{ PATIENT_FOREIGN_MEDICINE : "photo_file_id"
+    INVOICE ||--o{ INVOICE_SELF_PAY_STANDARD : "invoice_id"
+    SELF_PAY_STANDARD ||--o{ INVOICE_SELF_PAY_STANDARD : "self_pay_standard_id"
     PATIENT ||--o{ COST_ESTIMATE : "patient_id"
     SESSION |o--o{ COST_ESTIMATE : "session_id"
     HOSPITALIZATION |o--o{ COST_ESTIMATE : "hospitalization_id"
@@ -877,6 +881,23 @@ erDiagram
 
 - 同じ医療機関の中で、期間は重ならない
 
+##### INVOICE_SELF_PAY_STANDARD
+
+請求の計算に使った、自院の単価。確定した請求の額を、後から登録した単価で変えないために残す。取り消していない請求に行がなければ、1 点 10 円で計算している。請求を取り消すと消す。
+
+所管：レセコン。書き込み：UC-059、UC-066。読み取り：UC-058、UC-061、UC-067、UC-103、UC-104。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| invoice_id | 請求 | Long | 19 | Not Null, Foreign Key (INVOICE.id) |
+| self_pay_standard_id | 使った単価 | Long | 19 | Not Null, Foreign Key (SELF_PAY_STANDARD.id) |
+| last_used_on | この単価を使った最後の診療日 | Date | - | Not Null |
+
+**Constraints**
+
+- 一つの請求の中で、同じ単価は一つだけ
+
 ##### COST_ESTIMATE
 
 患者に伝えた費用の見込み。
@@ -954,7 +975,7 @@ erDiagram
 | FR-195 | 書き換えられない記録 | UC-101 | EXPLANATION_RECORD | カルテ |
 | FR-196 | 説明文書の版 | UC-102 | EXPLANATION_FORM、EXPLANATION_FORM_TEXT | カルテ |
 | FR-197 | 費用の見込み | UC-103 | COST_ESTIMATE | レセコン |
-| FR-198 | 日本の保険がない患者の単価 | UC-103 | SELF_PAY_STANDARD | レセコン |
+| FR-198 | 日本の保険がない患者の単価 | UC-103、UC-058、UC-059、UC-066 | SELF_PAY_STANDARD、INVOICE_SELF_PAY_STANDARD | レセコン |
 | FR-199 | 旅行保険に出す明細 | UC-104 | PATIENT_FILE | カルテ |
 
 ### 8.2 ユースケースの対応

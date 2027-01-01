@@ -1057,6 +1057,8 @@ class QueryCountTest : KuraseconTest() {
 
     @Test
     fun `NFR-005 UC-061 請求と領収の画面、帳票`(): Unit = with(OutpatientScene(this)) {
+        // 保険のない患者の、請求ごとに残した単価も、まとめて読む
+        clerk.mutate("saveSelfPayStandard", "input" to mapOf("yenPerPoint" to "13", "validFrom" to "2026-04-01"), select = "id")
         val patient = clinic.patient()
         val session = visit(patient)
         finish(session)

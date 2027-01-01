@@ -16,6 +16,7 @@ import com.sunlightjetrans.kurasecon.medi.karte.Hospitalization
 import com.sunlightjetrans.kurasecon.medi.karte.HospitalizationStatus
 import com.sunlightjetrans.kurasecon.medi.karte.HospitalizationTable
 import com.sunlightjetrans.kurasecon.medi.karte.Hospitalizations
+import com.sunlightjetrans.kurasecon.medi.karte.InsuranceCombinationTable
 import com.sunlightjetrans.kurasecon.medi.karte.MedicalInstitutionTable
 import com.sunlightjetrans.kurasecon.medi.karte.Patient
 import com.sunlightjetrans.kurasecon.medi.karte.PatientTable
@@ -130,7 +131,10 @@ object InpatientInvoices {
                 0, stay.patientId, null, calendarId, AppClock.today(), burden.points, burden.insuranceAmount, burden.mealAmount, burden.privateAmount, BigDecimal.ZERO,
                 overriddenAmount, overriddenMealAmount, InvoiceStatus.`作成済（未確定）`, false,
             ),
-        ).also { InsurerCopayments.save(it, burden.charges.mapNotNull { charge -> charge.accident }) }
+        ).also {
+            InsurerCopayments.save(it, burden.charges.mapNotNull { charge -> charge.accident })
+            InvoiceSelfPayPrices.save(it, burden.charges.mapNotNull { charge -> charge.selfPay })
+        }
     }
 
     private fun lockInpatient(invoiceId: Long): Invoice = InvoiceTable.lock(invoiceId).also { if (it.costCalendarId == null) reject("入院の請求ではありません") }
@@ -138,11 +142,21 @@ object InpatientInvoices {
     fun confirm(invoiceIds: List<Long>): List<Invoice> = invoiceIds.distinct().sorted().map { id ->
         val invoice = lockInpatient(id)
         when (invoice.status) {
-            InvoiceStatus.`作成済（未確定）` -> InvoiceTable.save(invoice.copy(status = InvoiceStatus.確定済))
+            InvoiceStatus.`作成済（未確定）` -> InvoiceTable.save(requireCurrentPrice(invoice).copy(status = InvoiceStatus.確定済))
             InvoiceStatus.確定済 -> reject("すでに確定した請求です")
             InvoiceStatus.請求後変更 -> reject("作成した後に、費用、保険、または限度額が変わっています。取り消して作り直してください")
             InvoiceStatus.取消済 -> reject("取り消した請求です")
         }
+    }
+
+    /** まだ確定していない請求は、いまの単価で作り直してもらう（BR-479） */
+    private fun requireCurrentPrice(invoice: Invoice): Invoice = invoice.also {
+        val calendar = CostCalendarTable.get(invoice.costCalendarId!!)
+        val used = MonthlyBurdenAmountTable.list { MonthlyBurdenAmountTable.costCalendarId eq calendar.id }.map { it.insuranceCombinationId }.toSet()
+        val prices = SelfPayPrices.of(InsuranceCombinationTable.listByIds(used).values)
+        if (used.none(prices::isSelfPay)) return@also
+        val current = InpatientBurdens.of(PatientTable.get(invoice.patientId), calendar, usesBilled = false).insuranceAmount
+        if (current.compareTo(invoice.insuranceAmount) != 0) reject("作成した後に、保険のない患者の単価が変わっています。取り消して作り直してください", "BR-479")
     }
 
     /** FR-116。領収済みの請求は取り消せない（A5） */
@@ -151,6 +165,7 @@ object InpatientInvoices {
         if (invoice.status == InvoiceStatus.取消済) reject("すでに取り消した請求です")
         if (PaymentTable.exists { PaymentTable.invoiceId eq invoiceId }) reject("領収済みの請求は、取り消して作り直せません。先に領収を削除してください")
         MonthlyBurdenAmountTable.list { MonthlyBurdenAmountTable.costCalendarId eq invoice.costCalendarId!! }.forEach { MonthlyBurdenAmountTable.remove(it.id) }
+        InvoiceSelfPayPrices.remove(invoiceId)
         return InvoiceTable.save(invoice.copy(status = InvoiceStatus.取消済))
     }
 

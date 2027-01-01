@@ -131,6 +131,7 @@ object Invoices {
         val invoice = base.copy(totalPoints = view.totalPoints, insuranceAmount = view.insuranceAmount, privateAmount = view.privateAmount, overriddenAmount = overriddenAmount, status = InvoiceStatus.確定済)
         val saved = if (old == null) InvoiceTable.add(invoice) else InvoiceTable.save(invoice)
         InsurerCopayments.save(saved, view.charges.mapNotNull { it.accident })
+        InvoiceSelfPayPrices.save(saved, view.charges.mapNotNull { it.selfPay })
         PartialUninsuredChargeTable.list { PartialUninsuredChargeTable.invoiceId eq saved.id }.forEach { PartialUninsuredChargeTable.remove(it.id) }
         PartialUninsuredChargeTable.addAll(view.specialCharges.map { PartialUninsuredCharge(0, saved.id, it.kind, it.rawAmount.setScale(2, RoundingMode.HALF_UP), it.amount, it.taxAmount) })
         val amount = view(listOf(saved)).single().amount
@@ -171,6 +172,7 @@ object Invoices {
         InvoiceTable.lock(invoice.id)
         if (PaymentTable.exists { PaymentTable.invoiceId eq invoice.id }) reject("領収が残っています。先に領収を削除してください")
         InvoiceTable.overwrite(invoice.copy(status = InvoiceStatus.取消済))
+        InvoiceSelfPayPrices.remove(invoice.id)
         val saved = SessionAccountingTable.save(accounting.copy(status = SessionAccountingStatus.未確定, confirmedAt = null))
         val session = SessionTable.save(SessionTable.lock(accounting.sessionId).copy(status = SessionStatus.会計待))
         rewriteHistory(session)

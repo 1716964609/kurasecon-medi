@@ -11,7 +11,7 @@
 | 状態 | Implemented |
 | 対応する要求 | FR-086 診察終了後の自動計算、FR-087 未取込と変更済みの表示、FR-088 会計の手動修正、FR-089 自動加算と算定漏れ・誤算定の確認 |
 | 書き込むエンティティ | COST_SYNC_REQUEST、COST_INVOCATION、COST_SYNC_CONFLICT、SESSION_ACCOUNTING、CALCULATION_UNIT、CALCULATION_ITEM、ACCOUNTING_PROBLEM_REPORT |
-| 読み取るエンティティ | SCORE_TABLE_REVISION、MEDICAL_PROCEDURE_MASTER、MEDICINE_MASTER、EQUIPMENT_MASTER、COMMENT_MASTER、DISEASE_MASTER、CALCULATION_RULE、COPAYMENT_LIMIT、PATIENT、SESSION、INSURANCE_COMBINATION、PATIENT_CEILING_AMOUNT_APPLICATION、CLINICAL_DOCUMENT、PATIENT_DISEASE、ORDER、ORDER_RP、FACILITY_STANDARD、CALCULATION_HISTORY、ORDER_COST_RULE、IMAGING_ORDER_DETAIL、IMAGING_DEVICE、IMAGING_OPTION、TRANSFUSION_ORDER_DETAIL、FACILITY_MEDICINE、DEPARTMENT_RECEPTION |
+| 読み取るエンティティ | SCORE_TABLE_REVISION、MEDICAL_PROCEDURE_MASTER、MEDICINE_MASTER、EQUIPMENT_MASTER、COMMENT_MASTER、DISEASE_MASTER、CALCULATION_RULE、COPAYMENT_LIMIT、PATIENT、SESSION、INSURANCE_COMBINATION、PATIENT_CEILING_AMOUNT_APPLICATION、CLINICAL_DOCUMENT、PATIENT_DISEASE、ORDER、ORDER_RP、FACILITY_STANDARD、CALCULATION_HISTORY、ORDER_COST_RULE、IMAGING_ORDER_DETAIL、IMAGING_DEVICE、IMAGING_OPTION、TRANSFUSION_ORDER_DETAIL、FACILITY_MEDICINE、DEPARTMENT_RECEPTION、SELF_PAY_STANDARD |
 
 ## 事前条件
 
@@ -61,3 +61,4 @@
 - **BR-267 CT と MRI の費用**：装置の性能に合う点数を、届出があるときだけ算定する。造影剤を使えば造影剤使用加算を付け、注入の費用は別に算定しない。コンピューター断層診断は、CT と MRI、入院と外来を合わせて月 1 回とし、その月の最初の撮影日に付ける。同じ月の 2 回目からは、CT と MRI を合わせて数え、撮影を 100 分の 80 とする。造影剤使用加算などには割合を掛けない
 - **BR-268 輸血の費用**：赤血球、全血、血小板は保存血液輸血とし、1 日に注入した量と、原材料になった血液の量の、少ないほうを 200 mL ごとに数える。一連の輸血の最初の 200 mL が 1 回目、残りが 2 回目以降になる。血漿の製剤は薬価だけを付け、注射の手技は職員が足すように黄で知らせる。製剤の薬価は別に加える。輸血の説明の文書がないときは黄で知らせる。血液型、不規則抗体、交叉試験などの検査の加算は、行った検査を職員が確かめて足すように、青で知らせる
 - **自賠責の分※**：自賠責の組合せを選んだ項目は、UC-082 の決まりで計算する。1 回の診察に事故とそれ以外があるときは、A1 をそのまま使う（[自賠責 補足文書](../kurasecon-medi-jibaiseki-v1.0.md)）
+- **日本の公的な保険を使わない分※**：診療日の自院の単価で計算する（BR-479）。範囲は、医療保険、労災、自賠責、公費のどれも使わない組合せとし、保険の種類「自費」を含む。保険を使う分と混ざるときは、使わない分だけに使う。単価を決めていない日は 1 点 10 円で計算し、「保険のない患者の単価が決まっていません」という黄の問題を出す。会計は止めない。すでに確定した請求の額は変えず、取り消して確定し直すときに計算し直す（[外国人患者の受入れ 補足文書](../kurasecon-medi-gaikokujin-v1.0.md)）

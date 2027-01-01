@@ -25,7 +25,6 @@ import com.sunlightjetrans.kurasecon.medi.order.OrderViews
 import com.sunlightjetrans.kurasecon.medi.order.Orders
 import java.math.BigDecimal
 import java.time.LocalDate
-import java.time.YearMonth
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
@@ -61,8 +60,8 @@ object CostEstimates {
     private const val MAX_CONTENTS = 1000
     private const val MAX_LANGUAGE = 20
 
-    /** 計算した分。[date] は、単価を選ぶ日 */
-    private class Part(val combinationId: Long, val name: String, val points: Int, val counted: BigDecimal, val date: LocalDate)
+    /** 会計が計算した分。[selfPay] は、公的な保険を使わない分だけにある */
+    private class Part(val name: String, val points: Int, val amount: BigDecimal, val yenPerPoint: BigDecimal, val selfPay: SelfPayUse?)
 
     // ここから、試算（手順 2）
 
@@ -77,7 +76,7 @@ object CostEstimates {
             val names = namesOf(OrderTable.listByIds((view.units.mapNotNull { it.orderId } + waiting.map { it.orderId }).toSet()).values)
             val included = view.units.mapNotNull { it.orderId }.distinct()
             previewOf(
-                view.charges.map { Part(it.insuranceCombinationId, it.insuranceName, it.points, it.amount, date) }, SelfPayPrices.defaultOf(session), date,
+                view.charges.map { Part(it.insuranceName, it.points, it.amount, it.yenPerPoint, it.selfPay) }, SelfPayPrices.defaultOf(session), date,
                 view.privateAmount + view.specialCharges.fold(BigDecimal.ZERO) { sum, it -> sum + it.total },
                 view.charges.mapNotNull { it.limitAmount }.maxOrNull(), included.flatMap(names::getValue),
                 waiting.map { "「${names.getValue(it.orderId).joinToString("、")}」は含まれていません。${it.reason}" } +
@@ -102,10 +101,7 @@ object CostEstimates {
         val names = namesOf(OrderTable.listByIds(included).values + waiting)
         val limits = estimate.months.mapNotNull { month -> month.charges.mapNotNull { it.limitAmount }.maxOrNull()?.let { month.yearMonth to it } }
         previewOf(
-            estimate.months.flatMap { month ->
-                val date = minOf(YearMonth.parse(month.yearMonth).atEndOfMonth(), through)
-                month.charges.map { Part(it.insuranceCombinationId, it.insuranceName, it.points, it.insuranceAmount, date) }
-            },
+            estimate.months.flatMap { it.charges }.map { Part(it.insuranceName, it.points, it.insuranceAmount, it.yenPerPoint, it.selfPay) },
             SelfPayPrices.defaultOf(stay), through, estimate.months.flatMap { it.charges }.fold(BigDecimal.ZERO) { sum, it -> sum + it.mealAmount + it.privateAmount },
             limits.takeIf { it.isNotEmpty() }?.fold(BigDecimal.ZERO) { sum, it -> sum + it.second }, included.flatMap(names::getValue),
             waiting.map { "「${names.getValue(it.id).joinToString("、")}」は、まだ行っていないか、承認を待っているので、含まれていません" } +
@@ -117,17 +113,17 @@ object CostEstimates {
     private fun previewOf(
         parts: List<Part>, default: InsuranceCombination?, date: LocalDate, others: BigDecimal, limit: BigDecimal?, contents: List<String>, problems: List<String>,
     ): CostEstimatePreview {
-        val prices = SelfPayPrices.of(parts.map { it.combinationId } + listOfNotNull(default?.id))
-        val (selfPay, insured) = parts.partition { prices.isSelfPay(it.combinationId) }
+        val prices = SelfPayPrices.of(listOfNotNull(default))
+        val (selfPay, insured) = parts.partition { it.selfPay != null }
         val hasInsurance = if (parts.isEmpty()) default != null && !prices.isSelfPay(default.id) else insured.isNotEmpty()
         // 単価を決めるまでは、見込みを出せない（BR-479）
-        selfPay.forEach { prices.requireOn(it.date) }
-        val standard = if (hasInsurance) null else prices.requireOn(date)
-        val mixed = selfPay.takeIf { hasInsurance }.orEmpty().map { "保険を使わない ${it.points} 点は、1 点 ${yen(prices.requireOn(it.date).yenPerPoint)} 円で計算しました" }
-        val changed = selfPay.map { prices.requireOn(it.date).yenPerPoint }.distinct().takeIf { !hasInsurance && it.size > 1 }?.let { "期間の途中で単価が変わります（${it.joinToString("、") { price -> "${yen(price)} 円" }}）" }
+        if (selfPay.any { it.selfPay!!.isUndecided }) SelfPayPrices.rejectUndecided()
+        val yenPerPoint = if (hasInsurance) BigDecimal.TEN else selfPay.lastOrNull { it.points != 0 }?.yenPerPoint ?: prices.requireOn(date).yenPerPoint
+        val mixed = selfPay.takeIf { hasInsurance }.orEmpty().filter { it.points != 0 }.map { "保険を使わない ${it.points} 点は、1 点 ${yen(it.yenPerPoint)} 円で計算しました" }
+        val changed = selfPay.filter { it.points != 0 }.map { it.yenPerPoint.stripTrailingZeros() }.distinct().takeIf { !hasInsurance && it.size > 1 }?.let { "期間の途中で単価が変わります（${it.joinToString("、") { price -> "${yen(price)} 円" }}）" }
         return CostEstimatePreview(
-            hasInsurance, if (hasInsurance) insured.map { it.name }.distinct().joinToString("、").ifEmpty { default!!.name } else NO_INSURANCE, standard?.yenPerPoint ?: BigDecimal.TEN,
-            BigDecimal(parts.sumOf { it.points }), parts.fold(others) { sum, it -> sum + prices.amountOf(it.combinationId, it.points, it.counted, it.date) }, limit, contents.distinct(), (problems + mixed + listOfNotNull(changed)).distinct(),
+            hasInsurance, if (hasInsurance) insured.map { it.name }.distinct().joinToString("、").ifEmpty { default!!.name } else NO_INSURANCE, yenPerPoint,
+            BigDecimal(parts.sumOf { it.points }), parts.fold(others) { sum, it -> sum + it.amount }, limit, contents.distinct(), (problems + mixed + listOfNotNull(changed)).distinct(),
         )
     }
 
@@ -151,7 +147,7 @@ object CostEstimates {
         }
         listOf(input.calculatedAmount, input.lowAmount, input.highAmount).forEach(Invoices::requireWholeYen)
         val default = if (session != null) SelfPayPrices.defaultOf(session) else SelfPayPrices.defaultOf(stay!!)
-        val prices = SelfPayPrices(listOfNotNull(default))
+        val prices = SelfPayPrices.of(listOfNotNull(default))
         val standard = if (default == null || prices.isSelfPay(default.id)) prices.requireOn(session?.scheduledAt?.toJstDate() ?: AppClock.today()) else null
         return CostEstimateTable.add(
             CostEstimate(
@@ -170,7 +166,7 @@ object CostEstimates {
         }
     }
 
-    /** 確定した請求があれば、その額。なければ、いまの会計を、見込みと同じ単価で計算した額 */
+    /** 確定した請求があれば、その額。なければ、いまの会計の額 */
     private fun sessionAmounts(ids: Set<Long>): Map<Long, BigDecimal> {
         val accountings = SessionAccountingTable.list { SessionAccountingTable.sessionId inList ids }
         val sessions = SessionTable.listByIds(ids)
@@ -181,13 +177,7 @@ object CostEstimates {
             val units = CalculationUnits.withItems(CalculationUnitTable.list { CalculationUnitTable.sessionAccountingId inList open.map { it.id } })
             OutpatientAmounts.of(PatientTable.get(sessions.values.first().patientId), open.associate { it.id to sessions.getValue(it.sessionId) }, units, ItemMasters.of(units.flatMap { it.items }))
         }
-        val prices = SelfPayPrices.of(amounts.values.flatMap { all -> all.charges.map { it.insuranceCombinationId } }.toSet())
-        return accountings.associate { accounting ->
-            accounting.sessionId to (billed[accounting.id] ?: amounts.getValue(accounting.id).let { all ->
-                val date = sessions.getValue(accounting.sessionId).scheduledAt.toJstDate()
-                all.charges.fold(all.patientAmount) { sum, it -> sum - it.amount + prices.amountOf(it.insuranceCombinationId, it.points, it.amount, date) }
-            })
-        }
+        return accountings.associate { it.sessionId to (billed[it.id] ?: amounts.getValue(it.id).patientAmount) }
     }
 
     /** 月ごとに、請求があればその額。なければ、いまのカレンダーを計算した額 */
@@ -198,14 +188,7 @@ object CostEstimates {
         val patient = PatientTable.get(stays.values.first().patientId)
         val invoices = InvoiceTable.list { (InvoiceTable.costCalendarId inList calendars.map { it.id }) and (InvoiceTable.status inList listOf(InvoiceStatus.確定済, InvoiceStatus.`作成済（未確定）`)) }
         val billed = Invoices.view(invoices).associate { it.invoice.costCalendarId to it.amount }
-        val open = calendars.filter { it.id !in billed }.associateWith { InpatientBurdens.of(patient, it) }
-        val prices = SelfPayPrices.of(open.values.flatMap { burden -> burden.charges.map { it.insuranceCombinationId } }.toSet())
-        return calendars.groupBy({ it.hospitalizationId }) { calendar ->
-            billed[calendar.id] ?: open.getValue(calendar).let { burden ->
-                val date = listOfNotNull(YearMonth.parse(calendar.yearMonth).atEndOfMonth(), stays.getValue(calendar.hospitalizationId).dischargedOn).min()
-                burden.charges.fold(burden.total) { sum, it -> sum - it.insuranceAmount + prices.amountOf(it.insuranceCombinationId, it.points, it.insuranceAmount, date) }
-            }
-        }.mapValues { (_, all) -> all.fold(BigDecimal.ZERO, BigDecimal::add) }
+        return calendars.groupBy({ it.hospitalizationId }) { billed[it.id] ?: InpatientBurdens.of(patient, it).total }.mapValues { (_, all) -> all.fold(BigDecimal.ZERO, BigDecimal::add) }
     }
 }
 
