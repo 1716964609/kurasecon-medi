@@ -6,7 +6,6 @@ import com.sunlightjetrans.kurasecon.medi.billing.AccountingProblemReportSeverit
 import com.sunlightjetrans.kurasecon.medi.common.JST
 import com.sunlightjetrans.kurasecon.medi.common.atJst
 import com.sunlightjetrans.kurasecon.medi.common.reject
-import com.sunlightjetrans.kurasecon.medi.karte.Ages
 import com.sunlightjetrans.kurasecon.medi.karte.CareEvaluations
 import com.sunlightjetrans.kurasecon.medi.karte.ClinicalDocumentStatus
 import com.sunlightjetrans.kurasecon.medi.karte.ClinicalDocumentTable
@@ -354,7 +353,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     /** BR-182：90 日を超え、例外でないとき */
     private val isOver90Days = dayNumber > LONG_STAY_DAYS && !stay.isOver90DaysExempt
 
-    private fun engine(): RuleEngine = RuleEngine(catalog, date, patient.id, NO_ACCOUNTING, patient.birthDate?.let { Ages.yearsOn(it, date) }, facts(), records, hintSettings)
+    private fun engine(): RuleEngine = RuleEngine(catalog, date, patient.id, NO_ACCOUNTING, patient.birthDate, facts(), records, hintSettings)
 
     override fun currentEngine() = engine()
 

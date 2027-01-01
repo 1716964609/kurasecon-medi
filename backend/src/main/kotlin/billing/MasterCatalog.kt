@@ -5,10 +5,13 @@ import com.sunlightjetrans.kurasecon.medi.common.Timeline
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMaster
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterItemKind
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.MedicineMaster
 import com.sunlightjetrans.kurasecon.medi.order.MedicineMasterTable
 import java.time.LocalDate
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 
 val procedureTimeline = Timeline(
@@ -53,6 +56,10 @@ class MasterCatalog(private val testing: ScoreTableRevision? = null) {
         val source = if (current.hasRelations) current else usable.filter { it.hasRelations && it.effectiveFrom < current.effectiveFrom }.maxWithOrNull(compareBy({ it.effectiveFrom }, { it.confirmedAt }, { it.id })) ?: return null
         return relations.getOrPut(source.id) { ProcedureRelations(source.id) }
     }
+
+    /** 加算の元になる項目（基本の項目）を持つ区分番号 */
+    fun sectionsWithBase(sections: Set<String>): Set<String> =
+        MedicalProcedureMasterTable.list { (MedicalProcedureMasterTable.sectionCode inList sections) and (MedicalProcedureMasterTable.itemKind eq MedicalProcedureMasterItemKind.基本) }.mapNotNull { it.sectionCode }.toSet()
 
     fun procedureOn(code: String, date: LocalDate): MedicalProcedureMaster? = proceduresOn(listOf(code), date)[code]
     fun medicineOn(code: String, date: LocalDate): MedicineMaster? = medicinesOn(listOf(code), date)[code]

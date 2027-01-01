@@ -198,7 +198,7 @@ class Uc005ScoreTableTest : KuraseconTest() {
             val added = view.add("A000/注7/時間外")
             assertEquals(view.total() + 85, added.total())
             assertTrue(added.messages("青").any { confirmAfterHours in it })
-            assertTrue(view.add("A000/注9").messages("黄").any { "医療機関の種別=診療所" in it }, "病院では算定できない")
+            assertTrue(view.add("A000/注9").messages("黄").any { "診療所だけが算定できます" in it }, "病院では算定できない")
         }
     }
 
@@ -316,7 +316,7 @@ class Uc005ScoreTableTest : KuraseconTest() {
         with(ScoreScene(this)) {
             assertEquals(325 + 35, consult(patient(), "2026-06-15") { perform(it, "J119/2") }.total())
             assertTrue(consult(patient(), "2026-06-15") { perform(it, "J119/1", "J119/2") }.messages("黄").any { "「消炎鎮痛等処置」の中で算定できるのは一つだけです" in it })
-            assertTrue(consult(patient(), "2026-06-15") { perform(it, "J119/3") }.messages("黄").any { "医療機関の種別=診療所" in it })
+            assertTrue(consult(patient(), "2026-06-15") { perform(it, "J119/3") }.messages("黄").any { "診療所だけが算定できます" in it })
         }
         with(ScoreScene(this, beds = 0)) {
             val view = consult(patient(), "2026-06-15") { perform(it, "J119/3") }

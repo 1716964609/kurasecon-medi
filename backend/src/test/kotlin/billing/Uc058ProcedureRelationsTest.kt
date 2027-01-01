@@ -77,10 +77,36 @@ class Uc058ProcedureRelationsTest : KuraseconTest() {
     }
 
     @Test
-    fun `BR-505 含まれる項目を、含むほうの項目とともに知らせる`(): Unit = with(
+    fun `BR-505 含まれる項目は、点数に入れない`(): Unit = with(
         RelationScene(this, "bundles" to listOf(mapOf("procedureCode" to "32", "period" to "月", "groupCode" to "架空1")), "bundleMembers" to listOf("31", "32").map { mapOf("groupCode" to "架空1", "procedureCode" to it) }),
     ) {
-        assertEquals(listOf("「架空の創傷処置（J900）」は、「架空の管理加算（A901）」に含まれます"), billed(clinic.patient(), "31", "32").messages("黄").filter { "含まれ" in it }, "自分を含むグループでも、自分どうしは比べない")
+        fun JsonNode.isExcluded(name: String) = items().first { it.text("name") == name }.text("isExcluded")
+        val patient = clinic.patient()
+        val view = billed(patient, "31", "32")
+        assertEquals("true" to "false", view.isExcluded("架空の創傷処置") to view.isExcluded("架空の管理加算"), "自分を含むグループでも、自分どうしは比べない")
+        assertEquals("管理料", view.items().first { it.text("name") == "架空の創傷処置" }["item"].text("bundledBy"))
+        // 初診 100 + 管理加算 54
+        assertEquals("154", view.text("totalPoints"))
+        assertEquals(emptyList(), view.about("創傷処置"), "点数に入れないので、知らせない")
+
+        at("2026-06-25T09:00")
+        assertEquals("true", billed(patient, "31", at = "2026-06-25T10:00:00+09:00").isExcluded("架空の創傷処置"), "同じ月の前の会計に、含むほうがある")
+        at("2026-07-01T09:00")
+        assertEquals("false", billed(patient, "31", at = "2026-07-01T10:00:00+09:00").isExcluded("架空の創傷処置"))
+        at("2026-07-10T09:00")
+        assertContains(billed(patient, "32", at = "2026-07-10T10:00:00+09:00").about("創傷処置").single(), "「架空の管理加算（A901）」に含まれます（もう一方は、7 月 1 日に算定しています）")
+    }
+
+    @Test
+    fun `BR-505 互いに含み合う組は、どちらも点数に入れたまま知らせる`(): Unit = with(
+        RelationScene(
+            this, "bundles" to listOf("32" to "架空1", "31" to "架空2").map { (code, group) -> mapOf("procedureCode" to code, "period" to "日", "groupCode" to group) },
+            "bundleMembers" to listOf("31" to "架空1", "32" to "架空2").map { (code, group) -> mapOf("groupCode" to group, "procedureCode" to code) },
+        ),
+    ) {
+        val view = billed(clinic.patient(), "31", "32")
+        assertEquals("206", view.text("totalPoints"))
+        assertEquals(1, view.about("創傷処置", "青").size)
     }
 
     @Test

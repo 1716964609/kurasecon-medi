@@ -10,7 +10,16 @@ import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.javatime.date
 
 /** 診療行為マスター（厚生労働省、支払基金）：点数の意味 */
-enum class MedicalProcedureMasterPointType { 点数, 金額, 割合加算, 割合減算, 減点 }
+enum class MedicalProcedureMasterPointType { 点数, 金額, 割合加算, 割合減算, 減点, 手入力 }
+
+/** 診療行為マスター：項目の種類。「まとめ」は、検査の数でまとめて算定する項目 */
+enum class MedicalProcedureMasterItemKind { 基本, 加算, 通則加算, まとめ }
+
+/** 診療行為マスター：算定できる患者 */
+enum class MedicalProcedureMasterSetting { 入院, 外来 }
+
+/** 診療行為マスター：算定できる医療機関 */
+enum class MedicalProcedureMasterFacilityKind { 病院, 診療所 }
 
 @GraphQLDescription("診療行為マスター（厚生労働省、支払基金）。")
 data class MedicalProcedureMaster(
@@ -28,7 +37,21 @@ data class MedicalProcedureMaster(
     @GraphQLDescription("きざみ値の上限値") val stepTo: Int? = null,
     @GraphQLDescription("きざみ値") val stepSize: Int? = null,
     @GraphQLDescription("きざみ点数") val stepPoints: BigDecimal? = null,
-)
+    @GraphQLDescription("名称の読み（全角カタカナ）") val kana: String? = null,
+    @GraphQLDescription("項目の種類") val itemKind: MedicalProcedureMasterItemKind? = null,
+    @GraphQLDescription("入院か外来の一方でだけ算定できるとき、そのほう") val setting: MedicalProcedureMasterSetting? = null,
+    @GraphQLDescription("病院か診療所の一方でだけ算定できるとき、そのほう") val facilityKind: MedicalProcedureMasterFacilityKind? = null,
+    @GraphQLDescription("年齢の下限（この年齢から）。6歳、生後28日 など") val ageFrom: String? = null,
+    @GraphQLDescription("年齢の上限（この年齢になる前の日まで）。6歳、生後28日、6歳の翌月、就学 など") val ageTo: String? = null,
+    @GraphQLDescription("行うと、外来管理加算を算定できないか") val blocksOutpatientManagement: Boolean? = null,
+    @GraphQLDescription("検体検査判断料の種類。例：生化学的検査（Ⅰ）") val judgmentGroup: String? = null,
+    @GraphQLDescription("項目の数でまとめて算定する検査のグループ") val testGroup: String? = null,
+    @GraphQLDescription("施設基準の届出が要るか") val needsNotification: Boolean? = null,
+    @GraphQLDescription("要る施設基準の略称。「|」で区切ったどれか一つ") val facilityCriterion: String? = null,
+) {
+    /** 数量が、回数ではなく、枚数や量や点数を表すか */
+    internal val isMeasured: Boolean get() = stepSize != null || pointType == MedicalProcedureMasterPointType.手入力
+}
 
 object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medical_procedure_master", "診療行為マスター") {
     val code = varchar("code", 9)
@@ -44,6 +67,17 @@ object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medica
     val stepTo = integer("step_to").nullable()
     val stepSize = integer("step_size").nullable()
     val stepPoints = decimal("step_points", 10, 2).nullable()
+    val kana = varchar("kana", 500).nullable()
+    val itemKind = enumerationByName("item_kind", 10, MedicalProcedureMasterItemKind::class).nullable()
+    val setting = enumerationByName("setting", 2, MedicalProcedureMasterSetting::class).nullable()
+    val facilityKind = enumerationByName("facility_kind", 3, MedicalProcedureMasterFacilityKind::class).nullable()
+    val ageFrom = varchar("age_from", 10).nullable()
+    val ageTo = varchar("age_to", 10).nullable()
+    val blocksOutpatientManagement = bool("blocks_outpatient_management").nullable()
+    val judgmentGroup = varchar("judgment_group", 30).nullable()
+    val testGroup = varchar("test_group", 20).nullable()
+    val needsNotification = bool("needs_notification").nullable()
+    val facilityCriterion = varchar("facility_criterion", 100).nullable()
 
     override fun idOf(record: MedicalProcedureMaster) = record.id
     override fun read(row: ResultRow) = MedicalProcedureMaster(
@@ -61,6 +95,17 @@ object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medica
         row[stepTo],
         row[stepSize],
         row[stepPoints],
+        row[kana],
+        row[itemKind],
+        row[setting],
+        row[facilityKind],
+        row[ageFrom],
+        row[ageTo],
+        row[blocksOutpatientManagement],
+        row[judgmentGroup],
+        row[testGroup],
+        row[needsNotification],
+        row[facilityCriterion],
     )
     override fun write(to: UpdateBuilder<*>, record: MedicalProcedureMaster) {
         to[code] = record.code
@@ -76,6 +121,17 @@ object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medica
         to[stepTo] = record.stepTo
         to[stepSize] = record.stepSize
         to[stepPoints] = record.stepPoints
+        to[kana] = record.kana
+        to[itemKind] = record.itemKind
+        to[setting] = record.setting
+        to[facilityKind] = record.facilityKind
+        to[ageFrom] = record.ageFrom
+        to[ageTo] = record.ageTo
+        to[blocksOutpatientManagement] = record.blocksOutpatientManagement
+        to[judgmentGroup] = record.judgmentGroup
+        to[testGroup] = record.testGroup
+        to[needsNotification] = record.needsNotification
+        to[facilityCriterion] = record.facilityCriterion
     }
 }
 

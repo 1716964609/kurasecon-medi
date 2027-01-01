@@ -6,8 +6,6 @@ import java.time.temporal.TemporalAdjusters
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
-import org.jetbrains.exposed.v1.core.innerJoin
-import org.jetbrains.exposed.v1.jdbc.selectAll
 
 /** 回数の単位。「3月」「2週」は、その月（週）を入れて数えた期間 */
 internal class CountUnit private constructor(private val number: Int, private val kind: String) {
@@ -43,30 +41,48 @@ internal class CountUnit private constructor(private val number: Int, private va
 class ProcedureRelations(private val revisionId: Long) {
     data class Pair(val code: String, val other: String, val period: RelationPeriod, val kept: ProcedureExclusionKept, val hasException: Boolean, val isBundled: Boolean)
 
-    private val pairs = mutableMapOf<Set<String>, List<Pair>>()
+    private val exclusions = mutableMapOf<Set<String>, List<Pair>>()
+    private val bundles = mutableMapOf<String, List<ProcedureBundle>>()
+    private val groups = mutableMapOf<String, Map<String, Boolean>>()
     private val limits = mutableMapOf<String, List<ProcedureCountLimit>>()
 
     /** [codes] の中の、一緒に取れない組と、含まれる組。含まれる組では、[Pair.code] が含まれる項目になる */
-    fun among(codes: Set<String>): List<Pair> = pairs.getOrPut(codes) { if (codes.size < 2) emptyList() else exclusions(codes) + bundles(codes) }
+    fun among(codes: Set<String>): List<Pair> = exclusionsAmong(codes) + bundlesAmong(codes)
 
-    private fun exclusions(codes: Set<String>) = ProcedureExclusionTable
+    /** [codes] の中の、一緒に取れない組 */
+    fun exclusionsAmong(codes: Set<String>): List<Pair> = exclusions.getOrPut(codes) { if (codes.size < 2) emptyList() else readExclusions(codes) }
+
+    private fun readExclusions(codes: Set<String>) = ProcedureExclusionTable
         .list { (ProcedureExclusionTable.scoreTableRevisionId eq revisionId) and (ProcedureExclusionTable.procedureCode inList codes) and (ProcedureExclusionTable.otherCode inList codes) }
         .map { Pair(it.procedureCode, it.otherCode, it.period, it.kept, it.hasException, isBundled = false) }
 
-    private fun bundles(codes: Set<String>): List<Pair> = ProcedureBundleTable
-        .innerJoin(ProcedureBundleMemberTable, { groupCode }, { groupCode }) { ProcedureBundleTable.scoreTableRevisionId eq ProcedureBundleMemberTable.scoreTableRevisionId }
-        .selectAll()
-        .where { (ProcedureBundleTable.scoreTableRevisionId eq revisionId) and (ProcedureBundleTable.procedureCode inList codes) and (ProcedureBundleMemberTable.procedureCode inList codes) }
-        .map { Pair(it[ProcedureBundleMemberTable.procedureCode], it[ProcedureBundleTable.procedureCode], it[ProcedureBundleTable.period], ProcedureExclusionKept.相手, it[ProcedureBundleMemberTable.hasException], isBundled = true) }
-        .filter { it.code != it.other }
+    /** [codes] の中の、含まれる組。[Pair.code] が含まれる項目。互いに含み合う組は、どちらを残すか決まらないので、例外のある組として返す */
+    fun bundlesAmong(codes: Set<String>): List<Pair> {
+        if (codes.size < 2) return emptyList()
+        read(codes - bundles.keys, bundles, emptyList()) { new -> ProcedureBundleTable.list { (ProcedureBundleTable.scoreTableRevisionId eq revisionId) and (ProcedureBundleTable.procedureCode inList new) }.groupBy { it.procedureCode } }
+        val containing = codes.flatMap(bundles::getValue)
+        if (containing.isEmpty()) return emptyList()
+        read(codes - groups.keys, groups, emptyMap()) { new ->
+            ProcedureBundleMemberTable.list { (ProcedureBundleMemberTable.scoreTableRevisionId eq revisionId) and (ProcedureBundleMemberTable.procedureCode inList new) }
+                .groupBy { it.procedureCode }.mapValues { (_, all) -> all.associate { it.groupCode to it.hasException } }
+        }
+        val found = containing.flatMap { bundle ->
+            codes.filter { it != bundle.procedureCode }.mapNotNull { code -> groups.getValue(code)[bundle.groupCode]?.let { Pair(code, bundle.procedureCode, bundle.period, ProcedureExclusionKept.相手, it, isBundled = true) } }
+        }
+        val directions = found.map { it.code to it.other }.toSet()
+        return found.map { if (it.other to it.code in directions) it.copy(hasException = true) else it }
+    }
+
+    /** まだ読んでいない項目だけを読む。表にない項目は、空として覚える */
+    private fun <V> read(new: Set<String>, into: MutableMap<String, V>, none: V, load: (Set<String>) -> Map<String, V>) {
+        if (new.isEmpty()) return
+        val found = load(new)
+        new.forEach { into[it] = found[it] ?: none }
+    }
 
     /** 回数の上限。項目ごとに 1 回だけ読む */
     fun limitsOf(codes: Set<String>): List<ProcedureCountLimit> {
-        val new = codes - limits.keys
-        if (new.isNotEmpty()) {
-            val found = ProcedureCountLimitTable.list { (ProcedureCountLimitTable.scoreTableRevisionId eq revisionId) and (ProcedureCountLimitTable.procedureCode inList new) }.groupBy { it.procedureCode }
-            new.forEach { limits[it] = found[it].orEmpty() }
-        }
+        read(codes - limits.keys, limits, emptyList()) { new -> ProcedureCountLimitTable.list { (ProcedureCountLimitTable.scoreTableRevisionId eq revisionId) and (ProcedureCountLimitTable.procedureCode inList new) }.groupBy { it.procedureCode } }
         return codes.flatMap(limits::getValue)
     }
 
@@ -79,14 +95,12 @@ class ProcedureRelations(private val revisionId: Long) {
     }
 }
 
-/** 会計の 1 日分を、表で見比べた結果の文。[known] は、算定ルールですでに見ている組で、二度は知らせない */
+/** 会計の 1 日分を、表で見比べた結果の文。[past] は、今月（今週）の、ほかの日とほかの会計で算定したもの。[known] は、算定ルールですでに見ている組で、二度は知らせない */
 internal class RelationCheck(private val relations: ProcedureRelations, private val catalog: MasterCatalog, private val patientId: Long, private val accountingId: Long, private val date: LocalDate) {
     /** 例外のない組は黄、例外のある組は青で知らせる（BR-506） */
-    fun problems(present: List<CountedProcedure>, known: Set<Set<String>>, countedByRules: Set<String>): List<Problem> {
+    fun problems(present: List<CountedProcedure>, past: PastCalculations, known: Set<Set<String>>, countedByRules: Set<String>): List<Problem> {
         if (present.isEmpty()) return emptyList()
         val codes = present.map { it.code }.toSet()
-        // 今月（今週）の、ほかの日と、ほかの会計で算定したもの
-        val past = PastCalculations.since(patientId, minOf(ProcedureRelations.startOf(RelationPeriod.月, date), ProcedureRelations.startOf(RelationPeriod.週, date)), date, accountingId)
         return pairProblems(present, codes, past, known) + countProblems(present, codes, countedByRules)
     }
 

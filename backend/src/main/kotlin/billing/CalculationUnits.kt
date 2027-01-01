@@ -38,7 +38,7 @@ class ItemMasters(
     fun feeOf(item: CalculationItem) = item.accidentFeeItemId?.let(accidentFees::getValue)
 
     /** 枚数や量で点数が変わる行為か */
-    fun isStepped(item: CalculationItem) = procedureOf(item)?.stepSize != null
+    fun isStepped(item: CalculationItem) = procedureOf(item)?.isMeasured == true
 
     /** 労災と自賠責だけの項目に置き換えたものは、その項目の番号 */
     fun codeOf(item: CalculationItem): String? = feeOf(item)?.code ?: originalCodeOf(item)
@@ -116,6 +116,8 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
 
     private fun pointsOf(item: CalculationItem, procedure: MedicalProcedureMaster): BigDecimal {
         if (procedure.pointType == MedicalProcedureMasterPointType.金額) return toPoints(procedure.points * item.quantity)
+        // 購入価格などから求める項目は、職員が数量に点数を入れる（BR-511）
+        if (procedure.pointType == MedicalProcedureMasterPointType.手入力) return item.quantity.setScale(0, RoundingMode.HALF_UP)
         val adjustment = adjustments[procedure.code] ?: PointAdjustment()
         val full = if (procedure.stepSize != null && adjustment.borrowedPoints == null) steppedPoints(procedure, item.quantity) else (adjustment.borrowedPoints ?: procedure.points) * item.quantity
         return (adjustment.ratePercents + listOfNotNull(item.ratePercent)).fold(full) { points, percent -> points * BigDecimal(percent).movePointLeft(2) }.setScale(0, RoundingMode.HALF_UP)

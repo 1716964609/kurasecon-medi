@@ -16,7 +16,10 @@ import com.sunlightjetrans.kurasecon.medi.karte.MASTER_EDIT
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMaster
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterFacilityKind
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterItemKind
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterPointType
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterSetting
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.MedicineMaster
 import com.sunlightjetrans.kurasecon.medi.order.MedicineMasterDosageForm
@@ -39,9 +42,24 @@ data class ProcedureRow(
     @GraphQLDescription("きざみ値の上限値（項番 32）") val stepTo: Int? = null,
     @GraphQLDescription("きざみ値（項番 33）") val stepSize: Int? = null,
     @GraphQLDescription("きざみ点数（項番 34）") val stepPoints: BigDecimal? = null,
+    @GraphQLDescription("名称の読み") val kana: String? = null,
+    val itemKind: MedicalProcedureMasterItemKind? = null,
+    @GraphQLDescription("入院か外来の一方でだけ算定できるとき、そのほう") val setting: MedicalProcedureMasterSetting? = null,
+    @GraphQLDescription("病院か診療所の一方でだけ算定できるとき、そのほう") val facilityKind: MedicalProcedureMasterFacilityKind? = null,
+    @GraphQLDescription("年齢の下限。6歳、生後28日 など") val ageFrom: String? = null,
+    @GraphQLDescription("年齢の上限（この年齢になる前の日まで）。6歳、生後28日、6歳の翌月、就学 など") val ageTo: String? = null,
+    val blocksOutpatientManagement: Boolean? = null,
+    val judgmentGroup: String? = null,
+    val testGroup: String? = null,
+    val needsNotification: Boolean? = null,
+    val facilityCriterion: String? = null,
 ) {
-    internal fun toRecord(from: LocalDate) =
-        MedicalProcedureMaster(0, code, name, points.yen(), pointType, categoryCode, from, null, sectionCode, isDpcBundled, stepFrom, stepTo, stepSize, stepPoints?.yen())
+    internal fun toRecord(from: LocalDate) = MedicalProcedureMaster(
+        0, code, name, points.yen(), pointType, categoryCode, from, null, sectionCode, isDpcBundled, stepFrom, stepTo, stepSize, stepPoints?.yen(),
+        kana, itemKind, setting, facilityKind, ageFrom, ageTo, blocksOutpatientManagement, judgmentGroup, testGroup, needsNotification, facilityCriterion,
+    )
+
+    internal fun ageProblem(): String? = listOfNotNull(ageFrom, ageTo).firstOrNull { AgeLimit.parse(it) == null }?.let { "年齢「$it」は使えません。「6歳」「生後28日」「6歳の翌月」「就学」のように書いてください" }
 
     /** きざみ値の四つは、すべて入っているか、すべて空かのどちらかとする */
     internal fun stepProblem(): String? {
@@ -123,6 +141,9 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
                 listOf(
                     "診療識別" to it.categoryCode, "区分番号" to (it.sectionCode ?: NONE),
                     "DPC" to when (it.isDpcBundled) { true -> "含まれる"; false -> "出来高"; null -> NONE },
+                    "読み" to (it.kana ?: NONE), "種類" to (it.itemKind?.name ?: NONE), "入外" to (it.setting?.name ?: NONE), "医療機関" to (it.facilityKind?.name ?: NONE),
+                    "年齢" to (AgeLimit.describe(it.ageFrom, it.ageTo) ?: NONE), "外来管理加算" to when (it.blocksOutpatientManagement) { true -> "算定できなくなる"; false -> "影響しない"; null -> NONE },
+                    "判断料" to (it.judgmentGroup ?: NONE), "まとめ" to (it.testGroup ?: NONE), "届出" to when (it.needsNotification) { true -> "必要"; false -> "不要"; null -> NONE }, "施設基準" to (it.facilityCriterion ?: NONE),
                 )
             },
             files.procedures?.map { it.toRecord(from) }, from,
@@ -153,7 +174,7 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
 
     fun preview(): ImportPreview {
         val problems = mutableListOf<String>()
-        files.procedures.orEmpty().forEach { row -> row.stepProblem()?.let { problems += "点数 ${row.code}：$it" } }
+        files.procedures.orEmpty().forEach { row -> (listOfNotNull(row.stepProblem(), row.ageProblem())).forEach { problems += "点数 ${row.code}：$it" } }
         val differences = mutableListOf<MasterDifference>()
         dated.forEach { inspect(it, problems, differences) }
         val comments = commentsIn(files.comments).mapValues { (_, old) -> CommentRow(old.code, old.text, old.needsValue) }

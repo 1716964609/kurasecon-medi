@@ -3628,21 +3628,41 @@ type MedicalInstitution {
 
 "診療行為マスター（厚生労働省、支払基金）。"
 type MedicalProcedureMaster {
+  "年齢の下限（この年齢から）。6歳、生後28日 など"
+  ageFrom: String
+  "年齢の上限（この年齢になる前の日まで）。6歳、生後28日、6歳の翌月、就学 など"
+  ageTo: String
+  "行うと、外来管理加算を算定できないか"
+  blocksOutpatientManagement: Boolean
   "診療識別"
   categoryCode: String!
   "診療行為コード"
   code: String!
+  "要る施設基準の略称。「|」で区切ったどれか一つ"
+  facilityCriterion: String
+  "病院か診療所の一方でだけ算定できるとき、そのほう"
+  facilityKind: MedicalProcedureMasterFacilityKind
   id: Long!
   "DPC の点数に含まれるか（国のマスターの DPC 適用区分。0 は含まれ、1 は出来高）。空なら、診療識別で見分ける"
   isDpcBundled: Boolean
+  "項目の種類"
+  itemKind: MedicalProcedureMasterItemKind
+  "検体検査判断料の種類。例：生化学的検査（Ⅰ）"
+  judgmentGroup: String
+  "名称の読み（全角カタカナ）"
+  kana: String
   "名称"
   name: String!
+  "施設基準の届出が要るか"
+  needsNotification: Boolean
   "点数の意味"
   pointType: MedicalProcedureMasterPointType!
   "点数、金額、または割合"
   points: Decimal!
   "点数表の区分番号（K○○○ など）。DPC の定義表と照らし合わせる"
   sectionCode: String
+  "入院か外来の一方でだけ算定できるとき、そのほう"
+  setting: MedicalProcedureMasterSetting
   "きざみ値の下限値。数量で点数が変わる行為だけに入る"
   stepFrom: Int
   "きざみ点数"
@@ -3651,6 +3671,8 @@ type MedicalProcedureMaster {
   stepSize: Int
   "きざみ値の上限値"
   stepTo: Int
+  "項目の数でまとめて算定する検査のグループ"
+  testGroup: String
   "開始日"
   validFrom: Date!
   "廃止日"
@@ -8792,8 +8814,17 @@ scalar MeasurementItemInputType
 "次のどれか：H、L"
 scalar MeasurementValueAbnormalFlag
 
-"次のどれか：点数、金額、割合加算、割合減算、減点"
+"次のどれか：病院、診療所"
+scalar MedicalProcedureMasterFacilityKind
+
+"次のどれか：基本、加算、通則加算、まとめ"
+scalar MedicalProcedureMasterItemKind
+
+"次のどれか：点数、金額、割合加算、割合減算、減点、手入力"
 scalar MedicalProcedureMasterPointType
+
+"次のどれか：入院、外来"
+scalar MedicalProcedureMasterSetting
 
 "次のどれか：内用、外用、注射、歯科"
 scalar MedicineMasterDosageForm
@@ -10643,15 +10674,30 @@ input ProcedureRelationFilesInput {
 }
 
 input ProcedureRowInput {
+  "年齢の下限。6歳、生後28日 など"
+  ageFrom: String
+  "年齢の上限（この年齢になる前の日まで）。6歳、生後28日、6歳の翌月、就学 など"
+  ageTo: String
+  blocksOutpatientManagement: Boolean
   categoryCode: String!
   code: String!
+  facilityCriterion: String
+  "病院か診療所の一方でだけ算定できるとき、そのほう"
+  facilityKind: MedicalProcedureMasterFacilityKind
   "DPC の点数に含まれるか（国のマスターの DPC 適用区分）"
   isDpcBundled: Boolean
+  itemKind: MedicalProcedureMasterItemKind
+  judgmentGroup: String
+  "名称の読み"
+  kana: String
   name: String!
+  needsNotification: Boolean
   pointType: MedicalProcedureMasterPointType
   points: Decimal!
   "点数表の区分番号（K○○○ など）"
   sectionCode: String
+  "入院か外来の一方でだけ算定できるとき、そのほう"
+  setting: MedicalProcedureMasterSetting
   "きざみ値の下限値（項番 31）。数量で点数が変わる行為では、四つの値をすべて入れる"
   stepFrom: Int
   "きざみ点数（項番 34）"
@@ -10660,6 +10706,7 @@ input ProcedureRowInput {
   stepSize: Int
   "きざみ値の上限値（項番 32）"
   stepTo: Int
+  testGroup: String
 }
 
 input PublicSubsidyInput {

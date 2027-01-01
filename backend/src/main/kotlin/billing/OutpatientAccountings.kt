@@ -7,7 +7,6 @@ import com.sunlightjetrans.kurasecon.medi.common.AppClock
 import com.sunlightjetrans.kurasecon.medi.common.reject
 import com.sunlightjetrans.kurasecon.medi.common.serialize
 import com.sunlightjetrans.kurasecon.medi.common.toJstDate
-import com.sunlightjetrans.kurasecon.medi.karte.Ages
 import com.sunlightjetrans.kurasecon.medi.karte.ClinicalDocumentStatus
 import com.sunlightjetrans.kurasecon.medi.karte.ClinicalDocumentTable
 import com.sunlightjetrans.kurasecon.medi.karte.DepartmentTable
@@ -484,7 +483,7 @@ object OutpatientAccountings {
             )
         }
 
-        private fun engine(imported: Imported) = RuleEngine(catalog, date, patient.id, accounting.id, patient.birthDate?.let { Ages.yearsOn(it, date) }, factsOf(imported), records, hintSettings)
+        private fun engine(imported: Imported) = RuleEngine(catalog, date, patient.id, accounting.id, patient.birthDate, factsOf(imported), records, hintSettings)
 
         override fun currentEngine() = engine(imported())
 

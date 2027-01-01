@@ -5,14 +5,25 @@ package com.sunlightjetrans.kurasecon.medi.demo
  * ルールは、コードではなく、区分番号と注の番号（「A001/注8」など）で項目を指す。
  */
 object DemoScore {
-    data class Item(val key: String, val code: String, val name: String, val points: Int, val pointType: String, val categoryCode: String, val sectionCode: String, val basis: String, val steps: Map<String, Any>) {
-        fun toRow() = mapOf("code" to code, "name" to name, "points" to "$points", "pointType" to pointType, "categoryCode" to categoryCode, "sectionCode" to sectionCode) + steps
+    data class Item(val key: String, val code: String, val name: String, val points: Int, val pointType: String, val categoryCode: String, val sectionCode: String, val basis: String, val others: Map<String, Any>) {
+        fun toRow() = mapOf("code" to code, "name" to name, "points" to "$points", "pointType" to pointType, "categoryCode" to categoryCode, "sectionCode" to sectionCode) + others
     }
 
     /** 点数表の部。A 基本診療料、B 医学管理等、C 在宅、D 検査、E 画像、F 投薬、G 注射、H リハビリ、I 精神、J 処置、K 手術と輸血、L 麻酔、M 放射線、N 病理、O その他 */
     private val CHAPTERS = 'A'..'O'
 
-    private val items: List<Item> = CHAPTERS.flatMap { rows("items/$it.csv") }.map { Item(it.getValue("key"), it.getValue("code"), it.getValue("name"), it.getValue("points").toInt(), it.getValue("pointType"), it.getValue("categoryCode"), it.getValue("sectionCode"), it.getValue("basis"), it.filter { (name, value) -> name.startsWith("step") && value.isNotEmpty() }.mapValues { (name, value) -> if (name == "stepPoints") value else value.toInt() }) }
+    private val items: List<Item> = CHAPTERS.flatMap { rows("items/$it.csv") }.map { Item(it.getValue("key"), it.getValue("code"), it.getValue("name"), it.getValue("points").toInt(), it.getValue("pointType"), it.getValue("categoryCode"), it.getValue("sectionCode"), it.getValue("basis"), othersOf(it)) }
+    /** 数量で点数が変わる項目の列と、計算と検査に使う条件の列 */
+    private fun othersOf(row: Map<String, String>): Map<String, Any> = buildMap {
+        for ((name, value) in row) if (value.isNotEmpty()) when (name) {
+            "stepFrom", "stepTo", "stepSize" -> put(name, value.toInt())
+            "stepPoints", "kana", "itemKind", "setting", "ageFrom", "ageTo", "judgmentGroup", "testGroup" -> put(name, value)
+            "facility" -> put("facilityKind", value)
+            "criterion" -> put("facilityCriterion", value)
+            "blocksOutpatientManagement", "needsNotification" -> put(name, value == "1")
+        }
+    }
+
     private val byKey = items.associateBy { it.key }
     private val rules = rows("rules.csv")
     private val REFERENCE = Regex("\\{(.+?)}")

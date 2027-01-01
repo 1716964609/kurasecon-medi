@@ -20,6 +20,7 @@ import com.sunlightjetrans.kurasecon.medi.karte.PatientTrafficAccidentStatus
 import com.sunlightjetrans.kurasecon.medi.karte.TrafficAccidents
 import com.sunlightjetrans.kurasecon.medi.karte.period
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterItemKind
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterPointType
 import com.sunlightjetrans.kurasecon.medi.order.Order
 import com.sunlightjetrans.kurasecon.medi.order.OrderKind
@@ -161,8 +162,8 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
     }
 
     protected fun presentIn(units: List<UnitWithItems>, masters: ItemMasters): List<CountedProcedure> = units.filter { it.unit.claimType != CalculationUnitClaimType.算定しない }
-        .flatMap { target -> target.items.mapNotNull { item -> masters.procedureOf(item)?.let { it to PastCalculations.countOf(item.quantity, target.unit.times, it.stepSize != null) } } }
-        .groupBy { it.first.code }.map { (code, all) -> CountedProcedure(code, all.first().first.name, all.first().first.categoryCode, all.sumOf { it.second }, all.first().first.sectionCode) }
+        .flatMap { target -> target.items.mapNotNull { item -> masters.procedureOf(item)?.let { it to PastCalculations.countOf(item.quantity, target.unit.times, it.isMeasured) } } }
+        .groupBy { it.first.code }.map { (code, all) -> CountedProcedure.of(all.first().first, all.sumOf { it.second }) }
 
     /** 自動で付けた項目（★）をいったん外し、条件を満たすものを付け直す */
     protected fun refreshAutomatic(engine: () -> RuleEngine) {
@@ -177,20 +178,20 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             replaceProcedures(rules, units, masters, present)
             val suggestions = rules.suggestions(present)
             val procedures = catalog.proceduresOn(suggestions.map { it.code }, date).filterValues { allowsAutomatic(it) && it.code !in notDone && it.code !in dropped }
-            dropped += untakable(units, masters, procedures, rules.knownPairs(present + procedures.values.map { CountedProcedure(it.code, it.name, it.categoryCode, 1, it.sectionCode) }))
+            dropped += untakable(units, masters, procedures, rules.knownPairs(present + procedures.values.map { CountedProcedure.of(it) }))
             val found = suggestions.filter { it.code in procedures && it.code !in dropped }
             if (found.isEmpty()) return
             for (suggestion in found) add(suggestion, procedures.getValue(suggestion.code), units, masters)
         }
     }
 
-    /** 自動で付ける項目どうしが一緒に取れないときの、付けないほう。職員が足した項目とオーダーの項目は変えず、例外のある組も付けたままにする（BR-507） */
+    /** 自動で付ける項目どうしが一緒に取れないときの、付けないほう。職員が足した項目とオーダーの項目は変えず、例外のある組も付けたままにする（BR-507）。含まれる項目は、付けて 0 点で示す */
     private fun untakable(units: List<UnitWithItems>, masters: ItemMasters, found: Map<String, MedicalProcedureMaster>, known: Set<Set<String>>): Set<String> {
         if (found.isEmpty()) return emptySet()
         val relations = catalog.relationsOn(date) ?: return emptySet()
         val automatic = units.flatMap { it.items }.filter(::isRefreshed).mapNotNull(masters::procedureOf).associateBy { it.code } + found
         val excluded = mutableSetOf<String>()
-        for (pair in relations.among(automatic.keys.toSet()).filter { !it.hasException && setOf(it.code, it.other) !in known }) {
+        for (pair in relations.exclusionsAmong(automatic.keys.toSet()).filter { !it.hasException && setOf(it.code, it.other) !in known }) {
             if (pair.code in excluded || pair.other in excluded) continue
             val loser = when (pair.kept) {
                 ProcedureExclusionKept.この項目 -> pair.other
@@ -293,6 +294,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             notDone[code]?.let { add(Problem(YELLOW, "「$name」：${answererOf(it)}が『行っていない』と答えました（BR-431）", hintKey = it.hintKey)) }
         }
         addAll(relationProblems(calculated))
+        addAll(itemProblems(calculated, claimed))
         if (usesHints) addAll(institutionProblems(calculated, InstitutionHintRules.effectiveOn(date, claimed + claimedMedicines(calculated))))
         addAll(omissionProblems(calculated))
         items.filter { it.origin == CalculationItemOrigin.手動 && it.commentMasterId == null }.map(masters::nameOf).distinct().forEach { add(BLUE to "「$it」は会計で追加した項目です。診療録に記載があるか確かめてください（BR-149）") }
@@ -301,12 +303,33 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
     /** この会計の番号。入院では 0 */
     protected open val accountingId: Long = 0
 
+    /** 国のマスターの列でわかる、点数の入れ忘れ、元になる項目のない加算、届出の要る項目（BR-509～511） */
+    private fun itemProblems(calculated: Calculated, claimed: Set<String>): List<Problem> = buildList {
+        val counted = calculated.units.flatMap { target -> target.items.filter { PointCalculator.isCounted(target.unit, it) } }
+        val unpriced = counted.filter { item -> item.quantity <= BigDecimal.ONE && calculated.masters.procedureOf(item)?.pointType == MedicalProcedureMasterPointType.手入力 }.map(calculated.masters::nameOf).distinct()
+        unpriced.forEach { add(RED to "「$it」は、点数を計算できません。数量に点数を入れてください（BR-511）") }
+        val present = calculated.present.filter { it.code in claimed }
+        val additions = present.filter { it.master?.itemKind == MedicalProcedureMasterItemKind.加算 && it.section != null }
+        val bases = calculated.present.filter { it.master?.itemKind == MedicalProcedureMasterItemKind.基本 || it.isCombined }.mapNotNull { it.section }.toSet()
+        val alone = additions.filter { it.section !in bases }
+        if (alone.isNotEmpty()) {
+            // 元になる項目を、今月のほかの日に算定していることがある
+            val before = catalog.proceduresOn(calculated.engine.recent.codes, date).values.mapNotNull { it.sectionCode }.toSet()
+            val withBase = catalog.sectionsWithBase(alone.map { it.section!! }.toSet())
+            alone.filter { it.section in withBase && it.section !in before }.forEach { add(YELLOW to "「${it.name}」は加算ですが、元になる ${it.section} の項目がありません（BR-510）") }
+        }
+        val checked = calculated.engine.checkedStandards(calculated.present)
+        val automatic = calculated.units.flatMap { it.items }.filter { it.origin == CalculationItemOrigin.自動 }.mapNotNull { calculated.masters.procedureOf(it)?.code }.toSet()
+        val notified = present.filter { it.master?.needsNotification == true && it.master.facilityCriterion == null && it.code !in checked && it.code !in automatic }.map { it.name }
+        if (notified.isNotEmpty()) add(BLUE to "施設基準の届出が要る項目です。届け出ているか確かめてください：${notified.joinToString("、")}（BR-509）")
+    }
+
     /** 一緒に取れない項目、含まれる項目、回数の表で調べる（BR-505）。点数に入れない項目は調べない */
     private fun relationProblems(calculated: Calculated): List<Problem> {
         val relations = catalog.relationsOn(date) ?: return emptyList()
         val counted = calculated.units.flatMap { target -> target.items.filter { PointCalculator.isCounted(target.unit, it) } }.mapNotNull { calculated.masters.procedureOf(it)?.code }.toSet()
         val present = calculated.present.filter { it.code in counted }
-        return RelationCheck(relations, catalog, patient.id, accountingId, date).problems(present, calculated.engine.knownPairs(calculated.present), calculated.engine.countedByRules(calculated.present))
+        return RelationCheck(relations, catalog, patient.id, accountingId, date).problems(present, calculated.engine.recent, calculated.engine.knownPairs(calculated.present), calculated.engine.countedByRules(calculated.present))
     }
 
     /** 手がかりを出してよい項目。包括されるものと、労災と自賠責の分は出さない（BR-412） */

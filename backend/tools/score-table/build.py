@@ -2,9 +2,11 @@
 import collections, csv, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from codes import *
+import columns
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLUMNS = ['key', 'code', 'codeOrigin', 'name', 'points', 'pointType', 'categoryCode', 'sectionCode', 'basis', 'stepFrom', 'stepTo', 'stepSize', 'stepPoints']
+MORE = ['kana', 'itemKind', 'setting', 'facility', 'ageFrom', 'ageTo', 'blocksOutpatientManagement', 'judgmentGroup', 'testGroup', 'needsNotification', 'criterion']
 ORDER = 'ABCDEFGHIJKLMNO'
 def category(section):
     """診療識別。記載要領の区分に合わせる"""
@@ -77,10 +79,13 @@ def main(pages, ndb_path, out, master=None):
         while key and key not in place: key = key.rpartition('/')[0]
         return place.get(key, 10 ** 9)
     result.sort(key=lambda r: (r[7][0], len(r[7]) > 1, order(r), near(r[0]), r[0]))
+    more = columns.Columns(pages)
+    for row, kana in zip(result, columns.readings([r[3] for r in result])):
+        found = more.of(row[0], row[3], row[7]); row += [kana] + [found[c] for c in MORE[1:]]
     os.makedirs(out, exist_ok=True)
     for chapter in ORDER:
         with open(os.path.join(out, chapter + '.csv'), 'w', encoding='utf8') as f:
-            f.write(','.join(COLUMNS) + '\n')
+            f.write(','.join(COLUMNS + MORE) + '\n')
             for r in result:
                 if r[7][0] == chapter:
                     assert not any(',' in str(x) for x in r), r
