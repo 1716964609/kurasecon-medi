@@ -85,15 +85,18 @@ class RuleEngine(
         return rules
     }
 
-    private val touched = mutableMapOf<Set<String>, List<Rule>>()
-
     /** [present] の行為か、相手側の行為が [present] にあるルール。計算の間に何度も調べるので、読んだものを覚える */
-    private fun touching(present: Set<String>): List<Rule> = touched.getOrPut(present) {
-        if (present.isEmpty()) return@getOrPut emptyList()
-        val ids = MedicalProcedureMasterTable.list { MedicalProcedureMasterTable.code inList present }.map { it.id }
-        rulesOf(CalculationRuleTable.list {
-            (CalculationRuleTable.scoreTableRevisionId eq revision!!.id) and ((CalculationRuleTable.medicalProcedureMasterId inList ids) or (CalculationRuleTable.relatedProcedureId inList ids))
-        })
+    private fun touching(present: Set<String>): List<Rule> {
+        val unread = present - cache.touching.keys
+        if (unread.isNotEmpty()) {
+            val ids = MedicalProcedureMasterTable.list { MedicalProcedureMasterTable.code inList unread }.map { it.id }
+            val found = rulesOf(CalculationRuleTable.list {
+                (CalculationRuleTable.scoreTableRevisionId eq revision!!.id) and ((CalculationRuleTable.medicalProcedureMasterId inList ids) or (CalculationRuleTable.relatedProcedureId inList ids))
+            })
+            val byCode = (found.map { it.code to it } + found.mapNotNull { rule -> rule.related?.let { it to rule } }).groupBy({ it.first }, { it.second })
+            unread.forEach { cache.touching[it] = byCode[it].orEmpty() }
+        }
+        return present.flatMap(cache.touching::getValue).distinctBy { it.record.id }.sortedBy { it.record.id }
     }
 
     private fun loadRequirements(rules: List<CalculationRule>) {
@@ -194,6 +197,10 @@ class RuleEngine(
         if (rule.related != null && present.none { it.code == rule.related }) add("前提となる「${nameOf(rule.related)}」がありません")
         if (!isInAge(rule.record)) add("年齢の条件に合いません")
     }
+
+    /** 加算のルールの条件を、すべて満たすか。文を作らないので、名前を読まない */
+    private fun isMet(rule: Rule, present: Collection<CountedProcedure>, past: PastCalculations, rules: List<Rule>, ignored: String?): Boolean =
+        isInAge(rule.record) && (rule.related == null || present.any { it.code == rule.related }) && rule.requirement.unmet(factsOf(rule.code, present, past, rules)).none { it.name != ignored }
 
     /** [target] を [present] と一緒に算定できるか。[present] は [target] を含んでもよい */
     private fun judge(target: CountedProcedure, present: Collection<CountedProcedure>, rules: List<Rule>, past: PastCalculations, ignored: String? = null): RuleJudgement {
@@ -389,7 +396,7 @@ class RuleEngine(
             val target = countedOnce(master)
             val hasUnknown = rules.any { it.code == rule.code && it.record.ruleType == CalculationRuleRuleType.時間帯 }
             val group = rules.firstOrNull { it.code == rule.code && it.record.ruleType == CalculationRuleRuleType.主たるもの }?.requirement?.valueOf("グループ")
-            !hasUnknown && missing(rule, present + target, past, rules, ignored).isEmpty() && judge(target, present, rules, past, ignored).problems.isEmpty() && (group == null || groups.add(group))
+            !hasUnknown && isMet(rule, present + target, past, rules, ignored) && judge(target, present, rules, past, ignored).problems.isEmpty() && (group == null || groups.add(group))
         }.distinctBy { it.code }.sortedBy { it.record.id }
     }
 

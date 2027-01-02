@@ -32,6 +32,9 @@ class RuleCache {
     val codes = mutableMapOf<Long, String>()
     val names = mutableMapOf<String, String>()
     var standing: List<RuleEngine.Rule>? = null
+
+    /** 行為のコードごとの、その行為か、その行為を相手にするルール */
+    val touching = mutableMapOf<String, List<RuleEngine.Rule>>()
 }
 
 /**
@@ -77,9 +80,18 @@ class MasterCatalog(private val testing: ScoreTableRevision? = null) {
     fun medicineOn(code: String, date: LocalDate): MedicineMaster? = medicinesOn(listOf(code), date)[code]
     fun equipmentOn(code: String, date: LocalDate): EquipmentMaster? = equipmentOn(listOf(code), date)[code]
 
+    /** 一度読んだ診療行為の、すべての版。計算の間に同じコードを何度も引く */
+    private val procedureVersions = mutableMapOf<String, List<MedicalProcedureMaster>>()
+
     /** コードをまとめて渡す。使えないコードは結果に入らない */
-    fun proceduresOn(codes: Collection<String>, date: LocalDate): Map<String, MedicalProcedureMaster> =
-        pickEach(MedicalProcedureMasterTable.list { MedicalProcedureMasterTable.code inList codes.toSet() }, date, { it.code }) { Period(it.validFrom, it.validTo) }
+    fun proceduresOn(codes: Collection<String>, date: LocalDate): Map<String, MedicalProcedureMaster> {
+        val unread = codes.toSet() - procedureVersions.keys
+        if (unread.isNotEmpty()) {
+            val found = MedicalProcedureMasterTable.list { MedicalProcedureMasterTable.code inList unread }.groupBy { it.code }
+            unread.forEach { procedureVersions[it] = found[it].orEmpty() }
+        }
+        return pickEach(codes.toSet().flatMap(procedureVersions::getValue), date, { it.code }) { Period(it.validFrom, it.validTo) }
+    }
 
     fun medicinesOn(codes: Collection<String>, date: LocalDate): Map<String, MedicineMaster> =
         pickEach(MedicineMasterTable.list { MedicineMasterTable.code inList codes.toSet() }, date, { it.code }) { Period(it.validFrom, it.validTo) }
