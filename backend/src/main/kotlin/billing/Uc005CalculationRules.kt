@@ -191,9 +191,10 @@ class RuleRequirement private constructor(val terms: List<Term>) {
             "主病", "医療機関の種別", "一般病床数", "実施区分", "含む項目の種類数", "処方日数", "退院からの月数", "確認",
             "届出の区分", "病棟での日数", "生活療養", "医療区分（疾患・状態）", "医療区分（処置等）", "退院の日", "室料差額の病室",
             "時間帯", "院内処方の剤形", "注射の方法", "点滴の量", "皮内・皮下・筋肉内注射の回数", "静脈内注射の回数", "疾患別リハビリの単位数", "外来管理加算", "判断料", "診療年月",
-            "院内処方の薬", "投薬の日", "投薬の日の薬", "同じ日の別の診療科の受診", "病名の分類",
+            "院内処方の薬", "投薬の日", "投薬の日の薬", "同じ日の別の診療科の受診", "病名の分類", HOME_VISITS,
         )
         const val CONFIRMATION = "確認"
+        const val HOME_VISITS = "今月の訪問診療の回数"
 
         /** 一緒に行った行為の、区分番号 */
         const val SECTION = "実施区分"
@@ -216,7 +217,7 @@ class RuleRequirement private constructor(val terms: List<Term>) {
         val RANGE = setOf(INCLUDED_SECTIONS, INCLUDED_PROCEDURES, EXCEPT_SECTIONS, EXCEPT_PROCEDURES)
 
         /** 一緒に行った行為で変わる条件。ほかの条件は、その日の記録だけで決まる */
-        private val VARIABLE = setOf("実施", SECTION, "記録", "外来管理加算", "判断料", "当月の回数", "含む項目の種類数", "疾患別リハビリの単位数")
+        private val VARIABLE = setOf("実施", SECTION, "記録", "外来管理加算", "判断料", "当月の回数", "含む項目の種類数", "疾患別リハビリの単位数", HOME_VISITS)
         private val TERM = Regex("^(.+?)(>=|<=|!=|=)(.+)$")
 
         fun parse(text: String?): RuleRequirement =

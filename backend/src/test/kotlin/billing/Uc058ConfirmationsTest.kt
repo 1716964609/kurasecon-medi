@@ -37,6 +37,22 @@ class Uc058ConfirmationsTest : KuraseconTest() {
     }
 
     @Test
+    fun `BR-540 訪問診療が月に 2 回になると、人数で選ぶ管理料の候補を、項目ごとに並べずに、まとめて知らせる`(): Unit = with(ScoreScene(this, 40, "在医総管１", "支援病１")) {
+        val patient = patient()
+        val items = (1..5).map { name("C002/1イ（2）${"①②③④⑤"[it - 1]}") }
+        val shared = items.reduce { a, b -> a.commonPrefixWith(b) }
+        fun told(date: String) = consult(patient, date) { perform(it, "C001/1イ") }.let { view ->
+            assertTrue(items.none { it in view.charged() })
+            view.messages("青").filter { "「$shared" in it || shared.dropLast(1) in it }
+        }
+        assertEquals(emptyList(), told("2026-06-15"), "月に 1 回")
+        val second = told("2026-06-29")
+        assertTrue(second.any { " 5 項目のうち、一つ：" in it } && second.all { it.length <= 500 }, "$second")
+        assertEquals(emptyList(), second.filter { message -> items.any { "「$it」" in message } }, "一つずつは並べない")
+        assertEquals(emptyList(), told("2026-07-06"), "次の月は、また 1 回目から数える")
+    }
+
+    @Test
     fun `UC-064 BR-538 入院中の調剤料は、薬を使う日に 1 日 1 回付き、使わない日には付かない`(): Unit = with(WardScene(this)) {
         val stay = admit(ward("架空の一般", "一般", "一般病棟入院基本料（急性期一般入院料６）"))
         val medicine = clinic.medicine("101")

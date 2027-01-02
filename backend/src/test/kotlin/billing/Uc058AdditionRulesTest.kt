@@ -19,7 +19,8 @@ class Uc058AdditionRulesTest : KuraseconTest() {
         val birthDate: LocalDate = LocalDate.parse(cells[2])
         val date: LocalDate = LocalDate.parse(cells[3])
         val facts = cells[4].split("; ").filter { it.isNotEmpty() }.associate { fact -> fact.substringBefore('=') to fact.substringAfter('=').split("|").toSet() }
-        val present = cells[5].split(" ").filter { it.isNotEmpty() }
+        /** 一緒に行ったものと、その回数 */
+        val present = cells[5].split(" ").filter { it.isNotEmpty() }.groupingBy { it }.eachCount()
 
         override fun toString() = "$item（$birthDate 生まれ、$date、$facts、$present）は「$answer」"
     }
@@ -34,8 +35,8 @@ class Uc058AdditionRulesTest : KuraseconTest() {
             examples.chunked(SHARED).flatMap { some ->
                 val catalog = MasterCatalog()
                 some.mapNotNull { example ->
-                    val masters = catalog.proceduresOn(example.present.map(DemoScore::code), example.date)
-                    val present = example.present.map { CountedProcedure.of(masters.getValue(DemoScore.code(it))) }
+                    val masters = catalog.proceduresOn(example.present.keys.map(DemoScore::code), example.date)
+                    val present = example.present.map { (key, count) -> CountedProcedure.of(masters.getValue(DemoScore.code(key)), count) }
                     val engine = RuleEngine(catalog, example.date, patient, 0, example.birthDate, example.facts)
                     val code = DemoScore.code(example.item)
                     val answer = if (engine.suggestions(present).any { it.code == code }) "付く" else if (code in engine.unconfirmed(present)) "確かめる" else "付かない"

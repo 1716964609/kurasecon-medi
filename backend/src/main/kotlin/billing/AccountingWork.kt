@@ -442,13 +442,21 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             if (codes.size < MANY_CONFIRMATIONS) return@flatMap codes.map {
                 BLUE to "「${procedures.getValue(it).name}」は、自動では算定していません。次のことを確かめて、当てはまれば足してください：${unconfirmed.getValue(it).text}（BR-496）"
             }
-            val terms = codes.sorted().map { "「${procedures.getValue(it).name}」${unconfirmed.getValue(it).text}" }
+            val terms = codes.sorted().groupBy { unconfirmed.getValue(it).text }.flatMap { (text, same) -> choices(same.map { procedures.getValue(it).name }, text) }
             val groups = terms.fold(listOf(listOf<String>())) { all, term ->
                 if (all.last().isEmpty() || all.last().sumOf { it.length + 1 } + term.length <= CONFIRMATION_LENGTH) all.dropLast(1) + listOf(all.last() + term) else all + listOf(listOf(term))
             }
             val subject = if (base == null) "次の項目" else "「${names[base]}」に付く次の加算"
             groups.map { BLUE to "${subject}は、自動では算定していません。確かめて、当てはまるものを足してください：${it.joinToString("／")}（BR-536）" }
         }
+    }
+
+    /** 確かめることが同じ項目が多いときは、名前の初めの同じ部分で、一つにまとめる（BR-540） */
+    private fun choices(names: List<String>, text: String): List<String> {
+        val common = names.reduce { a, b -> a.commonPrefixWith(b) }
+        // かっこの途中では切らない
+        val shared = common.indices.map { common.take(it + 1) }.lastOrNull { part -> part.count { it == '（' } == part.count { it == '）' } }.orEmpty()
+        return if (names.size < MANY_CONFIRMATIONS || shared.length < SHARED_NAME) names.map { "「$it」$text" } else listOf("「$shared」の ${names.size} 項目のうち、一つ：$text")
     }
 
     /** 支払方法が未定、計算基準がない、事故の分か決められない（BR-320、UC-082 手順 2） */
@@ -510,6 +518,9 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         /** 一つの行為に、確かめることのある加算がこの数だけあれば、一つの文にまとめる。文の長さは、問題の表に入るまで */
         private const val MANY_CONFIRMATIONS = 4
         private const val CONFIRMATION_LENGTH = 350
+
+        /** まとめた項目の名前に使う、同じ部分の最も短い長さ */
+        private const val SHARED_NAME = 4
         private const val ICD_CATEGORY = 3
         private const val TEMPORARY_DAYS = 14
 

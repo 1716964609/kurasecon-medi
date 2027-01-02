@@ -186,8 +186,23 @@ class RuleEngine(
             // ほかの項目の、国のマスターの列から求める
             "外来管理加算" to setOfNotNull("算定できない".takeIf { others.any { it.master?.blocksOutpatientManagement == true } }), "判断料" to others.mapNotNull { it.master?.judgmentGroup }.toSet(),
             "当月の回数" to setOf(count.toString()), "含む項目の種類数" to setOf(includedKinds(code, present, rules).toString()), "疾患別リハビリの単位数" to setOf(present.filter { it.section in REHABILITATION }.sumOf { it.count }.toString()),
+            RuleRequirement.HOME_VISITS to setOf(homeVisits(present).toString()),
         )
     }
+
+    /** 今月、今日までの訪問診療の回数。今日、訪問診療がなければ 0 で、前の日は読まない */
+    private fun homeVisits(present: Collection<CountedProcedure>): Int {
+        val today = present.filter { it.master?.let(::isHomeVisit) == true }.sumOf { it.count }
+        return if (today == 0) 0 else today + earlierHomeVisits
+    }
+
+    private val earlierHomeVisits by lazy {
+        catalog.proceduresOn(recent.codes, date).filterValues(::isHomeVisit).keys.sumOf { recent.count(it, date.withDayOfMonth(1), date, null) }
+    }
+
+    /** 在宅患者訪問診療料（Ⅰ）の 1 と（Ⅱ）。ほかの医療機関の求めで行う（Ⅰ）の 2 と、加算は数えない */
+    private fun isHomeVisit(master: MedicalProcedureMaster) =
+        master.itemKind == MedicalProcedureMasterItemKind.基本 && (master.sectionCode == "C001-2" || master.sectionCode == "C001" && master.itemNumber?.startsWith("1") == true)
 
     private fun describe(terms: List<RuleRequirement.Term>) = terms.joinToString("、") { "${it.name}${it.operator}${it.value}" }
 

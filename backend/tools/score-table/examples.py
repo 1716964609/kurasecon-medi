@@ -39,6 +39,11 @@ def keys_of(text):
     return out
 
 
+# 一緒に行ったものから数える条件。例では、同じ項目を回数だけ並べる
+HOME_VISITS = '今月の訪問診療の回数'
+def home_visits(present): return [k for k in present if k.startswith(('C001/1', 'C001-2')) and is_base(by_key[k])]
+
+
 def terms_of(text):
     return [re.match(r'(.+?)(>=|<=|!=|=)(.+)$', t).groups() for t in text.split('; ') if t]
 
@@ -81,7 +86,7 @@ def met(rule, row, facts, present, birth, on):
     codes, sections = set(present), {by_key[k]['sectionCode'] for k in present}
     for name, op, value in terms_of(rule['requirement']):
         values = [v.strip().strip('{}') for v in value.split('|')]
-        actual = codes | facts.get('実施', set()) if name == '実施' else {f'{on:%Y%m}'} if name == '診療年月' else facts.get(name, set())
+        actual = codes | facts.get('実施', set()) if name == '実施' else {f'{on:%Y%m}'} if name == '診療年月' else {str(len(home_visits(present)))} if name == HOME_VISITS else facts.get(name, set())
         if name == '確認': continue
         if name == '実施区分': ok = any(in_ranges(s, value) for s in sections) == (op == '=')
         elif op == '=': ok = bool(actual & set(values))
@@ -107,13 +112,14 @@ def births(on, row, rule):
 
 
 def example(rule, row):
-    terms = terms_of(rule['requirement']); facts, present = {}, []
+    terms = terms_of(rule['requirement']); facts, present, visits = {}, [], 1
     months = [int(v) for n, op, v in terms if n == '診療年月' and op == '>=']
     on = date(2027, 6, 15) if months and max(months) >= 202706 else date(2026, 12, 15)
     for name, op, value in terms:
         if op == '!=' or name in ('確認', '診療年月'): continue
         first = value.split('|')[0].strip()
         if name == '実施' and first.startswith('{'): present.append(first.strip('{}'))
+        elif name == HOME_VISITS: visits = int(value)
         elif name == '実施区分': present.append(next(r['key'] for r in items if is_base(r) and in_ranges(r['sectionCode'], value) and (not targets_of(row['key']) or in_ranges(r['sectionCode'], targets_of(row['key'])))))
         else: facts.setdefault(name, set()).add(first)
     if rule['related']: present.append(keys_of(rule['related'])[0])
@@ -121,7 +127,8 @@ def example(rule, row):
     if row['setting']: facts.setdefault('入外', set()).add(row['setting'])
     if row['facility']: facts.setdefault('医療機関の種別', set()).add(row['facility'])
     if row['criterion'] and not facts.get('施設基準', set()) & set(row['criterion'].split('|')): facts.setdefault('施設基準', set()).add(row['criterion'].split('|')[0])
-    return facts, list(dict.fromkeys(present)), on
+    present = list(dict.fromkeys(present))
+    return facts, present + home_visits(present)[:1] * (visits - 1), on
 
 
 rules = [r for f in FILES for r in csv.DictReader(open(f'{score}/{f}')) if r['type'] == '加算']
@@ -138,7 +145,10 @@ for key, mine in own.items():
         facts, present, on = example(rule, row)
         good = next((b for b in births(on, row, rule) if met(rule, row, facts, present, b, on)), None)
         if good is None: lacking.append((key, rule['requirement'])); continue
-        trials = [(facts, present, b, on) for b in births(on, row, rule)]
+        # 訪問診療が、1 回少ないときと、1 回多いとき
+        again = home_visits(present)[:1] if HOME_VISITS in rule['requirement'] else []
+        trials = [(facts, [p for p in present if p not in again] + again * n, good, on) for n in (present.count(again[0]) - 1, present.count(again[0]) + 1) if n > 0] if again else []
+        trials += [(facts, present, b, on) for b in births(on, row, rule)]
         for name in facts:
             trials.append(({k: v for k, v in facts.items() if k != name}, present, good, on))
             if name == '入外': trials.append(({**facts, name: {'外来' if '入院' in facts[name] else '入院'}}, present, good, on))
