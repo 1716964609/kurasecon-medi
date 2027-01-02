@@ -13,7 +13,7 @@
 | | |
 |---|---|
 | ![診察の画面](docs/images/consultation.webp) **診察**：左のページに前回の記録、右のページに今日の診療録。病名とオーダーも同じ紙の上に書く | ![患者のカレンダー](docs/images/patient-calendar.webp) **患者のカレンダー**：バイタル、注射の実施、検査、食事を、日付の並びで見る。値はグラフの上に書いてある |
-| ![外来の受付](docs/images/reception.webp) **外来**：待合室、診察室、会計窓口の、どこにだれがいるかを見る | ![病棟の図](docs/images/wards.webp) **病棟**：病床の空き、入退院の予定、転棟を、病棟の図の上で扱う |
+| ![外来の受付](docs/images/reception.webp) **外来**：待合室、診察室、会計窓口の、どこにだれがいるかを見る | ![病棟の図](docs/images/wards.webp) **病棟**：病床の空き、入退院の予定、転棟を、病棟の図の上で扱う。図の配置は、病院ごとに変えられる |
 | ![外来会計](docs/images/outpatient-billing.webp) **外来会計**：オーダーから自動で算定し、診療録と並べて確かめる | ![コストカレンダー](docs/images/cost-calendar.webp) **コストカレンダー**：入院の費用を日ごとに取り込み、請求の前に問題を知らせる |
 | ![算定ナビ](docs/images/billing-hints.webp) **算定ナビ**：診察の途中で、足りない記録と算定できそうな項目を、右下に知らせる | ![レセプト](docs/images/receipts.webp) **レセプト**：請求の前に点検し、直すところまで案内する |
 | ![自賠責の明細書](docs/images/accident-statement.webp) **自賠責の明細書**：交通事故の診療費を保険会社に請求し、入金まで追う | ![ヘルプセンター](docs/images/help-center.webp) **ヘルプセンター**：職種ごとの手引き。ログインしなくても読める |

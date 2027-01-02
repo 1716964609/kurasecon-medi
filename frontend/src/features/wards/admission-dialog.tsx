@@ -154,6 +154,13 @@ export function AdmissionDialog({ today, bed, stay, onClose, onSaved, ...props }
           width: "half",
           when: ({ source }) => !!source && source !== PLACES[0],
         },
+        {
+          // 自宅からでも、診療所の求めで入院したことが分かれば、加算を確かめるよう知らせられる（BR-545）
+          name: "sourceName",
+          label: "紹介した医療機関（あれば）",
+          width: "half",
+          when: ({ source }) => source === PLACES[0],
+        },
         { name: "feeStartDate", label: "入院起算日（続けて数えるとき）", type: "date", width: "half" },
         { name: "isEmergency", label: "緊急入院", type: "check", width: "half" },
       ]}

@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { graphql } from "@/gql";
 import { addDays, formatDate, formatShortDate } from "@/lib/format";
+import { useCan } from "@/features/settings/permissions";
 import { useData } from "@/lib/query";
 import { matchesSearch } from "@/lib/search";
 import { useNow } from "@/lib/use-now";
@@ -22,6 +23,8 @@ import { AdmissionDialog } from "./admission-dialog";
 import { toBedValue } from "./bed";
 import { Building } from "./building";
 import { FloorPlan } from "./floor-plan";
+import { useWardPlan } from "./plan";
+import { PlanEditor } from "./plan-editor";
 import { RoomList, type WardRoom } from "./room-list";
 import { StayPanel } from "./stay-panel";
 import { WardMenu } from "./ward-menu";
@@ -91,6 +94,12 @@ function Wards({ now }: { now: string }) {
   const view = VIEWS.find((v) => v === params.get("view")) ?? VIEWS[0];
   const layout = params.get("layout") === "list" ? "一覧" : "病室の図";
   const status = useWardStatus(date, wardId);
+  const plan = useWardPlan(wardId, date).data?.wardPlan ?? null;
+  const canArrange =
+    useCan("マスター編集") && wardId !== null && date === today && view === "入院中" && layout === "病室の図";
+  /** 配置を変えている病棟 */
+  const [arranging, setArranging] = useState<number | null>(null);
+  const isArranging = canArrange && arranging === wardId;
   const { data: discharged } = useData(DISCHARGED, { wardId });
   const selectedId = Number(params.get("selected")) || undefined;
 
@@ -162,45 +171,52 @@ function Wards({ now }: { now: string }) {
       }
     >
       <ScreenTitle
-        title={isAll ? "すべての病棟" : (current?.ward.name ?? "病棟")}
+        title={isAll ? "すべての病棟" : `${current?.ward.name ?? "病棟"}${isArranging ? " の配置" : ""}`}
         note={
           occupancy &&
           [`${occupancy.occupiedBeds}/${occupancy.bedCount}床`, rate && `稼働率 ${rate}%`].filter(Boolean).join("　")
         }
       >
-        <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon-sm" aria-label="前の日" onClick={() => moveTo(addDays(date, -1))}>
-            <ChevronLeftIcon />
-          </Button>
-          <Input
-            type="date"
-            aria-label="見る日"
-            className="w-38"
-            value={date}
-            onChange={(event) => event.target.value && moveTo(event.target.value)}
-          />
-          <Button variant="ghost" size="icon-sm" aria-label="次の日" onClick={() => moveTo(addDays(date, 1))}>
-            <ChevronRightIcon />
-          </Button>
-          <Button variant="secondary" size="sm" disabled={date === today} onClick={() => moveTo(today)}>
-            今日
-          </Button>
-        </div>
-        {view === "入院中" && (
-          <Chips
-            label="見せ方"
-            options={["病室の図", "一覧"] as const}
-            value={layout}
-            onChange={(value) => setParam("layout", value === "一覧" ? "list" : null)}
-          />
+        {/* 配置を変えている間は、ほかの操作を出さない */}
+        {!isArranging && (
+          <>
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" size="icon-sm" aria-label="前の日" onClick={() => moveTo(addDays(date, -1))}>
+                <ChevronLeftIcon />
+              </Button>
+              <Input
+                type="date"
+                aria-label="見る日"
+                className="w-38"
+                value={date}
+                onChange={(event) => event.target.value && moveTo(event.target.value)}
+              />
+              <Button variant="ghost" size="icon-sm" aria-label="次の日" onClick={() => moveTo(addDays(date, 1))}>
+                <ChevronRightIcon />
+              </Button>
+              <Button variant="secondary" size="sm" disabled={date === today} onClick={() => moveTo(today)}>
+                今日
+              </Button>
+            </div>
+            {view === "入院中" && (
+              <Chips
+                label="見せ方"
+                options={["病室の図", "一覧"] as const}
+                value={layout}
+                onChange={(value) => setParam("layout", value === "一覧" ? "list" : null)}
+              />
+            )}
+            <Button
+              className="font-bold"
+              onClick={() =>
+                setAdmitting(wardId ? { bed: toBedValue({ wardId, roomId: null, bedPosition: null }) } : {})
+              }
+            >
+              <PlusIcon data-icon="inline-start" aria-hidden />
+              入院を登録
+            </Button>
+          </>
         )}
-        <Button
-          className="font-bold"
-          onClick={() => setAdmitting(wardId ? { bed: toBedValue({ wardId, roomId: null, bedPosition: null }) } : {})}
-        >
-          <PlusIcon data-icon="inline-start" aria-hidden />
-          入院を登録
-        </Button>
       </ScreenTitle>
 
       {date !== today && view === "入院中" && (
@@ -232,9 +248,15 @@ function Wards({ now }: { now: string }) {
             );
           }
           const rooms = roomsOf(data, isAll);
+          if (isArranging) {
+            return (
+              <PlanEditor key={wardId} wardId={wardId} rooms={rooms} saved={plan} onClose={() => setArranging(null)} />
+            );
+          }
           return layout === "病室の図" ? (
             <FloorPlan
               rooms={rooms}
+              plan={plan}
               unassigned={data.unassigned}
               arrivals={data.arrivals}
               now={now}
@@ -243,6 +265,7 @@ function Wards({ now }: { now: string }) {
               selectedId={selectedId}
               onSelect={select}
               onAdmit={(bed) => setAdmitting({ bed })}
+              onArrange={canArrange ? () => setArranging(wardId) : undefined}
             />
           ) : (
             <RoomList rooms={rooms} date={date} matches={matches} selectedId={selectedId} onSelect={select} />

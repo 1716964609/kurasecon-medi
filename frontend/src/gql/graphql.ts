@@ -1996,6 +1996,26 @@ export type WardMeasurementRowInput = {
   values: Array<MeasurementValueInput>;
 };
 
+export type WardPlanInput = {
+  /** 横の升目の数。4～40 */
+  columns: number;
+  items: Array<WardPlanItemInput>;
+  /** 縦の升目の数。4～40 */
+  rows: number;
+};
+
+export type WardPlanItemInput = {
+  height: number;
+  kind: "病室" | "ナースステーション" | "その他";
+  /** 「その他」では必要。20 文字まで */
+  label?: string | null | undefined;
+  /** 病室のときに付ける。どの版の id でもよい */
+  roomId?: number | null | undefined;
+  width: number;
+  x: number;
+  y: number;
+};
+
 export type StartGuideAiMutationVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -6962,6 +6982,31 @@ export type PrintPatientLabelMutationVariables = Exact<{
 
 
 export type PrintPatientLabelMutation = { printLabels: Array<{ kind: "注射ラベル" | "リストバンド" | "ベッドネーム", label: { code: string } | null, patient: { patientNumber: string, name: string, kana: string, birthDate: string | null, sex: "男" | "女" | "不明" }, stay: { ward: { name: string } | null, room: { name: string, bedCount: number } | null, location: { bedPosition: number | null } | null, department: { name: string } | null, doctor: { name: string } | null } | null }> };
+
+export type SaveWardPlanMutationVariables = Exact<{
+  wardId: number;
+  version: number;
+  input: WardPlanInput;
+}>;
+
+
+export type SaveWardPlanMutation = { saveWardPlan: { version: number } };
+
+export type DeleteWardPlanMutationVariables = Exact<{
+  wardId: number;
+  version: number;
+}>;
+
+
+export type DeleteWardPlanMutation = { deleteWardPlan: boolean };
+
+export type WardPlanQueryVariables = Exact<{
+  wardId: number;
+  on: string;
+}>;
+
+
+export type WardPlanQuery = { wardPlan: { columns: number, rows: number, version: number, items: Array<{ kind: "病室" | "ナースステーション" | "その他", roomId: number | null, label: string | null, x: number, y: number, width: number, height: number }> } | null };
 
 export type RoomConsentsQueryVariables = Exact<{
   patientId: number;
@@ -20797,6 +20842,36 @@ export const PrintPatientLabelDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<PrintPatientLabelMutation, PrintPatientLabelMutationVariables>;
+export const SaveWardPlanDocument = new TypedDocumentString(`
+    mutation SaveWardPlan($wardId: Long!, $version: Int!, $input: WardPlanInput!) {
+  saveWardPlan(wardId: $wardId, version: $version, input: $input) {
+    version
+  }
+}
+    `) as unknown as TypedDocumentString<SaveWardPlanMutation, SaveWardPlanMutationVariables>;
+export const DeleteWardPlanDocument = new TypedDocumentString(`
+    mutation DeleteWardPlan($wardId: Long!, $version: Int!) {
+  deleteWardPlan(wardId: $wardId, version: $version)
+}
+    `) as unknown as TypedDocumentString<DeleteWardPlanMutation, DeleteWardPlanMutationVariables>;
+export const WardPlanDocument = new TypedDocumentString(`
+    query WardPlan($wardId: Long!, $on: Date!) {
+  wardPlan(wardId: $wardId, on: $on) {
+    columns
+    rows
+    version
+    items {
+      kind
+      roomId
+      label
+      x
+      y
+      width
+      height
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<WardPlanQuery, WardPlanQueryVariables>;
 export const RoomConsentsDocument = new TypedDocumentString(`
     query RoomConsents($patientId: Long!) {
   uninsuredConsents(patientId: $patientId) {
