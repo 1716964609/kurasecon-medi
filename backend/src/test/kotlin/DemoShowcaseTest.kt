@@ -6,6 +6,7 @@ import com.sunlightjetrans.kurasecon.medi.demo.Transport
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
 import io.ktor.server.config.ApplicationConfig
 import java.nio.file.Path
+import java.time.LocalDate
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -88,5 +89,30 @@ class DemoShowcaseTest : KuraseconTest() {
             assertEquals(medicine[1].asString(), found.text("unit"))
         }
         assertEquals(scenario["tests"].size() + 2, admin.query("labTests", select = "id").size())
+    }
+
+    /** 食事は入院の後の最初の食事から。過ぎた日の検査、照射、注射には、実施の記録がある */
+    @Test
+    fun `UC-009 UC-064 入院中の見本の患者は、入院した日から昨日まで、食事の費用があり、実施の記録がない日がない`() {
+        val demo = demo()
+        demo.load()
+        val clerk = demo.user("clerk@minato.example")
+        val stays = clerk.query("inpatients", select = "hospitalization { id admittedOn } patient { name }").rows
+        assertEquals(6, stays.size, "${stays.map { it["patient"].text("name") }}")
+        for (stay in stays) {
+            val name = stay["patient"].text("name")!!
+            val id = stay["hospitalization"].recordId
+            val admittedOn = LocalDate.parse(stay["hospitalization"].text("admittedOn"))
+            clerk.mutate("importInpatientCosts", "hospitalizationId" to id, "from" to admittedOn, "to" to "2027-01-03", select = "id")
+            val calendars = clerk.query("costCalendars", "hospitalizationId" to id, select = "id").rows.map {
+                clerk.query("costCalendar", "id" to it.recordId, select = "rows { items { name } unit { categoryCode } days { date count } } problems { message serviceDate }")
+            }
+            val messages = calendars.flatMap { it["problems"].rows }.map { it.text("message")!! }
+            assertEquals(emptyList(), messages.filter { "実施の記録がない" in it || "食事の回数" in it || "回までです" in it }.distinct(), name)
+            val meals = calendars.flatMap { it["rows"].rows }.filter { row -> row["items"].rows.any { "食事（" in it.text("name")!! } }.flatMap { it["days"].rows }.groupBy({ it.text("date")!! }, { it["count"].asInt() }).mapValues { it.value.sum() }
+            val first = if (name == "架空　千代") 1 else 2
+            val days = admittedOn.datesUntil(LocalDate.parse("2027-01-04")).toList()
+            assertEquals(days.associate { "$it" to if (it == admittedOn) first else 3 }, meals.filterKeys { it <= "2027-01-03" }, name)
+        }
     }
 }

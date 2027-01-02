@@ -6,6 +6,7 @@ import com.expediagroup.graphql.server.operations.Query
 import com.sunlightjetrans.kurasecon.medi.common.AppClock
 import com.sunlightjetrans.kurasecon.medi.common.actor
 import com.sunlightjetrans.kurasecon.medi.common.reject
+import com.sunlightjetrans.kurasecon.medi.common.toJstDate
 import com.sunlightjetrans.kurasecon.medi.karte.HospitalizationTable
 import com.sunlightjetrans.kurasecon.medi.karte.Hospitalizations
 import com.sunlightjetrans.kurasecon.medi.karte.Patient
@@ -14,6 +15,7 @@ import com.sunlightjetrans.kurasecon.medi.karte.PatientTable
 import com.sunlightjetrans.kurasecon.medi.karte.Precautions
 import com.sunlightjetrans.kurasecon.medi.karte.StaffTable
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.compoundAnd
 import org.jetbrains.exposed.v1.core.eq
@@ -83,12 +85,14 @@ object DepartmentReceptions {
         return view(listOf(order)).single()
     }
 
-    /** 実施の記録。会計に知らせる */
-    fun perform(orderId: Long): DepartmentOrderView {
+    /** 実施の記録。会計に知らせる。[performedAt] は、後から記録するときの、実際に行った日時（BR-534） */
+    fun perform(orderId: Long, performedAt: OffsetDateTime? = null): DepartmentOrderView {
         val order = lockReady(orderId)
         val reception = activeOf(listOf(orderId))[orderId] ?: reject("先に、部門の受付を登録してください", "BR-130")
         if (reception.status == DepartmentReceptionStatus.実施済) reject("すでに実施済みです")
-        DepartmentReceptionTable.overwrite(reception.copy(status = DepartmentReceptionStatus.実施済, performedAt = AppClock.now(), performedBy = actor().staffId))
+        if (performedAt != null && performedAt > AppClock.now()) reject("実施した日時が、いまより後です", "BR-534")
+        if (performedAt != null && order.startDate != null && performedAt.toJstDate() < order.startDate) reject("実施した日時が、オーダーの開始日（${order.startDate}）より前です", "BR-534")
+        DepartmentReceptionTable.overwrite(reception.copy(status = DepartmentReceptionStatus.実施済, performedAt = performedAt ?: AppClock.now(), performedBy = actor().staffId))
         Orders.notify(order)
         return view(listOf(order)).single()
     }
@@ -127,7 +131,8 @@ class DepartmentReceptionMutation : Mutation {
     fun receiveAtDepartment(orderId: Long): DepartmentOrderView = DepartmentReceptions.receive(orderId)
 
     @GraphQLDescription("UC-051：撮影または検査を、実施済みとして記録する。先に受付が要る（BR-130）")
-    fun performAtDepartment(orderId: Long): DepartmentOrderView = DepartmentReceptions.perform(orderId)
+    fun performAtDepartment(orderId: Long, @GraphQLDescription("実施した日時。後から記録するときに入れる。省けば、いま") performedAt: OffsetDateTime? = null): DepartmentOrderView =
+        DepartmentReceptions.perform(orderId, performedAt)
 
     @GraphQLDescription("UC-051 A2：部門の受付を取り消す。実施した後なら、理由が要る")
     fun cancelDepartmentReception(orderId: Long, reason: String? = null): DepartmentOrderView = DepartmentReceptions.cancel(orderId, reason)

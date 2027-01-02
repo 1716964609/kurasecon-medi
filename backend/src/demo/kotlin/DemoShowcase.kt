@@ -12,7 +12,7 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 import tools.jackson.module.kotlin.readValue
 
 /** 見せるための患者を登録する職員と、病院の仕組み。[saveFile] は、図の名前と形式を渡すと、置いた場所の鍵を返す */
-internal class ShowcaseDesk(val staff: Map<String, DemoApi>, val saveFile: (String, String) -> String, val drainQueue: () -> Unit)
+internal class ShowcaseDesk(val staff: Map<String, DemoApi>, val password: String, val saveFile: (String, String) -> String, val drainQueue: () -> Unit)
 
 /**
  * 画面に出せるものが一通り埋まった 6 人。筋書きは resources/showcase/showcase.json にあり、日付は入れた日を 0 とする日数で書いてある。
@@ -153,12 +153,15 @@ internal class DemoShowcase(private val today: LocalDate, private val desk: Show
             by(doctor).mutate(operation, "header" to header + ("acceptsWarnings" to true), "input" to mapOf(*input), select = "order { id }")["order"].recordId
                 .also { by("nurse1").mutate("acceptOrders", "ids" to listOf(it), select = "order { id }") }
 
-        private fun perform(order: Long, by: String) {
-            for (operation in listOf("receiveAtDepartment", "performAtDepartment")) by(by).mutate(operation, "orderId" to order, select = "order { order { id } }")
+        /** 部門が受け付けて、[at] に行ったと記録する */
+        private fun perform(order: Long, by: String, at: OffsetDateTime) {
+            by(by).mutate("receiveAtDepartment", "orderId" to order, select = "order { order { id } }")
+            by(by).mutate("performAtDepartment", "orderId" to order, "performedAt" to minOf(at, AppClock.now()), select = "order { order { id } }")
         }
 
-        private fun examineSamples(doctor: String, header: Map<String, Any?>, labs: ShowcaseLabs) {
+        private fun examineSamples(doctor: String, header: Map<String, Any?>, labs: ShowcaseLabs, at: OffsetDateTime) {
             val order = order(doctor, "orderLabTests", header, "items" to labs.values.keys.map { mapOf("labTestId" to masters.labTests.getValue(it), "isUrgent" to labs.urgent) })
+            perform(order, "laboratory", at)
             val results = labs.values.map { (code, value) -> mapOf("labTestId" to masters.labTests.getValue(code), "value" to value, "comment" to labs.comments[code]) }
             by("laboratory").mutate("enterLabTestResults", "orderId" to order, "results" to results, select = "order { id }")
         }
@@ -188,13 +191,13 @@ internal class DemoShowcase(private val today: LocalDate, private val desk: Show
                 )
                 by(record.by).mutate("addInpatientRecord", "hospitalizationId" to stayId, "input" to input, select = "__typename")
             }
-            for (labs in patient.labs) examineSamples(stay.doctor, header + ("startDate" to day(labs.at!!.substringBefore(' ').toInt())), labs)
+            for (labs in patient.labs) examineSamples(stay.doctor, header + ("startDate" to day(labs.at!!.substringBefore(' ').toInt())), labs, at(labs.at))
             for (plan in patient.plans) {
                 val planId = by(plan.by).mutate("registerNursingPlan", "patientId" to id, "input" to mapOf("nursingProblemId" to masters.problems.getValue(plan.problem), "startedAt" to at(plan.at)), select = "plan { id }")["plan"].recordId
                 if (plan.end != null) by(plan.by).mutate("endNursingPlan", "id" to planId, "endedAt" to at(plan.end), "reason" to plan.reason, select = "plan { id }")
             }
             for (need in patient.nursingNeeds) assess(stayId, need)
-            for (order in patient.orders) carryOut(order, header)
+            for (order in patient.orders) carryOut(order, header, stay)
             stay.plannedDischarge?.let { clerk.mutate("planDischarge", "hospitalizationId" to stayId, "plannedOn" to day(it), select = "hospitalization { id }") }
         }
 
@@ -207,13 +210,16 @@ internal class DemoShowcase(private val today: LocalDate, private val desk: Show
             by(need.by).mutate("assessNursingNeed", "hospitalizationId" to stayId, "date" to day(need.day), "input" to input, select = "__typename")
         }
 
-        private fun carryOut(order: ShowcaseOrder, stay: Map<String, Any?>) {
-            val header = if (order.day == null) stay else stay + ("startDate" to day(order.day))
+        private fun carryOut(order: ShowcaseOrder, target: Map<String, Any?>, stay: ShowcaseStay) {
+            val header = if (order.day == null) target else target + ("startDate" to day(order.day))
+            val admittedAt = at("${stay.day} ${stay.time}")
+            // 入院した日は、入院の後に行う
+            fun timeOn(date: LocalDate, time: String) = maxOf(date.atTime(LocalTime.parse(time)).atZone(JST).toOffsetDateTime(), admittedAt.plusMinutes(MINUTES_TO_START))
             when (order.kind) {
-                "食事" -> order(order.by, "orderMeal", stay, "startTiming" to "朝", "stapleItemId" to masters.rice)
+                "食事" -> order(order.by, "orderMeal", target + ("startDate" to day(stay.day)), "startTiming" to firstMealAfter(LocalTime.parse(stay.time)), "stapleItemId" to masters.rice)
                 "注射" -> {
                     val rp = mapOf("injectionTechnique" to "点滴", "timings" to order.times.map { mapOf("scheduledTime" to it) }, "items" to listOf(mapOf("facilityMedicineId" to masters.medicine(order.medicine!!), "dose" to order.dose)))
-                    order(order.by, "orderInjection", header, "days" to order.days, "rps" to listOf(rp))
+                    giveInjections(order(order.by, "orderInjection", header, "days" to order.days, "rps" to listOf(rp)), target.getValue("hospitalizationId"), day(stay.day), ::timeOn)
                 }
                 "処方" -> prescribe(order.by, header, "院内", order.type, order.days!!, order.medicines)
                 "照射" -> {
@@ -221,11 +227,24 @@ internal class DemoShowcase(private val today: LocalDate, private val desk: Show
                     val image = order(
                         order.by, "orderImaging", header, "imagingDeviceId" to masters.devices.getValue(order.device!!), "bodyPartOptionId" to masters.bodyParts.getValue(order.part!!), "laterality" to order.laterality, *directions,
                     )
-                    perform(image, order.done!!)
+                    perform(image, order.done!!, timeOn(day(order.day!!), "09:00"))
                 }
-                "生体検査" -> perform(order(order.by, "orderPhysiologicalTests", header, "items" to listOf(mapOf("procedureCode" to DemoMasters.CARDIOGRAM))), order.done!!)
+                "生体検査" -> perform(order(order.by, "orderPhysiologicalTests", header, "items" to listOf(mapOf("procedureCode" to DemoMasters.CARDIOGRAM))), order.done!!, timeOn(day(order.day!!), "09:00"))
                 "リハビリ" -> rehabilitate(order, header)
                 else -> error("知らないオーダー：${order.kind}")
+            }
+        }
+
+        /** 予定の時刻を過ぎた注射に、看護師の実施の記録を入れる */
+        private fun giveInjections(order: Long, stayId: Any?, from: LocalDate, timeOn: (LocalDate, String) -> OffsetDateTime) {
+            val nurse = by("nurse1")
+            nurse.mutate("verifyPerformer", "password" to desk.password)
+            val number = nurse.query("patient", "id" to id, select = "patient { patientNumber }")["patient"]["patientNumber"].asString()
+            val tasks = nurse.query("scheduledTasks", "from" to from, "to" to today, "hospitalizationId" to stayId, select = "task { id scheduledDate scheduledTime } order { id }").filter { it["order"].recordId == order }.map { it["task"] }
+            for (task in tasks) {
+                val at = timeOn(LocalDate.parse(task["scheduledDate"].asString()), task["scheduledTime"].asString())
+                if (at > AppClock.now()) continue
+                nurse.mutate("administerManually", "taskId" to task.recordId, "input" to mapOf("patientNumber" to number, "rpNumber" to 1, "reason" to "読取機の故障（架空）", "performedAt" to at), select = "status")
             }
         }
 
@@ -261,8 +280,8 @@ internal class DemoShowcase(private val today: LocalDate, private val desk: Show
             val doctor = by(visit.doctor)
             doctor.mutate("openOutpatientRecord", "sessionId" to session, select = "isEditable")
             doctor.mutate("saveOutpatientRecord", "sessionId" to session, "input" to mapOf("content" to body(visit.text, visit.images), "format" to "SOAP"), select = "id")
-            visit.labs?.let { examineSamples(visit.doctor, header, it) }
-            if (visit.ecg) perform(order(visit.doctor, "orderPhysiologicalTests", header, "items" to listOf(mapOf("procedureCode" to DemoMasters.CARDIOGRAM))), "laboratory")
+            visit.labs?.let { examineSamples(visit.doctor, header, it, at(after(15))) }
+            if (visit.ecg) perform(order(visit.doctor, "orderPhysiologicalTests", header, "items" to listOf(mapOf("procedureCode" to DemoMasters.CARDIOGRAM))), "laboratory", at(after(20)))
             if (visit.treatment) order(visit.doctor, "requestAccounting", header, "items" to listOf(mapOf("procedureCode" to DemoMasters.TREATMENT)))
             if (visit.medicines.isNotEmpty()) prescribe(visit.doctor, header, "院外", null, visit.days!!, visit.medicines)
             doctor.mutate("finishConsultation", "sessionId" to session, select = "session { id }")
@@ -279,6 +298,12 @@ internal class DemoShowcase(private val today: LocalDate, private val desk: Show
     }
 
     companion object {
+        /** 入院してから、検査や点滴を始めるまでの分 */
+        private const val MINUTES_TO_START = 20L
+
+        /** 朝 7 時、昼 12 時、夕 18 時の食事のうち、入院の後の最初のもの */
+        private fun firstMealAfter(time: LocalTime) = listOf("朝" to 7, "昼" to 12).firstOrNull { (_, hour) -> time < LocalTime.of(hour, 0) }?.first ?: "夕"
+
         private const val FOLDER = "/showcase"
         private const val WARD = "3 階一般病棟"
         private const val ROOM = "303"

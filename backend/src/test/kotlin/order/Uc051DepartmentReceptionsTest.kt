@@ -55,6 +55,17 @@ class Uc051DepartmentReceptionsTest : KuraseconTest() {
     }
 
     @Test
+    fun `BR-534 後から記録するときは、実際に行った日時を入れられ、いまより後と、オーダーの開始日より前は断る`(): Unit = with(Scene()) {
+        val order = accept(imaging())
+        at("2026-06-16T10:00")
+        act("receiveAtDepartment", order)
+        fun perform(at: String) = arrayOf<Pair<String, Any?>>("orderId" to order, "performedAt" to at)
+        for (wrong in listOf("2026-06-16T10:01:00+09:00", "2026-06-14T23:59:00+09:00")) assertRule("BR-534", technician.refused("performAtDepartment", *perform(wrong), select = "wardName"))
+        val done = technician.mutate("performAtDepartment", *perform("2026-06-15T10:20:00+09:00"), select = "reception { status performedAt }")["reception"]
+        assertEquals(listOf<String?>("実施済", "2026-06-15T10:20+09:00"), listOf("status", "performedAt").map(done::text))
+    }
+
+    @Test
     fun `BR-131 検体検査、生体検査、照射は、どれも同じ状態で管理する`(): Unit = with(Scene()) {
         Masters.register(clinic.admin, "2026-06-01", "procedures" to listOf(procedure("1")))
         val test = clinic.admin.mutate("registerLabTest", "input" to mapOf("name" to "架空の検査"), select = "id").recordId

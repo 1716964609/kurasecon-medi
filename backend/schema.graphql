@@ -4244,7 +4244,11 @@ type Mutation {
   "シミュレーター：患者が精算機で支払う。金額を省けば、送られた額をすべて支払う"
   payAtSimulatedMachine(amount: Decimal, invoiceId: Long!): Boolean!
   "UC-051：撮影または検査を、実施済みとして記録する。先に受付が要る（BR-130）"
-  performAtDepartment(orderId: Long!): DepartmentOrderView!
+  performAtDepartment(
+    orderId: Long!,
+    "実施した日時。後から記録するときに入れる。省けば、いま"
+    performedAt: DateTime
+  ): DepartmentOrderView!
   "シミュレーター：架空のマイナンバーカードを、カードリーダーに置く"
   placeSimulatedCard(qualification: QualificationInput!): Boolean!
   "UC-024：転科または担当医の変更の予定を登録する"

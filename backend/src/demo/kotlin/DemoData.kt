@@ -157,7 +157,7 @@ class DemoData(
             Orders(doctors[0], "sessionId" to visits[2]).order("orderPhysiologicalTests", "items" to listOf(mapOf("procedureCode" to DemoMasters.CARDIOGRAM)))
 
             // 入院のオーダー
-            for (stay in listOf(pneumonia, fracture, recovering)) nurse.accept(Orders(doctors[0], "hospitalizationId" to stay).order("orderMeal", "startTiming" to "朝", "stapleItemId" to masters.rice))
+            for ((stay, daysAgo) in listOf(pneumonia to 3L, fracture to 5L, recovering to 12L)) nurse.accept(Orders(doctors[0], "hospitalizationId" to stay).meals(today.minusDays(daysAgo), masters.rice))
             val internal = Orders(doctors[0], "hospitalizationId" to pneumonia)
             internal.disease(inpatients[0], "202", "入院", today.minusDays(3))
             nurse.accept(internal.inject(masters.medicine("105"), days = 3))
@@ -217,7 +217,7 @@ class DemoData(
                 val patient = enroll(next++, DemoPatient("架空 包括", "カクウ ホウカツ", "1952-03-15", "女"))
                 val admittedOn = today.minusDays(6)
                 val stay = admit(patient, 1, 1, 6, dpcWard, room(dpcWard, "501", 4), 1)
-                nurse.accept(Orders(doctors[1], "hospitalizationId" to stay).order("orderMeal", "startTiming" to "朝", "stapleItemId" to masters.rice))
+                nurse.accept(Orders(doctors[1], "hospitalizationId" to stay).meals(admittedOn, masters.rice))
                 val disease = mapOf("diseaseCode" to DemoMasters.DPC_DISEASE, "isMain" to true, "scope" to "入院", "startDate" to admittedOn, "dpcRole" to "医療資源を最も投入")
                 doctors[1].mutate("registerPatientDisease", "patientId" to patient, "input" to disease, select = "disease { id }")
                 doctors[1].mutate(
@@ -246,7 +246,7 @@ class DemoData(
             for ((i, patient) in outpatients.withIndex()) visit(patient, i % 2, 1, today.plusDays(1), VISIT_TIMES[i])
         }
 
-        fun showcase() = DemoShowcase(today, ShowcaseDesk(DemoShowcase.ACCOUNTS.associateWith { signIn("$it@$domain") }, { name, type -> files.save(id, type, DemoShowcase.image(name)).key }, drainQueue)).fill()
+        fun showcase() = DemoShowcase(today, ShowcaseDesk(DemoShowcase.ACCOUNTS.associateWith { signIn("$it@$domain") }, password, { name, type -> files.save(id, type, DemoShowcase.image(name)).key }, drainQueue)).fill()
 
         /** 病棟の届出。入院料の区分は、病床の数と看護師の配置に合い、ほかの実績の条件が少ないものにする */
         private fun wardStandard(ward: Long, name: String, notation: String, number: Int, nursingRatio: Int, vararg more: Pair<String, Any?>) = register(
@@ -319,8 +319,11 @@ class DemoData(
 
     /** 医師が、一つの受付か入院に出すオーダー */
     private class Orders(private val doctor: DemoApi, private val target: Pair<String, Long>) {
-        fun order(operation: String, vararg input: Pair<String, Any?>): Long =
-            doctor.mutate(operation, "header" to mapOf(target, "acceptsWarnings" to true), "input" to mapOf(*input), select = "order { id }")["order"].recordId
+        fun order(operation: String, vararg input: Pair<String, Any?>, from: LocalDate? = null): Long =
+            doctor.mutate(operation, "header" to mapOf(target, "acceptsWarnings" to true) + listOfNotNull(from?.let { "startDate" to "$it" }), "input" to mapOf(*input), select = "order { id }")["order"].recordId
+
+        /** 朝 10 時に入院した日の、昼からの食事 */
+        fun meals(admittedOn: LocalDate, staple: Long): Long = order("orderMeal", "startTiming" to "昼", "stapleItemId" to staple, from = admittedOn)
 
         fun prescribe(dispensing: String, type: String?, vararg medicines: Long): Long {
             val rp = mapOf("dosageForm" to "内用", "days" to 7, "usageNote" to "1 日 3 回毎食後", "items" to medicines.map { mapOf("facilityMedicineId" to it, "dose" to "3") })
