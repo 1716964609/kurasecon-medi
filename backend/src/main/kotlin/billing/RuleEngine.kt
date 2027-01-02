@@ -66,15 +66,17 @@ class RuleEngine(
         val requirement = RuleRequirement.parse(record.requirement)
     }
 
-    /** 施設基準の条件で始まるルールは多いので、届け出たものだけを読む */
+    /** 施設基準の条件で始まるルールは多いので、届け出たものだけを読む。外来では入院だけの、入院では外来だけのルールも読まない */
     private val allStanding: List<Rule> by lazy {
         if (revision == null) emptyList()
-        else cache.standing.getOrPut(standards) {
+        else cache.standing.getOrPut(standards + facts["入外"].orEmpty()) {
             val requirement = CalculationRuleTable.requirement
             val isOpen = requirement.isNull() or (requirement notLike "$STANDARD%")
+            val otherSettings = setOf("入院", "外来").minus(facts["入外"].orEmpty()).takeIf { it.size == 1 }.orEmpty()
+            val isHere = otherSettings.fold<String, Op<Boolean>>(Op.TRUE) { all, other -> all and (requirement.isNull() or (requirement notLike "$SETTING$other%")) }
             val isNotified = standards.fold<String, Op<Boolean>>(isOpen) { any, name -> any or (requirement like "$STANDARD%$name%") }
             rulesOf(CalculationRuleTable.list {
-                (CalculationRuleTable.scoreTableRevisionId eq revision.id) and (CalculationRuleTable.ruleType eq CalculationRuleRuleType.加算) and CalculationRuleTable.relatedProcedureId.isNull() and isNotified
+                (CalculationRuleTable.scoreTableRevisionId eq revision.id) and (CalculationRuleTable.ruleType eq CalculationRuleRuleType.加算) and CalculationRuleTable.relatedProcedureId.isNull() and isNotified and isHere
             })
         }
     }
@@ -362,9 +364,12 @@ class RuleEngine(
     /** ほかの項目に包括されるものも出す。0 点の項目として示すためである（BR-157） */
     fun suggestions(present: Collection<CountedProcedure>): List<Suggestion> = addable(present, null) { true }.map { Suggestion(it.code, it.related) }
 
+    /** 職員が確かめること。[related] は、前提となる行為のコード */
+    data class Confirmation(val text: String, val related: String?)
+
     /** 記録から判断できないことのほかは、条件を満たしている、まだない行為と、職員が確かめること（BR-496） */
-    fun unconfirmed(present: Collection<CountedProcedure>): Map<String, String> =
-        withoutBundled(present, addable(present, null, needsConfirmation = true) { true }).associate { it.code to it.requirement.confirmation!! }
+    fun unconfirmed(present: Collection<CountedProcedure>): Map<String, Confirmation> =
+        withoutBundled(present, addable(present, null, needsConfirmation = true) { true }).associate { it.code to Confirmation(it.requirement.confirmation!!, it.related) }
 
     private fun withoutBundled(present: Collection<CountedProcedure>, found: List<Rule>): List<Rule> {
         if (found.isEmpty()) return found
@@ -402,7 +407,8 @@ class RuleEngine(
         val past = pastOf(present, rules)
         val masters = catalog.proceduresOn(candidates.map { it.code }, date)
         val groups = mutableSetOf<String>()
-        return candidates.sortedWith(compareByDescending<Rule> { masters[it.code]?.points }.thenBy { it.code }).filter { rule ->
+        val spent = spentBefore(candidates.map { it.code }.toSet(), rules)
+        return candidates.filter { it.code !in spent }.sortedWith(compareByDescending<Rule> { masters[it.code]?.points }.thenBy { it.code }).filter { rule ->
             val master = masters[rule.code] ?: return@filter false
             val target = countedOnce(master)
             // 通則の割合は、掛ける相手がなければ付けない（BR-529）
@@ -412,6 +418,13 @@ class RuleEngine(
             val group = rules.firstOrNull { it.code == rule.code && it.record.ruleType == CalculationRuleRuleType.主たるもの }?.requirement?.valueOf("グループ")
             !hasUnknown && isMet(rule, present + target, past, rules, ignored) && judge(target, present, rules, past, ignored).problems.isEmpty() && (group == null || groups.add(group))
         }.distinctBy { it.code }.sortedBy { it.record.id }
+    }
+
+    /** 今月などに、もう上限まで算定したか、一緒に取れないものを算定したので、自動では付けないもの（BR-537）。回数のルールがある行為は、ルールで調べる */
+    private fun spentBefore(codes: Set<String>, rules: List<Rule>): Set<String> {
+        val relations = catalog.relationsOn(date) ?: return emptySet()
+        val countedByRules = rules.filter { it.record.ruleType == CalculationRuleRuleType.算定回数 }.map { it.code }.toSet()
+        return RelationCheck(relations, catalog, patientId, accountingId, date).spentBefore(codes, recent, countedByRules)
     }
 
     /** 入院料の加算のうち、今ある入院料では算定できないもの。入院料がまだなければ、どの加算も付けない（BR-518） */
@@ -530,6 +543,7 @@ class RuleEngine(
     companion object {
         private val PARTS = 'B'..'N'
         private const val STANDARD = "施設基準="
+        private const val SETTING = "入外="
 
         /** 届出の略称の数字は、全角でも半角でも同じものとする（BR-533） */
         private fun widthsOf(names: Set<String>): Set<String> =

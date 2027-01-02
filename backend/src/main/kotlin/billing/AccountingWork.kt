@@ -119,10 +119,14 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             "実施" to views.map { it.order.kind.name }.toSet() + rps.mapNotNull { it.rp.dispensing }.map { if (it == OrderRpDispensing.院内) "院内処方" else "院外処方" },
             "記録" to ClinicalDocumentTypeTable.listByIds(types.filterNotNull()).values.map { it.name }.toSet() + setOfNotNull("診療録".takeIf { null in types }),
             "院内処方の剤形" to rps.filter { it.rp.dispensing == OrderRpDispensing.院内 }.map { it.rp.dosageForm.name }.toSet(),
+            "院内処方の薬" to drugClassesOf(rps.filter { it.rp.dispensing == OrderRpDispensing.院内 }),
             "内服薬の種類数" to setOf(internalMedicines(rps).toString()),
             "処方日数" to setOfNotNull(rps.filter { it.rp.dosageForm == OrderRpDosageForm.内用 && !it.rp.isAsNeeded }.mapNotNull { it.rp.days }.maxOrNull()?.toString()),
         )
     }
+
+    /** 麻薬等加算の対象になる薬。医薬品マスターで分かるのは、麻薬だけ */
+    protected fun drugClassesOf(rps: List<RpView>): Set<String> = setOfNotNull("麻薬".takeIf { rps.any { rp -> rp.items.any { it.isNarcotic } } })
 
     /** この日に実施した注射から求める事実。[given] は、実施の記録 1 件に一つ */
     protected fun injectionFacts(given: List<RpView>): Map<String, Set<String>> {
@@ -422,9 +426,23 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             val finding = omitted[code]?.takeIf { !isAccident }
             add(Problem(BLUE, if (code in suggested) "算定漏れのおそれ：「${procedure.name}」の条件を満たしています" else "算定漏れのおそれ：${omitted.getValue(code).message}", finding))
         }
+        addAll(confirmationProblems(calculated))
+    }
+
+    /** 記録から判断できない条件のある加算。一つの行為に多くあれば、その行為ごとに一つの文にまとめる（BR-496、BR-536） */
+    private fun confirmationProblems(calculated: Calculated): List<Problem> {
         val unconfirmed = calculated.engine.unconfirmed(calculated.present)
-        for ((code, procedure) in catalog.proceduresOn(unconfirmed.keys, date).filterValues(::allowsAutomatic)) {
-            if (code !in notDone) add(BLUE to "「${procedure.name}」は、自動では算定していません。次のことを確かめて、当てはまれば足してください：${unconfirmed.getValue(code)}（BR-496）")
+        val procedures = catalog.proceduresOn(unconfirmed.keys, date).filterValues(::allowsAutomatic).filterKeys { it !in notDone }
+        val names = calculated.present.associate { it.code to it.name }
+        return procedures.keys.groupBy { unconfirmed.getValue(it).related }.flatMap { (base, codes) ->
+            if (base == null || codes.size < MANY_CONFIRMATIONS) return@flatMap codes.map {
+                BLUE to "「${procedures.getValue(it).name}」は、自動では算定していません。次のことを確かめて、当てはまれば足してください：${unconfirmed.getValue(it).text}（BR-496）"
+            }
+            val terms = codes.sorted().map { "「${procedures.getValue(it).name}」${unconfirmed.getValue(it).text}" }
+            val groups = terms.fold(listOf(listOf<String>())) { all, term ->
+                if (all.last().isEmpty() || all.last().sumOf { it.length + 1 } + term.length <= CONFIRMATION_LENGTH) all.dropLast(1) + listOf(all.last() + term) else all + listOf(listOf(term))
+            }
+            groups.map { BLUE to "「${names[base]}」に付く次の加算は、自動では算定していません。確かめて、当てはまるものを足してください：${it.joinToString("／")}（BR-536）" }
         }
     }
 
@@ -483,6 +501,10 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         /** 診療行為のコードを持たないオーダー */
         val WITHOUT_CODE = setOf(OrderKind.照射, OrderKind.リハビリ, OrderKind.輸血)
         private const val MAX_CHAIN = 5
+
+        /** 一つの行為に、確かめることのある加算がこの数だけあれば、一つの文にまとめる。文の長さは、問題の表に入るまで */
+        private const val MANY_CONFIRMATIONS = 4
+        private const val CONFIRMATION_LENGTH = 350
         private const val TEMPORARY_DAYS = 14
 
         /** 診療識別の 1 桁目と、点数表の部 */

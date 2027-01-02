@@ -17,6 +17,7 @@ import com.sunlightjetrans.kurasecon.medi.order.OrderRpPrescriptionType
 import com.sunlightjetrans.kurasecon.medi.order.OrderStatus
 import com.sunlightjetrans.kurasecon.medi.order.OrderTable
 import com.sunlightjetrans.kurasecon.medi.order.OrderView
+import com.sunlightjetrans.kurasecon.medi.order.OrderRpDispensing
 import com.sunlightjetrans.kurasecon.medi.order.OrderViews
 import com.sunlightjetrans.kurasecon.medi.order.Orders
 import com.sunlightjetrans.kurasecon.medi.order.Prescription
@@ -29,6 +30,7 @@ import com.sunlightjetrans.kurasecon.medi.order.TaskStatus
 import com.sunlightjetrans.kurasecon.medi.order.TaskTable
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
@@ -36,6 +38,7 @@ import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.innerJoin
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.notInList
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
@@ -140,7 +143,27 @@ class InpatientSources(private val stay: Hospitalization, private val date: Loca
     /** 退院時処方は、DPC の点数に含めない（保医発0318第4号 第3の1(11)） */
     val dischargeOrders: Set<Long> = views.filter { view -> (view.content as? Prescription)?.rps.orEmpty().any { it.rp.prescriptionType == OrderRpPrescriptionType.退院時 } }.map { it.order.id }.toSet()
 
+    /**
+     * この日に使う、院内で出した薬の Rp（F000 の 2 は「1 日につき」）。日数のない頓用と外用は、出した日だけとする。
+     * 持参薬だけの Rp は、調剤していないので除く
+     */
+    val dispensedRps: List<RpView> by lazy {
+        val orders = OrderTable.list {
+            (OrderTable.hospitalizationId eq stay.id) and (OrderTable.kind eq OrderKind.処方) and (OrderTable.startDate lessEq date) and (OrderTable.startDate greaterEq date.minusDays(LONGEST_DAYS)) and (OrderTable.status inList APPROVED)
+        }
+        OrderViews.of(orders).flatMap { view -> (view.content as? Prescription)?.rps.orEmpty().filter { isUsedOn(it, view.order.startDate!!) } }
+    }
+
+    private fun isUsedOn(rp: RpView, start: LocalDate): Boolean {
+        val isDispensed = rp.rp.dispensing == OrderRpDispensing.院内 && rp.items.any { !it.item.isBroughtIn } && rp.rp.discontinuedFrom?.let { date < it } != false
+        val (passed, every) = ChronoUnit.DAYS.between(start, date) to (rp.rp.intervalDays ?: 0) + 1L
+        return isDispensed && passed % every == 0L && passed / every < (rp.rp.days ?: 1)
+    }
+
     companion object {
+        /** さかのぼって探す日数。これより長い処方は、ほとんどない */
+        private const val LONGEST_DAYS = 100L
+
         /** 医師の承認が済んでいる状態 */
         val APPROVED = setOf(OrderStatus.未受諾, OrderStatus.有効, OrderStatus.取消未承認)
         private val ONE_DAY = listOf(OrderKind.処方, OrderKind.会計依頼, OrderKind.輸血)

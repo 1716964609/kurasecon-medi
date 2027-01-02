@@ -118,6 +118,25 @@ internal class RelationCheck(private val relations: ProcedureRelations, private 
         return pairProblems(present, codes, past, known) + wardProblems(present, codes, known) + countProblems(present, codes, countedByRules)
     }
 
+    /** 前に上限まで算定したものと、前に算定した行為と一緒に取れないもの（BR-537）。[recent] は、今月（今週）のほかの日とほかの会計で算定したもの */
+    fun spentBefore(codes: Set<String>, recent: PastCalculations, countedByRules: Set<String>): Set<String> {
+        val limits = relations.limitsOf(codes - countedByRules).mapNotNull { limit -> CountUnit.parse(limit.unit)?.startOn(date)?.let { limit to it } }
+        val sinceMonth = minOf(ProcedureRelations.startOf(RelationPeriod.月, date), ProcedureRelations.startOf(RelationPeriod.週, date))
+        // 今月より前から数える項目だけ、さかのぼって読む
+        val long = limits.filter { it.second < sinceMonth }.map { it.first.procedureCode }.toSet()
+        val earlier = PastCalculations.of(patientId, long, date, accountingId)
+        val reached = limits.filter { (limit, from) -> (if (from < sinceMonth) earlier else recent).count(limit.procedureCode, from, date, null) >= limit.maxCount }.map { it.first.procedureCode }
+        if (recent.codes.isEmpty()) return reached.toSet()
+        fun isCharged(code: String, pair: ProcedureRelations.Pair) = pair.period != RelationPeriod.同時 && recent.count(code, ProcedureRelations.startOf(pair.period, date), date, null) > 0
+        val paired = relations.exclusionsAmong(codes + recent.codes).filter { !it.hasException }.flatMap { pair ->
+            listOfNotNull(
+                pair.code.takeIf { it in codes && pair.kept != ProcedureExclusionKept.この項目 && isCharged(pair.other, pair) },
+                pair.other.takeIf { it in codes && pair.kept != ProcedureExclusionKept.相手 && isCharged(pair.code, pair) },
+            )
+        }
+        return (reached + paired).toSet()
+    }
+
     /** その入院料で算定できる加算か（BR-512） */
     private fun wardProblems(present: List<CountedProcedure>, codes: Set<String>, known: Set<Set<String>>): List<Problem> {
         val fee = relations.wardFeesOf(codes).firstOrNull() ?: return emptyList()

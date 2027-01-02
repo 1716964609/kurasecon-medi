@@ -166,7 +166,9 @@ class Uc005ScoreTableTest : KuraseconTest() {
         fun told(beds: Int, time: String, date: String = "2026-06-15", birthDate: String = "1980-04-01") = with(ScoreScene(this, beds)) {
             val view = consult(patient(birthDate), date, time)
             assertFalse(view.names().any { it.startsWith("時間外加算") || it.startsWith("夜間・早朝") }, "診療時間が分からないので、自動では付けない")
-            view.messages("青").filter { "自動では算定していません" in it }.map { it.substringAfter("「").substringBefore("」") }.toSet()
+            // 紹介を受けた初診の加算など、受付の時刻と関係のないものは除く
+            val times = listOf("時間外", "深夜", "休日", "夜間")
+            view.messages("青").filter { "自動では算定していません" in it }.map { it.substringAfter("「").substringBefore("」") }.filter { name -> times.any { it in name } }.toSet()
         }
         assertEquals(setOf("時間外加算（初診）"), told(40, "21:00"))
         assertEquals(setOf("時間外加算（初診）", "夜間・早朝等加算（初診）"), told(0, "21:00"))

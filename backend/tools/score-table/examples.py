@@ -71,7 +71,7 @@ def met(rule, row, facts, present, birth, on):
     codes, sections = set(present), {by_key[k]['sectionCode'] for k in present}
     for name, op, value in terms_of(rule['requirement']):
         values = [v.strip().strip('{}') for v in value.split('|')]
-        actual = codes if name == '実施' else {f'{on:%Y%m}'} if name == '診療年月' else facts.get(name, set())
+        actual = codes | facts.get('実施', set()) if name == '実施' else {f'{on:%Y%m}'} if name == '診療年月' else facts.get(name, set())
         if name == '確認': continue
         if name == '実施区分': ok = any(in_ranges(s, value) for s in sections) == (op == '=')
         elif op == '=': ok = bool(actual & set(values))
@@ -103,7 +103,7 @@ def example(rule, row):
     for name, op, value in terms:
         if op == '!=' or name in ('確認', '診療年月'): continue
         first = value.split('|')[0].strip()
-        if name == '実施': present.append(first.strip('{}'))
+        if name == '実施' and first.startswith('{'): present.append(first.strip('{}'))
         elif name == '実施区分': present.append(next(r['key'] for r in items if is_base(r) and in_ranges(r['sectionCode'], value) and (not targets_of(row['key']) or in_ranges(r['sectionCode'], targets_of(row['key'])))))
         else: facts.setdefault(name, set()).add(first)
     if rule['related']: present.append(keys_of(rule['related'])[0])

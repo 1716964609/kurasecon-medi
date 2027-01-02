@@ -390,6 +390,8 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
             "届出の区分" to FacilityStandards.divisionsOf(standards),
             "病棟での日数" to setOf(wardDays.toString()),
             "生活療養" to setOf(if (meals.isLivingCare) "対象" else "対象外"),
+            "投薬の日" to setOf(if (sources.dispensedRps.isNotEmpty()) "対象" else "対象外"),
+            "投薬の日の薬" to drugClassesOf(sources.dispensedRps),
             "退院の日" to setOf(if (isDischargeDay) "対象" else "対象外"),
             "室料差額の病室" to setOf(if (hasRoomCharge) "対象" else "対象外"),
             "医療区分" to setOfNotNull(evaluations["医療区分"]),
