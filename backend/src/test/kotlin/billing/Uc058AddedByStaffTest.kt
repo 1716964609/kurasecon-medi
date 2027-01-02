@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.SampleMasters
 import com.sunlightjetrans.kurasecon.medi.common.institutionTransaction
 import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import java.time.LocalDate
@@ -10,6 +11,8 @@ import kotlin.test.assertTrue
 
 /** 行ったことが記録に残らず、職員が足す項目。足したときに、届出を調べ、確かめることを示す（BR-496） */
 class Uc058AddedByStaffTest : KuraseconTest() {
+    override val masters = SampleMasters.点数表
+
     private class Added(row: Map<String, String>) {
         val items = row.getValue("items").split(" ")
         private val terms = row.getValue("requirement").split("; ")

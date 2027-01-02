@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.SampleMasters
 import com.sunlightjetrans.kurasecon.medi.demo.DemoMasters
 import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import com.sunlightjetrans.kurasecon.medi.recordId
@@ -17,18 +18,7 @@ import tools.jackson.databind.JsonNode
  * 「通知」は保医発 0305 第 6 号（令和 8 年 3 月 5 日）、「問」は疑義解釈 その 2（DPC）
  */
 class Uc064NationalExamplesTest : KuraseconTest() {
-    private val general = "一般病棟入院基本料（急性期一般入院料６）"
-
-    private fun WardScene.stay(isDpc: Boolean = false, on: String = "2026-06-10"): Long {
-        val ward = clinic.ward("架空の病棟", more = arrayOf("isDpc" to isDpc))
-        clinic.room(ward, "架空の病棟 1", "bedCount" to 90)
-        standard(general, null, ward)
-        return admit(ward, on)
-    }
-
-    private fun WardScene.treat(stay: Long, on: String, vararg items: Map<String, Any?>) = doctor.mutate(
-        "requestAccounting", "header" to mapOf("hospitalizationId" to stay, "startDate" to on, "acceptsWarnings" to true, "doctorId" to doctor.staffId), "input" to mapOf("items" to items.toList()), select = "order { id }",
-    )
+    override val masters = SampleMasters.点数表
 
     private fun anesthesia(key: String, minutes: Int) = mapOf("procedureCode" to DemoScore.code("L008/$key"), "minutes" to minutes)
 
@@ -74,15 +64,11 @@ class Uc064NationalExamplesTest : KuraseconTest() {
         val points = day(stay, "2026-06-11").points
         assertEquals(listOf(32_890 + 16_445, 6_655), listOf("K142/6", "K142/18").map { points.getValue(name(it)) })
     }
+}
 
-    /** 会計の担当者が、項目を一つの算定単位にして入れる */
-    private fun WardScene.bill(stay: Long, on: String, vararg keys: String) {
-        day(stay, on)
-        val calendar = clerk.query("costCalendars", "hospitalizationId" to stay, select = "id yearMonth").rows.first { it.text("yearMonth") == on.take(7) }.recordId
-        clerk.mutate("addCalendarUnit", "calendarId" to calendar, "dates" to listOf(on), "input" to mapOf("times" to 1, "items" to keys.map { mapOf("procedureCode" to DemoScore.code(it)) }), select = "calendar { id }")
-    }
-
-    // ここから、DPC
+/** 国の資料の例のうち、DPC のもの。薬価と DPC の分類も使うので、ほかの例と分ける */
+class Uc063NationalExamplesTest : KuraseconTest() {
+    override val masters = SampleMasters.点数表と薬価
 
     private fun WardScene.outpatient(stay: Long, date: String, vararg keys: String): Set<String> {
         at("${date}T10:00")
@@ -156,4 +142,24 @@ class Uc064NationalExamplesTest : KuraseconTest() {
         val second = day(stay, "2026-06-12")
         assertEquals(listOf("DPC", "DPC"), listOf(cast, "J/ギプス通則1").map { bundledBy(second, it) })
     }
+}
+
+private const val GENERAL = "一般病棟入院基本料（急性期一般入院料６）"
+
+private fun WardScene.stay(isDpc: Boolean = false, on: String = "2026-06-10"): Long {
+    val ward = clinic.ward("架空の病棟", more = arrayOf("isDpc" to isDpc))
+    clinic.room(ward, "架空の病棟 1", "bedCount" to 90)
+    standard(GENERAL, null, ward)
+    return admit(ward, on)
+}
+
+private fun WardScene.treat(stay: Long, on: String, vararg items: Map<String, Any?>) = doctor.mutate(
+    "requestAccounting", "header" to mapOf("hospitalizationId" to stay, "startDate" to on, "acceptsWarnings" to true, "doctorId" to doctor.staffId), "input" to mapOf("items" to items.toList()), select = "order { id }",
+)
+
+/** 会計の担当者が、項目を一つの算定単位にして入れる */
+private fun WardScene.bill(stay: Long, on: String, vararg keys: String) {
+    day(stay, on)
+    val calendar = clerk.query("costCalendars", "hospitalizationId" to stay, select = "id yearMonth").rows.first { it.text("yearMonth") == on.take(7) }.recordId
+    clerk.mutate("addCalendarUnit", "calendarId" to calendar, "dates" to listOf(on), "input" to mapOf("times" to 1, "items" to keys.map { mapOf("procedureCode" to DemoScore.code(it)) }), select = "calendar { id }")
 }

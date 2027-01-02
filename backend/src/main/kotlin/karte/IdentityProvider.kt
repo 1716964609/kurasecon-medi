@@ -100,11 +100,16 @@ class SimulatedIdentityProvider(private val file: Path? = null, private val iter
         }
     }
 
-    fun reset() {
+    /** ログインの状態を消し、アカウントを [saved] だけにする */
+    fun reset(saved: List<SimulatedAccount> = emptyList()) {
         accounts.clear()
         accessTokens.clear()
         refreshTokens.clear()
+        saved.forEach { accounts[it.email] = it }
     }
+
+    /** いまのアカウント。[reset] に渡すと、この状態に戻る */
+    fun savedAccounts(): List<SimulatedAccount> = accounts.values.toList()
 
     /** 届いたはずのメールの確認コード */
     fun mailedCode(email: String): String? = accounts[key(email)]?.mailedCode

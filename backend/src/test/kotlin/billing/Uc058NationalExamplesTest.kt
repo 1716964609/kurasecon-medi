@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.SampleMasters
 import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import com.sunlightjetrans.kurasecon.medi.recordId
 import com.sunlightjetrans.kurasecon.medi.text
@@ -17,6 +18,8 @@ import tools.jackson.databind.JsonNode
  * 「通知」は、診療報酬の算定方法の一部改正に伴う実施上の留意事項について（令和 8 年 3 月 5 日 保医発 0305 第 6 号）
  */
 class Uc058NationalExamplesTest : KuraseconTest() {
+    override val masters = SampleMasters.点数表
+
     private val names = DemoScore.procedures.associate { it.getValue("code") as String to it.getValue("name") as String }
     private fun name(key: String) = names.getValue(DemoScore.code(key))
 

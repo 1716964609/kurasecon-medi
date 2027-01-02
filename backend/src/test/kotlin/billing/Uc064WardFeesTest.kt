@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.SampleMasters
 import com.sunlightjetrans.kurasecon.medi.demo.DemoPrices
 import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import com.sunlightjetrans.kurasecon.medi.recordId
@@ -13,6 +14,8 @@ import kotlin.test.assertTrue
 
 /** 告示と通知から作った、入院料と、入院料の加算のルール（令和 8 年 6 月）。患者は架空 */
 class Uc064WardFeesTest : KuraseconTest() {
+    override val masters = SampleMasters.点数表
+
     private val first = "2026-06-10"
 
     private companion object {

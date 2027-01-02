@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.SampleMasters
 import com.sunlightjetrans.kurasecon.medi.common.institutionTransaction
 import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import java.time.LocalDate
@@ -12,6 +13,8 @@ import kotlin.test.assertEquals
  * 例は src/test/resources/score/additions.tsv にあり、tools/score-table/examples.py が、条件と年齢の境目から作る
  */
 class Uc058AdditionRulesTest : KuraseconTest() {
+    override val masters = SampleMasters.点数表
+
     private class Example(line: String) {
         private val cells = line.split("\t")
         val item = cells[0]

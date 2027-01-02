@@ -28,6 +28,11 @@ class DemoDataTest : KuraseconTest() {
 
     private fun demo() = DemoData(Transport(TestApp::sendWith), TestApp.koin.get<SimulatedIdentityProvider>(), TestApp.SETUP_KEY, PASSWORD, TestApp.koin.get<FileStorage>(), includesShowcase = false, ::drainQueue)
 
+    override val keptSample = SAMPLE
+
+    /** TODAY の 9 時に入れたデータ */
+    private fun loaded() = sample(SAMPLE) { demo().also { assertTrue(it.load()) } }
+
     private fun DemoData.user(email: String): User {
         val key = accounts.single { it.email == email }.otpKey
         val login = guest.mutate("login", "email" to email, "password" to PASSWORD, "otp" to SimulatedIdentityProvider.currentOtp(key), select = "medicalInstitutions { id }")
@@ -36,8 +41,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-003 架空のデータを入れると、すべての職員がすぐにログインでき、二つの医療機関に所属する医師は選べる`() {
-        val demo = demo()
-        assertTrue(demo.load())
+        val demo = loaded()
         assertEquals(setOf("架空みなと病院", "架空やまのて病院"), demo.accounts.map { it.institution }.toSet())
         for (account in demo.accounts) demo.user(account.email).query("home", select = "staff { id }")
         val key = demo.accounts.single { it.email == "doctor1@minato.example" }.otpKey
@@ -47,8 +51,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-014 UC-020 UC-025 どちらの医療機関にも、病棟、患者、受付、入院、すべての種類のオーダーがある`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         // DPC を試すほうの医療機関には、DPC の病棟と、そこに入院中の患者が一人ずつ多い。回復期リハと療養の病棟には、患者がいない
         for ((domain, visits, rooms) in listOf(Triple("minato.example", 6 to 4, listOf(2, 4, 2, 2, 1)), Triple("yamanote.example", 4 to 3, listOf(2, 4)))) {
             val clerk = demo.user("clerk@$domain")
@@ -66,6 +69,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-009 UC-016 見本を作り直す前の夜中でも、受付が並ぶ`() {
+        startEmpty()
         val demo = demo()
         demo.load()
         at("2026-12-16T01:00")
@@ -78,8 +82,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-009 UC-058 院外処方を出した受診に、処方箋料が付く`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         val clerk = demo.user("clerk@minato.example")
         fun points(search: String, date: String): List<Int> {
             val patient = clerk.query("patients", "search" to search, select = "patient { id }").rows.single()["patient"].recordId
@@ -93,8 +96,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-027 UC-047 1 か月前と 2 か月前の外来に、診療録と処方がある患者が一人いる`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         val clerk = demo.user("clerk@minato.example")
         val patient = clerk.query("patients", "search" to "架空 再来", select = "patient { id }").rows.single()["patient"].recordId
         val visits = clerk.query("patientSessions", "patientId" to patient, select = "sessions { session { scheduledAt status } hasRecord }")["sessions"].rows
@@ -108,8 +110,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-010 UC-011 UC-012 UC-056 どちらの医療機関にも、院内マスターとセットが一通りある`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         // 自賠責の計算基準を試すほうの医療機関には、自賠責の文書料が三つある
         for ((domain, services) in listOf("minato.example" to 5, "yamanote.example" to 2)) {
             val admin = demo.user("admin@$domain")
@@ -129,8 +130,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-004 UC-006 UC-010 薬価基準と材料価格基準の全件、選定療養の対象、採用薬の見本が入る`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         val counts = transaction { listOf(MedicineMasterTable, EquipmentMasterTable, LongListedMedicineTable).map { it.selectAll().count().toInt() } }
         // 件数は、厚生労働省の一覧にあるもの。17 は、ほかに残した架空の薬
         if (DemoPrices.isLocal) println("手元の国のマスターで作ったので、件数の確認を飛ばしました") else assertEquals(listOf(12_590 + 17, 1_055, 776), counts)
@@ -144,8 +144,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-045 見本のセットを、今日の外来で使える`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         val doctor = demo.user("doctor1@minato.example")
         val set = doctor.query("orderSets", "kind" to "外来診療録", select = "orderSet { id } items { itemKind content }")[0]
         val session = doctor.query("sessions", "on" to TODAY, select = "session { id } doctor { id }").rows.last { it["doctor"].recordId == doctor.query("home", select = "staff { id }")["staff"].recordId }["session"].recordId
@@ -157,8 +156,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-069 見本の医療機関番号は 10 桁で、請求ファイルの作成を始められる`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         for (domain in listOf("minato.example", "yamanote.example")) {
             val clerk = demo.user("clerk@$domain")
             val file = clerk.mutate("startClaimFile", "claimMonth" to "2026-12", "payer" to "社会保険", "purpose" to "点検用", select = "file { status }")["file"]
@@ -168,8 +166,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-068 UC-023 選択式コメントを探せ、入院中の患者の病床の位置が分かる`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         val clerk = demo.user("clerk@minato.example")
         val comments = clerk.query("searchComments", "keyword" to "架空の", select = "text needsValue").rows
         assertEquals(listOf(false, false, true), comments.map { it["needsValue"].asBoolean() }.sorted())
@@ -179,8 +176,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-076 A1 検査会社の CSV を、検査コードで取り込める`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         for (domain in listOf("minato.example", "yamanote.example")) {
             val technician = demo.user("laboratory@$domain")
             val order = technician.query("sessions", "on" to TODAY, select = "session { id }").rows
@@ -194,8 +190,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-080 から UC-089 交通事故の画面を試せる七つの事故がある`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         val clerk = demo.user("clerk@minato.example")
         val rows = clerk.query("trafficAccidentList", select = "accidents { patient { id name } accident { id status } route { route { method illnessReportStatus } } tasks { kind days } }")["accidents"].rows.associateBy { it["patient"].text("name")!! }
         assertEquals(
@@ -224,8 +219,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-008 UC-063 UC-064 DPC の対象病棟に 6 日前から入院中の患者がいて、分類が決まり、昨日までの費用がある`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         val (doctor, clerk) = listOf("doctor2", "clerk").map { demo.user("$it@minato.example") }
         val stay = clerk.query("inpatients", select = "hospitalization { id admittedOn } patient { name } ward { name isDpc }").rows.single { it["ward"]["isDpc"].asBoolean() }
         assertEquals("架空　包括" to "2026-12-09", stay["patient"].text("name") to stay["hospitalization"].text("admittedOn"))
@@ -252,8 +246,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-064 BR-068 回復期リハ病棟と療養病棟に 10 日前から入院させると、病棟の種類と医療区分に合う入院料が毎日付く`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         val (doctor, clerk) = listOf("doctor1", "clerk").map { demo.user("$it@minato.example") }
         val wards = clerk.query("hospitalSettings", select = "wards { ward { id name wardType } rooms { id name bedCount roomCharge } }")["wards"].rows.associateBy { it["ward"].text("name") }
         assertEquals(listOf("回復期リハ", "療養"), listOf("6 階回復期リハ病棟", "7 階療養病棟").map { wards.getValue(it)["ward"].text("wardType") })
@@ -319,8 +312,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-090 確認の例 1、4、5、7 の手がかりが、使い始めた医療機関の今日の診察だけに出る`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         fun hintsOf(domain: String): List<Pair<String, String>> {
             val doctor = demo.user("doctor2@$domain")
             return doctor.query("sessions", "on" to TODAY, select = "session { id }").rows.map { it["session"].recordId }
@@ -344,6 +336,7 @@ class DemoDataTest : KuraseconTest() {
     @Test
     fun `UC-090 月の初日に入れても、今月 2 回目の検査の手がかりが出る`() {
         at("2026-12-01T09:00")
+        startEmpty()
         val demo = demo()
         demo.load()
         val doctor = demo.user("doctor2@minato.example")
@@ -355,16 +348,14 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-025 今日の受付の時刻は、朝から夕方までに散らばっている`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         val times = demo.user("clerk@minato.example").query("sessions", "on" to TODAY, select = "session { scheduledAt }").rows.map { OffsetDateTime.parse(it["session"].text("scheduledAt")!!).atZoneSameInstant(JST).toLocalTime().toString() }
         assertEquals(listOf("09:00", "10:30", "13:00", "14:30", "16:00", "17:00"), times.sorted())
     }
 
     @Test
     fun `UC-099 から UC-104 患者 8 で、説明、海外の薬、費用の見込みを、何も登録せずに試せる`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         val (doctor, clerk) = listOf("doctor2", "clerk").map { demo.user("$it@minato.example") }
         val row = clerk.query("sessions", "on" to TODAY, select = "session { id } patient { id name }").rows.single { it["patient"].text("name") == "架空　患者8" }
         val (session, patient) = row["session"].recordId to row["patient"].recordId
@@ -391,8 +382,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `UC-005 UC-009 UC-093 「準備中」の次の版で、ルールを直し、照合して確定でき、施行日の前の計算は変わらない`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         val (admin, doctor, clerk) = listOf("admin", "doctor2", "clerk").map { demo.user("$it@minato.example") }
         val (current, next) = admin.query("scoreTableRevisions", select = "id name effectiveFrom status").rows.toList()
         assertEquals(listOf<String?>("見本の点数表（令和8年6月）", "確定"), listOf("name", "status").map(current::text))
@@ -444,6 +434,7 @@ class DemoDataTest : KuraseconTest() {
 
     @Test
     fun `すでに医療機関があるときは、何もしない`() {
+        startEmpty()
         val clinic = clinic()
         val demo = demo()
         assertFalse(demo.load())
@@ -453,5 +444,6 @@ class DemoDataTest : KuraseconTest() {
 
     private companion object {
         const val TODAY = "2026-12-15"
+        const val SAMPLE = "demo"
     }
 }

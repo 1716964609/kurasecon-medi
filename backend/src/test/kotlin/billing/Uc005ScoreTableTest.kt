@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.SampleMasters
 import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
@@ -12,6 +13,8 @@ import tools.jackson.databind.JsonNode
 
 /** 告示と通知から作った、見本の点数表とルール（令和 8 年 6 月）。患者、薬、病名は架空 */
 class Uc005ScoreTableTest : KuraseconTest() {
+    override val masters = SampleMasters.点数表
+
     private val firstVisit = setOf("初診料", "電子的診療情報連携体制整備加算１（初診）", "外来・在宅ベースアップ評価料（Ⅰ）（初診時）", "外来・在宅物価対応料（初診時）")
     private val chemistry = listOf("1/総ビリルビン", "1/総蛋白", "1/尿素窒素", "1/クレアチニン", "1/尿酸", "1/グルコース", "1/中性脂肪", "3/アスパラギン酸アミノトランスフェラーゼ（ＡＳＴ）", "3/アラニンアミノトランスフェラーゼ（ＡＬＴ）", "1/カリウム").map { "D007/$it" }
 

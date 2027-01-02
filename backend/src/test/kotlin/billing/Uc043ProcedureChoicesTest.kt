@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.SampleMasters
 import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import com.sunlightjetrans.kurasecon.medi.recordId
 import com.sunlightjetrans.kurasecon.medi.rows
@@ -19,6 +20,8 @@ import tools.jackson.databind.JsonNode
 
 /** 告示から作った見本の点数表で、区分番号と値を書いた会計依頼から、会計まで通す。患者は架空 */
 class Uc043ProcedureChoicesTest : KuraseconTest() {
+    override val masters = SampleMasters.点数表
+
     private val content = "order { id } content { ... on AccountingRequestContent { items { name code item { note } } undecided { sectionCode name choiceValues } } }"
 
     private fun section(code: String, vararg values: Pair<String, String>) = mapOf("sectionCode" to code, "values" to values.map { (name, value) -> mapOf("name" to name, "value" to value) })

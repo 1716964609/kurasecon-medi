@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.SampleMasters
 import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,6 +10,8 @@ import tools.jackson.databind.JsonNode
 
 /** 加算を自動で付けるとき、前に算定した分と、職員が確かめることの示し方（BR-536、BR-537） */
 class Uc058ConfirmationsTest : KuraseconTest() {
+    override val masters = SampleMasters.点数表
+
     private fun name(key: String) = DemoScore.procedures.single { it["code"] == DemoScore.code(key) }.getValue("name").toString()
 
     @Test

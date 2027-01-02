@@ -27,6 +27,10 @@ class DemoShowcaseTest : KuraseconTest() {
 
     private fun demo() = DemoData(Transport(TestApp::sendWith), TestApp.koin.get<SimulatedIdentityProvider>(), TestApp.SETUP_KEY, PASSWORD, storage, drainQueue = ::drainQueue)
 
+    override val keptSample = "showcase"
+
+    private fun loaded() = sample(keptSample) { demo().also { it.load() } }
+
     private fun DemoData.user(email: String): User {
         val key = accounts.single { it.email == email }.otpKey
         val login = guest.mutate("login", "email" to email, "password" to PASSWORD, "otp" to SimulatedIdentityProvider.currentOtp(key), select = "medicalInstitutions { id }")
@@ -38,8 +42,7 @@ class DemoShowcaseTest : KuraseconTest() {
 
     @Test
     fun `UC-009 見せるための 6 人の、受診、入院、記録、検査、測定、ファイルが、筋書きのとおりに入る`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         val doctor = demo.user("doctor1@minato.example")
         val patients = doctor.query("patients", "limit" to 50, select = "patient { id patientNumber name }").rows.map { it["patient"] }
         val others = patients.filter { patient -> scenario["patients"].none { it["name"].asString().replace(' ', '　') == patient.text("name") } }
@@ -81,8 +84,7 @@ class DemoShowcaseTest : KuraseconTest() {
 
     @Test
     fun `UC-009 見本の薬と検査の名前が、筋書きと同じ`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         val admin = demo.user("admin@minato.example")
         for (medicine in scenario["medicines"]) {
             val found = admin.query("searchMedicines", "keyword" to medicine[0].asString(), select = "facilityMedicine { name unit dosageForms }").rows.map { it["facilityMedicine"] }.single { it.text("name") == medicine[0].asString() }
@@ -94,8 +96,7 @@ class DemoShowcaseTest : KuraseconTest() {
     /** 食事は入院の後の最初の食事から。過ぎた日の検査、照射、注射には、実施の記録がある */
     @Test
     fun `UC-009 UC-064 入院中の見本の患者は、入院した日から昨日まで、食事の費用があり、実施の記録がない日がない`() {
-        val demo = demo()
-        demo.load()
+        val demo = loaded()
         val clerk = demo.user("clerk@minato.example")
         val stays = clerk.query("inpatients", select = "hospitalization { id admittedOn } patient { name }").rows
         assertEquals(6, stays.size, "${stays.map { it["patient"].text("name") }}")

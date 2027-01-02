@@ -11,6 +11,9 @@ import com.sunlightjetrans.kurasecon.medi.karte.SimulatedAiAssistant
 import com.sunlightjetrans.kurasecon.medi.order.SimulatedElectronicPrescriptionService
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedIdentityProvider
 import com.sunlightjetrans.kurasecon.medi.karte.SimulatedQualificationVerifier
+import com.sunlightjetrans.kurasecon.medi.demo.DemoApi
+import com.sunlightjetrans.kurasecon.medi.demo.DemoMasters
+import com.sunlightjetrans.kurasecon.medi.demo.Transport
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -20,7 +23,6 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.content.ByteArrayContent
 import io.ktor.server.testing.TestApplication
-import java.sql.DriverManager
 import java.time.Clock
 import java.time.LocalDateTime
 import kotlin.test.BeforeTest
@@ -36,44 +38,31 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 /** すべてのテストで共有するアプリ。データベースは kurasecon_medi_test だけを使う */
 object TestApp {
     const val SETUP_KEY = "test-setup-key"
-    private const val DATABASE = "jdbc:postgresql://localhost:5432/kurasecon_medi_test"
     val json = jacksonObjectMapper()
 
     private class Running(val app: TestApplication, val koin: Koin)
 
     /** object の初期化の中で起動すると、別のスレッドで動くアプリと待ち合ってしまうので、使うときに起動する */
     private val running: Running by lazy {
-        connect { it.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public") }
+        TestDatabase.drop()
         var started: Koin? = null
         val app = TestApplication {
             configure("application-test.yaml")
             application { started = getKoin() }
         }
         runBlocking { app.start() }
+        TestDatabase.install()
         Running(app, started!!)
     }
 
     val client get() = running.app.client
     val koin get() = running.koin
 
-    private fun connect(block: (java.sql.Statement) -> Unit) =
-        DriverManager.getConnection(DATABASE, "kurasecon_medi", "").use { c ->
-            check(c.catalog == "kurasecon_medi_test")
-            c.createStatement().use(block)
-        }
+    private fun connect(block: (java.sql.Statement) -> Unit) = TestDatabase.connect(block)
 
-    private val tables: String by lazy {
-        val names = mutableListOf<String>()
-        connect { s ->
-            val rs = s.executeQuery("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'flyway_schema_history'")
-            while (rs.next()) names += rs.getString(1)
-        }
-        names.joinToString()
-    }
-
-    fun clearData() {
+    /** データベースを空にする前に、アプリに表を作らせる */
+    fun start() {
         running
-        connect { it.execute("TRUNCATE $tables RESTART IDENTITY") }
     }
 
     /** 1 リクエストを送る */
@@ -102,7 +91,7 @@ object TestApp {
     fun contents(institutionId: Long): Map<String, String> = buildMap {
         connect { sql ->
             sql.execute("SELECT set_config('app.medical_institution_id', '$institutionId', false)")
-            for (table in tables.split(", ")) sql.executeQuery("SELECT count(*) || ':' || coalesce(md5(string_agg(t::text, '|' ORDER BY t::text)), '') FROM $table t").use { rows ->
+            for (table in TestDatabase.tables) sql.executeQuery("SELECT count(*) || ':' || coalesce(md5(string_agg(t::text, '|' ORDER BY t::text)), '') FROM $table t").use { rows ->
                 rows.next()
                 put(table, rows.getString(1))
             }
@@ -365,13 +354,68 @@ class Clinic(val id: Long, val admin: User) {
         staff("医師", "医師", *permissions, input = input)
 }
 
+/** 見本の点数表（告示と通知から作ったもの）。[includesPrices] なら、薬と器材の一覧と、DPC の分類も入れる */
+enum class SampleMasters(val includesPrices: Boolean) { 点数表(false), 点数表と薬価(true) }
+
 abstract class KuraseconTest {
     /** ログインしていない人 */
     val guest = Api({ null }, null)
 
+    /** このクラスのテストで使う、見本の点数表。入れたままにしておくので、テストごとに入れ直さない。null なら、空から始める */
+    protected open val masters: SampleMasters? = null
+
     @BeforeTest
     fun prepare() {
-        TestApp.clearData()
+        TestApp.start()
+        masters?.let(::use) ?: TestDatabase.clear(keptSample)
+        reset()
+    }
+
+    /** 見本の点数表だけが入った状態にする。一つ目の医療機関を作る前に呼ぶ。二つ目からは、点数表がもう入っているので、何もしない */
+    fun useMasters(masters: SampleMasters) {
+        if (clinics > 0) return check(TestDatabase.isLoaded) { "見本の点数表は、医療機関を作る前に入れてください" }
+        if (TestDatabase.hasLoaded(masters.name)) return
+        val clock = AppClock.clock
+        use(masters)
+        reset()
+        AppClock.clock = clock
+    }
+
+    private fun use(masters: SampleMasters) {
+        if (!TestDatabase.hasSaved(masters.name)) {
+            TestDatabase.clear()
+            reset()
+            val clerk = clinic().admin
+            val token = guest.mutate("login", "email" to clerk.email, "password" to clerk.password, "otp" to SimulatedIdentityProvider.currentOtp(clerk.otpSecret), select = "accessToken").text("accessToken")
+            DemoMasters.register(DemoApi(Transport(TestApp::sendWith), token, clerk.institutionId), masters.includesPrices)
+            TestDatabase.save(masters.name, isWhole = false)
+        }
+        TestDatabase.load(masters.name)
+    }
+
+    /** [sample] を使うクラスで、その名前。次のテストでも使うので、共通の表を残しておく */
+    protected open val keptSample: String? = null
+
+    /** [build] で作ったデータを、[name] として覚えておき、次からは、作り直さずにその状態に戻す。データを変えないところまでを [build] に書く */
+    protected fun <T> sample(name: String, build: () -> T): T {
+        @Suppress("UNCHECKED_CAST")
+        samples[name]?.let { (built, accounts) ->
+            TestDatabase.load(name)
+            TestApp.koin.get<SimulatedIdentityProvider>().reset(accounts)
+            return built as T
+        }
+        return build().also {
+            TestDatabase.save(name, isWhole = true)
+            samples[name] = it to TestApp.koin.get<SimulatedIdentityProvider>().savedAccounts()
+        }
+    }
+
+    /** 共通の表を残すクラスの中で、空のデータベースから始める */
+    protected fun startEmpty() = TestDatabase.clear()
+
+    /** アプリの中の、データベースの外にあるものを、初めの状態に戻す */
+    private fun reset() {
+        clinics = 0
         TestApp.koin.get<SimulatedIdentityProvider>().reset()
         TestApp.koin.get<SimulatedQualificationVerifier>().reset()
         TestApp.koin.get<SimulatedAiAssistant>().reset()
@@ -419,6 +463,8 @@ abstract class KuraseconTest {
     fun assertRule(rule: String, refusal: Refusal) = assertEquals(rule, refusal.rule, "理由：${refusal.reasons}")
 
     companion object {
+        private val samples = mutableMapOf<String, Pair<Any?, List<SimulatedIdentityProvider.SimulatedAccount>>>()
+
         const val PASSWORD = "Kakuu-2026"
 
         fun activate(staffId: Long, email: String, institutionId: Long): User {

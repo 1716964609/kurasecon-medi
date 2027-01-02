@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.SampleMasters
 import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import com.sunlightjetrans.kurasecon.medi.recordId
 import kotlin.test.Test
@@ -8,6 +9,8 @@ import kotlin.test.assertEquals
 
 /** 告示と通知から作った、疾患別リハビリテーション料の注 2～注 5 の加算（令和 8 年 6 月）。患者は架空 */
 class Uc064RehabilitationAdditionsTest : KuraseconTest() {
+    override val masters = SampleMasters.点数表
+
     /** 区分、区分番号、理学療法士による 1 単位の項目。発症日と治療開始日が同じなので、起算日はどれも 6 月 10 日 */
     private val diseases = listOf(
         Triple("心大血管", "H000", "H000/1イ"), Triple("脳血管", "H001", "H001/1イ"), Triple("廃用症候群", "H001-2", "H001-2/1イ"), Triple("運動器", "H002", "H002/1イ"), Triple("呼吸器", "H003", "H003/1イ"),
