@@ -31,7 +31,7 @@ export function DataTable<Row extends { id: string }>({
 }: {
   rows: Row[];
   columns: Column<Row>[];
-  /** 患者番号など、行を見分ける番号。縦にそろえて、名前の左に出す */
+  /** 患者番号など、行を見分ける番号。縦にそろえて、名前の左に出す。名前は途中で折り返さない */
   number?: (row: Row) => React.ReactNode;
   title?: (row: Row) => string;
   titleHeader?: string;
@@ -60,7 +60,7 @@ export function DataTable<Row extends { id: string }>({
               />
             </TableHead>
           )}
-          {number && <TableHead className="w-20">番号</TableHead>}
+          {number && <TableHead className="w-16">番号</TableHead>}
           {title && <TableHead>{titleHeader}</TableHead>}
           {columns.map((column) => (
             <TableHead key={keyOf(column)} className={cn(column.width, column.align === "right" && "text-right")}>
@@ -94,12 +94,15 @@ export function DataTable<Row extends { id: string }>({
                   <button
                     type="button"
                     aria-pressed={row.id === selectedId}
-                    className="mr-3 rounded-sm text-left text-[0.9375rem] font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className={cn(
+                      "mr-3 rounded-sm text-left text-[0.9375rem] font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      number && "whitespace-nowrap",
+                    )}
                   >
                     {title(row)}
                   </button>
                 ) : (
-                  <span className="mr-3 font-bold">{title(row)}</span>
+                  <span className={cn("mr-3 font-bold", number && "whitespace-nowrap")}>{title(row)}</span>
                 )}
                 {detail && <span className="text-xs text-muted-foreground">{detail(row)}</span>}
               </TableCell>

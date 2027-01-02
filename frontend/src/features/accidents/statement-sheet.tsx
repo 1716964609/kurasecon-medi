@@ -151,7 +151,7 @@ export function StatementSheet({ sheet }: { sheet: StatementSheetData }) {
         </div>
       </div>
       <p className="text-xs">
-        見本の帳票です。点数の多くは本物ではありません。様式は、保険会社の原本と照らし合わせる前のものです。
+        見本の帳票です。患者と医療機関は架空です。様式は、保険会社の原本と照らし合わせる前のものです。
       </p>
     </div>
   );
