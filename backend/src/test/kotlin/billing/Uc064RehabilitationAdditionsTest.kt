@@ -6,6 +6,7 @@ import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import com.sunlightjetrans.kurasecon.medi.recordId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** 告示と通知から作った、疾患別リハビリテーション料の注 2～注 5 の加算（令和 8 年 6 月）。患者は架空 */
 class Uc064RehabilitationAdditionsTest : KuraseconTest() {
@@ -17,7 +18,7 @@ class Uc064RehabilitationAdditionsTest : KuraseconTest() {
     )
     private val days = listOf("2026-06-10", "2026-06-13", "2026-06-23", "2026-06-24", "2026-07-05", "2026-07-11")
 
-    private fun WardScene.train(category: String, procedure: String): Long {
+    private fun WardScene.train(category: String, procedure: String, dates: List<String> = days, units: List<Int> = listOf(2)): Long {
         val stay = admit(ward("架空の$category", "一般", "一般病棟入院基本料（急性期一般入院料６）"))
         val disease = doctor.mutate("registerPatientDisease", "patientId" to patientOf(stay), "input" to mapOf("diseaseCode" to "203", "startDate" to "2026-06-10", "scope" to "入院"), select = "disease { id }")["disease"].recordId
         val input = mapOf(
@@ -26,8 +27,8 @@ class Uc064RehabilitationAdditionsTest : KuraseconTest() {
         )
         val order = doctor.mutate("orderRehabilitation", "header" to mapOf("hospitalizationId" to stay, "startDate" to "2026-06-10", "acceptsWarnings" to true), "input" to input, select = "order { id }")["order"].recordId
         clerk.mutate("acceptOrders", "ids" to listOf(order), select = "order { id }")
-        for (date in days) {
-            val record = mapOf("startedAt" to "${date}T10:00:00+09:00", "endedAt" to "${date}T10:40:00+09:00", "content" to "架空の訓練", "procedureCode" to DemoScore.code(procedure), "units" to 2)
+        for (date in dates) for ((i, count) in units.withIndex()) {
+            val record = mapOf("startedAt" to "${date}T1$i:00:00+09:00", "endedAt" to "${date}T1$i:59:00+09:00", "content" to "架空の訓練", "procedureCode" to DemoScore.code(procedure), "units" to count)
             clinic.staff().mutate("recordRehabilitation", "orderId" to order, "input" to record, select = "therapistName")
         }
         return stay
@@ -46,6 +47,18 @@ class Uc064RehabilitationAdditionsTest : KuraseconTest() {
             assertEquals(listOf(setOf(3), setOf(3, 4, 5), setOf(3, 4), emptySet(), setOf(5), emptySet()), billed().map { it.second }, "$category：届出がある")
             assertEquals(emptyList(), billed().flatMap { it.first }, category)
         }
+    }
+
+    /** 6 月 14 日は日曜日。初期、急性期、休日の加算が、どれも付く */
+    @Test
+    fun `BR-503 1 日 6 単位までは、加算の数を入れずに、本体の単位数で調べる`(): Unit = with(WardScene(this)) {
+        standard("運動器リハビリテーション料（Ⅰ）", "運Ⅰ", covered = listOf("初期急性期（運動器）"))
+        fun excess(vararg units: Int) = day(train("運動器", "H002/1イ", listOf("2026-06-14"), units.toList()), "2026-06-14").also { day ->
+            for (note in 3..5) assertTrue(name("H002/注$note") in day.points, "注 $note の加算が付いていない")
+        }.messages.filter { "疾患別リハビリの単位数" in it }
+        assertEquals(emptyList(), excess(3))
+        assertEquals(emptyList(), excess(3, 3))
+        assertTrue(excess(3, 4).any { name("H002/1イ") in it })
     }
 
     @Test

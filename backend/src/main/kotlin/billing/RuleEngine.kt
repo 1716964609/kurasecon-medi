@@ -189,10 +189,13 @@ class RuleEngine(
             RuleRequirement.SECTION to sectionsOf(others),
             // ほかの項目の、国のマスターの列から求める
             "外来管理加算" to setOfNotNull("算定できない".takeIf { others.any { it.master?.blocksOutpatientManagement == true } }), "判断料" to others.mapNotNull { it.master?.judgmentGroup }.toSet(),
-            "当月の回数" to setOf(count.toString()), "含む項目の種類数" to setOf(includedKinds(code, present, rules).toString()), "疾患別リハビリの単位数" to setOf(present.filter { it.section in REHABILITATION }.sumOf { it.count }.toString()),
+            "当月の回数" to setOf(count.toString()), "含む項目の種類数" to setOf(includedKinds(code, present, rules).toString()), "疾患別リハビリの単位数" to setOf(rehabilitationUnits(present).toString()),
             RuleRequirement.HOME_VISITS to setOf(homeVisits(present).toString()),
         )
     }
+
+    /** 早期、初期、急性期、休日の加算も、単位の数だけ付く。加算の分は、単位数に入れない（BR-503） */
+    private fun rehabilitationUnits(present: Collection<CountedProcedure>): Int = present.filter { it.section in REHABILITATION && it.master?.itemKind == MedicalProcedureMasterItemKind.基本 }.sumOf { it.count }
 
     private fun sectionsOf(present: Collection<CountedProcedure>): Set<String> = present.flatMapTo(mutableSetOf()) { it.sections }
 
