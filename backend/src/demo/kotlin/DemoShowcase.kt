@@ -178,7 +178,7 @@ internal class DemoShowcase(private val today: LocalDate, private val desk: Show
         private fun admit(stay: ShowcaseStay) {
             val plan = mapOf(
                 "admittedOn" to day(stay.day), "wardId" to masters.ward.getValue(stay.ward), "roomId" to masters.room, "bedPosition" to stay.bed, "departmentId" to masters.departments.getValue(stay.department),
-                "doctorId" to masters.doctors.getValue(stay.doctor), "isEmergency" to stay.isEmergency,
+                "doctorId" to masters.doctors.getValue(stay.doctor), "isEmergency" to stay.isEmergency, "admissionSource" to "自宅",
             )
             val stayId = clerk.mutate("planHospitalization", "patientId" to id, "input" to plan, select = "hospitalization { id }")["hospitalization"].recordId
             clerk.mutate("completeAdmission", "id" to stayId, "admittedAt" to at("${stay.day} ${stay.time}"), select = "hospitalization { id }")

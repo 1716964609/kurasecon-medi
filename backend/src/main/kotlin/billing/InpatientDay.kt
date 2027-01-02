@@ -427,7 +427,16 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
             CareEvaluations.TREATMENT to setOfNotNull(evaluations[CareEvaluations.TREATMENT]),
             "ADL 区分" to setOfNotNull(evaluations["ADL 区分"]),
             "90 日ルール" to setOf(if (isOver90Days) "対象" else "対象外"),
-        )
+        ) + evidenceFacts()
+    }
+
+    /** 病棟に入った日だけに候補になる加算の、手がかり。ほかの日は読まない（BR-545） */
+    private fun evidenceFacts(): Map<String, Set<String>> {
+        if (dayNumber != 1 && wardDays != 1) return emptyMap()
+        val evidence = AdmissionEvidence(stay, catalog, date)
+        val route = if (wardDays < dayNumber) AdmissionRoute.院内の転棟 else AdmissionRoute.of(stay.admissionSource)
+        fun told(isTold: Boolean) = setOf(if (isTold) "あり" else "なし")
+        return mapOf(AdmissionEvidence.ROUTE to setOf(route.name), AdmissionEvidence.HOME to told(evidence.hasHomeCare()), AdmissionEvidence.INTENSIVE to told(evidence.hasIntensiveCare(evaluations)))
     }
 
     private val isDischargeDay get() = stay.dischargedOn == date && stay.status in setOf(HospitalizationStatus.退院済, HospitalizationStatus.退院予定)

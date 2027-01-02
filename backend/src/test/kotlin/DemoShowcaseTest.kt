@@ -99,6 +99,7 @@ class DemoShowcaseTest : KuraseconTest() {
         val demo = loaded()
         val clerk = demo.user("clerk@minato.example")
         val stays = clerk.query("inpatients", select = "hospitalization { id admittedOn } patient { name }").rows
+        val asked = mutableMapOf<String, List<String>>()
         assertEquals(6, stays.size, "${stays.map { it["patient"].text("name") }}")
         for (stay in stays) {
             val name = stay["patient"].text("name")!!
@@ -110,10 +111,14 @@ class DemoShowcaseTest : KuraseconTest() {
             }
             val messages = calendars.flatMap { it["problems"].rows }.map { it.text("message")!! }
             assertEquals(emptyList(), messages.filter { "実施の記録がない" in it || "食事の回数" in it || "回までです" in it || "リハビリの加算「" in it }.distinct(), name)
+            assertEquals(emptyList(), messages.filter { "届け出ているか" in it && ("ＣＴ" in it || "電子画像" in it) }.distinct(), name)
+            // BR-545：自宅から入院し、判定基準の項目の記録もない患者には聞かない
+            asked[name] = listOf("在宅患者緊急入院診療加算", "超重症児").filter { addition -> messages.any { addition in it } }
             val meals = calendars.flatMap { it["rows"].rows }.filter { row -> row["items"].rows.any { "食事（" in it.text("name")!! } }.flatMap { it["days"].rows }.groupBy({ it.text("date")!! }, { it["count"].asInt() }).mapValues { it.value.sum() }
             val first = if (name == "架空　千代") 1 else 2
             val days = admittedOn.datesUntil(LocalDate.parse("2027-01-04")).toList()
             assertEquals(days.associate { "$it" to if (it == admittedOn) first else 3 }, meals.filterKeys { it <= "2027-01-03" }, name)
         }
+        assertEquals(emptyMap(), asked.filterValues { it.isNotEmpty() })
     }
 }

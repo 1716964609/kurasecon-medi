@@ -132,7 +132,7 @@ class DemoData(
 
             fun admission(patient: Long, doctor: Int, department: Int, on: LocalDate, ward: Long, room: Long, bed: Int) = clerk.mutate(
                 "planHospitalization", "patientId" to patient,
-                "input" to mapOf("admittedOn" to "$on", "wardId" to ward, "roomId" to room, "bedPosition" to bed, "departmentId" to departments[department], "doctorId" to doctorIds[doctor]),
+                "input" to mapOf("admittedOn" to "$on", "wardId" to ward, "roomId" to room, "bedPosition" to bed, "departmentId" to departments[department], "doctorId" to doctorIds[doctor], "admissionSource" to "自宅"),
                 select = "hospitalization { id }",
             )["hospitalization"].recordId
             fun admit(patient: Long, doctor: Int, department: Int, daysAgo: Long, ward: Long, room: Long, bed: Int): Long {
@@ -265,7 +265,7 @@ class DemoData(
             register("registerAcceptedStandard", "name" to "架空の連携加算", "notation" to DemoMasters.HOSPITAL_STANDARD, "acceptanceNumber" to "架空 第 2 号", "acceptedOn" to DemoMasters.FROM, "validFrom" to DemoMasters.FROM)
 
             // 届出の略称は、基本診療料と特掲診療料の施設基準の届出に関する通知のもの
-            for ((i, standard) in (listOf("電子的診療情報連携体制整備加算１" to "外医ＤＸ１", "外来・在宅ベースアップ評価料（Ⅰ）" to "外在ベⅠ", "運動器リハビリテーション料（Ⅰ）" to "運Ⅰ") + INPATIENT_STANDARDS).withIndex())
+            for ((i, standard) in (listOf("電子的診療情報連携体制整備加算１" to "外医ＤＸ１", "外来・在宅ベースアップ評価料（Ⅰ）" to "外在ベⅠ", "運動器リハビリテーション料（Ⅰ）" to "運Ⅰ", "ＣＴ撮影及びＭＲＩ撮影" to "Ｃ・Ｍ") + INPATIENT_STANDARDS).withIndex())
                 register("registerAcceptedStandard", "name" to standard.first, "notation" to standard.second, "acceptanceNumber" to "架空 第 ${i + 21} 号", "acceptedOn" to DemoMasters.FROM, "validFrom" to DemoMasters.FROM)
 
             admin.mutate("importFacilityMedicines", "csv" to DemoPrices.formularyCsv(), select = "registered").let { check(it["registered"].asInt() == DemoPrices.formulary.size) { "登録できない採用薬の見本があります" } }

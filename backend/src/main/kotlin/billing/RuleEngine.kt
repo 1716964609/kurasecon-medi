@@ -227,9 +227,9 @@ class RuleEngine(
     private fun isInAge(rule: CalculationRule) =
         (rule.ageFrom == null && rule.ageTo == null) || (age != null && (rule.ageFrom == null || age >= rule.ageFrom) && (rule.ageTo == null || age <= rule.ageTo))
 
-    /** 加算のルールの、足りない条件。満たせば空。[ignored] の名前の条件は調べない */
+    /** 加算のルールの、足りない条件。満たせば空。[ignored] の名前の条件と、知らせるかどうかだけに使う手がかり（BR-545）は調べない */
     private fun missing(rule: Rule, present: Collection<CountedProcedure>, past: PastCalculations, rules: List<Rule>, ignored: String? = null): List<String> = buildList {
-        val unmet = rule.requirement.unmet(factsOf(rule.code, present, past, rules)).filter { it.name != ignored }
+        val unmet = rule.requirement.unmet(factsOf(rule.code, present, past, rules)).filter { it.name != ignored && it.name !in AdmissionEvidence.NAMES }
         if (unmet.isNotEmpty()) add(explain(unmet))
         if (rule.related != null && present.none { it.code == rule.related }) add("前提となる「${nameOf(rule.related)}」がありません")
         if (!isInAge(rule.record)) add("年齢の条件に合いません")

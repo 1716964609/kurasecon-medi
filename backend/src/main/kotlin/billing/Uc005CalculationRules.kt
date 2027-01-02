@@ -202,6 +202,7 @@ class RuleRequirement private constructor(val terms: List<Term>) {
             "届出の区分", "病棟での日数", "生活療養", "医療区分（疾患・状態）", "医療区分（処置等）", "退院の日", "室料差額の病室",
             "時間帯", "院内処方の剤形", "注射の方法", "点滴の量", "皮内・皮下・筋肉内注射の回数", "静脈内注射の回数", "疾患別リハビリの単位数", "外来管理加算", "判断料", "診療年月",
             "院内処方の薬", "投薬の日", "投薬の日の薬", "同じ日の別の診療科の受診", "病名の分類", HOME_VISITS,
+            AdmissionEvidence.ROUTE, AdmissionEvidence.HOME, AdmissionEvidence.INTENSIVE,
         )
         const val CONFIRMATION = "確認"
         const val HOME_VISITS = "今月の訪問診療の回数"
