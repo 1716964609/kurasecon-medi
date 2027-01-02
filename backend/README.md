@@ -21,6 +21,7 @@ To build or run the project, use one of the following tasks:
 | Task | Description |
 |------|-------------|
 | `./gradlew test`    | Run the tests     |
+| `./gradlew test -PtestShard=1/4` | テストを四つの組に分け、1 番目だけを動かす。組はクラスの名前から決まる。`build` にも付けられ、`schema.graphql` の検査は 1 番目の組だけが行う |
 | `./gradlew build`   | Build the project |
 | `./gradlew run`     | Run the server    |
 | `./gradlew exportGraphqlSchema` | GraphQL のスキーマを `schema.graphql` に書き出す。スキーマを変えたら実行し、一緒にコミットする（古いと `build` が失敗する） |

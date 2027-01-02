@@ -85,7 +85,41 @@ val checkGraphqlSchema = tasks.register("checkGraphqlSchema") {
     }
 }
 
-tasks.check { dependsOn(checkGraphqlSchema) }
+/** テストを分けた組。「-PtestShard=1/4」なら、四つの組の 1 番目だけを動かす。付けなければ、すべてを動かす */
+class TestShard(val number: Int, val count: Int)
+
+val testShard: TestShard? = providers.gradleProperty("testShard").orNull?.let { text ->
+    val (number, count) = Regex("([0-9]{1,3})/([0-9]{1,3})").matchEntire(text)?.destructured?.toList()?.map { it.toInt() } ?: listOf(0, 0)
+    if (number !in 1..count) throw GradleException("testShard は「1/4」のように、組の番号と組の数で書いてください：$text")
+    TestShard(number, count)
+}
+
+/**
+ * クラスごとの組の番号。名前が Test で終わるクラスを名前の順に並べ、順に配る。同じユースケースのテストは重いものが続くので、隣どうしを別の組にする。
+ * ほかの名前のクラスは 1 番目の組に入れるので、名前の付け方を間違えたテストも漏れない
+ */
+fun shardsOf(classDirectories: FileCollection, count: Int): Map<String, Int> {
+    val classes = classDirectories.asFileTree.matching { include("**/*.class") }.let { tree ->
+        val names = mutableListOf<String>()
+        tree.visit { if (!isDirectory && '$' !in name) names += path.removeSuffix(".class") }
+        names.distinct().sorted()
+    }
+    val (tests, others) = classes.partition { it.endsWith("Test") }
+    return tests.withIndex().associate { (i, name) -> name to i % count + 1 } + others.associateWith { 1 }
+}
+
+/** 組の分け方に漏れと重なりがないことを、テスト（TestShardsTest）が読んで確かめる */
+val listTestShards = tasks.register("listTestShards") {
+    description = "四つの組に分けたときの、クラスごとの組の番号を、build/ に書き出す"
+    val classes = sourceSets.test.get().output.classesDirs
+    val list = layout.buildDirectory.file("test-shards/shards.txt")
+    inputs.files(classes)
+    outputs.file(list)
+    doLast { list.get().asFile.writeText(shardsOf(classes, 4).entries.joinToString("\n") { (name, number) -> "$number ${name.replace('/', '.')}" }) }
+}
+
+// 組に分けたときは、1 番目の組だけで調べる
+if (testShard == null || testShard.number == 1) tasks.check { dependsOn(checkGraphqlSchema) }
 
 tasks.register<JavaExec>("loadDemoData") {
     group = "application"
@@ -116,5 +150,12 @@ tasks.test {
     // データベース kurasecon_medi_test を共有するので、一つの JVM で順番に実行する
     maxParallelForks = 1
     systemProperty("user.timezone", "Asia/Tokyo")
+    dependsOn(listTestShards)
+    systemProperty("testShards", layout.buildDirectory.file("test-shards/shards.txt").get().asFile.absolutePath)
+    if (testShard != null) {
+        inputs.property("testShard", "${testShard.number}/${testShard.count}")
+        val shards by lazy { shardsOf(sourceSets.test.get().output.classesDirs, testShard.count) }
+        exclude { !it.isDirectory && it.name.endsWith(".class") && shards[it.path.removeSuffix(".class").substringBefore('$')] != testShard.number }
+    }
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
