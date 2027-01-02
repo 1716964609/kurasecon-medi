@@ -77,6 +77,7 @@ val karteModule = module {
     single { PatientListQuery() } bind Query::class
     single { PatientCandidateQuery() } bind Query::class
     single { WardStatusQuery() } bind Query::class
+    single { WardPlanQuery() } bind Query::class
     single { TrafficAccidentQuery(get()) } bind Query::class
     single { TrafficAccidentMutation() } bind Mutation::class
     single { AccidentCare(get()) }
@@ -88,4 +89,5 @@ val karteModule = module {
     single { ResidualCertificateQuery(get()) } bind Query::class
     single { TreatmentEndMutation(get()) } bind Mutation::class
     single { WardStatusMutation() } bind Mutation::class
+    single { WardPlanMutation() } bind Mutation::class
 }

@@ -4081,6 +4081,8 @@ type Mutation {
   deleteSelfPayStandard(id: Long!): Boolean!
   "UC-002 A1：アカウントを削除する。ログインを止め、過去の記録は残す"
   deleteStaffAccount(staffId: Long!): Staff!
+  "UC-001 A2：配置図をやめて、自動の並びに戻す"
+  deleteWardPlan(version: Int!, wardId: Long!): Boolean!
   "UC-032 A2：使えない下書きを破棄する。診療録には入らない"
   discardAiDraft(id: Long!): AiDraftView!
   "UC-101：下書きを捨てる"
@@ -4519,6 +4521,8 @@ type Mutation {
   saveTravelInsuranceStatement(sessionId: Long!): PatientFile!
   "UC-030 A1：何人分もまとめて記録する。一つでも誤りがあれば、何も登録しない"
   saveWardMeasurements(measurementCategoryId: Long!, rows: [WardMeasurementRowInput!]!): [MeasurementView!]!
+  "UC-001 A2：病棟の配置図を保存する。全体を一度に置きかえる。初めて作るときの version は 0"
+  saveWardPlan(input: WardPlanInput!, version: Int!, wardId: Long!): WardPlan!
   "UC-092 手順 3・A2・A3：医師に確認を頼む。もう一度聞くときは、前の依頼を渡す"
   sendCalculationInquiry(input: CalculationInquiryInput!): CalculationInquiryView!
   "UC-061 A2：患者と金額を自動精算機に送る"
@@ -6793,6 +6797,8 @@ type Query {
   wardMeasurementSheets(measurementCategoryId: Long!, wardId: Long!): [MeasurementSheet!]!
   "UC-077 手順 2：病棟ごとの使用中の病床数と空き、すべての病棟の稼働率。日付を省けば今日"
   wardOverview(date: Date): WardOverview!
+  "UC-001 A2：病棟の配置図を見る。作っていなければ null"
+  wardPlan(on: Date!, wardId: Long!): WardPlan
   "UC-053：様式9 の計算の結果と、1 人ずつの勤務"
   wardStaffing(wardId: Long!, yearMonth: String!): WardStaffingView!
   "UC-077 手順 4～6：病室ごとの患者と、病床未割当、入室予定、退室予定。病棟を省けば、すべての病棟（A2）"
@@ -8454,6 +8460,33 @@ type WardPatient {
   plannedDischargeOn: Date
 }
 
+"病棟の配置図。左上の升目を 0, 0 とする"
+type WardPlan {
+  "横の升目の数"
+  columns: Int!
+  items: [WardPlanItem!]!
+  "縦の升目の数"
+  rows: Int!
+  savedAt: DateTime!
+  savedBy: Long!
+  "保存するときに渡す、版の番号"
+  version: Int!
+  wardId: Long!
+}
+
+"配置図に置いたもの"
+type WardPlanItem {
+  height: Int!
+  kind: WardPlanItemKind!
+  "「その他」のとき。ナースステーションでは付けても付けなくてもよい"
+  label: String
+  "病室のとき。on の日に有効な版の id"
+  roomId: Long
+  width: Int!
+  x: Int!
+  y: Int!
+}
+
 "様式9。病棟ごと、月ごとの看護配置。"
 type WardStaffingReport {
   "月平均夜勤時間"
@@ -9259,6 +9292,9 @@ scalar UnverifiedClaimKind
 
 "次のどれか：入院、移動、退院"
 scalar WardMovementKind
+
+"次のどれか：病室、ナースステーション、その他"
+scalar WardPlanItemKind
 
 "次のどれか：未確定、確定"
 scalar WardStaffingReportStatus
@@ -11336,4 +11372,24 @@ input WardMeasurementRowInput {
   patientId: Long!
   recordedAt: DateTime
   values: [MeasurementValueInput!]!
+}
+
+input WardPlanInput {
+  "横の升目の数。4～40"
+  columns: Int!
+  items: [WardPlanItemInput!]!
+  "縦の升目の数。4～40"
+  rows: Int!
+}
+
+input WardPlanItemInput {
+  height: Int!
+  kind: WardPlanItemKind!
+  "「その他」では必要。20 文字まで"
+  label: String
+  "病室のときに付ける。どの版の id でもよい"
+  roomId: Long
+  width: Int!
+  x: Int!
+  y: Int!
 }

@@ -83,6 +83,10 @@ erDiagram
     direction LR
     MEDICAL_INSTITUTION ||--o{ WARD : "medical_institution_id"
     WARD ||--o{ ROOM : "ward_id"
+    WARD ||--o| WARD_PLAN : "ward_id"
+    WARD_PLAN ||--o{ WARD_PLAN_ITEM : "ward_plan_id"
+    ROOM |o--o{ WARD_PLAN_ITEM : "room_id"
+    STAFF ||--o{ WARD_PLAN : "saved_by"
     MEDICAL_INSTITUTION ||--o{ STAFF : "medical_institution_id"
     DEPARTMENT |o--o{ STAFF : "department_id"
     STAFF ||--o{ STAFF_PERMISSION : "staff_id"
@@ -449,6 +453,42 @@ erDiagram
 | valid_from | 開始日 | Date | - | Optional |
 | valid_to | 終了日 | Date | - | Optional |
 | first_version_id | 最初の版の番号。最初の版では空。同じ病室の版をまとめる（BR-277） ※ | Long | 19 | Optional, Foreign Key (ROOM.id) |
+
+### WARD_PLAN ※
+
+病棟の配置図。見やすさのためのもので、入院や病床の計算には使わない（BR-541）。
+
+所管：カルテ。書き込み：UC-001。読み取り：UC-001。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| medical_institution_id | 医療機関 | Long | 19 | Not Null, Foreign Key (MEDICAL_INSTITUTION.id) |
+| ward_id | 病棟の最初の版（BR-277） | Long | 19 | Not Null, Unique, Foreign Key (WARD.id) |
+| column_count | 横の升目の数 | Integer | 10 | Not Null, Min: 4, Max: 40 |
+| row_count | 縦の升目の数 | Integer | 10 | Not Null, Min: 4, Max: 40 |
+| is_used | 使っているか。自動の並びに戻すと false になる | Boolean | 1 | Not Null |
+| version | 版の番号。保存と、自動の並びに戻すたびに 1 増える（BR-543） | Integer | 10 | Not Null, Min: 1 |
+| saved_at | 保存した日時 | DateTime | - | Not Null |
+| saved_by | 保存した職員 | Long | 19 | Not Null, Foreign Key (STAFF.id) |
+
+### WARD_PLAN_ITEM ※
+
+配置図に置いたもの。左上の升目を 0, 0 とする。
+
+所管：カルテ。書き込み：UC-001。読み取り：UC-001。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| ward_plan_id | 配置図 | Long | 19 | Not Null, Foreign Key (WARD_PLAN.id) |
+| kind | 種類 | String | 20 | Not Null, Values: 病室, ナースステーション, その他 |
+| room_id | 病室の最初の版（BR-277）。「病室」のときだけ入る | Long | 19 | Optional, Foreign Key (ROOM.id) |
+| label | 名前。「その他」では必要 | String | 20 | Optional |
+| x | 左の端の升目 | Integer | 10 | Not Null, Min: 0, Max: 39 |
+| y | 上の端の升目 | Integer | 10 | Not Null, Min: 0, Max: 39 |
+| width | 横の升目の数 | Integer | 10 | Not Null, Min: 1, Max: 40 |
+| height | 縦の升目の数 | Integer | 10 | Not Null, Min: 1, Max: 40 |
 
 ### STAFF
 

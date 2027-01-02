@@ -41,6 +41,7 @@ class DemoData(
         DemoMasters.registerNext(main.admin, today.plusMonths(4).withDayOfMonth(1))
         // ほかの見本の番号と予約を変えないように、最後に足す
         if (includesShowcase) main.showcase()
+        DemoWardPlans.fill(main.admin, today)
         return true
     }
 
