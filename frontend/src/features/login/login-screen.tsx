@@ -38,7 +38,7 @@ export function LoginScreen({ demoOccupations }: { demoOccupations: string[] }) 
     submit(async () => {
       try {
         const { needsInstitution } = await login({ ...input, email: input.email.trim() });
-        openFresh(needsInstitution ? "/institutions" : "/reception");
+        openFresh(needsInstitution ? "/institutions" : "/home");
       } catch (cause) {
         setInput({ ...input, otp: "" });
         throw cause;
@@ -77,7 +77,7 @@ export function LoginScreen({ demoOccupations }: { demoOccupations: string[] }) 
               onSelect={(occupation) =>
                 submit(async () => {
                   await loginAsDemo(occupation);
-                  openFresh("/reception");
+                  openFresh("/home");
                 })
               }
             />

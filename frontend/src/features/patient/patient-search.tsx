@@ -64,12 +64,16 @@ export function usePatientChoices(keyword: string) {
 export function PatientSearch({
   id,
   label = "患者",
+  placeholder = "患者番号、氏名、カナ、生年月日で探す",
   invalid,
+  autoFocus,
   onSelect,
 }: {
   id?: string;
   label?: string;
+  placeholder?: string;
   invalid?: boolean;
+  autoFocus?: boolean;
   onSelect: (choice: PatientChoice) => void;
 }) {
   const [keyword, setKeyword] = useState("");
@@ -82,8 +86,9 @@ export function PatientSearch({
     <SearchResults
       id={id}
       label={label}
-      placeholder="患者番号、氏名、カナ、生年月日で探す"
+      placeholder={placeholder}
       invalid={invalid}
+      autoFocus={autoFocus}
       keyword={keyword}
       onKeywordChange={setKeyword}
       onFocus={() => setIsOpen(true)}
@@ -105,7 +110,9 @@ export function PatientSearch({
         <>
           <span className="flex-none text-xs tabular-nums">{choice.patient.patient.patientNumber}</span>
           <span className="font-bold whitespace-nowrap">{choice.patient.patient.name}</span>
-          <span className="text-xs text-muted-foreground">{describeKana(choice.patient)}</span>
+          <span className="text-xs text-muted-foreground max-sm:order-last max-sm:basis-full">
+            {describeKana(choice.patient)}
+          </span>
           <span className="ml-auto flex flex-none items-center gap-1.5 text-xs text-muted-foreground">
             {choice.isInHospital && <Badge variant="secondary">入院中</Badge>}
             {choice.todayVisitPurposes.length > 0 ? (

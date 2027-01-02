@@ -7,58 +7,21 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LAB_RESULTS, PrintValuesDialog } from "@/features/calendar/print-values";
 import type { DataViewProps } from "@/features/measurements/data-screen";
-import { graphql } from "@/gql";
-import type { LabResultsQuery } from "@/gql/graphql";
-import { addDays, formatShortDate } from "@/lib/format";
-import { useData } from "@/lib/query";
+import { formatShortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { latestOrdersOf, useLabResults, type LabCategory, type LabOrder } from "./lab-results";
 import { formatRange } from "./range";
 import { LabResultDialog } from "./result-dialog";
 
-const LAB_RESULTS_QUERY = graphql(`
-  query LabResults($patientId: Long!, $from: Date!, $to: Date!) {
-    labTestResults(patientId: $patientId, from: $from, to: $to) {
-      name
-      rows {
-        labTest {
-          id
-          name
-          unit
-        }
-        range {
-          lowerLimit
-          upperLimit
-        }
-        cells {
-          orderId
-          testedOn
-          isWaiting
-          result {
-            value
-            abnormalFlag
-            comment
-          }
-        }
-      }
-    }
-  }
-`);
-
-/** 一度に読めるのは 1 年分まで */
-const DAYS_TO_SHOW = 364;
 /** 横に並べる検査の数 */
 const COLUMNS = 6;
 
-type LabCategory = LabResultsQuery["labTestResults"][number];
-type LabOrder = { id: number; testedOn: string };
-
 /** S07 データのうち、検体検査の結果。項目を縦、検査した日を横に並べる（UC-076 の手順 8） */
 export function ResultsView({ patient, now, header }: DataViewProps) {
-  const today = now.slice(0, 10);
-  const query = useData(LAB_RESULTS_QUERY, { patientId: patient.id, from: addDays(today, -DAYS_TO_SHOW), to: today });
+  const query = useLabResults(patient.id, now.slice(0, 10));
   const [opened, setOpened] = useState<LabOrder | null>(null);
   const [isPrinting, setIsPrinting] = useState(false);
-  const orders = latestOrdersOf(query.data?.labTestResults ?? []);
+  const orders = latestOrdersOf(query.data?.labTestResults ?? [], COLUMNS);
 
   return (
     <PatientLayout patientId={patient.id} now={now} currentTab="データ">
@@ -98,13 +61,6 @@ export function ResultsView({ patient, now, header }: DataViewProps) {
       )}
     </PatientLayout>
   );
-}
-
-/** 検査した日の新しい順 */
-function latestOrdersOf(categories: LabCategory[]): LabOrder[] {
-  const cells = categories.flatMap(({ rows }) => rows.flatMap((row) => row.cells));
-  const orders = new Map(cells.map(({ orderId, testedOn }) => [orderId, { id: orderId, testedOn }]));
-  return [...orders.values()].sort((a, b) => b.testedOn.localeCompare(a.testedOn) || b.id - a.id).slice(0, COLUMNS);
 }
 
 function ResultsTable({

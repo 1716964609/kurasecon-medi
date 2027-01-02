@@ -8,7 +8,7 @@ export const ROLE_GUIDES: RoleGuide[] = [
       {
         when: "診療の前",
         article: "proxy",
-        tip: "「依頼」の「承認待ち」を空にします。残っていると、実施する人が動けません。",
+        tip: "「オーダー」の「承認待ち」を空にします。残っていると、実施する人が動けません。",
       },
       {
         when: "外来",
@@ -81,7 +81,11 @@ export const ROLE_GUIDES: RoleGuide[] = [
     role: "薬剤師",
     lead: "処方と注射の内容を確かめて受諾し、ラベルを作ります。採用薬の一覧も守ります。",
     flow: [
-      { when: "朝", article: "request-accept", tip: "「依頼」を処方と注射で絞り込み、「受諾待ち」を上から見ます。" },
+      {
+        when: "朝",
+        article: "request-accept",
+        tip: "「オーダー」を開くと、処方と注射の「受諾待ち」が出ます。上から見ます。",
+      },
       { when: "調剤の前", article: "calendar", tip: "患者の「データ」で、検査の値やアレルギーを確かめます。" },
       { when: "注射を準備するとき", article: "injection-label", tip: "受諾したあとで、ラベルを印刷します。" },
       {
@@ -115,7 +119,7 @@ export const ROLE_GUIDES: RoleGuide[] = [
       {
         when: "朝",
         article: "request-accept",
-        tip: "「依頼」を検体検査と生体検査で絞り込みます。「至急」から見ます。",
+        tip: "「オーダー」を開くと、今日の検査が出ます。「至急」は一番上にあります。",
       },
       { when: "患者が来たとき", article: "department-reception", tip: "本人を確かめてから「受け付ける」を押します。" },
       { when: "結果が出たとき", article: "lab-result", tip: "一部だけでも保存できます。" },
@@ -136,7 +140,11 @@ export const ROLE_GUIDES: RoleGuide[] = [
     role: "診療放射線技師",
     lead: "撮影のオーダーを受け、患者を受け付け、実施を記録します。実施の記録が、会計の元になります。",
     flow: [
-      { when: "朝", article: "request-accept", tip: "「依頼」を照射で絞り込み、今日の分を受諾します。" },
+      {
+        when: "朝",
+        article: "request-accept",
+        tip: "「オーダー」を開くと、今日の撮影が出ます。まだのものは受諾します。",
+      },
       {
         when: "患者が来たとき",
         article: "department-reception",
@@ -163,7 +171,11 @@ export const ROLE_GUIDES: RoleGuide[] = [
     role: "療法士",
     lead: "リハビリのオーダーを受け、行った時間と内容を記録します。単位数は、そのまま会計に使われます。",
     flow: [
-      { when: "朝", article: "request-accept", tip: "「依頼」をリハビリで絞り込み、新しい指示を受諾します。" },
+      {
+        when: "朝",
+        article: "request-accept",
+        tip: "「オーダー」を開くと、リハビリの「受諾待ち」が出ます。新しい指示を受諾します。",
+      },
       { when: "始める前", article: "calendar", tip: "患者の「データ」で、今日の体温や血圧を見ます。" },
       { when: "終わったら", article: "rehabilitation-record", tip: "開始と終了の時刻を、その場で入れます。" },
       { when: "退院の前", article: "summary", tip: "リハビリのサマリーの下書きを作れます。" },
@@ -186,7 +198,7 @@ export const ROLE_GUIDES: RoleGuide[] = [
       {
         when: "食事の締切の前",
         article: "request-accept",
-        tip: "「依頼」を食事で絞り込みます。入院、変更、中止が出ます。",
+        tip: "「オーダー」を開くと、食事の「受諾待ち」が出ます。入院、変更、中止が出ます。",
       },
       { when: "内容を見るとき", article: "order-meal", tip: "どの食事から始まるか、特別食かどうかを確かめます。" },
       {

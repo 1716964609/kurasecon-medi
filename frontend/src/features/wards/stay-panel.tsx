@@ -24,20 +24,14 @@ import { bedName, formatBed } from "./bed";
 import { PatientLabelDialog, PRINT_PATIENT_LABEL, type PatientLabel } from "./patient-label";
 import { isInHospital, useStay, type OutsideVisit, type StayDetail } from "./stay";
 import {
+  AdmissionCompletionDialog,
+  COMPLETE_ADMISSION,
   DepartmentChangeDialog,
   DischargeDialog,
   DischargePlanDialog,
   OutsideVisitDialog,
   TransferDialog,
 } from "./stay-dialogs";
-
-const COMPLETE_ADMISSION = graphql(`
-  mutation CompleteAdmission($id: Long!) {
-    completeAdmission(id: $id) {
-      dayNumber
-    }
-  }
-`);
 
 const CANCEL_HOSPITALIZATION = graphql(`
   mutation CancelHospitalization($id: Long!) {
@@ -94,6 +88,7 @@ export function StayPanel({ id, now, onRemoved }: { id: number; now: string; onR
 }
 
 const DIALOGS = {
+  入院を完了: AdmissionCompletionDialog,
   "転棟、転室": TransferDialog,
   転科: DepartmentChangeDialog,
   他院受診: OutsideVisitDialog,
@@ -164,7 +159,11 @@ function StayActions({ detail, now, onRemoved }: { detail: StayDetail; now: stri
           <ActionItem
             disabled={!stay.room || isSending}
             title={stay.room ? undefined : "病床を決めてください"}
-            onClick={() => submit(() => act(COMPLETE_ADMISSION, { id }))}
+            onClick={() =>
+              admittedOn && admittedOn < now.slice(0, 10)
+                ? setDialog("入院を完了")
+                : submit(() => act(COMPLETE_ADMISSION, { id }))
+            }
           >
             入院を完了
           </ActionItem>

@@ -1,12 +1,14 @@
 import { scheduledTimeOf } from "@/features/administration/administration";
-import { describeMedicines, orderPeriod, summarizeOrder } from "@/features/orders/order-summary";
+import { describeMedicines, isUrgent, orderPeriod, summarizeOrder } from "@/features/orders/order-summary";
 import { useOpenHints, type HintView } from "@/features/hints/hint";
 import { questionOf, useOpenInquiries, type InquiryView } from "@/features/hints/inquiry";
 import { parseRecord } from "@/features/records/record-content";
 import { graphql } from "@/gql";
 import type { PatientAlertsFragment, RequestPatientFragment, RequestsQuery } from "@/gql/graphql";
+import { roleOf } from "@/guide";
 import { formatDateTime, formatPeriod, formatShortDate, toLocal } from "@/lib/format";
 import { useData } from "@/lib/query";
+import { useMe } from "@/lib/use-me";
 
 graphql(`
   fragment RequestPatient on Patient {
@@ -123,18 +125,12 @@ const REQUESTS = graphql(`
   }
 `);
 
-// 開いたときは「承認待ち」だけを見せる（BR-116）
-export const VIEWS = [
-  "承認待ち",
-  "受諾待ち",
-  "日付未定",
-  "検査と照射",
-  "注射ラベル",
-  "取消の確認",
-  "診断書の確定",
-  "算定の確認",
-] as const;
-export type View = (typeof VIEWS)[number];
+/** 左の表示メニュー。受けて実施するものと、書いたものを確かめるものに分ける */
+export const VIEW_GROUPS = {
+  オーダー: ["受諾待ち", "日付未定", "検査と照射", "注射ラベル", "取消の確認"],
+  確認: ["承認待ち", "診断書の確定", "算定の確認"],
+} as const;
+export type View = (typeof VIEW_GROUPS)[keyof typeof VIEW_GROUPS][number];
 
 export const CONFIRMED_KINDS = ["診療録", "傷病名"] as const;
 export const OUTPATIENT = "外来";
@@ -155,6 +151,8 @@ export type RequestRow = {
   text: string;
   date: string | null;
   status: string;
+  /** 一覧の一番上に出す */
+  isUrgent?: boolean;
 } & (
   | { type: "オーダー"; request: RequestsQuery["orderRequests"][number] }
   | { type: "部門"; order: RequestsQuery["laboratory"][number] }
@@ -177,6 +175,9 @@ const VIEW_OF_STATUS: Record<string, View> = {
 /** 未処理の依頼。date は、検査と照射、注射ラベルを見る日。算定ナビは、使い始めた医療機関だけで読む */
 export function useRequestRows(date: string, { usesHints, isDoctor }: { usesHints: boolean; isDoctor: boolean }) {
   const { data, ...query } = useData(REQUESTS, { date }, { pollSeconds: 30 });
+  const role = roleOf(useMe()?.staff.occupation);
+  // 医師には答えを待っているものを、医事課には返事があったものを出す（UC-092）。ほかの職種には、することがない
+  const inquiryStatus = isDoctor ? "返事待ち" : role === "医療事務" || role === "システム管理者" ? "返事あり" : null;
   const hints = useOpenHints(usesHints).data?.openCalculationHints ?? [];
   const inquiries = useOpenInquiries(usesHints).data?.calculationInquiries ?? [];
   const rows = data && [
@@ -186,8 +187,7 @@ export function useRequestRows(date: string, { usesHints, isDoctor }: { usesHint
     ...data.scheduledTasks.flatMap(toTaskRow),
     ...data.accidentCertificatesToConfirm.map(toCertificateRow),
     ...hints.map(toHintRow),
-    // 医師には答えを待っているものを、医事課には返事があったものを出す（UC-092）
-    ...inquiries.filter(({ inquiry }) => inquiry.status === (isDoctor ? "返事待ち" : "返事あり")).map(toInquiryRow),
+    ...inquiries.filter(({ inquiry }) => inquiry.status === inquiryStatus).map(toInquiryRow),
   ];
   return { ...query, data: rows };
 }
@@ -212,6 +212,7 @@ function toOrderRow(request: RequestsQuery["orderRequests"][number]): RequestRow
     text: summarizeOrder(view),
     date: orderPeriod(view),
     status: order.status,
+    isUrgent: isUrgent(view.content),
     request,
   };
 }
@@ -232,6 +233,7 @@ function toDepartmentRow(department: RequestsQuery["laboratory"][number]): Reque
     date: orderPeriod(view),
     // 承認や受諾が済んでいないものは、まだ受け付けられない
     status: order.status === "有効" ? (reception?.status ?? "受付前") : order.status,
+    isUrgent: isUrgent(view.content),
     order: department,
   };
 }

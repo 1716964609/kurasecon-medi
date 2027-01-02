@@ -125,6 +125,7 @@ function RuleForm({
           type: "textarea",
           required: true,
           maxLength: 1000,
+          placeholder: "例：病名!=架空の高血圧症（この病名がないとき）\n例：入外=外来",
         },
         {
           name: "message",

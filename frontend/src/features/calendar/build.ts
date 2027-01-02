@@ -1,5 +1,5 @@
 import type { Dose } from "@/features/administration/administration";
-import { describeMedicines, describeRp, summarizeOrder } from "@/features/orders/order-summary";
+import { describeMedicines, describeRp, isUrgent, summarizeOrder } from "@/features/orders/order-summary";
 import type { Content, OrderKind, OrderView, RpView } from "@/features/orders/order-view";
 import { addDays, toLocal } from "@/lib/format";
 import type { CalendarMeasurement, PatientCalendar } from "./patient-calendar";
@@ -63,8 +63,7 @@ function labelsOf({ order, rp, content }: CalendarRow): Pick<Bar, "title" | "tex
     return { title: injectionTechnique ?? undefined, text: `${conditions}\n${describeMedicines(rp)}` };
   }
   if (rp) return { title: describeRp(rp), text: describeMedicines(rp) };
-  const isUrgent = content?.__typename === "LabTestContent" && content.tests.some(({ item }) => item.isUrgent);
-  return { title: isUrgent ? "至急" : undefined, text: content ? summarizeOrder({ content }) : "" };
+  return { title: content && isUrgent(content) ? "至急" : undefined, text: content ? summarizeOrder({ content }) : "" };
 }
 
 function marksOf(calendar: PatientCalendar, { order, startDate, doses }: CalendarRow): Mark[] {

@@ -68,6 +68,13 @@ export const OrdersScreen = withPatient(function Orders({ patient, now }) {
   const doctorId = stay?.doctor?.id ?? session?.doctorId ?? null;
 
   const isFinished = view === "終わったオーダー";
+  // 書きかけの伝票を、別の伝票で消さない
+  const entering = target?.kind ?? (isExpanding ? "セット" : undefined);
+  const entry = (name: string) => ({
+    "aria-pressed": entering === name,
+    disabled: !encounter || (entering !== undefined && entering !== name),
+    title: entering && entering !== name ? `「${entering}」の入力を終えると押せます` : undefined,
+  });
 
   return (
     <PatientLayout
@@ -85,13 +92,13 @@ export const OrdersScreen = withPatient(function Orders({ patient, now }) {
             <h2 className="pl-1 text-[0.8125rem] font-bold">{stay ? "入院" : "外来"}のオーダーを追加</h2>
             <ActionGroup>
               {KINDS.filter((k) => stay || !INPATIENT_ONLY.includes(k)).map((k) => (
-                <ActionItem key={k} icon={ORDER_ICONS[k]} disabled={!encounter} onClick={() => setTarget({ kind: k })}>
+                <ActionItem key={k} icon={ORDER_ICONS[k]} {...entry(k)} onClick={() => setTarget({ kind: k })}>
                   {k}
                 </ActionItem>
               ))}
             </ActionGroup>
             <ActionGroup>
-              <ActionItem disabled={!encounter} onClick={() => setIsExpanding(true)}>
+              <ActionItem {...entry("セット")} onClick={() => setIsExpanding(true)}>
                 セットから入れる
               </ActionItem>
             </ActionGroup>

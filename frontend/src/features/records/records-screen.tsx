@@ -13,58 +13,23 @@ import { Button } from "@/components/ui/button";
 import { CorrectDialog, ExplainDialog, ExplanationPrintDialog } from "@/features/explanations/explain-dialog";
 import { useExplanationRecords, type ExplanationRecord } from "@/features/explanations/explanation";
 import { usePatientOrders } from "@/features/orders/patient-orders";
-import { useEncounters } from "@/features/patient/encounters";
 import { StartVisit } from "@/features/reception/start-visit";
 import { VisitsDialog } from "@/features/patient/visits-dialog";
 import { graphql } from "@/gql";
 import type { RecordDocumentFragment } from "@/gql/graphql";
-import { addDays, formatDateTime, formatTime, toLocal, toOffset } from "@/lib/format";
-import { useAction, useDataList, usePages } from "@/lib/query";
+import { addDays, formatDateTime, formatTime, toLocal } from "@/lib/format";
+import { useAction } from "@/lib/query";
 import { useStaffName } from "@/lib/use-me";
 import { useSubmit } from "@/lib/use-submit";
 import { InpatientRecordDialog, type InpatientRecord } from "./inpatient-record-dialog";
 import { EndPlanDialog, NursingPlanDialog, problemName, useNursingPlans, type NursingPlanView } from "./nursing-plans";
+import { usePatientRecords } from "./patient-records";
 import { parseRecord } from "./record-content";
 import { RecordImages } from "./record-images";
 import { RecordingDialog } from "./recording-dialog";
 import { RehabilitationDialog, useRehabilitations, type RehabilitationProgress } from "./rehabilitation-dialog";
 import { RevisionsDialog } from "./revisions-dialog";
 import { SummaryDialog } from "./summary-dialog";
-
-const INPATIENT_RECORDS = graphql(`
-  query InpatientRecords($hospitalizationId: Long!) {
-    inpatientRecords(hospitalizationId: $hospitalizationId, includesDeleted: true) {
-      aiConfirmedBy
-      author {
-        name
-      }
-      type {
-        id
-        name
-      }
-      record {
-        ...RecordDocument
-        format
-        hospitalizationId
-      }
-    }
-  }
-`);
-
-const OUTPATIENT_RECORDS = graphql(`
-  query OutpatientRecords($sessionId: Long!, $before: DateTime!, $isFirst: Boolean!) {
-    outpatientRecord(sessionId: $sessionId) @include(if: $isFirst) {
-      record {
-        ...RecordDocument
-      }
-    }
-    pastOutpatientRecords(sessionId: $sessionId, before: $before) {
-      ...RecordDocument
-    }
-  }
-`);
-/** pastOutpatientRecords が一度に返す件数。これより少なければ、続きはない */
-const PAST_RECORDS = 20;
 
 const DELETE_RECORD = graphql(`
   mutation DeleteInpatientRecord($id: Long!) {
@@ -117,21 +82,9 @@ export const RecordsScreen = withPatient(function Records({ patient, now }) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = () => setDialog(null);
 
-  const encounters = useEncounters(patient.id, today);
-  const stays = encounters?.stays ?? [];
-  const inpatient = useDataList(
-    INPATIENT_RECORDS,
-    stays.map(({ hospitalization }) => ({ hospitalizationId: hospitalization.id })),
-    { enabled: !!encounters },
-  );
-  // 新しい受付の診療録と、それより前のもの。どれか一つの受付から、その患者の外来診療録を順に読める
-  const sessionId = encounters?.latestSessionId;
-  const outpatient = usePages(
-    OUTPATIENT_RECORDS,
-    { sessionId: sessionId ?? 0, before: toOffset(`${addDays(today, 1)}T00:00`), isFirst: true },
-    ({ pastOutpatientRecords: past }) =>
-      past.length === PAST_RECORDS ? { before: past[past.length - 1].performedAt, isFirst: false } : undefined,
-    { enabled: sessionId !== undefined },
+  const { encounters, stay, sessionId, inpatient, outpatient, outpatientRecords } = usePatientRecords(
+    patient.id,
+    today,
   );
   const plans = useNursingPlans(patient.id).data?.nursingPlans ?? [];
   const explanations = useExplanationRecords(patient.id).data?.explanationRecords ?? [];
@@ -139,17 +92,12 @@ export const RecordsScreen = withPatient(function Records({ patient, now }) {
   const rehabilitations = useRehabilitations(orders && [...orders.active, ...orders.ended]);
   const rehabilitationOrders = (orders?.active ?? []).filter(({ order }) => order.status === "有効");
 
-  // 書く先は、いまの入院。退院した後も、サマリーなどを直前の入院に書ける
-  const stay = encounters?.activeStay ?? stays.toSorted((a, b) => b.hospitalization.id - a.hospitalization.id)[0];
   const hospitalizationId = stay?.hospitalization.id;
   // 説明は、いまの入院か、いちばん新しい受付に残す
   const activeId = encounters?.activeStay?.hospitalization.id;
   const encounter = activeId ? { hospitalizationId: activeId } : sessionId ? { sessionId } : undefined;
 
   // どの職種の記録も、一つの時間の流れに並べる（UC-028 の手順 2）
-  const outpatientRecords = (outpatient.data ?? [])
-    .flatMap((page) => [page.outpatientRecord?.record, ...page.pastOutpatientRecords])
-    .filter((record) => !!record);
   const entries = [
     ...(inpatient.data ?? [])
       .flatMap(({ inpatientRecords }) => inpatientRecords)

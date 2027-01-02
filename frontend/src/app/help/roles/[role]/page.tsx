@@ -53,8 +53,8 @@ export default async function RolePage({ params }: Props) {
             {guide.flow.map(({ when, article: slug, tip }) => {
               const article = requireArticle(slug);
               return (
-                <li key={when} className="group grid grid-cols-[9rem_1fr] gap-6">
-                  <p className="border-r-2 border-accent pt-0.5 pr-5 text-right text-sm text-muted-foreground">
+                <li key={when} className="group grid grid-cols-[5.5rem_1fr] gap-3 sm:grid-cols-[9rem_1fr] sm:gap-6">
+                  <p className="border-r-2 border-accent pt-0.5 pr-2.5 text-right sm:pr-5 text-sm text-muted-foreground">
                     {when}
                   </p>
                   <div className="flex max-w-[34rem] flex-col gap-2 pb-8 group-last:pb-0">

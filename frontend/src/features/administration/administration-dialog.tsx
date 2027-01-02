@@ -19,46 +19,11 @@ import { AllergyNote } from "@/features/orders/allergy-note";
 import { describeMedicines, describeRp } from "@/features/orders/order-summary";
 import type { RpView } from "@/features/orders/order-view";
 import { graphql } from "@/gql";
-import { execute } from "@/lib/api";
 import { formatDate, toOffset } from "@/lib/format";
-import { useAction, useData } from "@/lib/query";
-import { useMe } from "@/lib/use-me";
+import { useAction } from "@/lib/query";
 import { useNow } from "@/lib/use-now";
-import { useSubmit } from "@/lib/use-submit";
 import { scheduledTimeOf, type Dose } from "./administration";
-import { readInsteadOfReader } from "./barcode-reader";
-
-const PERFORMER = graphql(`
-  query PerformerVerification {
-    home {
-      staff {
-        performerVerifiedAt
-      }
-    }
-  }
-`);
-
-const VERIFY_PERFORMER = graphql(`
-  mutation VerifyPerformer($password: String!) {
-    verifyPerformer(password: $password)
-  }
-`);
-
-const VERIFY = graphql(`
-  query VerifyAdministration($taskId: Long!, $wristbandCode: String!, $labelCode: String) {
-    verifyAdministration(taskId: $taskId, wristbandCode: $wristbandCode, labelCode: $labelCode) {
-      status
-    }
-  }
-`);
-
-const ADMINISTER = graphql(`
-  mutation Administer($taskId: Long!, $wristbandCode: String!, $labelCode: String!) {
-    administer(taskId: $taskId, wristbandCode: $wristbandCode, labelCode: $labelCode) {
-      status
-    }
-  }
-`);
+import { usePerformerVerification, useThreePointCheck } from "./three-point-check";
 
 const ADMINISTER_MANUALLY = graphql(`
   mutation AdministerManually($taskId: Long!, $input: ManualAdministrationInput!) {
@@ -68,9 +33,6 @@ const ADMINISTER_MANUALLY = graphql(`
   }
 `);
 
-/** 実施者の認証が効く長さ（BR-124） */
-const VERIFIED_MS = 5 * 60_000;
-
 export type AdministeredPatient = { id: number; name: string; patientNumber: string };
 
 type Props = { task: Dose["task"]; rp: RpView; patient: AdministeredPatient; onClose: () => void };
@@ -78,7 +40,7 @@ type Props = { task: Dose["task"]; rp: RpView; patient: AdministeredPatient; onC
 /** 三点認証（UC-049）。実施者、患者、薬の順に確かめる */
 export function AdministrationDialog(props: Props) {
   const { task, rp, patient, onClose } = props;
-  const { data } = useData(PERFORMER, {});
+  const { data } = usePerformerVerification();
   const now = useNow();
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -99,40 +61,12 @@ export function AdministrationDialog(props: Props) {
 
 function Steps({ task, patient, onClose, now, verifiedAt }: Props & { now: string; verifiedAt: string | null }) {
   const act = useAction();
-  const { isSending, reasons, submit, clear } = useSubmit();
-  const performer = useMe()?.staff.name ?? "";
+  const check = useThreePointCheck({ task, patientId: patient.id, now, verifiedAt });
+  const { step, performer, isSending, reasons, submit, clear } = check;
   const id = useId();
-  const [verifiedUntil, setVerifiedUntil] = useState(verifiedAt ? Date.parse(verifiedAt) + VERIFIED_MS : 0);
   const [password, setPassword] = useState("");
-  const [wristbandCode, setWristbandCode] = useState<string | null>(null);
-  const [labelCode, setLabelCode] = useState<string | null>(null);
   const [isManual, setIsManual] = useState(false);
   const [manual, setManual] = useState({ patientNumber: "", rpNumber: "", reason: "", performedAt: now });
-
-  // 5 分が過ぎたら、実施者の確認からやり直す（A2）。確かめた患者と薬はそのまま残す
-  const isPerformerVerified = Date.parse(toOffset(now)) < verifiedUntil;
-  const step = !isPerformerVerified ? 1 : !wristbandCode ? 2 : !labelCode ? 3 : 4;
-
-  const verifyPerformer = () =>
-    submit(async () => {
-      const answer = await execute(VERIFY_PERFORMER, { password });
-      setVerifiedUntil(Date.parse(answer.verifyPerformer));
-      setPassword("");
-    });
-
-  const scanWristband = (read: () => string | Promise<string>) =>
-    submit(async () => {
-      const code = await read();
-      await execute(VERIFY, { taskId: task.id, wristbandCode: code, labelCode: null });
-      setWristbandCode(code);
-    });
-
-  const scanLabel = (read: () => string | Promise<string>) =>
-    submit(async () => {
-      const code = await read();
-      await execute(VERIFY, { taskId: task.id, wristbandCode: wristbandCode!, labelCode: code });
-      setLabelCode(code);
-    });
 
   const record = () =>
     submit(async () => {
@@ -148,7 +82,7 @@ function Steps({ task, patient, onClose, now, verifiedAt }: Props & { now: strin
           },
         });
       } else {
-        await act(ADMINISTER, { taskId: task.id, wristbandCode: wristbandCode!, labelCode: labelCode! });
+        await check.record();
       }
       onClose();
     });
@@ -173,7 +107,8 @@ function Steps({ task, patient, onClose, now, verifiedAt }: Props & { now: strin
             className="flex items-end gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              if (password) verifyPerformer();
+              if (password) check.verifyPerformer(password);
+              setPassword("");
             }}
           >
             <Field id={`${id}-password`} label={`${performer} さんのパスワード`} className="flex-1">
@@ -191,6 +126,11 @@ function Steps({ task, patient, onClose, now, verifiedAt }: Props & { now: strin
               確認
             </Button>
           </form>
+          {check.verifyDemoPerformer && (
+            <Button variant="secondary" className="self-start" disabled={isSending} onClick={check.verifyDemoPerformer}>
+              見本の職員なので、パスワードを入れずに確かめる
+            </Button>
+          )}
         </Step>
         {step >= 2 && !isManual && (
           <>
@@ -198,8 +138,8 @@ function Steps({ task, patient, onClose, now, verifiedAt }: Props & { now: strin
               <ScanInput
                 label="リストバンドを読み取る"
                 disabled={isSending}
-                onScan={(code) => scanWristband(() => code)}
-                onReadSample={() => scanWristband(() => readInsteadOfReader("リストバンド", patient.id, task))}
+                onScan={check.read}
+                onReadSample={check.readSample}
               />
             </Step>
             {step >= 3 && (
@@ -207,8 +147,8 @@ function Steps({ task, patient, onClose, now, verifiedAt }: Props & { now: strin
                 <ScanInput
                   label="注射ラベルを読み取る"
                   disabled={isSending}
-                  onScan={(code) => scanLabel(() => code)}
-                  onReadSample={() => scanLabel(() => readInsteadOfReader("注射ラベル", patient.id, task))}
+                  onScan={check.read}
+                  onReadSample={check.readSample}
                 />
               </Step>
             )}

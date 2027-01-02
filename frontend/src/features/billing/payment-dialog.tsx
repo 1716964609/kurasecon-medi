@@ -213,7 +213,7 @@ function PaymentBody({ screen, sessionId, onClose }: { screen: Screen; sessionId
               </>
             ) : (
               <>
-                <Row label="保険診療" value={screen.insuranceAmount} />
+                <Row label="診療費の負担" value={screen.insuranceAmount} />
                 {isInpatient && <Row label="食事の標準負担額" value={screen.mealAmount} />}
                 <Row label="保険外" value={screen.privateAmount} />
               </>

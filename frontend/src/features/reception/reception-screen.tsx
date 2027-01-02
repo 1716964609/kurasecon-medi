@@ -21,6 +21,7 @@ import { QualificationDialog } from "./qualification-dialog";
 import { ReceptionDialog, type ReceivedPatient } from "./reception-dialog";
 import { ReceptionFloor } from "./reception-floor";
 import { ReceptionTable } from "./reception-table";
+import { ReceptionToday } from "./reception-today";
 import { SessionPanel } from "./session-panel";
 import { SESSIONS } from "./session-row";
 
@@ -124,6 +125,12 @@ function Reception({ now }: { now: string }) {
         )
       }
     >
+      {date === today && (
+        <ReceptionToday
+          today={today}
+          waitingToPay={(query.data?.sessions ?? []).filter(({ session }) => session.status === "会計待").length}
+        />
+      )}
       <ScreenTitle
         title={date === today ? "今日の受付" : `${formatDate(date)} の受付`}
         note={

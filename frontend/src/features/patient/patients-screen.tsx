@@ -191,7 +191,7 @@ function Patients({ today }: { today: string }) {
           onSelect={() => setParam("view", label)}
         />
       ))}
-      search={<PatientSearchBox value={keyword} onChange={setKeyword} />}
+      search={<PatientSearchBox placeholder="患者番号、氏名" value={keyword} onChange={setKeyword} />}
       filters={
         <>
           <FilterSelect

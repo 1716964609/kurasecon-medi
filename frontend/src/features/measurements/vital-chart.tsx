@@ -17,9 +17,10 @@ const PAIRS = [
 ];
 
 export type ChartGroup = { title: string; items: SheetItem[] };
+type Named = { item: { id: number; name: string } };
 
 /** 上と下の血圧は、一つの図にまとめる */
-export function groupForCharts(items: SheetItem[]): ChartGroup[] {
+export function groupForCharts<Item extends Named>(items: Item[]): { title: string; items: Item[] }[] {
   const done = new Set<number>();
   return items.flatMap((sheetItem) => {
     const { id, name } = sheetItem.item;

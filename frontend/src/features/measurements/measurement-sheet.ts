@@ -45,7 +45,7 @@ export function useMeasurementSheet(patientId: number, categoryId: number | unde
   return { ...query, data: isPlaceholderData ? undefined : data?.measurementSheet.items };
 }
 
-const MEASUREMENTS = graphql(`
+export const MEASUREMENTS = graphql(`
   query Measurements($patientId: Long!, $categoryId: Long!, $from: Date!, $to: Date!) {
     measurements(patientId: $patientId, measurementCategoryId: $categoryId, from: $from, to: $to) {
       recordedBy

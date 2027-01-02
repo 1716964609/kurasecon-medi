@@ -2021,6 +2021,13 @@ export type StartGuideAiMutationVariables = Exact<{ [key: string]: never; }>;
 
 export type StartGuideAiMutation = { startGuideAi: boolean };
 
+export type VerifyDemoPerformerMutationVariables = Exact<{
+  password: string;
+}>;
+
+
+export type VerifyDemoPerformerMutation = { verifyPerformer: string };
+
 export type LogoutMutationVariables = Exact<{
   refreshToken: string;
 }>;
@@ -2392,36 +2399,6 @@ export type InsurerMailingsQueryVariables = Exact<{
 
 export type InsurerMailingsQuery = { insurerMailings: Array<{ recipientName: string, recipientDepartment: string | null, recipientPostalCode: string | null, recipientAddress: string | null, institutionName: string, institutionAddress: string, institutionPhoneNumber: string, totalAmount: string, statements: Array<{ amounts: { technical: string, medicine: string, examination: string, other: string, total: string }, statement: { autoLiabilityStandardId: number | null, id: number, version: number, status: "作成中" | "確定" | "送付済" | "交付済" | "一部入金" | "入金済" | "取消済", purpose: "一括対応の請求" | "患者に交付" | "委任による請求" | "一部負担金の請求" | "第三者行為の写し", scope: "外来" | "入院", periodStart: string, periodEnd: string, actualDays: number, technicalPoints: number, medicinePoints: number, technicalUnitPrice: string, medicineUnitPrice: string, technicalRatePercent: number, examinationAmount: string, billedAmount: string, sentOn: string | null, dueOn: string | null, needsRevision: boolean, accidentPaymentRouteId: number, accidentCertificateId: number | null, trafficAccidentInsurerId: number | null, shortfallHandling: "再請求する" | "応じる" | "患者に請求する" | "次の請求に回す" | "保険会社に返す" | null, shortfallReason: string | null }, header: { recipientName: string | null, recipientDepartment: string | null, contactPerson: string | null, claimNumber: string | null, policyNumber: string | null, patientName: string, patientNumber: string, patientBirthDate: string | null, accidentDate: string, diseaseNames: Array<string>, institutionName: string, institutionAddress: string, institutionPhoneNumber: string }, lines: Array<{ categoryCode: string | null, name: string, remark: string | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | "文書料", points: number | null, amount: string | null, times: number }>, missing: Array<{ kind: "会計が未確定" | "計算基準がない" | "診断書がない" | "診断書が下書き" | "同意書がない", message: string, assignee: string }>, patientPayment: { billedAmount: string, paidAmount: string, balance: string } | null, feeInvoice: { amount: string, paidAmount: string, insurerPaidAmount: string, balance: string, balanceKind: "なし" | "未収" | "過入", invoice: { id: number, patientId: number, status: "作成済（未確定）" | "確定済" | "請求後変更" | "取消済", issuedOn: string, excludedFromCollection: boolean, sessionAccountingId: number | null, costCalendarId: number | null, accidentStatementId: number | null, overriddenAmount: string | null, overriddenMealAmount: string | null, discountAmount: string } } | null }>, certificates: Array<{ patientName: string, patientBirthDate: string | null, patientAddress: string | null, institutionName: string, institutionAddress: string, institutionPhoneNumber: string, certificate: { doctorName: string, certificate: { id: number, version: number, status: "下書き" | "確定" | "差し替え済", doctorId: number, periodStart: string, periodEnd: string, treatmentStartedOn: string, inpatientFrom: string | null, inpatientTo: string | null, inpatientDays: number, outpatientFrom: string | null, outpatientTo: string | null, outpatientActualDays: number, course: string, findings: string | null, initialConsciousness: string, preExisting: string, fixationKind: string | null, fixationFrom: string | null, fixationTo: string | null, attendantReason: string | null, attendantFrom: string | null, attendantTo: string | null, residualDisability: "なし" | "あり" | "未定", outcome: "治癒" | "継続" | "転医" | "中止" | "死亡", healedOn: string | null, confirmedAt: string | null }, diseases: Array<{ patientDiseaseId: number, displayName: string, startedOn: string }> } }> }> };
 
-export type PerformerVerificationQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type PerformerVerificationQuery = { home: { staff: { performerVerifiedAt: string | null } } };
-
-export type VerifyPerformerMutationVariables = Exact<{
-  password: string;
-}>;
-
-
-export type VerifyPerformerMutation = { verifyPerformer: string };
-
-export type VerifyAdministrationQueryVariables = Exact<{
-  taskId: number;
-  wristbandCode: string;
-  labelCode?: string | null | undefined;
-}>;
-
-
-export type VerifyAdministrationQuery = { verifyAdministration: { status: "未投与" | "予定日超過" | "実施済" | "スキップ" } };
-
-export type AdministerMutationVariables = Exact<{
-  taskId: number;
-  wristbandCode: string;
-  labelCode: string;
-}>;
-
-
-export type AdministerMutation = { administer: { status: "未投与" | "予定日超過" | "実施済" | "スキップ" } };
-
 export type AdministerManuallyMutationVariables = Exact<{
   taskId: number;
   input: ManualAdministrationInput;
@@ -2466,6 +2443,36 @@ export type PrintCodeMutationVariables = Exact<{
 
 
 export type PrintCodeMutation = { printLabels: Array<{ label: { code: string } | null }> };
+
+export type PerformerVerificationQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type PerformerVerificationQuery = { home: { staff: { performerVerifiedAt: string | null } } };
+
+export type VerifyPerformerMutationVariables = Exact<{
+  password: string;
+}>;
+
+
+export type VerifyPerformerMutation = { verifyPerformer: string };
+
+export type VerifyAdministrationQueryVariables = Exact<{
+  taskId: number;
+  wristbandCode: string;
+  labelCode?: string | null | undefined;
+}>;
+
+
+export type VerifyAdministrationQuery = { verifyAdministration: { status: "未投与" | "予定日超過" | "実施済" | "スキップ" } };
+
+export type AdministerMutationVariables = Exact<{
+  taskId: number;
+  wristbandCode: string;
+  labelCode: string;
+}>;
+
+
+export type AdministerMutation = { administer: { status: "未投与" | "予定日超過" | "実施済" | "スキップ" } };
 
 export type AiRemainingQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -4290,6 +4297,15 @@ export type ImportLabResultsMutationVariables = Exact<{
 
 export type ImportLabResultsMutation = { importLabTestResults: { accepted: Array<{ line: number, orderId: number, labTestName: string, value: string, abnormalFlag: "H" | "L" | null }>, rejected: Array<{ line: number, reasons: Array<string> }> } };
 
+export type LabResultsQueryVariables = Exact<{
+  patientId: number;
+  from: string;
+  to: string;
+}>;
+
+
+export type LabResultsQuery = { labTestResults: Array<{ name: string, rows: Array<{ labTest: { id: number, name: string, unit: string | null }, range: { lowerLimit: string | null, upperLimit: string | null } | null, cells: Array<{ orderId: number, testedOn: string, isWaiting: boolean, result: { value: string, abnormalFlag: "H" | "L" | null, comment: string | null } | null }> }> }> };
+
 export type LabResultSheetQueryVariables = Exact<{
   orderId: number;
   patientId: number;
@@ -4315,15 +4331,6 @@ export type LabResultHistoryQueryVariables = Exact<{
 
 
 export type LabResultHistoryQuery = { labTestResultHistory: Array<{ enteredByName: string, result: { id: number, value: string, enteredAt: string } }> };
-
-export type LabResultsQueryVariables = Exact<{
-  patientId: number;
-  from: string;
-  to: string;
-}>;
-
-
-export type LabResultsQuery = { labTestResults: Array<{ name: string, rows: Array<{ labTest: { id: number, name: string, unit: string | null }, range: { lowerLimit: string | null, upperLimit: string | null } | null, cells: Array<{ orderId: number, testedOn: string, isWaiting: boolean, result: { value: string, abnormalFlag: "H" | "L" | null, comment: string | null } | null }> }> }> };
 
 export type SavePatientLanguageMutationVariables = Exact<{
   patientId: number;
@@ -4560,7 +4567,7 @@ export type SearchPhysiologicalTestsQueryVariables = Exact<{
 }>;
 
 
-export type SearchPhysiologicalTestsQuery = { searchPhysiologicalTests: Array<{ code: string, name: string, sectionCode: string | null, points: string, pointType: "点数" | "金額" | "割合加算" | "割合減算" | "減点" | "手入力" }> };
+export type SearchPhysiologicalTestsQuery = { searchPhysiologicalTests: Array<{ code: string, name: string, sectionCode: string | null, points: string, pointType: "点数" | "金額" | "割合加算" | "割合減算" | "減点" | "手入力", itemKind: "基本" | "加算" | "通則加算" | "まとめ" | null }> };
 
 export type SearchAccountingItemsQueryVariables = Exact<{
   keyword: string;
@@ -5522,15 +5529,6 @@ export type EndNursingPlanMutationVariables = Exact<{
 
 export type EndNursingPlanMutation = { endNursingPlan: { plan: { id: number } } };
 
-export type DraftFromRecordingMutationVariables = Exact<{
-  patientId: number;
-  kind: "診察SOAP" | "看護記録" | "リハビリ記録" | "IC" | "退院サマリー" | "看護サマリー" | "リハビリサマリー";
-  keys: Array<string> | string;
-}>;
-
-
-export type DraftFromRecordingMutation = { draftFromRecording: { notice: string, madeBy: "本物" | "見本" | "上限で見本" | "応答なしで見本", draft: { id: number, kind: "診察SOAP" | "看護記録" | "リハビリ記録" | "IC" | "退院サマリー" | "看護サマリー" | "リハビリサマリー", draft: string, transcript: string | null }, vitals: Array<{ name: string, value: string }> } };
-
 export type InpatientRecordsQueryVariables = Exact<{
   hospitalizationId: number;
 }>;
@@ -5546,6 +5544,15 @@ export type OutpatientRecordsQueryVariables = Exact<{
 
 
 export type OutpatientRecordsQuery = { outpatientRecord?: { record: { id: number, content: string, status: "未承認" | "承認済" | "削除済", patientId: number, authorId: number, performedAt: string, sessionId: number | null } | null }, pastOutpatientRecords: Array<{ id: number, content: string, status: "未承認" | "承認済" | "削除済", patientId: number, authorId: number, performedAt: string, sessionId: number | null }> };
+
+export type DraftFromRecordingMutationVariables = Exact<{
+  patientId: number;
+  kind: "診察SOAP" | "看護記録" | "リハビリ記録" | "IC" | "退院サマリー" | "看護サマリー" | "リハビリサマリー";
+  keys: Array<string> | string;
+}>;
+
+
+export type DraftFromRecordingMutation = { draftFromRecording: { notice: string, madeBy: "本物" | "見本" | "上限で見本" | "応答なしで見本", draft: { id: number, kind: "診察SOAP" | "看護記録" | "リハビリ記録" | "IC" | "退院サマリー" | "看護サマリー" | "リハビリサマリー", draft: string, transcript: string | null }, vitals: Array<{ name: string, value: string }> } };
 
 export type DeleteInpatientRecordMutationVariables = Exact<{
   id: number;
@@ -5599,6 +5606,13 @@ export type DraftSummaryMutationVariables = Exact<{
 
 
 export type DraftSummaryMutation = { draftSummary: { notice: string, madeBy: "本物" | "見本" | "上限で見本" | "応答なしで見本", draft: { id: number, kind: "診察SOAP" | "看護記録" | "リハビリ記録" | "IC" | "退院サマリー" | "看護サマリー" | "リハビリサマリー", draft: string, transcript: string | null }, vitals: Array<{ name: string, value: string }> } };
+
+export type AcceptOrdersMutationVariables = Exact<{
+  ids: Array<number> | number;
+}>;
+
+
+export type AcceptOrdersMutation = { acceptOrders: Array<{ doctorName: string }> };
 
 export type ApproveAllMutationVariables = Exact<{
   orderIds: Array<number> | number;
@@ -5731,12 +5745,15 @@ export type RequestsQuery = { orderRequests: Array<{ wardName: string | null, ro
         | { __typename: 'TransfusionContent', bags: number | null, transfusion: { facilityMedicineId: number | null, product: string, units: number, scheduledTime: string | null, bloodTypeConfirmed: boolean, consentFileId: number | null, emergencyReason: string | null }, medicine: { unit: string } | null }
        } }>, accidentCertificatesToConfirm: Array<{ patient: { id: number, patientNumber: string, name: string }, accident: { id: number, accidentDate: string }, certificate: { certificate: { id: number, doctorId: number, periodStart: string, periodEnd: string, course: string } } }>, scheduledTasks: Array<{ status: "未投与" | "予定日超過" | "実施済" | "スキップ", performerName: string | null, wardName: string | null, roomName: string | null, patient: { id: number, patientNumber: string, name: string }, alerts: { allergyNames: Array<string>, hasInfection: boolean }, order: { doctorId: number }, task: { id: number, orderId: number, scheduledDate: string, scheduledTime: string | null, timing: string | null }, rp: { usageName: string | null, rp: { id: number, rpNumber: number, dosageForm: "内用" | "外用" | "注射", prescriptionType: "定期" | "臨時" | "退院時" | "外来" | null, dispensing: "院内" | "院外" | null, dosageUsageId: number | null, usageNote: string | null, isAsNeeded: boolean, days: number | null, repeatCount: number | null, intervalDays: number | null, isExcludedFromPolypharmacy: boolean, dispensingInstruction: "粉砕" | "混合" | "溶解" | "別包" | null, bodySite: string | null, excessReason: string | null, injectionTechnique: string | null, infusionRate: string | null, isSlidingScale: boolean, discontinuedFrom: string | null }, timings: Array<{ scheduledTime: string | null, timing: "起床時" | "朝" | "昼" | "夕" | "眠前" | null }>, items: Array<{ code: string, name: string, isNarcotic: boolean, item: { id: number, facilityMedicineId: number | null, equipmentMasterId: number | null, dose: string, unit: string, billingQuantity: string | null, isBroughtIn: boolean, isWardStock: boolean, genericSubstitution: "変更不可" | "患者希望" | null, noSubstitutionReason: "効能効果" | "副作用・相互作用" | "ガイドライン" | "剤形" | "在庫状況等" | null, selectedTreatmentReason: string | null, comment: string | null, isCommentPrinted: boolean }, otcSimilarJudgement: { result: "○" | "―", exemptReason: "18歳年度末まで" | "がん" | "指定難病・小児慢性" | "国の公費" | "入院時" | "検査・処置・手術" | "長期使用" | "OTCにない効能" | "妊婦・授乳婦" | null, evidence: string | null, useStartedOn: string | null } | null }> } | null }> };
 
-export type AcceptOrdersMutationVariables = Exact<{
-  ids: Array<number> | number;
+export type WorkCountsQueryVariables = Exact<{
+  statuses?: Array<"未承認" | "未受諾" | "準備中" | "有効" | "取消未承認" | "取消済" | "取消確認済"> | "未承認" | "未受諾" | "準備中" | "有効" | "取消未承認" | "取消済" | "取消確認済" | null | undefined;
+  kinds?: Array<"処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血"> | "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血" | null | undefined;
+  doctorId?: number | null | undefined;
+  isDoctor: boolean;
 }>;
 
 
-export type AcceptOrdersMutation = { acceptOrders: Array<{ doctorName: string }> };
+export type WorkCountsQuery = { orderRequests: Array<{ request: { order: { id: number, status: "未承認" | "未受諾" | "準備中" | "有効" | "取消未承認" | "取消済" | "取消確認済" } } }>, confirmationRequests?: Array<{ currentContent: string | null, diseaseName: string | null }>, accidentCertificatesToConfirm?: Array<{ certificate: { certificate: { id: number } } }> };
 
 export type AccidentFeeItemsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -6933,21 +6950,6 @@ export type BedChoicesQueryVariables = Exact<{
 
 export type BedChoicesQuery = { availableWards: Array<{ ward: { id: number, name: string }, rooms: Array<{ id: number, name: string, bedCount: number, roomCharge: string | null }> }>, wardStatus: { wards: Array<{ rooms: Array<{ room: { id: number, bedCount: number }, patients: Array<{ hospitalizationId: number, bedPosition: number | null }> }> }> } };
 
-export type WardTasksQueryVariables = Exact<{
-  wardId: number;
-  date: string;
-}>;
-
-
-export type WardTasksQuery = { scheduledTasks: Array<{ status: "未投与" | "予定日超過" | "実施済" | "スキップ", isOverdue: boolean, performerName: string | null, roomName: string | null, patient: { id: number, patientNumber: string, name: string }, alerts: { allergyNames: Array<string>, hasInfection: boolean }, task: { id: number, orderId: number, scheduledDate: string, scheduledTime: string | null, timing: string | null }, rp: { usageName: string | null, rp: { id: number, rpNumber: number, dosageForm: "内用" | "外用" | "注射", prescriptionType: "定期" | "臨時" | "退院時" | "外来" | null, dispensing: "院内" | "院外" | null, dosageUsageId: number | null, usageNote: string | null, isAsNeeded: boolean, days: number | null, repeatCount: number | null, intervalDays: number | null, isExcludedFromPolypharmacy: boolean, dispensingInstruction: "粉砕" | "混合" | "溶解" | "別包" | null, bodySite: string | null, excessReason: string | null, injectionTechnique: string | null, infusionRate: string | null, isSlidingScale: boolean, discontinuedFrom: string | null }, timings: Array<{ scheduledTime: string | null, timing: "起床時" | "朝" | "昼" | "夕" | "眠前" | null }>, items: Array<{ code: string, name: string, isNarcotic: boolean, item: { id: number, facilityMedicineId: number | null, equipmentMasterId: number | null, dose: string, unit: string, billingQuantity: string | null, isBroughtIn: boolean, isWardStock: boolean, genericSubstitution: "変更不可" | "患者希望" | null, noSubstitutionReason: "効能効果" | "副作用・相互作用" | "ガイドライン" | "剤形" | "在庫状況等" | null, selectedTreatmentReason: string | null, comment: string | null, isCommentPrinted: boolean }, otcSimilarJudgement: { result: "○" | "―", exemptReason: "18歳年度末まで" | "がん" | "指定難病・小児慢性" | "国の公費" | "入院時" | "検査・処置・手術" | "長期使用" | "OTCにない効能" | "妊婦・授乳婦" | null, evidence: string | null, useStartedOn: string | null } | null }> } | null, record: { performedAt: string, verifiedByBarcode: boolean, comment: string | null } | null }> };
-
-export type PatientByWristbandQueryVariables = Exact<{
-  code: string;
-}>;
-
-
-export type PatientByWristbandQuery = { patientByWristband: { patient: { id: number, name: string } } };
-
 export type AssessNursingNeedMutationVariables = Exact<{
   id: number;
   date: string;
@@ -7048,6 +7050,14 @@ export type PlanDischargeMutationVariables = Exact<{
 
 export type PlanDischargeMutation = { planDischarge: { dayNumber: number | null } };
 
+export type CompleteAdmissionMutationVariables = Exact<{
+  id: number;
+  admittedAt?: string | null | undefined;
+}>;
+
+
+export type CompleteAdmissionMutation = { completeAdmission: { dayNumber: number | null } };
+
 export type CompleteDischargeMutationVariables = Exact<{
   id: number;
   dischargedAt?: string | null | undefined;
@@ -7088,13 +7098,6 @@ export type PrepareOutsideVisitQueryVariables = Exact<{
 
 
 export type PrepareOutsideVisitQuery = { prepareOutsideVisit: { deductionPercent: number, settlement: "他院が請求" | "当院が請求し合議", ward: { isDpc: boolean }, referralLetters: Array<{ id: number, title: string, storageKey: string }> } };
-
-export type CompleteAdmissionMutationVariables = Exact<{
-  id: number;
-}>;
-
-
-export type CompleteAdmissionMutation = { completeAdmission: { dayNumber: number | null } };
 
 export type CancelHospitalizationMutationVariables = Exact<{
   id: number;
@@ -7147,26 +7150,20 @@ export type StayQueryVariables = Exact<{
 
 export type StayQuery = { hospitalization: { dayNumber: number | null, isStartDateUnverified: boolean, hospitalization: { id: number, status: "入院予定" | "入院中" | "退院予定" | "退院済", admittedOn: string | null, dischargedOn: string | null, dischargedAt: string | null, feeStartDate: string | null, dischargeDestination: string | null, admissionSource: string | null, admissionSourceName: string | null, isEmergency: boolean, isCommunityCareTarget: boolean, isOver90DaysExempt: boolean, over90DaysReason: string | null }, patient: { id: number, patientNumber: string, name: string, birthDate: string | null, sex: "男" | "女" | "不明" }, location: { bedPosition: number | null } | null, ward: { id: number, name: string } | null, room: { id: number, name: string, bedCount: number } | null, department: { id: number, name: string } | null, doctor: { id: number, name: string } | null }, movementHistory: { locations: Array<{ id: number, isCompleted: boolean, movedAt: string | null, wardId: number, roomId: number | null, bedPosition: number | null }>, departments: Array<{ id: number, isCompleted: boolean, startDate: string | null, departmentId: number, doctorId: number }> }, outsideVisits: Array<{ explanation: string, outsideVisit: { id: number, visitedOn: string, institutionName: string, institutionCode: string | null, departmentName: string, reason: string, deductionPercent: number, settlement: "他院が請求" | "当院が請求し合議", claim: { includesBundledServices: boolean, includesExpensiveScan: boolean, isSettledByAgreement: boolean } | null } }> };
 
-export type VitalsCategoryQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type VitalsCategoryQuery = { measurementCategories: Array<{ category: { id: number, name: string, isStandard: boolean } }> };
-
-export type WardMeasurementSheetsQueryVariables = Exact<{
+export type WardTasksQueryVariables = Exact<{
   wardId: number;
-  categoryId: number;
+  date: string;
 }>;
 
 
-export type WardMeasurementSheetsQuery = { wardMeasurementSheets: Array<{ patient: { id: number, patientNumber: string, name: string }, items: Array<{ isVisible: boolean, item: { id: number, name: string, unit: string | null, inputType: "文字" | "数字" | "日付" | "日時" | "時刻" | "単一選択" | "複数選択" | "ファイル" | "合計", decimalPlaces: number | null }, normalRange: { lowerLimit: string | null, upperLimit: string | null } | null }> }> };
+export type WardTasksQuery = { scheduledTasks: Array<{ status: "未投与" | "予定日超過" | "実施済" | "スキップ", isOverdue: boolean, performerName: string | null, roomName: string | null, patient: { id: number, patientNumber: string, name: string }, alerts: { allergyNames: Array<string>, hasInfection: boolean }, task: { id: number, orderId: number, scheduledDate: string, scheduledTime: string | null, timing: string | null }, rp: { usageName: string | null, rp: { id: number, rpNumber: number, dosageForm: "内用" | "外用" | "注射", prescriptionType: "定期" | "臨時" | "退院時" | "外来" | null, dispensing: "院内" | "院外" | null, dosageUsageId: number | null, usageNote: string | null, isAsNeeded: boolean, days: number | null, repeatCount: number | null, intervalDays: number | null, isExcludedFromPolypharmacy: boolean, dispensingInstruction: "粉砕" | "混合" | "溶解" | "別包" | null, bodySite: string | null, excessReason: string | null, injectionTechnique: string | null, infusionRate: string | null, isSlidingScale: boolean, discontinuedFrom: string | null }, timings: Array<{ scheduledTime: string | null, timing: "起床時" | "朝" | "昼" | "夕" | "眠前" | null }>, items: Array<{ code: string, name: string, isNarcotic: boolean, item: { id: number, facilityMedicineId: number | null, equipmentMasterId: number | null, dose: string, unit: string, billingQuantity: string | null, isBroughtIn: boolean, isWardStock: boolean, genericSubstitution: "変更不可" | "患者希望" | null, noSubstitutionReason: "効能効果" | "副作用・相互作用" | "ガイドライン" | "剤形" | "在庫状況等" | null, selectedTreatmentReason: string | null, comment: string | null, isCommentPrinted: boolean }, otcSimilarJudgement: { result: "○" | "―", exemptReason: "18歳年度末まで" | "がん" | "指定難病・小児慢性" | "国の公費" | "入院時" | "検査・処置・手術" | "長期使用" | "OTCにない効能" | "妊婦・授乳婦" | null, evidence: string | null, useStartedOn: string | null } | null }> } | null, record: { performedAt: string, verifiedByBarcode: boolean, comment: string | null } | null }> };
 
-export type SaveWardMeasurementsMutationVariables = Exact<{
-  categoryId: number;
-  rows: Array<WardMeasurementRowInput> | WardMeasurementRowInput;
+export type PatientByWristbandQueryVariables = Exact<{
+  code: string;
 }>;
 
 
-export type SaveWardMeasurementsMutation = { saveWardMeasurements: Array<{ recordedBy: string }> };
+export type PatientByWristbandQuery = { patientByWristband: { patient: { id: number, name: string } } };
 
 export type DischargedPatientsQueryVariables = Exact<{
   wardId?: number | null | undefined;
@@ -7190,7 +7187,37 @@ export type WardStatusQueryVariables = Exact<{
 }>;
 
 
-export type WardStatusQuery = { wardStatus: { unassigned: Array<{ kind: "入院" | "移動" | "退院", hospitalizationId: number, plannedOn: string | null, patient: { id: number, patientNumber: string, name: string, kana: string, sex: "男" | "女" | "不明" }, fromWard: { name: string } | null, fromRoom: { name: string } | null, toWard: { name: string } | null, toRoom: { id: number, name: string } | null }>, arrivals: Array<{ kind: "入院" | "移動" | "退院", hospitalizationId: number, plannedOn: string | null, patient: { id: number, patientNumber: string, name: string, kana: string, sex: "男" | "女" | "不明" }, fromWard: { name: string } | null, fromRoom: { name: string } | null, toWard: { name: string } | null, toRoom: { id: number, name: string } | null }>, departures: Array<{ kind: "入院" | "移動" | "退院", hospitalizationId: number, plannedOn: string | null, patient: { id: number, patientNumber: string, name: string, kana: string, sex: "男" | "女" | "不明" }, fromWard: { name: string } | null, fromRoom: { name: string } | null, toWard: { name: string } | null, toRoom: { id: number, name: string } | null }>, wards: Array<{ occupancy: { ward: { id: number, name: string } }, rooms: Array<{ occupiedBeds: number, sex: "男" | "女" | "混" | "不明" | null, room: { id: number, name: string, wardId: number, bedCount: number, roomCharge: string | null, memo: string | null }, patients: Array<{ hospitalizationId: number, bedPosition: number | null, dayNumber: number, plannedDischargeOn: string | null, daysUntilDischarge: number | null, patient: { id: number, patientNumber: string, name: string, kana: string, birthDate: string | null, sex: "男" | "女" | "不明" }, alerts: { allergyNames: Array<string>, hasInfection: boolean }, department: { name: string } | null, doctor: { name: string } | null }> }> }> } };
+export type WardStatusQuery = { wardStatus: { unassigned: Array<{ kind: "入院" | "移動" | "退院", hospitalizationId: number, plannedOn: string | null, patient: { id: number, patientNumber: string, name: string, kana: string, sex: "男" | "女" | "不明" }, fromWard: { name: string } | null, fromRoom: { name: string } | null, toWard: { name: string } | null, toRoom: { id: number, name: string } | null }>, arrivals: Array<{ kind: "入院" | "移動" | "退院", hospitalizationId: number, plannedOn: string | null, patient: { id: number, patientNumber: string, name: string, kana: string, sex: "男" | "女" | "不明" }, fromWard: { name: string } | null, fromRoom: { name: string } | null, toWard: { name: string } | null, toRoom: { id: number, name: string } | null }>, departures: Array<{ kind: "入院" | "移動" | "退院", hospitalizationId: number, plannedOn: string | null, patient: { id: number, patientNumber: string, name: string, kana: string, sex: "男" | "女" | "不明" }, fromWard: { name: string } | null, fromRoom: { name: string } | null, toWard: { name: string } | null, toRoom: { id: number, name: string } | null }>, wards: Array<{ occupancy: { ward: { id: number, name: string } }, rooms: Array<{ occupiedBeds: number, sex: "男" | "女" | "混" | "不明" | null, room: { id: number, name: string, wardId: number, bedCount: number, roomCharge: string | null, memo: string | null }, patients: Array<{ hospitalizationId: number, bedPosition: number | null, dayNumber: number, plannedDischargeOn: string | null, daysUntilDischarge: number | null, patient: { id: number, patientNumber: string, name: string, kana: string, birthDate: string | null, sex: "男" | "女" | "不明" }, alerts: { allergyNames: Array<string>, hasInfection: boolean }, department: { name: string } | null, doctor: { id: number, name: string } | null }> }> }> } };
+
+export type WardWorkQueryVariables = Exact<{
+  wardId: number;
+  date: string;
+  needsAssessment: boolean;
+}>;
+
+
+export type WardWorkQuery = { scheduledTasks: Array<{ status: "未投与" | "予定日超過" | "実施済" | "スキップ", rp: { usageName: string | null } | null }>, nursingNeeds?: Array<{ state: "未評価" | "評価済" | "引き継ぎ" | "対象外" }> };
+
+export type VitalsCategoryQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type VitalsCategoryQuery = { measurementCategories: Array<{ category: { id: number, name: string, isStandard: boolean } }> };
+
+export type WardMeasurementSheetsQueryVariables = Exact<{
+  wardId: number;
+  categoryId: number;
+}>;
+
+
+export type WardMeasurementSheetsQuery = { wardMeasurementSheets: Array<{ patient: { id: number, patientNumber: string, name: string }, items: Array<{ isVisible: boolean, item: { id: number, name: string, unit: string | null, inputType: "文字" | "数字" | "日付" | "日時" | "時刻" | "単一選択" | "複数選択" | "ファイル" | "合計", decimalPlaces: number | null }, normalRange: { lowerLimit: string | null, upperLimit: string | null } | null }> }> };
+
+export type SaveWardMeasurementsMutationVariables = Exact<{
+  categoryId: number;
+  rows: Array<WardMeasurementRowInput> | WardMeasurementRowInput;
+}>;
+
+
+export type SaveWardMeasurementsMutation = { saveWardMeasurements: Array<{ recordedBy: string }> };
 
 export type DoctorsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -9457,6 +9484,11 @@ export const StartGuideAiDocument = new TypedDocumentString(`
   startGuideAi
 }
     `) as unknown as TypedDocumentString<StartGuideAiMutation, StartGuideAiMutationVariables>;
+export const VerifyDemoPerformerDocument = new TypedDocumentString(`
+    mutation VerifyDemoPerformer($password: String!) {
+  verifyPerformer(password: $password)
+}
+    `) as unknown as TypedDocumentString<VerifyDemoPerformerMutation, VerifyDemoPerformerMutationVariables>;
 export const LogoutDocument = new TypedDocumentString(`
     mutation Logout($refreshToken: String!) {
   logout(refreshToken: $refreshToken)
@@ -10857,42 +10889,6 @@ fragment InvoiceFields on InvoiceView {
     discountAmount
   }
 }`) as unknown as TypedDocumentString<InsurerMailingsQuery, InsurerMailingsQueryVariables>;
-export const PerformerVerificationDocument = new TypedDocumentString(`
-    query PerformerVerification {
-  home {
-    staff {
-      performerVerifiedAt
-    }
-  }
-}
-    `) as unknown as TypedDocumentString<PerformerVerificationQuery, PerformerVerificationQueryVariables>;
-export const VerifyPerformerDocument = new TypedDocumentString(`
-    mutation VerifyPerformer($password: String!) {
-  verifyPerformer(password: $password)
-}
-    `) as unknown as TypedDocumentString<VerifyPerformerMutation, VerifyPerformerMutationVariables>;
-export const VerifyAdministrationDocument = new TypedDocumentString(`
-    query VerifyAdministration($taskId: Long!, $wristbandCode: String!, $labelCode: String) {
-  verifyAdministration(
-    taskId: $taskId
-    wristbandCode: $wristbandCode
-    labelCode: $labelCode
-  ) {
-    status
-  }
-}
-    `) as unknown as TypedDocumentString<VerifyAdministrationQuery, VerifyAdministrationQueryVariables>;
-export const AdministerDocument = new TypedDocumentString(`
-    mutation Administer($taskId: Long!, $wristbandCode: String!, $labelCode: String!) {
-  administer(
-    taskId: $taskId
-    wristbandCode: $wristbandCode
-    labelCode: $labelCode
-  ) {
-    status
-  }
-}
-    `) as unknown as TypedDocumentString<AdministerMutation, AdministerMutationVariables>;
 export const AdministerManuallyDocument = new TypedDocumentString(`
     mutation AdministerManually($taskId: Long!, $input: ManualAdministrationInput!) {
   administerManually(taskId: $taskId, input: $input) {
@@ -10944,6 +10940,42 @@ export const PrintCodeDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<PrintCodeMutation, PrintCodeMutationVariables>;
+export const PerformerVerificationDocument = new TypedDocumentString(`
+    query PerformerVerification {
+  home {
+    staff {
+      performerVerifiedAt
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<PerformerVerificationQuery, PerformerVerificationQueryVariables>;
+export const VerifyPerformerDocument = new TypedDocumentString(`
+    mutation VerifyPerformer($password: String!) {
+  verifyPerformer(password: $password)
+}
+    `) as unknown as TypedDocumentString<VerifyPerformerMutation, VerifyPerformerMutationVariables>;
+export const VerifyAdministrationDocument = new TypedDocumentString(`
+    query VerifyAdministration($taskId: Long!, $wristbandCode: String!, $labelCode: String) {
+  verifyAdministration(
+    taskId: $taskId
+    wristbandCode: $wristbandCode
+    labelCode: $labelCode
+  ) {
+    status
+  }
+}
+    `) as unknown as TypedDocumentString<VerifyAdministrationQuery, VerifyAdministrationQueryVariables>;
+export const AdministerDocument = new TypedDocumentString(`
+    mutation Administer($taskId: Long!, $wristbandCode: String!, $labelCode: String!) {
+  administer(
+    taskId: $taskId
+    wristbandCode: $wristbandCode
+    labelCode: $labelCode
+  ) {
+    status
+  }
+}
+    `) as unknown as TypedDocumentString<AdministerMutation, AdministerMutationVariables>;
 export const AiRemainingDocument = new TypedDocumentString(`
     query AiRemaining {
   aiRemaining {
@@ -15760,6 +15792,34 @@ export const ImportLabResultsDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<ImportLabResultsMutation, ImportLabResultsMutationVariables>;
+export const LabResultsDocument = new TypedDocumentString(`
+    query LabResults($patientId: Long!, $from: Date!, $to: Date!) {
+  labTestResults(patientId: $patientId, from: $from, to: $to) {
+    name
+    rows {
+      labTest {
+        id
+        name
+        unit
+      }
+      range {
+        lowerLimit
+        upperLimit
+      }
+      cells {
+        orderId
+        testedOn
+        isWaiting
+        result {
+          value
+          abnormalFlag
+          comment
+        }
+      }
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<LabResultsQuery, LabResultsQueryVariables>;
 export const LabResultSheetDocument = new TypedDocumentString(`
     query LabResultSheet($orderId: Long!, $patientId: Long!, $from: Date!, $to: Date!) {
   labTestResultSheet(orderId: $orderId) {
@@ -15820,34 +15880,6 @@ export const LabResultHistoryDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<LabResultHistoryQuery, LabResultHistoryQueryVariables>;
-export const LabResultsDocument = new TypedDocumentString(`
-    query LabResults($patientId: Long!, $from: Date!, $to: Date!) {
-  labTestResults(patientId: $patientId, from: $from, to: $to) {
-    name
-    rows {
-      labTest {
-        id
-        name
-        unit
-      }
-      range {
-        lowerLimit
-        upperLimit
-      }
-      cells {
-        orderId
-        testedOn
-        isWaiting
-        result {
-          value
-          abnormalFlag
-          comment
-        }
-      }
-    }
-  }
-}
-    `) as unknown as TypedDocumentString<LabResultsQuery, LabResultsQueryVariables>;
 export const SavePatientLanguageDocument = new TypedDocumentString(`
     mutation SavePatientLanguage($patientId: Long!, $input: PatientLanguageInput!) {
   savePatientLanguage(patientId: $patientId, input: $input) {
@@ -16271,6 +16303,7 @@ export const SearchPhysiologicalTestsDocument = new TypedDocumentString(`
     sectionCode
     points
     pointType
+    itemKind
   }
 }
     `) as unknown as TypedDocumentString<SearchPhysiologicalTestsQuery, SearchPhysiologicalTestsQueryVariables>;
@@ -18226,26 +18259,6 @@ export const EndNursingPlanDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<EndNursingPlanMutation, EndNursingPlanMutationVariables>;
-export const DraftFromRecordingDocument = new TypedDocumentString(`
-    mutation DraftFromRecording($patientId: Long!, $kind: AiDraftKind!, $keys: [String!]!) {
-  draftFromRecording(patientId: $patientId, kind: $kind, recordingKeys: $keys) {
-    ...DraftFields
-  }
-}
-    fragment DraftFields on AiDraftView {
-  notice
-  madeBy
-  draft {
-    id
-    kind
-    draft
-    transcript
-  }
-  vitals {
-    name
-    value
-  }
-}`) as unknown as TypedDocumentString<DraftFromRecordingMutation, DraftFromRecordingMutationVariables>;
 export const InpatientRecordsDocument = new TypedDocumentString(`
     query InpatientRecords($hospitalizationId: Long!) {
   inpatientRecords(hospitalizationId: $hospitalizationId, includesDeleted: true) {
@@ -18293,6 +18306,26 @@ export const OutpatientRecordsDocument = new TypedDocumentString(`
   performedAt
   sessionId
 }`) as unknown as TypedDocumentString<OutpatientRecordsQuery, OutpatientRecordsQueryVariables>;
+export const DraftFromRecordingDocument = new TypedDocumentString(`
+    mutation DraftFromRecording($patientId: Long!, $kind: AiDraftKind!, $keys: [String!]!) {
+  draftFromRecording(patientId: $patientId, kind: $kind, recordingKeys: $keys) {
+    ...DraftFields
+  }
+}
+    fragment DraftFields on AiDraftView {
+  notice
+  madeBy
+  draft {
+    id
+    kind
+    draft
+    transcript
+  }
+  vitals {
+    name
+    value
+  }
+}`) as unknown as TypedDocumentString<DraftFromRecordingMutation, DraftFromRecordingMutationVariables>;
 export const DeleteInpatientRecordDocument = new TypedDocumentString(`
     mutation DeleteInpatientRecord($id: Long!) {
   deleteInpatientRecord(id: $id) {
@@ -18391,6 +18424,13 @@ export const DraftSummaryDocument = new TypedDocumentString(`
     value
   }
 }`) as unknown as TypedDocumentString<DraftSummaryMutation, DraftSummaryMutationVariables>;
+export const AcceptOrdersDocument = new TypedDocumentString(`
+    mutation AcceptOrders($ids: [Long!]!) {
+  acceptOrders(ids: $ids) {
+    doctorName
+  }
+}
+    `) as unknown as TypedDocumentString<AcceptOrdersMutation, AcceptOrdersMutationVariables>;
 export const ApproveAllDocument = new TypedDocumentString(`
     mutation ApproveAll($orderIds: [Long!]!, $confirmationRequestIds: [Long!]!) {
   approveAll(orderIds: $orderIds, confirmationRequestIds: $confirmationRequestIds) {
@@ -18902,13 +18942,29 @@ fragment DepartmentOrderFields on DepartmentOrderView {
     ...OrderFields
   }
 }`) as unknown as TypedDocumentString<RequestsQuery, RequestsQueryVariables>;
-export const AcceptOrdersDocument = new TypedDocumentString(`
-    mutation AcceptOrders($ids: [Long!]!) {
-  acceptOrders(ids: $ids) {
-    doctorName
+export const WorkCountsDocument = new TypedDocumentString(`
+    query WorkCounts($statuses: [OrderStatus!], $kinds: [OrderKind!], $doctorId: Long, $isDoctor: Boolean!) {
+  orderRequests(statuses: $statuses, kinds: $kinds, doctorId: $doctorId) {
+    request {
+      order {
+        id
+        status
+      }
+    }
+  }
+  confirmationRequests(doctorId: $doctorId, status: "未確認") @include(if: $isDoctor) {
+    currentContent
+    diseaseName
+  }
+  accidentCertificatesToConfirm @include(if: $isDoctor) {
+    certificate {
+      certificate {
+        id
+      }
+    }
   }
 }
-    `) as unknown as TypedDocumentString<AcceptOrdersMutation, AcceptOrdersMutationVariables>;
+    `) as unknown as TypedDocumentString<WorkCountsQuery, WorkCountsQueryVariables>;
 export const AccidentFeeItemsDocument = new TypedDocumentString(`
     query AccidentFeeItems {
   accidentFeeItems(includesAll: true) {
@@ -20655,112 +20711,6 @@ export const BedChoicesDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<BedChoicesQuery, BedChoicesQueryVariables>;
-export const WardTasksDocument = new TypedDocumentString(`
-    query WardTasks($wardId: Long!, $date: Date!) {
-  scheduledTasks(wardId: $wardId, from: $date) {
-    status
-    isOverdue
-    performerName
-    roomName
-    patient {
-      id
-      patientNumber
-      name
-    }
-    alerts {
-      ...PatientAlerts
-    }
-    task {
-      ...TaskFields
-    }
-    rp {
-      ...RpFields
-    }
-    record {
-      ...AdministrationFields
-    }
-  }
-}
-    fragment TaskFields on Task {
-  id
-  orderId
-  scheduledDate
-  scheduledTime
-  timing
-}
-fragment AdministrationFields on AdministrationRecord {
-  performedAt
-  verifiedByBarcode
-  comment
-}
-fragment RpFields on RpView {
-  usageName
-  rp {
-    id
-    rpNumber
-    dosageForm
-    prescriptionType
-    dispensing
-    dosageUsageId
-    usageNote
-    isAsNeeded
-    days
-    repeatCount
-    intervalDays
-    isExcludedFromPolypharmacy
-    dispensingInstruction
-    bodySite
-    excessReason
-    injectionTechnique
-    infusionRate
-    isSlidingScale
-    discontinuedFrom
-  }
-  timings {
-    scheduledTime
-    timing
-  }
-  items {
-    code
-    name
-    isNarcotic
-    item {
-      id
-      facilityMedicineId
-      equipmentMasterId
-      dose
-      unit
-      billingQuantity
-      isBroughtIn
-      isWardStock
-      genericSubstitution
-      noSubstitutionReason
-      selectedTreatmentReason
-      comment
-      isCommentPrinted
-    }
-    otcSimilarJudgement {
-      result
-      exemptReason
-      evidence
-      useStartedOn
-    }
-  }
-}
-fragment PatientAlerts on PatientAlerts {
-  allergyNames
-  hasInfection
-}`) as unknown as TypedDocumentString<WardTasksQuery, WardTasksQueryVariables>;
-export const PatientByWristbandDocument = new TypedDocumentString(`
-    query PatientByWristband($code: String!) {
-  patientByWristband(code: $code) {
-    patient {
-      id
-      name
-    }
-  }
-}
-    `) as unknown as TypedDocumentString<PatientByWristbandQuery, PatientByWristbandQueryVariables>;
 export const AssessNursingNeedDocument = new TypedDocumentString(`
     mutation AssessNursingNeed($id: Long!, $date: Date!, $input: NursingNeedBInput!) {
   assessNursingNeed(hospitalizationId: $id, date: $date, input: $input) {
@@ -20914,6 +20864,13 @@ export const PlanDischargeDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<PlanDischargeMutation, PlanDischargeMutationVariables>;
+export const CompleteAdmissionDocument = new TypedDocumentString(`
+    mutation CompleteAdmission($id: Long!, $admittedAt: DateTime) {
+  completeAdmission(id: $id, admittedAt: $admittedAt) {
+    dayNumber
+  }
+}
+    `) as unknown as TypedDocumentString<CompleteAdmissionMutation, CompleteAdmissionMutationVariables>;
 export const CompleteDischargeDocument = new TypedDocumentString(`
     mutation CompleteDischarge($id: Long!, $dischargedAt: DateTime, $destination: String!) {
   completeDischarge(
@@ -20964,13 +20921,6 @@ export const PrepareOutsideVisitDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<PrepareOutsideVisitQuery, PrepareOutsideVisitQueryVariables>;
-export const CompleteAdmissionDocument = new TypedDocumentString(`
-    mutation CompleteAdmission($id: Long!) {
-  completeAdmission(id: $id) {
-    dayNumber
-  }
-}
-    `) as unknown as TypedDocumentString<CompleteAdmissionMutation, CompleteAdmissionMutationVariables>;
 export const CancelHospitalizationDocument = new TypedDocumentString(`
     mutation CancelHospitalization($id: Long!) {
   cancelHospitalization(id: $id)
@@ -21092,49 +21042,112 @@ export const StayDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<StayQuery, StayQueryVariables>;
-export const VitalsCategoryDocument = new TypedDocumentString(`
-    query VitalsCategory {
-  measurementCategories {
-    category {
-      id
-      name
-      isStandard
-    }
-  }
-}
-    `) as unknown as TypedDocumentString<VitalsCategoryQuery, VitalsCategoryQueryVariables>;
-export const WardMeasurementSheetsDocument = new TypedDocumentString(`
-    query WardMeasurementSheets($wardId: Long!, $categoryId: Long!) {
-  wardMeasurementSheets(wardId: $wardId, measurementCategoryId: $categoryId) {
+export const WardTasksDocument = new TypedDocumentString(`
+    query WardTasks($wardId: Long!, $date: Date!) {
+  scheduledTasks(wardId: $wardId, from: $date) {
+    status
+    isOverdue
+    performerName
+    roomName
     patient {
       id
       patientNumber
       name
     }
-    items {
-      isVisible
-      item {
-        id
-        name
-        unit
-        inputType
-        decimalPlaces
-      }
-      normalRange {
-        lowerLimit
-        upperLimit
-      }
+    alerts {
+      ...PatientAlerts
+    }
+    task {
+      ...TaskFields
+    }
+    rp {
+      ...RpFields
+    }
+    record {
+      ...AdministrationFields
     }
   }
 }
-    `) as unknown as TypedDocumentString<WardMeasurementSheetsQuery, WardMeasurementSheetsQueryVariables>;
-export const SaveWardMeasurementsDocument = new TypedDocumentString(`
-    mutation SaveWardMeasurements($categoryId: Long!, $rows: [WardMeasurementRowInput!]!) {
-  saveWardMeasurements(measurementCategoryId: $categoryId, rows: $rows) {
-    recordedBy
+    fragment TaskFields on Task {
+  id
+  orderId
+  scheduledDate
+  scheduledTime
+  timing
+}
+fragment AdministrationFields on AdministrationRecord {
+  performedAt
+  verifiedByBarcode
+  comment
+}
+fragment RpFields on RpView {
+  usageName
+  rp {
+    id
+    rpNumber
+    dosageForm
+    prescriptionType
+    dispensing
+    dosageUsageId
+    usageNote
+    isAsNeeded
+    days
+    repeatCount
+    intervalDays
+    isExcludedFromPolypharmacy
+    dispensingInstruction
+    bodySite
+    excessReason
+    injectionTechnique
+    infusionRate
+    isSlidingScale
+    discontinuedFrom
+  }
+  timings {
+    scheduledTime
+    timing
+  }
+  items {
+    code
+    name
+    isNarcotic
+    item {
+      id
+      facilityMedicineId
+      equipmentMasterId
+      dose
+      unit
+      billingQuantity
+      isBroughtIn
+      isWardStock
+      genericSubstitution
+      noSubstitutionReason
+      selectedTreatmentReason
+      comment
+      isCommentPrinted
+    }
+    otcSimilarJudgement {
+      result
+      exemptReason
+      evidence
+      useStartedOn
+    }
   }
 }
-    `) as unknown as TypedDocumentString<SaveWardMeasurementsMutation, SaveWardMeasurementsMutationVariables>;
+fragment PatientAlerts on PatientAlerts {
+  allergyNames
+  hasInfection
+}`) as unknown as TypedDocumentString<WardTasksQuery, WardTasksQueryVariables>;
+export const PatientByWristbandDocument = new TypedDocumentString(`
+    query PatientByWristband($code: String!) {
+  patientByWristband(code: $code) {
+    patient {
+      id
+      name
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<PatientByWristbandQuery, PatientByWristbandQueryVariables>;
 export const DischargedPatientsDocument = new TypedDocumentString(`
     query DischargedPatients($wardId: Long) {
   patientList(category: "退院済み", wardId: $wardId, limit: 100) {
@@ -21231,6 +21244,7 @@ export const WardStatusDocument = new TypedDocumentString(`
             name
           }
           doctor {
+            id
             name
           }
         }
@@ -21267,6 +21281,62 @@ fragment WardMovementFields on WardMovement {
     name
   }
 }`) as unknown as TypedDocumentString<WardStatusQuery, WardStatusQueryVariables>;
+export const WardWorkDocument = new TypedDocumentString(`
+    query WardWork($wardId: Long!, $date: Date!, $needsAssessment: Boolean!) {
+  scheduledTasks(wardId: $wardId, from: $date) {
+    status
+    rp {
+      usageName
+    }
+  }
+  nursingNeeds(wardId: $wardId, date: $date) @include(if: $needsAssessment) {
+    state
+  }
+}
+    `) as unknown as TypedDocumentString<WardWorkQuery, WardWorkQueryVariables>;
+export const VitalsCategoryDocument = new TypedDocumentString(`
+    query VitalsCategory {
+  measurementCategories {
+    category {
+      id
+      name
+      isStandard
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<VitalsCategoryQuery, VitalsCategoryQueryVariables>;
+export const WardMeasurementSheetsDocument = new TypedDocumentString(`
+    query WardMeasurementSheets($wardId: Long!, $categoryId: Long!) {
+  wardMeasurementSheets(wardId: $wardId, measurementCategoryId: $categoryId) {
+    patient {
+      id
+      patientNumber
+      name
+    }
+    items {
+      isVisible
+      item {
+        id
+        name
+        unit
+        inputType
+        decimalPlaces
+      }
+      normalRange {
+        lowerLimit
+        upperLimit
+      }
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<WardMeasurementSheetsQuery, WardMeasurementSheetsQueryVariables>;
+export const SaveWardMeasurementsDocument = new TypedDocumentString(`
+    mutation SaveWardMeasurements($categoryId: Long!, $rows: [WardMeasurementRowInput!]!) {
+  saveWardMeasurements(measurementCategoryId: $categoryId, rows: $rows) {
+    recordedBy
+  }
+}
+    `) as unknown as TypedDocumentString<SaveWardMeasurementsMutation, SaveWardMeasurementsMutationVariables>;
 export const DoctorsDocument = new TypedDocumentString(`
     query Doctors {
   staffMembers {

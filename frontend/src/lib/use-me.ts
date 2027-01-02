@@ -1,4 +1,5 @@
 import { graphql } from "@/gql";
+import { useSyncExternalStore } from "react";
 import { useData } from "./query";
 
 const ME = graphql(`
@@ -20,8 +21,23 @@ const ME = graphql(`
   }
 `);
 
-/** ログイン中の本人。読み終わるまでは空 */
-export const useMe = () => useData(ME, {}).data?.home;
+const subscribeNothing = () => () => undefined;
+/** サーバーで作った HTML を引き継いでいる間は false */
+const useIsHydrated = () =>
+  useSyncExternalStore(
+    subscribeNothing,
+    () => true,
+    () => false,
+  );
+
+/**
+ * ログイン中の本人。読み終わるまでは空。主メニューが先に読み終わっていても、引き継いでいる間は空にして、
+ * サーバーで作った HTML と食い違わないようにする
+ */
+export function useMe() {
+  const { data } = useData(ME, {});
+  return useIsHydrated() ? data?.home : undefined;
+}
 
 const STAFF_NAMES = graphql(`
   query StaffNames {

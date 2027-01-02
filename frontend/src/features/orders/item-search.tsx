@@ -37,6 +37,7 @@ const PHYSIOLOGICAL_TESTS = graphql(`
       sectionCode
       points
       pointType
+      itemKind
     }
   }
 `);
@@ -100,6 +101,8 @@ const COMMENTS = graphql(`
 
 /** 薬の検索に要る文字数（BR-081） */
 const MIN_KEYWORD = 3;
+const isTooShort = (keyword: string) => keyword.trim() !== "" && keyword.trim().length < MIN_KEYWORD;
+const TOO_SHORT = `薬の取り違えを防ぐため、${MIN_KEYWORD} 文字以上を入れると探します。`;
 const MAX_SHOWN = 8;
 /** 診療行為は 9,000 件を超えるので、少し多めに見せる。欄の中で送れる */
 const MAX_ITEMS = 20;
@@ -142,6 +145,7 @@ export function MedicineSearch({
       keyword={keyword}
       onKeywordChange={setKeyword}
       found={isReady ? data?.searchMedicines.filter(accepts).slice(0, MAX_SHOWN) : undefined}
+      hint={isTooShort(keyword) && TOO_SHORT}
       itemKey={({ facilityMedicine }) => String(facilityMedicine.id)}
       onSelect={(medicine) => {
         setKeyword("");
@@ -173,6 +177,7 @@ export function NationalMedicineSearch({ on, onSelect, ...props }: SearchProps<N
       keyword={keyword}
       onKeywordChange={setKeyword}
       found={isReady ? data?.searchNationalMedicines.slice(0, MAX_SHOWN) : undefined}
+      hint={isTooShort(keyword) && TOO_SHORT}
       itemKey={({ code }) => code}
       onSelect={(medicine) => {
         setKeyword("");
@@ -359,12 +364,15 @@ export function PhysiologicalTestSearch({
       onKeywordChange={setKeyword}
       found={
         isReady
-          ? data?.searchPhysiologicalTests.map((test) => ({
-              key: `procedure:${test.code}`,
-              name: toHalfWidth(test.name),
-              group: "",
-              detail: detailOf(test),
-            }))
+          ? // 検査そのものを先に、加算を後に並べる
+            data?.searchPhysiologicalTests
+              .toSorted((a, b) => Number(a.itemKind !== "基本") - Number(b.itemKind !== "基本"))
+              .map((test) => ({
+                key: `procedure:${test.code}`,
+                name: toHalfWidth(test.name),
+                group: "",
+                detail: detailOf(test),
+              }))
           : undefined
       }
       onSelect={onSelect}

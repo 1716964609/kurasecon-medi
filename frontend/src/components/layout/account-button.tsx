@@ -16,6 +16,7 @@ import {
 import { logout } from "@/lib/api";
 import { runBeforeLogout } from "@/lib/before-logout";
 import { openFresh } from "@/lib/navigation";
+import { PHONE_WIDTH, rememberView } from "@/lib/phone";
 import { useCalm } from "@/lib/use-calm";
 
 /** ログイン中の職員。押すと、医療機関の選び直しとログアウトができる */
@@ -57,6 +58,18 @@ export function AccountButton({ home, canChangeInstitution }: { home: Home | nul
             />
             画面の動きを減らす
           </label>
+          {/* スマートフォンで、パソコン向けの画面を開いているとき */}
+          {isOpen && window.screen.width < PHONE_WIDTH && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                rememberView("phone");
+                openFresh("/home");
+              }}
+            >
+              スマートフォン向けの画面で開く
+            </Button>
+          )}
           <DialogFooter>
             {canChangeInstitution && (
               <Button variant="secondary" onClick={() => router.push("/institutions")}>

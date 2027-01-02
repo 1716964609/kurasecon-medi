@@ -9,67 +9,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { judge } from "@/features/measurements/measurement-value";
-import { graphql } from "@/gql";
-import type { WardMeasurementSheetsQuery } from "@/gql/graphql";
 import { toOffset } from "@/lib/format";
-import { useAction, useData } from "@/lib/query";
+import { useAction } from "@/lib/query";
 import { useSubmit } from "@/lib/use-submit";
 import { cn } from "@/lib/utils";
 import { bedName } from "./bed";
 import { useWardStatus } from "./ward-status";
+import { SAVE_VITALS, useVitalsCategory, useVitalSheets, type VitalSheet } from "./ward-vitals";
 import { withWard } from "./with-ward";
 
-const VITALS_CATEGORY = graphql(`
-  query VitalsCategory {
-    measurementCategories {
-      category {
-        id
-        name
-        isStandard
-      }
-    }
-  }
-`);
-
-const SHEETS = graphql(`
-  query WardMeasurementSheets($wardId: Long!, $categoryId: Long!) {
-    wardMeasurementSheets(wardId: $wardId, measurementCategoryId: $categoryId) {
-      patient {
-        id
-        patientNumber
-        name
-      }
-      items {
-        isVisible
-        item {
-          id
-          name
-          unit
-          inputType
-          decimalPlaces
-        }
-        normalRange {
-          lowerLimit
-          upperLimit
-        }
-      }
-    }
-  }
-`);
-
-const SAVE = graphql(`
-  mutation SaveWardMeasurements($categoryId: Long!, $rows: [WardMeasurementRowInput!]!) {
-    saveWardMeasurements(measurementCategoryId: $categoryId, rows: $rows) {
-      recordedBy
-    }
-  }
-`);
-
-/** 一括入力に使う標準の分類 */
-const VITALS = "バイタルサイン";
-
-type Sheet = WardMeasurementSheetsQuery["wardMeasurementSheets"][number];
-type Row = { id: string; sheet: Sheet };
+type Row = { id: string; sheet: VitalSheet };
 /** 患者の番号、項目の番号の順 */
 type Values = Record<number, Record<number, string>>;
 
@@ -77,19 +26,14 @@ type Values = Record<number, Record<number, string>>;
 export const VitalsScreen = withWard("vitals", function Vitals({ ward, now, layout }) {
   const act = useAction();
   const { isSending, reasons, submit, clear } = useSubmit();
-  const categories = useData(VITALS_CATEGORY, {}).data?.measurementCategories;
-  const categoryId = categories?.find(({ category }) => category.isStandard && category.name === VITALS)?.category.id;
-  const query = useData(
-    SHEETS,
-    { wardId: ward.id, categoryId: categoryId ?? 0 },
-    { enabled: categoryId !== undefined },
-  );
+  const categoryId = useVitalsCategory();
+  const query = useVitalSheets(ward.id, categoryId);
   const beds = useBeds(ward.id, now.slice(0, 10));
   const [at, setAt] = useState(now);
   const [values, setValues] = useState<Values>({});
   const [savedCount, setSavedCount] = useState<number | null>(null);
 
-  const sheets = query.data?.wardMeasurementSheets ?? [];
+  const sheets = query.data ?? [];
   const items = (sheets[0]?.items ?? []).filter(({ item }) => item.inputType === "数字");
   const filled = sheets.filter(({ patient }) => Object.values(values[patient.id] ?? {}).some(Boolean));
 
@@ -108,7 +52,7 @@ export const VitalsScreen = withWard("vitals", function Vitals({ ward, now, layo
           .filter(([, value]) => value)
           .map(([itemId, value]) => ({ measurementItemId: Number(itemId), value })),
       }));
-      await act(SAVE, { categoryId: categoryId!, rows });
+      await act(SAVE_VITALS, { categoryId: categoryId!, rows });
       setSavedCount(rows.length);
       setValues({});
     });
@@ -183,7 +127,7 @@ function ValueCell({
   value,
   onChange,
 }: {
-  sheet: Sheet;
+  sheet: VitalSheet;
   itemId: number;
   value: string;
   onChange: (value: string) => void;

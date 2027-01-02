@@ -100,7 +100,7 @@ export function IntroSlides({
 }: {
   /** 開くボタンの中身 */
   children: React.ReactNode;
-  /** 最後の「このまま開く」 */
+  /** 最後の「使ってみる」 */
   onFinish: () => void;
 }) {
   const [index, setIndex] = useState(0);
@@ -215,7 +215,7 @@ export function IntroSlides({
             ) : (
               <div className="flex flex-1 flex-col justify-center gap-2.5">
                 <Dialog.Close render={<Button size="lg" />} onClick={onFinish}>
-                  このまま開く
+                  使ってみる
                 </Dialog.Close>
                 <Button variant="secondary" size="lg" onClick={() => setIndex(0)}>
                   もう一度見る

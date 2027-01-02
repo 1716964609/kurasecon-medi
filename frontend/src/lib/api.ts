@@ -99,6 +99,12 @@ export type LoginInput = { email: string; password: string; otp: string };
 export const login = (input: LoginInput) => call<{ needsInstitution: boolean }>("/api/session", "POST", input);
 /** 準備した職員でログインする（S01 の「パスワードなしで試す」） */
 export const loginAsDemo = (occupation: string) => call("/api/session/demo", "POST", { occupation });
+/** 準備した職員か。注射の実施で、パスワードを入れずに確かめられる */
+export async function isDemoStaff(): Promise<boolean> {
+  const response = await send("/api/session/demo/performer", {});
+  return response.ok && (await response.json()).isDemo;
+}
+export const verifyPerformerAsDemo = () => call<{ verifyPerformer: string }>("/api/session/demo/performer", "POST");
 export const selectInstitution = (institutionId: number) => call("/api/session", "PUT", { institutionId });
 export const logout = () => call("/api/session", "DELETE");
 

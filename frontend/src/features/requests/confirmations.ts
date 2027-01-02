@@ -1,5 +1,14 @@
 import { graphql } from "@/gql";
 
+/** 医師のオーダーを、実施する職員が受諾する（UC-046） */
+export const ACCEPT = graphql(`
+  mutation AcceptOrders($ids: [Long!]!) {
+    acceptOrders(ids: $ids) {
+      doctorName
+    }
+  }
+`);
+
 /** 職員が入力したオーダーと、変えた診療録と傷病名を、まとめて承認する（UC-046 の A2） */
 export const APPROVE_ALL = graphql(`
   mutation ApproveAll($orderIds: [Long!]!, $confirmationRequestIds: [Long!]!) {

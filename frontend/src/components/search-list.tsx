@@ -59,6 +59,7 @@ export function SearchResults<Item>({
   found,
   foundLabel,
   note,
+  hint,
   onKeywordChange,
   onFocus,
   onSelect,
@@ -71,6 +72,8 @@ export function SearchResults<Item>({
   foundLabel?: string;
   /** 候補の下に出す説明 */
   note?: string | false;
+  /** まだ探していないときに、欄の下に出す説明 */
+  hint?: string | false;
   onKeywordChange: (keyword: string) => void;
   onFocus?: () => void;
 }) {
@@ -95,6 +98,7 @@ export function SearchResults<Item>({
           if (found?.length === 1) onSelect(found[0]);
         }}
       />
+      {hint && <p className="px-1 text-xs text-muted-foreground">{hint}</p>}
       {found && (
         <ul
           aria-label={foundLabel}
@@ -109,7 +113,7 @@ export function SearchResults<Item>({
             <li key={itemKey(item)}>
               <button
                 type="button"
-                className="flex w-full items-baseline gap-3 px-3.5 py-2 text-left outline-none hover:bg-secondary focus-visible:bg-secondary"
+                className="flex w-full items-baseline gap-3 px-3.5 py-2 text-left max-sm:flex-wrap max-sm:gap-x-2.5 max-sm:gap-y-0.5 outline-none hover:bg-secondary focus-visible:bg-secondary"
                 onClick={() => onSelect(item)}
               >
                 {children(item)}

@@ -176,8 +176,13 @@ function CertificateForm({
   /** 保存した下書き。確定で断られて、もう一度保存するときに使う */
   const savedId = useRef(certificate.id || null);
   const isRevision = certificate.status === "確定";
-  const limit = daysBetween(certificate.periodStart, certificate.periodEnd) + 1;
-  const isEarly = certificate.periodEnd > today;
+  const { periodStart } = certificate;
+  // 下書きを作ったあとで治療が終わったら、末日をその日にする。月末を待たずに確定できる
+  const { endedOn } = accident;
+  const isShortened = !isRevision && !!endedOn && endedOn >= periodStart && endedOn < certificate.periodEnd;
+  const periodEnd = isShortened ? endedOn : certificate.periodEnd;
+  const limit = daysBetween(periodStart, periodEnd) + 1;
+  const isEarly = periodEnd > today;
   const text = (name: string, label: string, required: boolean): FormField => ({
     name,
     label,
@@ -195,7 +200,7 @@ function CertificateForm({
       description={
         isRevision
           ? "確定した診断書は変えられません。直した内容で新しい版を作り、古い版も残します。"
-          : `${formatPeriod(certificate.periodStart, certificate.periodEnd)}　外来と入院を 1 枚にまとめます。`
+          : `${formatPeriod(periodStart, periodEnd)}　外来と入院を 1 枚にまとめます。`
       }
       fields={[
         {
@@ -298,7 +303,7 @@ function CertificateForm({
           healedOn: v.outcome === "治癒" && !v.healedOn ? "治癒した日を入れてください。" : undefined,
           saving:
             isConfirming(v.saving) && isEarly
-              ? `期間の末日（${formatShortDate(certificate.periodEnd)}）が来てから、確定してください。`
+              ? `期間の末日（${formatShortDate(periodEnd)}）が来てから、確定してください。治療が終わったときは、先に「治療の終わり」を登録してください。`
               : undefined,
         };
       }}
@@ -325,8 +330,8 @@ function CertificateForm({
         const period = (name: string, isUsed: unknown) => (isUsed ? textOrNull(v[name]) : null);
         const [hasStay, hasVisit] = [Number(v.inpatientDays) > 0, Number(v.outpatientDays) > 0];
         const input: AccidentCertificateInput = {
-          periodStart: certificate.periodStart,
-          periodEnd: certificate.periodEnd,
+          periodStart,
+          periodEnd,
           treatmentStartedOn: v.treatmentStartedOn,
           patientDiseaseIds: v.diseases.split(SEPARATOR).filter(Boolean).map(Number),
           inpatientDays: Number(v.inpatientDays),

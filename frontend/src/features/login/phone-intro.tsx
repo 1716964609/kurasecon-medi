@@ -5,13 +5,14 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { rememberView } from "@/lib/phone";
 import { PRODUCT_NAME } from "@/lib/product";
 import { cn } from "@/lib/utils";
 import { IntroSlides } from "./intro-slides";
 
 /**
- * スマートフォンで開いた人に、ログインの画面より先に出す案内。画面はパソコンとタブレットに合わせてあるので、
- * 紹介を見るか、縮めた画面をこのまま開くかを選んでもらう
+ * スマートフォンで開いた人に、ログインの画面より先に出す案内。すべての機能はパソコンとタブレットの画面にあるので、
+ * 紹介を見るか、スマートフォン向けの画面を使ってみるかを選んでもらう
  */
 export function PhoneIntro({ children }: { children: React.ReactNode }) {
   // 期限が切れて戻ってきた人には、もう一度は出さない
@@ -25,6 +26,7 @@ export function PhoneIntro({ children }: { children: React.ReactNode }) {
     setIsCopied(true);
   };
   const skip = () => {
+    rememberView("phone");
     setIsSkipped(true);
     window.scrollTo(0, 0);
   };
@@ -59,10 +61,10 @@ export function PhoneIntro({ children }: { children: React.ReactNode }) {
             </div>
             <div className="flex flex-col gap-1.5">
               <Button size="lg" variant="secondary" onClick={skip}>
-                このまま開く
+                使ってみる
               </Button>
-              <p className="text-center text-xs text-muted-foreground">
-                パソコン向けの画面を縮めて出します。二本の指で広げられます
+              <p className="text-center text-xs text-balance text-muted-foreground">
+                スマートフォン向けの画面で、検温、注射の実施、承認ができます
               </p>
             </div>
           </div>

@@ -290,11 +290,16 @@ function Billing({ accounting, note, now }: { accounting: Accounting; note: stri
   const hasBlocker = problems.some((problem) => isBlocking(problem));
 
   const edit = (action: () => Promise<unknown>) => editing.submit(action);
-  /** 事故の分の組合せ。まだその保険でない項目があるときだけ、まとめて変えられる（UC-082 の手順 2） */
+  /**
+   * 項目をまとめて変えられる組合せ。まだその保険でない項目があるときだけ出す。
+   * 事故の分（UC-082 の手順 2）と、使える公費が残っているときの公費の分
+   */
   const insuredUnits = units.filter((unit) => !isNonInsured(unit));
-  const accidents = combinations.filter(
-    ({ id, patientTrafficAccidentId }) =>
-      patientTrafficAccidentId !== null && insuredUnits.some(({ unit }) => unit.insuranceCombinationId !== id),
+  const hasUnusedSubsidy = problems.some(({ message }) => message.includes("使える公費があります"));
+  const switchable = combinations.filter(
+    ({ id, name, patientTrafficAccidentId }) =>
+      (patientTrafficAccidentId !== null || (hasUnusedSubsidy && name.includes(" + "))) &&
+      insuredUnits.some(({ unit }) => unit.insuranceCombinationId !== id),
   );
   const assignAll = (insuranceCombinationId: number) =>
     edit(async () => {
@@ -377,7 +382,7 @@ function Billing({ accounting, note, now }: { accounting: Accounting; note: stri
           <ActionGroup>
             <ActionItem onClick={() => setDialog("書き換え")}>負担額を書き換える</ActionItem>
             <ActionItem onClick={() => setDialog("取り込み直し")}>取り込み直す</ActionItem>
-            {accidents.map(({ id, name }) => (
+            {switchable.map(({ id, name }) => (
               <ActionItem key={id} disabled={editing.isSending} onClick={() => assignAll(id)}>
                 すべて「{name}」にする
               </ActionItem>

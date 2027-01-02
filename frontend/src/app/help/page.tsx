@@ -11,7 +11,7 @@ export default function HelpPage() {
       <section>
         <h1 className="mb-1.5 font-heading text-[1.75rem] font-semibold">職種から探す</h1>
         <p className="mb-5 text-muted-foreground">一日の流れと、終わったあとにだれへ渡すかが分かります。</p>
-        <ul className="grid grid-cols-3 gap-3">
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {ROLES.map((role) => (
             <li key={role}>
               <Link
@@ -31,7 +31,7 @@ export default function HelpPage() {
         <p className="mb-6 text-muted-foreground">
           すべての機能の使い方を、{ARTICLES.length} 件の説明にまとめています。
         </p>
-        <div className="columns-2 gap-10 lg:columns-3">
+        <div className="gap-10 sm:columns-2 lg:columns-3">
           {AREAS.map((area) => (
             <section key={area.id} id={area.id} className="mb-9 break-inside-avoid">
               <h3 className="text-lg font-bold">{area.name}</h3>

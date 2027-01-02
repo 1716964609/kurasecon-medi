@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { EmptyPanel } from "@/components/layout/empty-panel";
 import { Chips } from "@/components/chips";
 import { DataTable } from "@/components/data-table";
@@ -23,12 +23,14 @@ import { AdmissionDialog } from "./admission-dialog";
 import { toBedValue } from "./bed";
 import { Building } from "./building";
 import { FloorPlan } from "./floor-plan";
+import { readLastWard, rememberWard } from "./last-ward";
 import { useWardPlan } from "./plan";
 import { PlanEditor } from "./plan-editor";
 import { RoomList, type WardRoom } from "./room-list";
 import { StayPanel } from "./stay-panel";
 import { WardMenu } from "./ward-menu";
 import { useWardOverview, useWardStatus, type WardMovement, type WardStatus } from "./ward-status";
+import { WardToday } from "./ward-today";
 
 const DISCHARGED = graphql(`
   query DischargedPatients($wardId: Long) {
@@ -88,9 +90,13 @@ function Wards({ now }: { now: string }) {
   const date = params.get("date") ?? today;
   const overview = useWardOverview(date);
   const isAll = params.get("ward") === ALL_WARDS;
-  const current =
-    overview.data?.wards.find(({ ward }) => String(ward.id) === params.get("ward")) ?? overview.data?.wards[0];
+  const [lastWard] = useState(readLastWard);
+  const wardById = (id: string | null) => overview.data?.wards.find(({ ward }) => String(ward.id) === id);
+  const current = wardById(params.get("ward")) ?? wardById(lastWard) ?? overview.data?.wards[0];
   const wardId = isAll ? null : (current?.ward.id ?? null);
+  useEffect(() => {
+    if (wardId !== null) rememberWard(wardId);
+  }, [wardId]);
   const view = VIEWS.find((v) => v === params.get("view")) ?? VIEWS[0];
   const layout = params.get("layout") === "list" ? "一覧" : "病室の図";
   const status = useWardStatus(date, wardId);
@@ -170,6 +176,7 @@ function Wards({ now }: { now: string }) {
         )
       }
     >
+      {!isAll && current && date === today && <WardToday ward={current.ward} today={today} status={status.data} />}
       <ScreenTitle
         title={isAll ? "すべての病棟" : `${current?.ward.name ?? "病棟"}${isArranging ? " の配置" : ""}`}
         note={

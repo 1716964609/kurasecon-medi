@@ -12,6 +12,7 @@ import type { NursingNeedsQuery } from "@/gql/graphql";
 import { formatShortDate } from "@/lib/format";
 import { useData } from "@/lib/query";
 import { AssessmentDialog, ExclusionDialog } from "./nursing-need-dialogs";
+import { TARGET_WARDS } from "./nursing-need";
 import { withWard } from "./with-ward";
 
 const NURSING_NEEDS = graphql(`
@@ -48,9 +49,6 @@ const NURSING_NEEDS = graphql(`
 `);
 
 export type NursingNeedRow = NursingNeedsQuery["nursingNeeds"][number];
-
-/** 看護必要度を評価する病棟 */
-const TARGET_WARDS = ["一般", "地域包括ケア"];
 
 const STATE_VARIANT = { 未評価: "pending", 評価済: "done", 引き継ぎ: "outline", 対象外: "secondary" } as const;
 

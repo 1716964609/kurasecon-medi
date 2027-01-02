@@ -90,7 +90,7 @@ function sourceOf(row: Row) {
   return `/patients/${row.patientId}/${tab}`;
 }
 
-/** S17 依頼（UC-046、UC-047、UC-048、UC-051） */
+/** S17 オーダー（UC-046、UC-047、UC-048、UC-051） */
 /** 実施済みにする。会計がもうある照射は、会計で取り込みを決めてもらう（BR-266） */
 function performOrder(d: FakeData, order: Order): Partial<FakeData> {
   const orders = d.orders.map((o) => (o.id === order.id ? { ...o, isPerformed: true } : o));
@@ -240,8 +240,8 @@ export function RequestsScreen() {
 
   return (
     <ListLayout
-      title="依頼"
-      panelLabel="選んだ依頼"
+      title="オーダー"
+      panelLabel="選んだもの"
       menu={VIEWS.map((label) => (
         <ListMenuItem
           key={label}
@@ -370,7 +370,7 @@ export function RequestsScreen() {
             </ActionGroup>
           </>
         ) : (
-          <EmptyPanel>一覧から依頼を選ぶと、ここに内容が出ます。</EmptyPanel>
+          <EmptyPanel>一覧から選ぶと、ここに内容が出ます。</EmptyPanel>
         )
       }
     >
@@ -403,7 +403,7 @@ export function RequestsScreen() {
         onSelect={(id) => setParam("selected", id)}
         checked={view === "日付未定" || view === "取消の確認" || view === "検査と照射" ? undefined : checked}
         onCheck={setChecked}
-        empty="依頼はありません。"
+        empty="いま処理するものはありません。"
         columns={[
           {
             header: "種類",

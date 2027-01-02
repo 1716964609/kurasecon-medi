@@ -62,7 +62,7 @@ function DialogContent({
         className={cn(
           pane
             ? "relative flex h-full w-full min-w-110 origin-[100%_var(--pane-origin)] animate-in fade-in-0 zoom-in-50 duration-200 ease-out motion-reduce:animate-none flex-col gap-5 py-6 pr-11 pl-7 text-sm text-popover-foreground outline-none"
-            : "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 rounded-xl bg-popover p-6 text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/10 duration-150 outline-none sm:max-w-lg data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            : "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] max-sm:max-h-[calc(100dvh-1.5rem)] max-sm:overflow-y-auto max-sm:p-5 -translate-x-1/2 -translate-y-1/2 gap-5 rounded-xl bg-popover p-6 text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/10 duration-150 outline-none sm:max-w-lg data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className,
           pane && "max-h-none sm:max-w-none",
         )}

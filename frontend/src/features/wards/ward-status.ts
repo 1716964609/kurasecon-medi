@@ -106,6 +106,7 @@ const WARD_STATUS = graphql(`
               name
             }
             doctor {
+              id
               name
             }
           }

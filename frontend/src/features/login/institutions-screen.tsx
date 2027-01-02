@@ -19,7 +19,7 @@ export function InstitutionsScreen({ institutions }: { institutions: Institution
         onSelect={(index) =>
           submit(async () => {
             await selectInstitution(institutions[index].id);
-            openFresh("/reception");
+            openFresh("/home");
           })
         }
       />

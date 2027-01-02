@@ -10,7 +10,16 @@ import { useAction } from "@/lib/query";
 import { useSubmit } from "@/lib/use-submit";
 import { cn } from "@/lib/utils";
 import { ORDER_ICONS } from "./order-icons";
-import { describeRp, doseLabel, isCancelled, orderDetails, orderPeriod, plain, summarizeOrder } from "./order-summary";
+import {
+  describeRp,
+  doseLabel,
+  isCancelled,
+  isUrgent,
+  orderDetails,
+  orderPeriod,
+  plain,
+  summarizeOrder,
+} from "./order-summary";
 import type { OrderView, RpView } from "./order-view";
 import { OtcJudgementField } from "./otc-judgement-field";
 import { describeJudgement, isJudged, type OtcCheck, type OtcMedicine } from "./otc-similar";
@@ -42,7 +51,6 @@ export function OrderCard({
   const { order, content } = view;
   const Icon = ORDER_ICONS[order.kind];
   const rps = content.__typename === "Prescription" || content.__typename === "Injection" ? content.rps : undefined;
-  const isUrgent = content.__typename === "LabTestContent" && content.tests.some(({ item }) => item.isUrgent);
 
   return (
     <section
@@ -71,7 +79,7 @@ export function OrderCard({
         )}
         {showsPeriod && order.startDate && <span className="text-xs text-muted-foreground">{orderPeriod(view)}</span>}
         {!order.startDate && <Badge variant="pending">日付未定</Badge>}
-        {isUrgent && <Badge variant="problem">至急</Badge>}
+        {isUrgent(content) && <Badge variant="problem">至急</Badge>}
         {/* 「有効」は普通の状態なので出さない */}
         {order.status !== "有効" && (
           <Badge variant="outline" className="font-normal text-muted-foreground">

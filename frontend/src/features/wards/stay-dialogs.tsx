@@ -38,6 +38,14 @@ const PLAN_DISCHARGE = graphql(`
   }
 `);
 
+export const COMPLETE_ADMISSION = graphql(`
+  mutation CompleteAdmission($id: Long!, $admittedAt: DateTime) {
+    completeAdmission(id: $id, admittedAt: $admittedAt) {
+      dayNumber
+    }
+  }
+`);
+
 const COMPLETE_DISCHARGE = graphql(`
   mutation CompleteDischarge($id: Long!, $dischargedAt: DateTime, $destination: String!) {
     completeDischarge(hospitalizationId: $id, dischargedAt: $dischargedAt, dischargeDestination: $destination) {
@@ -206,6 +214,23 @@ export function DischargePlanDialog({ stay, now, onClose }: Props) {
       onSave={({ plannedOn, time }) =>
         act(PLAN_DISCHARGE, { id, plannedOn, plannedAt: time ? toOffset(`${plannedOn}T${time}`) : null })
       }
+    />
+  );
+}
+
+/** 入院の予定日を過ぎてから完了するときは、病室に入った日時を確かめる。入院料は、この日から数える */
+export function AdmissionCompletionDialog({ stay, now, onClose }: Props) {
+  const act = useAction();
+  const { id, admittedOn } = stay.hospitalization;
+  return (
+    <StayForm
+      stay={stay}
+      title="入院を完了"
+      description="入院の予定日を過ぎています。病室に入った日時を確かめてください。入院料は、この日から数えます。"
+      fields={[{ name: "admittedAt", label: "入院した日時", type: "datetime-local", required: true }]}
+      initial={{ admittedAt: `${admittedOn}T${now.slice(11, 16)}` }}
+      onClose={onClose}
+      onSave={({ admittedAt }) => act(COMPLETE_ADMISSION, { id, admittedAt: toOffset(admittedAt) })}
     />
   );
 }

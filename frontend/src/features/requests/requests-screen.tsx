@@ -14,25 +14,17 @@ import { Input } from "@/components/ui/input";
 import { useHintsStarted } from "@/features/hints/hint";
 import { ResultImportDialog } from "@/features/lab-results/import-dialog";
 import type { OrderKind } from "@/features/orders/order-view";
-import { graphql } from "@/gql";
 import { useDoctors, useWards } from "@/lib/masters";
 import { useAction } from "@/lib/query";
 import { useMe } from "@/lib/use-me";
+import { KIND_GROUPS } from "@/lib/role-home";
 import { useNow } from "@/lib/use-now";
 import { useSubmit } from "@/lib/use-submit";
 import { ALL, useUrlFilters } from "@/lib/use-url-filters";
-import { APPROVE_ALL } from "./confirmations";
+import { ACCEPT, APPROVE_ALL } from "./confirmations";
 import { LabelPrintDialog, usePrintedTasks, usePrintLabels, type LabelSheet } from "./injection-labels";
 import { RequestPanel } from "./request-panel";
-import { CONFIRMED_KINDS, OUTPATIENT, useRequestRows, VIEWS, type RequestRow, type View } from "./request-rows";
-
-const ACCEPT = graphql(`
-  mutation AcceptOrders($ids: [Long!]!) {
-    acceptOrders(ids: $ids) {
-      doctorName
-    }
-  }
-`);
+import { CONFIRMED_KINDS, OUTPATIENT, useRequestRows, VIEW_GROUPS, type RequestRow, type View } from "./request-rows";
 
 const ORDER_KINDS: OrderKind[] = [
   "処方",
@@ -46,7 +38,12 @@ const ORDER_KINDS: OrderKind[] = [
   "輸血",
 ];
 const HINT_VIEW = "算定の確認" satisfies View;
-const KINDS = [...ORDER_KINDS, ...CONFIRMED_KINDS];
+const KINDS = [...ORDER_KINDS, ...CONFIRMED_KINDS, ...Object.keys(KIND_GROUPS)];
+/** 絞り込みに選んだ種類か。二つの種類をまとめたものもある。手がかりなど、種類で選べないものは、いつも出す */
+const isKind = (kind: string, selected: string) =>
+  selected === ALL ||
+  !KINDS.includes(kind) ||
+  ((KIND_GROUPS as Record<string, readonly string[]>)[selected] ?? [selected]).includes(kind);
 
 /** 日を選んで見るもの。ほかは、日によらず未処理のものをすべて見せる */
 const DAILY_VIEWS: View[] = ["検査と照射", "注射ラベル"];
@@ -67,7 +64,7 @@ const STATUS_VARIANT: Record<string, React.ComponentProps<typeof Badge>["variant
   返事あり: "accent",
 };
 
-/** S17 依頼（UC-046、UC-047、UC-048、UC-051、UC-076、UC-083、UC-091、UC-092） */
+/** S17 オーダー（UC-046、UC-047、UC-048、UC-051、UC-076、UC-083、UC-091、UC-092） */
 export function RequestsScreen() {
   const now = useNow();
   return now && <Requests today={now.slice(0, 10)} />;
@@ -86,8 +83,11 @@ function Requests({ today }: { today: string }) {
   const wards = useWards(today);
 
   const usesHints = useHintsStarted(today);
-  const views = VIEWS.filter((v) => v !== HINT_VIEW || usesHints);
-  const view = views.find((v) => v === params.get("view")) ?? VIEWS[0];
+  // 医師は確かめるもの、ほかの職種は受けて実施するものから始める（BR-116）
+  const groups = isDoctor ? (["確認", "オーダー"] as const) : (["オーダー", "確認"] as const);
+  const viewsOf = (group: keyof typeof VIEW_GROUPS) =>
+    VIEW_GROUPS[group].filter((v: View) => v !== HINT_VIEW || usesHints);
+  const view = groups.flatMap(viewsOf).find((v) => v === params.get("view")) ?? (isDoctor ? "承認待ち" : "受諾待ち");
   const date = params.get("date") ?? today;
   const kind = params.get("kind") ?? ALL;
   const doctorId = params.get("doctor") ?? ALL;
@@ -95,10 +95,13 @@ function Requests({ today }: { today: string }) {
   const query = useRequestRows(date, { usesHints, isDoctor });
 
   const candidates = (query.data ?? [])
-    .filter((row) => kind === ALL || row.kind === kind)
-    .filter((row) => doctorId === ALL || String(row.doctorId) === doctorId)
+    .filter((row) => isKind(row.kind, kind))
+    // 医師に届く手がかりは、初めから自分の患者の分だけである（UC-091）
+    .filter((row) => doctorId === ALL || String(row.doctorId) === doctorId || (isDoctor && row.type === "手がかり"))
     .filter((row) => place === ALL || row.place === place);
-  const rows = candidates.filter((row) => row.view === view);
+  const rows = candidates
+    .filter((row) => row.view === view)
+    .toSorted((a, b) => Number(b.isUrgent ?? false) - Number(a.isUrgent ?? false));
   const selected = rows.find((row) => row.id === params.get("selected"));
   const targets = rows.filter((row) => checked.includes(row.id));
   const labelPatients = view === "注射ラベル" ? rows.map((row) => row.patient.id) : [];
@@ -134,16 +137,21 @@ function Requests({ today }: { today: string }) {
 
   return (
     <ListLayout
-      title="依頼"
-      panelLabel="選んだ依頼"
-      menu={views.map((label) => (
-        <ListMenuItem
-          key={label}
-          label={label}
-          count={query.data && candidates.filter((row) => row.view === label).length}
-          selected={view === label}
-          onSelect={() => show("view", label)}
-        />
+      title="オーダー"
+      panelLabel="選んだもの"
+      menu={groups.map((group) => (
+        <div key={group} role="group" aria-label={group} className="flex flex-col not-first:mt-3">
+          <h2 className="mb-1 pl-3.5 text-xs text-muted-foreground">{group}</h2>
+          {viewsOf(group).map((label) => (
+            <ListMenuItem
+              key={label}
+              label={label}
+              count={query.data && candidates.filter((row) => row.view === label).length}
+              selected={view === label}
+              onSelect={() => show("view", label)}
+            />
+          ))}
+        </div>
       ))}
       filters={
         <>
@@ -171,7 +179,7 @@ function Requests({ today }: { today: string }) {
             onPrint={() => print([selected])}
           />
         ) : (
-          <EmptyPanel>一覧から依頼を選ぶと、ここに内容が出ます。</EmptyPanel>
+          <EmptyPanel>一覧から選ぶと、ここに内容が出ます。</EmptyPanel>
         )
       }
     >
@@ -220,10 +228,24 @@ function Requests({ today }: { today: string }) {
             }}
             checked={CHECKABLE_VIEWS.includes(view) && (canProcess || view === "注射ラベル") ? checked : undefined}
             onCheck={setChecked}
-            empty="依頼はありません。"
+            empty="いま処理するものはありません。"
             columns={[
               { header: "種類", width: "w-22", cell: (row) => <strong>{row.kind}</strong> },
-              { header: "内容", width: "w-1/3", wrap: true, cell: (row) => row.text },
+              {
+                header: "内容",
+                width: "w-1/3",
+                wrap: true,
+                cell: (row) => (
+                  <>
+                    {row.isUrgent && (
+                      <Badge variant="problem" className="mr-2">
+                        至急
+                      </Badge>
+                    )}
+                    {row.text}
+                  </>
+                ),
+              },
               { header: "日付", width: "w-32", wrap: true, cell: (row) => row.date ?? "―" },
               {
                 header: "状態",

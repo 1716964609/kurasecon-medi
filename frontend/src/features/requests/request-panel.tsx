@@ -23,7 +23,7 @@ import { RecordImages } from "@/features/records/record-images";
 import { graphql } from "@/gql";
 import { formatDateTime, toLocal } from "@/lib/format";
 import { useAction } from "@/lib/query";
-import { DISCARD_CHANGE } from "./confirmations";
+import { ACCEPT, DISCARD_CHANGE } from "./confirmations";
 import type { RequestRow } from "./request-rows";
 
 const REQUEST_CORRECTION = graphql(`
@@ -88,6 +88,7 @@ export function RequestPanel({
   submit,
   onProcess,
   onPrint,
+  onOpenSource,
 }: {
   row: RequestRow;
   isDoctor: boolean;
@@ -99,6 +100,8 @@ export function RequestPanel({
   submit: (action: () => unknown) => void;
   onProcess: () => void;
   onPrint: () => void;
+  /** 元のある画面を開く。省くと、パソコンの患者の画面を開く */
+  onOpenSource?: () => void;
 }) {
   const act = useAction();
   const router = useRouter();
@@ -132,6 +135,13 @@ export function RequestPanel({
       {((view === "承認待ち" && isDoctor) || (view === "受諾待ち" && !isDoctor)) && (
         <Button size="lg" disabled={isSending} onClick={onProcess}>
           {view === "受諾待ち" ? "受諾する" : row.status === "取消未承認" ? "取消を承認する" : "承認する"}
+        </Button>
+      )}
+
+      {/* 受諾の前に「検査と照射」を開いた職員が、画面を移らずに続けられるようにする */}
+      {view === "検査と照射" && row.status === "未受諾" && !isDoctor && (
+        <Button size="lg" disabled={isSending} onClick={() => submit(() => act(ACCEPT, { ids: [orderId] }))}>
+          受諾する
         </Button>
       )}
 
@@ -217,13 +227,15 @@ export function RequestPanel({
           </ActionItem>
         )}
         <ActionItem
-          onClick={() =>
-            router.push(
-              `/patients/${patient.id}/${source.tab}${row.type === "診断書" ? `?accident=${row.accidentId}` : ""}`,
-            )
+          onClick={
+            onOpenSource ??
+            (() =>
+              router.push(
+                `/patients/${patient.id}/${source.tab}${row.type === "診断書" ? `?accident=${row.accidentId}` : ""}`,
+              ))
           }
         >
-          {source.label}を開く
+          {onOpenSource ? "患者" : source.label}を開く
         </ActionItem>
       </ActionGroup>
 

@@ -33,7 +33,13 @@ export function AllergyNote({ patientId, kind }: { patientId: number; kind: Orde
           </strong>
         </Notice>
       )}
-      {isUnconfirmed && <Notice tone="pending">{category}のアレルギーは、まだ確認していません。</Notice>}
+      {isUnconfirmed && (
+        <Notice tone="pending">
+          {active.length > 0
+            ? `上のほかに${category}のアレルギーがないかは、まだ確認していません。`
+            : `${category}のアレルギーは、まだ確認していません。`}
+        </Notice>
+      )}
       {isNone && <p className="text-muted-foreground">{category}のアレルギー：なし</p>}
       {kind === "食事" ? <CareRequestNote patientId={patientId} /> : <ForeignMedicineNote patientId={patientId} />}
     </>

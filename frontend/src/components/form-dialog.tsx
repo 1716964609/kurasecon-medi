@@ -68,8 +68,12 @@ export type FormField = {
 export const YES = "はい";
 export const CLOSE = "閉じる";
 export const SEPARATOR = "、";
-/** 選ばないことを表す候補。値は、候補にある「なし」と重ならないものにする */
-const NOT_SELECTED = { value: "-", label: "なし" };
+/** 選ばないことを表す候補。値も名前も、候補にある「なし」（例：主食なし）と重ならないものにする */
+const NOT_SELECTED = "-";
+const notSelected = (options: readonly Option[] = []) => ({
+  value: NOT_SELECTED,
+  label: options.some((option) => toChoice(option).label === "なし") ? "選ばない" : "なし",
+});
 
 type Props = {
   fields: FormField[];
@@ -240,7 +244,13 @@ function FormItem({
   error?: string;
   onChange: (value: string) => void;
 }) {
-  const span = field.width === "half" ? "col-span-3" : field.width === "third" ? "col-span-2" : "col-span-6";
+  // スマートフォンでは、半分の幅に日時が入らない
+  const span =
+    field.width === "half"
+      ? "col-span-6 sm:col-span-3"
+      : field.width === "third"
+        ? "col-span-3 sm:col-span-2"
+        : "col-span-6";
 
   if (field.type === "check") {
     return (
@@ -374,11 +384,11 @@ function FormItem({
           id={id}
           value={value || null}
           // 必須でないときは、選んだあとで空に戻せるようにする
-          options={field.required ? (field.options ?? []) : [NOT_SELECTED, ...(field.options ?? [])]}
-          placeholder={field.required ? undefined : NOT_SELECTED.label}
+          options={field.required ? (field.options ?? []) : [notSelected(field.options), ...(field.options ?? [])]}
+          placeholder={field.required ? undefined : notSelected(field.options).label}
           invalid={!!error}
           disabled={field.disabled}
-          onChange={(next) => onChange(next === NOT_SELECTED.value ? "" : (next ?? ""))}
+          onChange={(next) => onChange(next === NOT_SELECTED ? "" : (next ?? ""))}
         />
       ) : field.type === "textarea" ? (
         <Textarea

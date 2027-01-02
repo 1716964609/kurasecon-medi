@@ -14,7 +14,7 @@ import { useAction, useData } from "@/lib/query";
 import { scheduledTimeOf, type Dose } from "./administration";
 import { AdministrationDialog, type AdministeredPatient } from "./administration-dialog";
 
-const SKIP = graphql(`
+export const SKIP = graphql(`
   mutation SkipTask($taskId: Long!, $reason: String!) {
     skipTask(taskId: $taskId, reason: $reason) {
       status

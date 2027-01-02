@@ -24,7 +24,7 @@ export function proxy(request: NextRequest) {
   const session = parseSession(request.cookies.get(SESSION_COOKIE)?.value);
   if (!session) return PUBLIC_PAGES.includes(pathname) ? NextResponse.next() : moveTo("/login");
   if (session.institutionId === undefined) return moveTo("/institutions");
-  return pathname === "/" || pathname === "/login" ? moveTo("/reception") : NextResponse.next();
+  return pathname === "/" || pathname === "/login" ? moveTo("/home") : NextResponse.next();
 }
 
 export const config = {

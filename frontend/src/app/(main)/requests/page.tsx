@@ -4,9 +4,9 @@ import { Connected } from "@/bff/connected";
 import { RequestsScreen as SampleRequestsScreen } from "@/fake/screens/requests/requests-screen";
 import { RequestsScreen } from "@/features/requests/requests-screen";
 
-export const metadata: Metadata = { title: "依頼" };
+export const metadata: Metadata = { title: "オーダー" };
 
-/** S17 依頼 */
+/** S17 オーダー */
 export default function Page() {
   return (
     <Suspense>

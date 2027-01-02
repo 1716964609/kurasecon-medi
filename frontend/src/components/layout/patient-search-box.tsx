@@ -1,8 +1,16 @@
 import { SearchIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 
-/** 左の紙の一番上に置く、患者を探す欄 */
-export function PatientSearchBox({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+/** 左の紙の一番上に置く、いまの一覧から患者を探す欄。すべての患者から探すのは、主メニューの虫めがね */
+export function PatientSearchBox({
+  value,
+  placeholder = "この一覧から探す",
+  onChange,
+}: {
+  value: string;
+  placeholder?: string;
+  onChange: (value: string) => void;
+}) {
   return (
     <div className="relative">
       <SearchIcon
@@ -11,8 +19,8 @@ export function PatientSearchBox({ value, onChange }: { value: string; onChange:
       />
       <Input
         type="search"
-        aria-label="患者を探す"
-        placeholder="患者番号、氏名"
+        aria-label="この一覧から患者を探す"
+        placeholder={placeholder}
         className="bg-background pl-9 shadow-raised"
         value={value}
         onChange={(event) => onChange(event.target.value)}

@@ -13,74 +13,28 @@ import { scheduledTimeOf, TASK_STATUS_VARIANT } from "@/features/administration/
 import { AdministrationPanel } from "@/features/administration/administration-panel";
 import { describeMedicines } from "@/features/orders/order-summary";
 import { AlertBadges } from "@/features/patient/alert-badges";
-import { graphql } from "@/gql";
-import { execute } from "@/lib/api";
 import { formatDate } from "@/lib/format";
-import { useData } from "@/lib/query";
 import { useSubmit } from "@/lib/use-submit";
+import { findByWristband, isRemaining, useWardInjections } from "./ward-injections";
 import { withWard } from "./with-ward";
-
-const WARD_TASKS = graphql(`
-  query WardTasks($wardId: Long!, $date: Date!) {
-    scheduledTasks(wardId: $wardId, from: $date) {
-      status
-      isOverdue
-      performerName
-      roomName
-      patient {
-        id
-        patientNumber
-        name
-      }
-      alerts {
-        ...PatientAlerts
-      }
-      task {
-        ...TaskFields
-      }
-      rp {
-        ...RpFields
-      }
-      record {
-        ...AdministrationFields
-      }
-    }
-  }
-`);
-
-const PATIENT_BY_WRISTBAND = graphql(`
-  query PatientByWristband($code: String!) {
-    patientByWristband(code: $code) {
-      patient {
-        id
-        name
-      }
-    }
-  }
-`);
 
 /** S15 注射の実施（UC-049、UC-050） */
 export const InjectionsScreen = withWard("injections", function Injections({ ward, now, layout }) {
   const today = now.slice(0, 10);
-  // ほかの職員の実施が映るようにする
-  const query = useData(WARD_TASKS, { wardId: ward.id, date: today }, { pollSeconds: 30 });
+  const query = useWardInjections(ward.id, today);
   const { reasons, submit, clear } = useSubmit();
   const [selectedId, setSelectedId] = useState<string>();
   /** リストバンドを読み取った患者。その人の投与だけを出す */
   const [scanned, setScanned] = useState<{ id: number; name: string } | null>(null);
   const [code, setCode] = useState("");
 
-  const rows = (query.data?.scheduledTasks ?? [])
-    .flatMap(({ rp, ...item }) => (rp ? [{ ...item, rp, id: String(item.task.id) }] : []))
-    .filter(({ patient }) => !scanned || patient.id === scanned.id)
-    .sort((a, b) => (a.task.scheduledTime ?? "").localeCompare(b.task.scheduledTime ?? "") || a.task.id - b.task.id);
+  const rows = (query.data ?? []).filter(({ patient }) => !scanned || patient.id === scanned.id);
   const selected = rows.find((row) => row.id === selectedId);
-  const remaining = rows.filter(({ status }) => status === "未投与" || status === "予定日超過").length;
+  const remaining = rows.filter(isRemaining).length;
 
   const scan = () =>
     submit(async () => {
-      const { patientByWristband } = await execute(PATIENT_BY_WRISTBAND, { code: code.trim() });
-      setScanned(patientByWristband.patient);
+      setScanned(await findByWristband(code));
       setSelectedId(undefined);
       setCode("");
     });

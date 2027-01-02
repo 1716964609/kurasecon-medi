@@ -38,6 +38,10 @@ export function summarizeOrder({ content }: Pick<OrderView, "content">): string 
   }
 }
 
+/** 急ぐオーダーか。いまは、検体検査だけが「至急」を持つ */
+export const isUrgent = (content: OrderView["content"]) =>
+  content.__typename === "LabTestContent" && content.tests.some(({ item }) => item.isUrgent);
+
 /** 短い内容に入れなかった項目 */
 export function orderDetails({
   content,

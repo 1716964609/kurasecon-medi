@@ -73,7 +73,11 @@ export function OptionSelect({
       <SelectTrigger id={id} aria-label={label} aria-invalid={invalid} className={cn("w-full", className)}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false}>
+      {/* 候補が欄より長いときは、切らずに広げる */}
+      <SelectContent
+        alignItemWithTrigger={false}
+        className="w-max max-w-(--available-width) min-w-[max(var(--anchor-width),9rem)]"
+      >
         {choices.map((choice) => (
           <SelectItem key={choice.value} value={choice.value}>
             {choice.label}
