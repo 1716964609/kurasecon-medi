@@ -9,10 +9,45 @@ permissions:
   contents: read
 
 jobs:
-  backend:
-    name: バックエンド（${{ matrix.shard }}/4）
+  scope:
+    name: 調べる範囲
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 40
+    timeout-minutes: 5
+
+    permissions:
+      contents: read
+      actions: read
+
+    outputs:
+      backend: ${{ steps.find.outputs.backend }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # バックエンドのテストは長いので、前にリリースできた版から変わっていなければ動かさない。
+      # 直前のプッシュと比べると、途中で止めたり落ちたりした版の変更を見落とす。比べられないときは、動かす
+      - name: バックエンドが変わったかを調べる
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base="${PULL_REQUEST_BASE:-$(gh run list --workflow release.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha' || true)}"
+          backend=true
+          if git merge-base --is-ancestor "$base" HEAD && git diff --quiet "$base" HEAD -- backend docs .github/workflows ':!*.md'; then backend=false; fi
+          echo "比べた版：${base:-なし}、バックエンドのテスト：$backend"
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+
+  backend:
+    name: バックエンド
+    needs: scope
+    if: needs.scope.outputs.backend == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
 
     # テストを四つの組に分け、別の機械で同時に動かす。一つが落ちても、ほかの組の結果も見る
     strategy:
@@ -58,6 +93,22 @@ jobs:
       - name: テスト
         working-directory: backend
         run: ./gradlew check -PtestShard=${{ matrix.shard }}/4 --console=plain
+
+      # 遅くなったときに、どこを直せばよいかが分かるように、実行の概要に出す
+      - name: 時間のかかったテスト
+        if: always()
+        working-directory: backend
+        run: |
+          python3 - >> "$GITHUB_STEP_SUMMARY" <<'PYTHON'
+          import glob
+          import xml.etree.ElementTree as ET
+          suites = [ET.parse(path).getroot() for path in glob.glob("build/test-results/test/*.xml")]
+          suites.sort(key=lambda suite: -float(suite.get("time")))
+          total = sum(float(suite.get("time")) for suite in suites)
+          print(f"テスト {sum(int(suite.get('tests')) for suite in suites)} 件、{total:.0f} 秒\n\n| クラス | 件数 | 秒 |\n|---|--:|--:|")
+          for suite in suites[:10]:
+              print(f"| {suite.get('name').rsplit('.', 1)[-1]} | {suite.get('tests')} | {float(suite.get('time')):.0f} |")
+          PYTHON
 
       - name: 落ちたテストの記録を残す
         if: failure()

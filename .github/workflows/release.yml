@@ -19,6 +19,9 @@ permissions:
 jobs:
   check:
     if: inputs.sha == ''
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/check.yml
 
   build:
