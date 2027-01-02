@@ -427,9 +427,10 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     fun finish() {
         writeHistory(calendarId)
         val calculated = calculate(engine(), ::dpcBundle)
-        writeHistory(null)
         val old = AccountingProblemReportTable.list { (AccountingProblemReportTable.costCalendarId eq calendarId) and (AccountingProblemReportTable.serviceDate eq date) }.filterNot(CalculationInquiries::isWaiting)
+        // 上限と組合せも履歴で数えるので、この日の分は、問題を作り終えてから戻す
         val problems = problemsOf(calculated)
+        writeHistory(null)
         replaceProblems(old, problems) { severity, message -> AccountingProblemReport(0, null, calendarId, severity, message, date, false) }
         if (usesHints) InpatientHints.sync(stay, date, problems, isImported = work.trigger in IMPORTS)
     }

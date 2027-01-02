@@ -4,6 +4,8 @@ import com.sunlightjetrans.kurasecon.medi.KuraseconTest
 import com.sunlightjetrans.kurasecon.medi.demo.DemoPrices
 import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import com.sunlightjetrans.kurasecon.medi.recordId
+import com.sunlightjetrans.kurasecon.medi.rows
+import com.sunlightjetrans.kurasecon.medi.text
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -188,5 +190,43 @@ class Uc064WardFeesTest : KuraseconTest() {
         val total = calendar(stay, "2026-06", "totalPoints mealAmount")
         assertEquals(DemoScore.procedures.filter { it["name"] in setOf(name("A100/2ヘ"), name("A100/注3イ")) }.sumOf { it.getValue("points").toString().toInt() }, total["totalPoints"].asInt())
         assertEquals(0, total["mealAmount"].asInt() % 730)
+    }
+
+    private fun List<String>.limits() = filter { "回までです" in it || "取れない" in it || "取れません" in it }
+
+    @Test
+    fun `BR-506 1 日 1 回までの入院料と加算は、1 回なら知らせず、同じ日に 2 回算定したときだけ知らせる`(): Unit = with(WardScene(this)) {
+        val stay = admit(ward("架空の一般", "一般", "一般病棟入院基本料（急性期一般入院料６）"))
+        standard("地域加算（３級地）", null)
+        val once = day(stay, first)
+        assertTrue(setOf(name("A100/2ヘ"), name("A218/3")).all { it in once.fees }, "${once.fees}")
+        assertEquals(emptyList(), once.messages.limits())
+        val again = day(stay, first)
+        assertEquals(once.fees to once.messages, again.fees to again.messages, "取り込み直しても同じ")
+        assertEquals(emptyList(), day(stay, "2026-06-11").messages.limits(), "前の日の分は、次の日には数えない")
+
+        val rows = calendar(stay, "2026-06", "rows { unit { id } items { name } }")["rows"].rows
+        val regional = rows.first { row -> row["items"].rows.any { it.text("name") == name("A218/3") } }["unit"].recordId
+        val calendar = calendar(stay, "2026-06", "calendar { id }")["calendar"].recordId
+        val change = mapOf("calculationUnitId" to regional, "count" to 2)
+        clerk.mutate("editCalendarDay", "calendarId" to calendar, "date" to first, "changes" to listOf(change), select = "date")
+        val twice = calendar(stay, "2026-06", "problems { message serviceDate }")["problems"].rows.filter { it.text("serviceDate") == first }.map { it.text("message")!! }.limits()
+        assertTrue(twice.any { "A218" in it && it.contains("1 日 1 回までです。今回の分で超えます") }, "$twice")
+    }
+
+    @Test
+    fun `BR-506 週と月の上限と、同じ月に取れない組は、この日の分を前の分に数えない`(): Unit = with(WardScene(this)) {
+        val stay = admit(ward("架空の一般", "一般", "一般病棟入院基本料（急性期一般入院料６）"))
+        val (later, last) = "2026-06-12" to "2026-06-13"
+        request(stay, first, "D287/1ロ", "D005/9", "A242")
+        request(stay, later, "D287/1ロ")
+        request(stay, last, "D007/17/グリコアルブミン")
+        for (times in 1..2) {
+            assertEquals(emptyList(), day(stay, first).messages.limits(), "$times 回目の取り込み")
+            val over = day(stay, later).messages.limits()
+            assertTrue(over.single().let { "D287" in it && "月 1 回までです。この期間に、前に 1 回算定しています" in it }, "$over")
+            val pair = day(stay, last).messages.limits()
+            assertTrue(pair.single().let { "グリコアルブミン" in it && "6 月 10 日に算定しています" in it }, "$pair")
+        }
     }
 }
