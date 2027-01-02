@@ -1,9 +1,5 @@
 package com.sunlightjetrans.kurasecon.medi
 
-import ch.qos.logback.classic.Level
-import ch.qos.logback.classic.Logger
-import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.core.AppenderBase
 import com.sunlightjetrans.kurasecon.medi.Masters.disease
 import com.sunlightjetrans.kurasecon.medi.Masters.medicine
 import com.sunlightjetrans.kurasecon.medi.Masters.procedure
@@ -56,39 +52,23 @@ import com.sunlightjetrans.kurasecon.medi.karte.speak
 import com.sunlightjetrans.kurasecon.medi.karte.usableForm
 import com.sunlightjetrans.kurasecon.medi.order.MedicineScene
 import com.sunlightjetrans.kurasecon.medi.order.PATIENT_FOREIGN_MEDICINE
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import org.slf4j.LoggerFactory
 import tools.jackson.databind.JsonNode
 
 /** NFR-005：データが増えても、一覧と詳細で発行する SQL の本数は増えない */
 class QueryCountTest : KuraseconTest() {
-    private val statements = CopyOnWriteArrayList<String>()
-    private val logger = LoggerFactory.getLogger("Exposed") as Logger
-    private val counter = object : AppenderBase<ILoggingEvent>() {
-        override fun append(event: ILoggingEvent) {
-            statements += event.formattedMessage
-        }
-    }
+    private val sql = SqlLog()
+    private val statements get() = sql.statements
 
     @BeforeTest
-    fun startCounting() {
-        counter.start()
-        logger.addAppender(counter)
-        logger.isAdditive = false
-        logger.level = Level.DEBUG
-    }
+    fun startCounting() = sql.start()
 
     @AfterTest
-    fun stopCounting() {
-        logger.level = null
-        logger.isAdditive = true
-        logger.detachAppender(counter)
-    }
+    fun stopCounting() = sql.stop()
 
     private inner class Reading(private val user: User, private val name: String, private val select: String, private val args: Array<out Pair<String, Any?>>) {
         fun run(): Pair<Int, List<String>> {

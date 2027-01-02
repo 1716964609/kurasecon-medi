@@ -1,5 +1,6 @@
 package com.sunlightjetrans.kurasecon.medi
 
+import com.sunlightjetrans.kurasecon.medi.billing.ConfirmedRuleStore
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.Statement
@@ -73,6 +74,7 @@ internal object TestDatabase {
         if (kept != null && hasLoaded(kept)) return clearOthers()
         if (loaded != null) truncate(tables) else empty(tables)
         loaded = null
+        ConfirmedRuleStore.clear()
     }
 
     /** 共通の表だけを残す */
@@ -135,7 +137,7 @@ internal object TestDatabase {
     fun load(name: String) {
         val schema = COPY_PREFIX + name
         val isKept = hasLoaded(name)
-        if (isKept) clearOthers() else truncate(tables)
+        if (isKept) clearOthers() else truncate(tables).also { ConfirmedRuleStore.clear() }
         val copied = names("SELECT tablename FROM pg_tables WHERE schemaname = '$schema' AND tablename <> 'test_sequences'").filter { !isKept || it !in shared }
         inTransaction {
             // 外部キーの確かめ方は、表が空のときに決まると、全件を順に見るものになる

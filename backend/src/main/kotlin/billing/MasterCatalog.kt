@@ -13,6 +13,7 @@ import java.time.LocalDate
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.jdbc.select
 
 val procedureTimeline = Timeline(
     MedicalProcedureMasterTable, { it.code }, { Period(it.validFrom, it.validTo) },
@@ -27,16 +28,32 @@ val equipmentTimeline = Timeline(
     { r, p -> r.copy(validFrom = p.from ?: LocalDate.EPOCH, validTo = p.to) }, { r, id -> r.copy(id = id) },
 )
 
-/** 一つの版の、読み終えたルール。行為の番号とコード、コードと名前も覚える */
-class RuleCache {
-    val codes = mutableMapOf<Long, String>()
+/** 一つの計算の間に、一つの版から選んだルール。行為の名前も覚える */
+class RuleCache(private val source: RuleSource) {
     val names = mutableMapOf<String, String>()
+    private val named = mutableSetOf<Long>()
 
     /** 届け出た略称の組ごとの、前提となる行為を決めていない加算のルール */
-    val standing = mutableMapOf<Set<String>, List<RuleEngine.Rule>>()
+    private val standing = mutableMapOf<Set<String>, List<RuleEngine.Rule>>()
+    private val touching = mutableMapOf<String, List<RuleEngine.Rule>>()
 
-    /** 行為のコードごとの、その行為か、その行為を相手にするルール */
-    val touching = mutableMapOf<String, List<RuleEngine.Rule>>()
+    fun standing(key: Set<String>, isHere: (RuleRequirement) -> Boolean): List<RuleEngine.Rule> = standing.getOrPut(key) { source.standing.filter { isHere(it.requirement) } }
+
+    /** [codes] の行為か、相手側の行為が [codes] にあるルール。計算の間に何度も調べるので、読んだものを覚える */
+    fun touching(codes: Set<String>): List<RuleEngine.Rule> {
+        val unread = codes - touching.keys
+        if (unread.isNotEmpty()) source.touching(unread).let { found -> unread.forEach { touching[it] = found[it].orEmpty() } }
+        return codes.flatMap(touching::getValue).distinctBy { it.record.id }.sortedBy { it.record.id }
+    }
+
+    /** [rules] の行為の名前を、まとめて読む。文を作るときだけ使う */
+    fun readNames(rules: Collection<RuleEngine.Rule>) {
+        val ids = rules.flatMapTo(mutableSetOf()) { listOfNotNull(it.record.medicalProcedureMasterId, it.record.relatedProcedureId) } - named
+        if (ids.isEmpty()) return
+        MedicalProcedureMasterTable.select(MedicalProcedureMasterTable.code, MedicalProcedureMasterTable.name).where { MedicalProcedureMasterTable.id inList ids }.orderBy(MedicalProcedureMasterTable.id)
+            .forEach { names[it[MedicalProcedureMasterTable.code]] = it[MedicalProcedureMasterTable.name] }
+        named += ids
+    }
 }
 
 /**
@@ -62,8 +79,10 @@ class MasterCatalog(private val testing: ScoreTableRevision? = null) {
 
     private val rules = mutableMapOf<Long, RuleCache>()
 
-    /** 版のルールを、何日分を調べても 1 回だけ読むための入れ物 */
-    fun rulesOf(revisionId: Long): RuleCache = rules.getOrPut(revisionId, ::RuleCache)
+    /** 版のルールを、何日分を調べても 1 回だけ選ぶための入れ物。確定した版のルールは、前の計算で読んだものを使う */
+    fun rulesOf(revision: ScoreTableRevision): RuleCache = rules.getOrPut(revision.id) {
+        RuleCache(if (revision.status == ScoreTableRevisionStatus.確定 && revision.id != testing?.id) ConfirmedRuleStore.of(revision) else OpenRules(revision.id))
+    }
 
     private val relations = mutableMapOf<Long, ProcedureRelations>()
 

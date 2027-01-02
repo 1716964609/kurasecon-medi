@@ -3,18 +3,9 @@ package com.sunlightjetrans.kurasecon.medi.billing
 import com.sunlightjetrans.kurasecon.medi.karte.Ages
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterItemKind
-import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterTable
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
-import org.jetbrains.exposed.v1.core.Op
-import org.jetbrains.exposed.v1.core.and
-import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.core.inList
-import org.jetbrains.exposed.v1.core.isNull
-import org.jetbrains.exposed.v1.core.like
-import org.jetbrains.exposed.v1.core.notLike
-import org.jetbrains.exposed.v1.core.or
 
 /** 1 回の会計の中の、診療行為 1 種類 */
 data class CountedProcedure(val code: String, val name: String, val categoryCode: String, val count: Int, val section: String? = null, val master: MedicalProcedureMaster? = null) {
@@ -54,8 +45,7 @@ class RuleEngine(
     private val facts = recorded + mapOf("施設基準" to standards, "診療年月" to setOf("%d%02d".format(date.year, date.monthValue)))
     private val revision = catalog.revisionOn(date)
     private val age: Int? = birthDate?.let { Ages.yearsOn(it, date) }
-    private val cache = revision?.let { catalog.rulesOf(it.id) } ?: RuleCache()
-    private val codes = cache.codes
+    private val cache = revision?.let { catalog.rulesOf(it) } ?: RuleCache(RuleSource.None)
     private val names = cache.names
 
     /** 前提となる行為を決めていない加算のルールのうち、この日の条件を満たすかもしれないもの */
@@ -65,56 +55,22 @@ class RuleEngine(
     private val requirements = mutableMapOf<Long, List<RecordRequirement>>()
 
     /** 行為のコードで書き直したルール */
-    class Rule(val record: CalculationRule, val code: String, val related: String?) {
-        val requirement = RuleRequirement.parse(record.requirement)
-    }
+    class Rule(val record: CalculationRule, val code: String, val related: String?, val requirement: RuleRequirement)
 
-    /** 施設基準の条件で始まるルールは多いので、届け出たものだけを読む。外来では入院だけの、入院では外来だけのルールも読まない */
+    /** 前提となる行為を決めていない加算のルールのうち、届出と入外の条件に合うもの。届出と入外は日によって変わりにくいので、組ごとに一度だけ選ぶ */
     private val allStanding: List<Rule> by lazy {
-        if (revision == null) emptyList()
-        else cache.standing.getOrPut(standards + facts["入外"].orEmpty()) {
-            val requirement = CalculationRuleTable.requirement
-            val isOpen = requirement.isNull() or (requirement notLike "$STANDARD%")
-            val otherSettings = setOf("入院", "外来").minus(facts["入外"].orEmpty()).takeIf { it.size == 1 }.orEmpty()
-            val isHere = otherSettings.fold<String, Op<Boolean>>(Op.TRUE) { all, other -> all and (requirement.isNull() or (requirement notLike "$SETTING$other%")) }
-            val isNotified = standards.fold<String, Op<Boolean>>(isOpen) { any, name -> any or (requirement like "$STANDARD%$name%") }
-            rulesOf(CalculationRuleTable.list {
-                (CalculationRuleTable.scoreTableRevisionId eq revision.id) and (CalculationRuleTable.ruleType eq CalculationRuleRuleType.加算) and CalculationRuleTable.relatedProcedureId.isNull() and isNotified and isHere
-            })
-        }
-    }
-
-    private fun rulesOf(records: List<CalculationRule>): List<Rule> {
-        MedicalProcedureMasterTable.listByIds(records.flatMap { listOfNotNull(it.medicalProcedureMasterId, it.relatedProcedureId) } - codes.keys).values.forEach {
-            codes[it.id] = it.code
-            names[it.code] = it.name
-        }
-        return records.map { Rule(it, codes.getValue(it.medicalProcedureMasterId), it.relatedProcedureId?.let(codes::getValue)) }
+        cache.standing(standards + facts["入外"].orEmpty()) { requirement -> requirement.terms.all { it.name !in INSTITUTION || it.isMet(facts[it.name].orEmpty()) } }
     }
 
     /** 今ある行為のルールと、自動で算定できるかもしれない加算のルール */
     private fun rulesFor(present: Set<String>): List<Rule> = if (revision == null) emptyList() else selected.getOrPut(present) {
-        (touching(present) + standing).distinctBy { it.record.id }.also { rules -> if (records != null) loadRequirements(rules.map { it.record }) }
+        (cache.touching(present) + standing).distinctBy { it.record.id }.also { rules -> if (records != null) loadRequirements(rules.map { it.record }) }
     }
 
     /** 行為の組ごとの、選んだルールと、読んだ前の算定。一つの計算の間に、同じ組を何度も調べる */
     private val selected = mutableMapOf<Set<String>, List<Rule>>()
     private var past = PastCalculations.NONE
     private val pastCodes = mutableSetOf<String>()
-
-    /** [present] の行為か、相手側の行為が [present] にあるルール。計算の間に何度も調べるので、読んだものを覚える */
-    private fun touching(present: Set<String>): List<Rule> {
-        val unread = present - cache.touching.keys
-        if (unread.isNotEmpty()) {
-            val ids = MedicalProcedureMasterTable.list { MedicalProcedureMasterTable.code inList unread }.map { it.id }
-            val found = rulesOf(CalculationRuleTable.list {
-                (CalculationRuleTable.scoreTableRevisionId eq revision!!.id) and ((CalculationRuleTable.medicalProcedureMasterId inList ids) or (CalculationRuleTable.relatedProcedureId inList ids))
-            })
-            val byCode = (found.map { it.code to it } + found.mapNotNull { rule -> rule.related?.let { it to rule } }).groupBy({ it.first }, { it.second })
-            unread.forEach { cache.touching[it] = byCode[it].orEmpty() }
-        }
-        return present.flatMap(cache.touching::getValue).distinctBy { it.record.id }.sortedBy { it.record.id }
-    }
 
     private fun loadRequirements(rules: List<CalculationRule>) {
         val new = rules.filter { it.needsRecord || it.needsDocument || it.ruleType == CalculationRuleRuleType.加算 }.map { it.id } - requirements.keys
@@ -218,11 +174,18 @@ class RuleEngine(
     /** 画面に出す文。行為は、コードではなく名前で書く（BR-495） */
     private fun explain(terms: List<RuleRequirement.Term>): String {
         val values = terms.filter { it.name == "実施" }.flatMap { term -> term.value.split("|").map { it.trim() } }
+        // ルールが指す行為の名前を先に使う
+        if (values.isNotEmpty()) readNames()
         names += catalog.proceduresOn(values - names.keys, date).mapValues { it.value.name }
         return describe(terms.map { term -> if (term.name == "実施") term.copy(value = term.value.split("|").joinToString("|") { nameOf(it.trim()) }) else term })
     }
 
-    private fun nameOf(code: String) = names[code] ?: code
+    private fun readNames() = cache.readNames(selected.values.flatten())
+
+    private fun nameOf(code: String): String {
+        if (code !in names) readNames()
+        return names[code] ?: code
+    }
 
     private fun isInAge(rule: CalculationRule) =
         (rule.ageFrom == null && rule.ageTo == null) || (age != null && (rule.ageFrom == null || age >= rule.ageFrom) && (rule.ageTo == null || age <= rule.ageTo))
@@ -577,8 +540,7 @@ class RuleEngine(
 
     companion object {
         private val PARTS = 'B'..'N'
-        private const val STANDARD = "施設基準="
-        private const val SETTING = "入外="
+        private val INSTITUTION = setOf("施設基準", "入外")
 
         /** 届出の略称の数字は、全角でも半角でも同じものとする（BR-533） */
         private fun widthsOf(names: Set<String>): Set<String> =

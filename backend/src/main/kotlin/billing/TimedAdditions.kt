@@ -4,9 +4,6 @@ import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterTable
 import java.math.BigDecimal
 import java.time.LocalDate
-import org.jetbrains.exposed.v1.core.and
-import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.core.inList
 
 /**
  * 実施時間が基本の時間を超えると増える加算（BR-528）。麻酔の区分を途中で変えたときは、通知（Ｌ００８ (12)）のとおり、
@@ -23,16 +20,14 @@ class TimedAdditions(private val catalog: MasterCatalog, private val date: Local
     fun of(bases: Collection<MedicalProcedureMaster>): Map<String, Addition> {
         val revision = catalog.revisionOn(date) ?: return emptyMap()
         if (bases.isEmpty()) return emptyMap()
-        val codes = MedicalProcedureMasterTable.list { MedicalProcedureMasterTable.code inList bases.map { it.code }.toSet() }.associate { it.id to it.code }
-        val rules = CalculationRuleTable.list {
-            (CalculationRuleTable.scoreTableRevisionId eq revision.id) and (CalculationRuleTable.ruleType eq CalculationRuleRuleType.時間の加算) and (CalculationRuleTable.relatedProcedureId inList codes.keys)
-        }
-        val added = MedicalProcedureMasterTable.listByIds(rules.map { it.medicalProcedureMasterId })
+        val codes = bases.map { it.code }.toSet()
+        val rules = catalog.rulesOf(revision).touching(codes).filter { it.record.ruleType == CalculationRuleRuleType.時間の加算 && it.related in codes }
+        val added = MedicalProcedureMasterTable.listByIds(rules.map { it.record.medicalProcedureMasterId })
         val current = catalog.proceduresOn(added.values.map { it.code }, date)
         return rules.associate { rule ->
-            val requirement = RuleRequirement.parse(rule.requirement)
-            val procedure = added.getValue(rule.medicalProcedureMasterId).let { current[it.code] ?: it }
-            codes.getValue(rule.relatedProcedureId!!) to
+            val requirement = rule.requirement
+            val procedure = added.getValue(rule.record.medicalProcedureMasterId).let { current[it.code] ?: it }
+            rule.related!! to
                 Addition(procedure, requirement.valueOf(RuleRequirement.GROUP) ?: procedure.code, requirement.valueOf(RuleRequirement.BASE_MINUTES)!!.toInt(), requirement.valueOf(RuleRequirement.STEP_MINUTES)!!.toInt())
         }
     }
