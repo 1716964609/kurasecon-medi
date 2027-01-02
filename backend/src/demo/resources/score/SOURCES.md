@@ -9,6 +9,7 @@
 | 算定の条件、一緒に取れない項目、回数 | 診療報酬の算定方法の一部改正に伴う実施上の留意事項について 別添 1 | 厚生労働省 https://www.mhlw.go.jp/content/12400000/001776038.pdf |
 | 施設基準の条件 | 基本診療料の施設基準等、特掲診療料の施設基準等 | 厚生労働省 https://www.mhlw.go.jp/stf/newpage_67729.html |
 | 届出の略称 | 基本診療料と特掲診療料の施設基準等及びその届出に関する手続きの取扱いについて | 厚生労働省 https://www.mhlw.go.jp/content/12400000/001776040.pdf 、 https://www.mhlw.go.jp/content/12400000/001776041.pdf |
+| DPC の点数に含まれる項目（`dpcBundled` 列） | 厚生労働大臣が指定する病院の病棟における療養に要する費用の額の算定方法の一部改正等に伴う実施上の留意事項について（保医発0318第4号） | 東海北陸厚生局 https://kouseikyoku.mhlw.go.jp/tokaihokuriku/000456063.pdf |
 | まとめの点数の検査の書き方（BR-515） | 「診療報酬請求書等の記載要領等について」等の一部改正について（保医発 0327 第 2 号） | 厚生労働省 https://www.mhlw.go.jp/content/12400000/001757373.pdf |
 | 診療行為のコード | 第 11 回 NDB オープンデータ（令和 6 年度の診療分）医科診療行為 | 厚生労働省 https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/0000177221_00017.html |
 

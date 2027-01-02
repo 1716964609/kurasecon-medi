@@ -207,9 +207,10 @@ class DemoData(
                 room(longTerm, "702", 1, "areaPerBed" to "10.5", "roomCharge" to "4000")
 
                 // DPC の対象病棟に入院中。分類を決め、昨日までの費用を取り込んである（UC-008、UC-063、UC-064）
+                // 基礎係数と機能評価係数Ⅰは告示の値（resources/dpc/SOURCES.md）。機能評価係数Ⅱと救急補正係数は、病院ごとに決まるので、架空の値
                 admin.mutate(
                     "registerDpcHospitalCoefficient", "effectiveFrom" to DemoMasters.FROM,
-                    "input" to mapOf("basic" to "1.0000", "function1" to "0.2000", "function2" to "0.0500", "emergency" to "0.0100", "transition" to "0.0000"), select = "total",
+                    "input" to mapOf("basic" to "1.0283", "function1" to "0.0190", "function2" to "0.0500", "emergency" to "0.0100", "transition" to "0.0000"), select = "total",
                 )
                 val dpcWard = register("registerWard", "name" to "5 階 DPC 病棟", "wardType" to "一般", "isCommunityCare" to false, "isDpc" to true)
                 wardStandard(dpcWard, "一般病棟入院基本料（急性期一般入院料６）", DemoMasters.WARD_STANDARD, 14, 10, "nursingNeedType" to "Ⅰ")
@@ -224,7 +225,7 @@ class DemoData(
                     "input" to mapOf("items" to listOf(mapOf("procedureCode" to DemoMasters.TREATMENT))), select = "order { id }",
                 )
                 drainQueue()
-                doctors[1].mutate("decideDpcCoding", "hospitalizationId" to stay, select = "periodStart")
+                doctors[1].mutate("decideDpcCoding", "hospitalizationId" to stay, "classificationCode" to DemoMasters.DPC_CLASSIFICATION, select = "periodStart")
                 clerk.mutate("importInpatientCosts", "hospitalizationId" to stay, "from" to admittedOn, "to" to today.minusDays(1), select = "id")
                 drainQueue()
 

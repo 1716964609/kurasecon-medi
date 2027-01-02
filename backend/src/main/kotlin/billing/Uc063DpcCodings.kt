@@ -26,6 +26,7 @@ import com.sunlightjetrans.kurasecon.medi.karte.Hospitalizations.at
 import com.sunlightjetrans.kurasecon.medi.karte.PatientDiseaseDpcRole
 import com.sunlightjetrans.kurasecon.medi.karte.PatientDiseaseScope
 import com.sunlightjetrans.kurasecon.medi.karte.PatientDiseaseStatus
+import com.sunlightjetrans.kurasecon.medi.karte.PatientTable
 import com.sunlightjetrans.kurasecon.medi.karte.PlaceVersions
 import com.sunlightjetrans.kurasecon.medi.karte.WardWardType
 import java.time.LocalDate
@@ -59,13 +60,16 @@ data class DpcCodingView(
 /** 出来高に切り替える理由（「DPC の評価・検証等に係る調査」実施説明資料、D ファイルの出来高理由コード） */
 object DpcFeeForServiceReasons {
     const val TRANSPLANT = "04"
+    const val DESIGNATED = "06"
+    const val LISTED_MEDICINE = "08"
+    const val NOT_CLASSIFIED = "09"
     const val BEYOND_PERIOD = "10"
     const val COMMUNITY_CARE = "11"
     val ALL = linkedMapOf(
         "01" to "入院後 24 時間以内に死亡したため", "02" to "生後 1 週間以内に死亡したため", "03" to "評価療養又は患者申出療養を受ける患者であるため",
         TRANSPLANT to "臓器移植を受ける患者であるため", "05" to "包括評価の対象とならない入院料を算定する患者であるため",
-        "06" to "厚生労働大臣が別に定める者（特定の手術等）の患者であるため", "07" to "厚生労働大臣が別に定める者（短期滞在手術等基本料３）の患者であるため",
-        "08" to "厚生労働大臣が別に定める者（告示別表一に掲げる薬剤）の患者であるため", "09" to "医科点数表算定コードに該当するため",
+        DESIGNATED to "厚生労働大臣が別に定める者（特定の手術等）の患者であるため", "07" to "厚生労働大臣が別に定める者（短期滞在手術等基本料３）の患者であるため",
+        LISTED_MEDICINE to "厚生労働大臣が別に定める者（告示別表一に掲げる薬剤）の患者であるため", NOT_CLASSIFIED to "医科点数表算定コードに該当するため",
         BEYOND_PERIOD to "入院期間３を超えて入院しているため", COMMUNITY_CARE to "地域包括ケア病棟入院料を届け出る病棟に転棟したため",
     )
 
@@ -111,6 +115,11 @@ object DpcCodings {
     private const val SERIES_DAYS = 7L
     private const val COMPLICATION = "180040"
 
+    /** 電子点数表の「出来高算定手術等コード」の区分 */
+    private const val TRANSPLANT_FLAG = "00"
+    private const val DESIGNATED_FLAG = "01"
+    private const val MEDICINE_FLAG = "08"
+
     fun of(hospitalizationId: Long): DpcCoding? = DpcCodingTable.list { DpcCodingTable.hospitalizationId eq hospitalizationId }.singleOrNull()
 
     fun classificationCodeOf(hospitalizationId: Long): String = of(hospitalizationId)?.dpcClassificationId?.let(DpcClassificationTable::get)?.code.orEmpty()
@@ -131,8 +140,9 @@ object DpcCodings {
         val classification = coding?.dpcClassificationId?.let(DpcClassificationTable::get)
         val (bundled, separate) = basis.treatments.partition { it.isBundled }
         val doubts = basis.doubts + listOfNotNull(
+            "この分類は、医科点数表で算定するものなので、出来高で計算します".takeIf { classification?.isFeeForService == true },
             "決めた分類が、いまの病名と治療から求めた候補にありません。医師に確認してください".takeIf { classification != null && basis.candidates.none { it.classification.code == classification.code } },
-            "入院日Ⅲを超えたので、${classification?.day3} 日目より後は出来高になります".takeIf { classification != null && days.numberOn(days.lastDate) > classification.day3 },
+            "入院日Ⅲを超えたので、${classification?.day3} 日目より後は出来高になります".takeIf { classification != null && !classification.isFeeForService && days.numberOn(days.lastDate) > classification.day3 },
         )
         return DpcCodingView(
             coding, classification, coding?.feeForServiceReason?.let(DpcFeeForServiceReasons.ALL::get), basis.diseases.roles, basis.candidates, basis.obstacles, doubts,
@@ -142,6 +152,7 @@ object DpcCodings {
     }
 
     private fun stageOf(row: DpcClassification, day: Int) = when {
+        row.isFeeForService -> DpcStage(day, "出来高", 0)
         day <= row.day1 -> DpcStage(day, "Ⅰ", row.points1)
         day <= row.day2 -> DpcStage(day, "Ⅱ", row.points2)
         day <= row.day3 -> DpcStage(day, "Ⅲ", row.points3)
@@ -165,7 +176,8 @@ object DpcCodings {
     fun decide(stay: Hospitalization, code: String?): DpcCoding {
         val old = of(stay.id)
         val basis = basisOf(stay, false)
-        return save(stay, old, choose(basis, code), null, basis.days)
+        val chosen = choose(basis, code)
+        return save(stay, old, chosen, DpcFeeForServiceReasons.NOT_CLASSIFIED.takeIf { chosen.isFeeForService }, basis.days)
     }
 
     private fun choose(basis: DpcBasis, code: String?): DpcClassification {
@@ -201,8 +213,9 @@ object DpcCodings {
         val current = old.dpcClassificationId?.let(DpcClassificationTable::get)
         val classification = if (isWholeFeeForService && code == null) null else choose(basis, code ?: current?.code)
         val days = basis.days
-        val isBeyond = classification != null && days.numberOn(stay.dischargedOn!!) > classification.day3
+        val isBeyond = classification != null && !classification.isFeeForService && days.numberOn(stay.dischargedOn!!) > classification.day3
         val reason = if (classification == null) old.feeForServiceReason
+        else if (classification.isFeeForService) DpcFeeForServiceReasons.NOT_CLASSIFIED
         else old.feeForServiceReason?.takeIf { it == DpcFeeForServiceReasons.COMMUNITY_CARE } ?: DpcFeeForServiceReasons.BEYOND_PERIOD.takeIf { isBeyond }
         calculate(old, stay, days)
         val saved = DpcCodingTable.save(
@@ -348,7 +361,7 @@ object DpcCodings {
         val treatments = DpcTreatments.of(days.chain.map { it.id })
         val main = diseases.main
         val mainCodes = diseases.majorCodes
-        val classifier = DpcClassifier(DpcMasters.classificationsOf(mainCodes, diseases.date), DpcMasters.branchesOf(mainCodes, diseases.date), treatments, diseases.comorbidities)
+        val classifier = DpcClassifier(DpcMasters.classificationsOf(mainCodes, diseases.date), DpcMasters.branchesOf(mainCodes, diseases.date), treatments, diseases.comorbidities, ageOn(stay, days.start))
         val (blocking, warnings) = findingsOf(main, classifier, diseases.date).partition { it.severity == CodingCheckRuleSeverity.不可 }
         val problems = listOfNotNull(
             "「医療資源を最も投入」した病名を示してください".takeIf { main.isEmpty() },
@@ -358,11 +371,18 @@ object DpcCodings {
         val candidates = if (problems.isEmpty()) classifier.candidates() else emptyList()
         val obstacles = problems.ifEmpty { listOfNotNull("当てはまる分類が点数表にありません。医科点数表算定コードのときは、理由 09 で出来高に切り替えてください".takeIf { candidates.isEmpty() }) }
         val undefined = if (mainCodes.isEmpty()) emptyList() else classifier.undefinedSurgeries()
-        val transplants = treatments.filter { it.codes.any { code -> code in DpcFeeForServiceReasons.TRANSPLANTS } }
+        val excluded = DpcMasters.excludedOn(diseases.date)
+        fun excludedBy(flag: String) = excluded.filter { it.branchFlag == flag }.let { rows -> treatments.filter { treatment -> rows.any { row -> row.rule?.let { DpcRule(it).namesIn(listOf(treatment)) != null } ?: treatment.matches(row.code) } } }
+        val transplants = (treatments.filter { it.codes.any { code -> code in DpcFeeForServiceReasons.TRANSPLANTS } } + excludedBy(TRANSPLANT_FLAG)).distinct()
+        val designated = excludedBy(DESIGNATED_FLAG) - transplants.toSet()
         val doubts = warnings.map { it.message } + undefined.map { "「$it」は、この病名の定義にない手術です。病名と手術が合っているか、医師に確認してください" } +
-            transplants.map { "「${it.name}」は臓器の移植術です。理由 ${DpcFeeForServiceReasons.TRANSPLANT} で出来高に切り替えてください" }
+            transplants.map { "「${it.name}」は臓器の移植術です。理由 ${DpcFeeForServiceReasons.TRANSPLANT} で出来高に切り替えてください" } +
+            designated.map { "「${it.name}」は、厚生労働大臣が別に定める手術などです。理由 ${DpcFeeForServiceReasons.DESIGNATED} で出来高に切り替えるかを確かめてください" } +
+            excludedBy(MEDICINE_FLAG).map { "「${it.name}」は、効能によって、告示別表一の薬剤として出来高になります。理由 ${DpcFeeForServiceReasons.LISTED_MEDICINE} で切り替えるかを確かめてください" }
         return DpcBasis(diseases, days, treatments, candidates, obstacles, doubts.distinct())
     }
+
+    private fun ageOn(stay: Hospitalization, date: LocalDate): Int? = PatientTable.get(stay.patientId).birthDate?.let { java.time.Period.between(it, date).years }
 
     private fun findingsOf(main: List<DiseaseView>, classifier: DpcClassifier, date: LocalDate): List<CodingCheckRule> {
         val rules = DpcMasters.codingChecksOn(date)

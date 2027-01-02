@@ -7,6 +7,7 @@ import com.sunlightjetrans.kurasecon.medi.order.LabTestContent
 import com.sunlightjetrans.kurasecon.medi.order.MealContent
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterTable
+import com.sunlightjetrans.kurasecon.medi.order.MedicineMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.OrderRpPrescriptionType
 import com.sunlightjetrans.kurasecon.medi.order.OrderStatus
 import com.sunlightjetrans.kurasecon.medi.order.OrderTable
@@ -22,10 +23,15 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.notInList
 
-/** 入院中に行った、または予定している治療の一つ。分岐を決めるために、定義表のコードと照らし合わせる */
-data class DpcTreatment(val name: String, val codes: Set<String>, val category: String, val isBundled: Boolean) {
-    val isSurgery get() = category.take(2) == "50"
+/** 入院中に行った、または予定している治療の一つ。分岐を決めるために、定義表のコードと照らし合わせる。[medicineCode] は、薬価基準収載医薬品コード */
+data class DpcTreatment(val name: String, val codes: Set<String>, val category: String, val isBundled: Boolean, val medicineCode: String? = null) {
+    /** 手術等管理料（K914～K917-5）と輸血管理料（K920-2）は、手術に数えない（保医発0318第4号 第2の3(8)） */
+    val isSurgery get() = category.take(2) == "50" && codes.none(MANAGEMENT::matches)
     fun matches(pattern: String) = codes.any { DpcCodes.matches(pattern, it) }
+
+    private companion object {
+        val MANAGEMENT = Regex("K91[4-7](-\\d+)?|K920-2.*")
+    }
 }
 
 /** DPC の点数に含まれるもの（保医発0318第4号 第3の1(3)） */
@@ -44,7 +50,10 @@ object DpcTreatments {
         val excluded = Orders.CLOSED + OrderStatus.未承認
         val views = OrderViews.of(OrderTable.list { (OrderTable.hospitalizationId inList hospitalizationIds) and (OrderTable.status notInList excluded) })
         val procedures = MedicalProcedureMasterTable.listByIds(views.flatMap(::procedureIdsOf))
-        return views.flatMap { treatmentsOf(it, procedures) }.distinct()
+        val treatments = views.flatMap { treatmentsOf(it, procedures) }.distinct()
+        val medicines = treatments.filter { it.medicineCode != null }.mapNotNull { it.medicineCode }.toSet()
+        val listCodes = if (medicines.isEmpty()) emptyMap() else MedicineMasterTable.list { MedicineMasterTable.code inList medicines }.mapNotNull { row -> row.listCode?.let { row.code to it } }.toMap()
+        return treatments.map { it.copy(medicineCode = it.medicineCode?.let(listCodes::get)) }.distinct()
     }
 
     private fun procedureIdsOf(view: OrderView): List<Long> = when (val content = view.content) {
@@ -56,19 +65,21 @@ object DpcTreatments {
     private fun treatmentsOf(view: OrderView, procedures: Map<Long, MedicalProcedureMaster>): List<DpcTreatment> = when (val content = view.content) {
         // 退院時処方は、投入した医療資源に含めず、薬剤料を別に算定する（保医発0318第4号 第3の1(11)）
         is Prescription -> medicinesOf(content.rps.filter { it.rp.prescriptionType != OrderRpPrescriptionType.退院時 }, Categories.INTERNAL, true) +
-            medicinesOf(content.rps.filter { it.rp.prescriptionType == OrderRpPrescriptionType.退院時 }, Categories.INTERNAL, false).map { it.copy(codes = emptySet()) }
+            medicinesOf(content.rps.filter { it.rp.prescriptionType == OrderRpPrescriptionType.退院時 }, Categories.INTERNAL, false).map { it.copy(codes = emptySet(), medicineCode = null) }
         is Injection -> medicinesOf(content.rps, Categories.INJECTION, true)
         is LabTestContent -> procedureIdsOf(view).map { treatmentOf(procedures.getValue(it)) }
         is PhysiologicalContent -> content.items.map { treatmentOf(it.procedure) }
         is AccountingRequestContent -> requestedItemsOf(content, procedures)
-        is ImagingContent, is RehabilitationContent, is MealContent, is TransfusionContent -> emptyList()
+        is RehabilitationContent -> listOf(DpcTreatment("リハビリテーション", setOf("H"), Categories.OTHER, false))
+        is TransfusionContent -> listOf(DpcTreatment(content.medicine?.name ?: "輸血", setOf("K920"), Categories.TRANSFUSION, false))
+        is ImagingContent, is MealContent -> emptyList()
     }
 
     private fun medicinesOf(rps: List<RpView>, category: String, isBundled: Boolean) =
-        rps.flatMap { it.items }.map { DpcTreatment(it.name, setOf(it.code), category, isBundled) }
+        rps.flatMap { it.items }.map { DpcTreatment(it.name, setOf(it.code), category, isBundled, it.code) }
 
     private fun treatmentOf(procedure: MedicalProcedureMaster) =
-        DpcTreatment(procedure.name, setOfNotNull(procedure.code, procedure.sectionCode), procedure.categoryCode, DpcScope.isBundled(procedure))
+        DpcTreatment(procedure.name, setOfNotNull(procedure.code, procedure.sectionCode, procedure.sectionCode?.let { section -> procedure.itemNumber?.let { section + it } }), procedure.categoryCode, DpcScope.isBundled(procedure))
 
     /** 薬と器材は、一緒に依頼した行為と同じ扱いにする。行為がなければ、処置の薬として含まれるものとする */
     private fun requestedItemsOf(content: AccountingRequestContent, procedures: Map<Long, MedicalProcedureMaster>): List<DpcTreatment> {
@@ -78,7 +89,8 @@ object DpcTreatments {
             when {
                 item.medicalProcedureMasterId != null -> treatmentOf(procedures.getValue(item.medicalProcedureMasterId))
                 item.nonInsuredServiceId != null -> null
-                else -> DpcTreatment(view.name, setOfNotNull(view.code), Categories.TREATMENT, main == null || DpcScope.isBundled(main))
+                // 手術中に使った薬は、化学療法などに数えない（保医発0318第4号 第2の3(5)①）
+                else -> DpcTreatment(view.name, setOfNotNull(view.code), Categories.TREATMENT, main == null || DpcScope.isBundled(main), view.code.takeIf { main == null || !treatmentOf(main).isSurgery })
             }
         }
     }

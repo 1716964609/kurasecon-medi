@@ -54,10 +54,11 @@ data class ProcedureRow(
     val testGroup: String? = null,
     val needsNotification: Boolean? = null,
     val facilityCriterion: String? = null,
+    @GraphQLDescription("区分番号の中の項目の番号（1、3イ、注3 など）") val itemNumber: String? = null,
 ) {
     internal fun toRecord(from: LocalDate) = MedicalProcedureMaster(
         0, code, name, points.yen(), pointType, categoryCode, from, null, sectionCode, isDpcBundled, stepFrom, stepTo, stepSize, stepPoints?.yen(),
-        kana, itemKind, setting, facilityKind, ageFrom, ageTo, blocksOutpatientManagement, judgmentGroup, testGroup, needsNotification, facilityCriterion,
+        kana, itemKind, setting, facilityKind, ageFrom, ageTo, blocksOutpatientManagement, judgmentGroup, testGroup, needsNotification, facilityCriterion, itemNumber,
     )
 
     internal fun ageProblem(): String? = listOfNotNull(ageFrom, ageTo).firstOrNull { AgeLimit.parse(it) == null }?.let { "年齢「$it」は使えません。「6歳」「生後28日」「6歳の翌月」「就学」のように書いてください" }

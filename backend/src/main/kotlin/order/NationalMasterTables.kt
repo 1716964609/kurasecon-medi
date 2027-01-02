@@ -48,6 +48,7 @@ data class MedicalProcedureMaster(
     @GraphQLDescription("項目の数でまとめて算定する検査のグループ") val testGroup: String? = null,
     @GraphQLDescription("施設基準の届出が要るか") val needsNotification: Boolean? = null,
     @GraphQLDescription("要る施設基準の略称。「|」で区切ったどれか一つ") val facilityCriterion: String? = null,
+    @GraphQLDescription("区分番号の中の項目の番号（1、3イ、注3 など）。DPC の定義表と照らし合わせる") val itemNumber: String? = null,
 ) {
     /** 数量が、回数ではなく、枚数や量や点数を表すか */
     internal val isMeasured: Boolean get() = stepSize != null || pointType == MedicalProcedureMasterPointType.手入力
@@ -78,6 +79,7 @@ object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medica
     val testGroup = varchar("test_group", 20).nullable()
     val needsNotification = bool("needs_notification").nullable()
     val facilityCriterion = varchar("facility_criterion", 100).nullable()
+    val itemNumber = varchar("item_number", 20).nullable()
 
     /** 探すための文字。名前と読みから、データベースが作る */
     val searchText = text("search_text").nullable()
@@ -109,6 +111,7 @@ object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medica
         row[testGroup],
         row[needsNotification],
         row[facilityCriterion],
+        row[itemNumber],
     )
     override fun write(to: UpdateBuilder<*>, record: MedicalProcedureMaster) {
         to[code] = record.code
@@ -135,6 +138,7 @@ object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medica
         to[testGroup] = record.testGroup
         to[needsNotification] = record.needsNotification
         to[facilityCriterion] = record.facilityCriterion
+        to[itemNumber] = record.itemNumber
     }
 }
 

@@ -224,6 +224,17 @@ class Uc004LocalMastersTest : KuraseconTest() {
         assertTrue(both > 1000)
     }
 
+    @Test
+    fun `UC-063 UC-064 通知から決めた、DPC の点数に含まれる項目が、国のマスターと合う`() {
+        val official = local().procedures.associateBy { it["code"] as String }
+        // 外来だけの項目は、DPC の病棟で算定しないので比べない
+        val pairs = DemoScore.procedures.mapNotNull { own -> official[own["code"]]?.let { own to it } }.filter { (own, other) -> own["isDpcBundled"] != null && other["isDpcBundled"] != null && own["setting"] != "外来" && other["setting"] != "外来" }
+        val different = pairs.filter { (own, other) -> own["isDpcBundled"] != other["isDpcBundled"] }
+        println("DPC の点数に含まれるか：${pairs.size} 件のうち、違い ${different.size} 件（${different.groupingBy { (own, _) -> (own["sectionCode"] as? String).orEmpty().take(1) }.eachCount()}）")
+        assertTrue(pairs.size > 4000)
+        assertTrue(different.size * 100 < pairs.size * 5)
+    }
+
     private companion object {
         val EXCLUSIONS = listOf("03-1", "03-2", "03-3", "03-4")
     }

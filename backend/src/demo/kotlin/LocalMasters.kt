@@ -46,6 +46,12 @@ class LocalMasters(private val folder: Path) {
         masterRows("t", "特定器材").map { mapOf("code" to it[3], "name" to it[37].ifEmpty { it[5] }, "unit" to half(it[10]).ifEmpty { null }, "price" to it[12], "priceType" to PRICE_TYPES.getValue(it[11])) }.toList()
     }
 
+    /** 傷病名の全件。廃止したものは除く */
+    val diseases: List<Map<String, Any?>> get() = if (diseaseFile() == null) emptyList() else rows(diseaseFile()!!).filter { it[24].trim() in setOf("", "99999999") }
+        .map { mapOf("code" to it[3], "name" to it[6], "icd10Code" to it[16].trim().ifEmpty { null }, "isSpecificDisease" to (it[21] in SPECIFIC_DISEASES)) }.toList()
+
+    private fun diseaseFile(): Path? = if (!Files.isDirectory(folder)) null else Files.list(folder).use { files -> files.filter { DISEASE.matches(it.name) }.toList() }.maxByOrNull { it.name }
+
     private fun medicineOf(row: Row): Map<String, Any?> = mapOf(
         "code" to row[3], "name" to row[35].ifEmpty { row[5] }, "unit" to half(row[10]).ifEmpty { NO_UNIT }, "price" to row[12], "dosageForm" to FORMS.getValue(row[28]),
         "isNarcotic" to (row[14] == "1"), "listCode" to row[32].trim().ifEmpty { null },
@@ -61,6 +67,7 @@ class LocalMasters(private val folder: Path) {
         put("pointType", type)
         put("categoryCode", row[15])
         put("sectionCode", sectionOf(row))
+        put("itemNumber", row[94].toIntOrNull()?.takeIf { it > 0 }?.toString())
         // 2～4 は DPC だけの項目、9 は対象にならない項目
         put("isDpcBundled", when (row[18]) { "0" -> true; "1" -> false; else -> null })
         if (row[30] == "1") { put("stepFrom", row[31].toInt()); put("stepTo", row[32].toInt()); put("stepSize", row[33].toInt()); put("stepPoints", row[34]) }
@@ -111,6 +118,9 @@ class LocalMasters(private val folder: Path) {
         private const val CHUNK = 10_000
         private val CHARSET = Charset.forName("windows-31j")
         private val MASTER = Regex("([syt])_\\d{8}\\.csv")
+        /** 特定疾患等対象区分。05 は特定疾患療養管理料、08 は特定疾患療養管理料とてんかん指導料 */
+        private val SPECIFIC_DISEASES = setOf("05", "08")
+        private val DISEASE = Regex("b_\\d{8}\\.txt")
         private val POINT_TYPES = mapOf("1" to "金額", "3" to "点数", "4" to "手入力", "5" to "割合加算", "6" to "割合減算", "7" to "減点", "8" to "減点")
         private const val NO_UNIT = "単位なし"
         private val FORMS = mapOf("1" to "内用", "4" to "注射", "6" to "外用", "8" to "歯科")

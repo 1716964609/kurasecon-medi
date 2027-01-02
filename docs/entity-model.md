@@ -536,6 +536,7 @@ erDiagram
 | valid_to | 廃止日 | Date | - | Optional |
 | section_code | 点数表の区分番号（K○○○ など）。DPC の定義表と照らし合わせる ※ | String | 20 | Optional |
 | is_dpc_bundled | DPC の点数に含まれるか（国のマスターの DPC 適用区分。0 は含まれ、1 は出来高）。空なら、診療識別で見分ける ※ | Boolean | 1 | Optional |
+| item_number | 区分番号の中の項目の番号（「K046 1」の 1）。手術の種類を、DPC の定義表と照らし合わせる（国のマスターの項番 94） ※ | String | 20 | Optional |
 | step_from | きざみ値の下限値。数量で点数が変わる行為だけに入る（国のマスターの項番 31） ※ | Integer | 10 | Optional, Min: 0, Max: 99999999 |
 | step_to | きざみ値の上限値（項番 32） ※ | Integer | 10 | Optional, Min: 0, Max: 99999999 |
 | step_size | きざみ値（項番 33） ※ | Integer | 10 | Optional, Min: 1, Max: 99999999 |
@@ -1018,14 +1019,16 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
 | code | 分類番号 | String | 14 | Not Null |
 | disease_name | 傷病名 | String | 300 | Not Null |
-| day_1 | 入院日Ⅰ | Integer | 10 | Not Null, Min: 1, Max: 999 |
-| day_2 | 入院日Ⅱ | Integer | 10 | Not Null, Min: 1, Max: 999 |
-| day_3 | 入院日Ⅲ | Integer | 10 | Not Null, Min: 1, Max: 999 |
+| day_1 | 入院日Ⅰ | Integer | 10 | Not Null, Min: 0, Max: 999 |
+| day_2 | 入院日Ⅱ | Integer | 10 | Not Null, Min: 0, Max: 999 |
+| day_3 | 入院日Ⅲ | Integer | 10 | Not Null, Min: 0, Max: 999 |
 | points_1 | 入院日Ⅰまでの点数 | Integer | 10 | Not Null, Min: 0, Max: 999999 |
 | points_2 | 入院日Ⅱまでの点数 | Integer | 10 | Not Null, Min: 0, Max: 999999 |
 | points_3 | 入院日Ⅲまでの点数 | Integer | 10 | Not Null, Min: 0, Max: 999999 |
 | effective_from | 適用開始日 | Date | - | Not Null |
 | effective_to | 適用終了日 | Date | - | Optional |
+| treatment_values | 手術・処置等１の桁にまとめた値。「013」は、0、1、3 のどれでもこの分類になる。空なら、桁のとおり ※ | String | 10 | Optional |
+| is_fee_for_service | 医科点数表で算定する分類か。入院日と点数は 0 にする（BR-525） ※ | Boolean | 1 | Not Null |
 
 ### DPC_DEFINITION ※
 
@@ -1038,11 +1041,14 @@ OTC 薬にない効能。これらの疾病に使うときは特別の料金を�
 | id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
 | dpc_classification_id | 分類 | Long | 19 | Optional, Foreign Key (DPC_CLASSIFICATION.id) |
 | major_code | 先頭の 6 桁（MDC と疾病） | String | 6 | Not Null |
-| kind | 種類 | String | 20 | Not Null, Values: ICD, 手術, 手術・処置等１, 手術・処置等２, 定義副傷病, 重症度等 |
-| code | コード | String | 20 | Not Null |
+| kind | 種類 | String | 20 | Not Null, Values: ICD, 病態等, 年齢等, 手術, 手術・処置等１, 手術・処置等２, 定義副傷病, 重症度等, 出来高 |
+| code | コード。年齢の条件は「1:000-015」（0 歳以上 15 歳未満）、手術の組み合わせは「K901+K902」の形で書く。ICD-10 の「$」は、その前が同じもののすべて、「M!!!!」は、ほかの行にない M のすべて | String | 100 | Not Null |
 | name | 名称 | String | 300 | Not Null |
-| branch_flag | 分岐の値 | String | 5 | Not Null |
+| branch_flag | 分岐の値。「出来高」の行では、切り替える理由の番号 | String | 5 | Not Null |
 | effective_from | 適用開始日 | Date | - | Not Null |
+| priority | 国が決めた優先の順（BR-523） ※ | Integer | 10 | Optional |
+| rule | 薬や療法の見分け方（BR-526）。「\|」はどれか、「&」はすべて、「!」は行っていないこと。M は薬価基準収載医薬品コードの先頭、P は区分番号 ※ | String | - | Optional |
+| note | 記録から確かめられない条件。医師が判断する（BR-524） ※ | String | - | Optional |
 
 ### DPC_HOSPITAL_COEFFICIENT ※
 

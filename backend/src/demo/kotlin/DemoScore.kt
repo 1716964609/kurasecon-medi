@@ -6,8 +6,13 @@ package com.sunlightjetrans.kurasecon.medi.demo
  */
 object DemoScore {
     data class Item(val key: String, val code: String, val name: String, val points: Int, val pointType: String, val categoryCode: String, val sectionCode: String, val basis: String, val others: Map<String, Any>) {
-        fun toRow() = mapOf("code" to code, "name" to name, "points" to "$points", "pointType" to pointType, "categoryCode" to categoryCode, "sectionCode" to sectionCode) + others
+        /** 区分番号の中の番号。「K081/2」は 2、「K082/1イ」は 1イ、「D206/注3/…」は 注3 */
+        val itemNumber: String? = key.substringAfter("/", "").substringBefore("/").let { java.text.Normalizer.normalize(it, java.text.Normalizer.Form.NFKC) }.takeIf { "通則" !in key && ITEM_NUMBER.matches(it) }
+
+        fun toRow() = mapOf("code" to code, "name" to name, "points" to "$points", "pointType" to pointType, "categoryCode" to categoryCode, "sectionCode" to sectionCode) + listOfNotNull(itemNumber?.let { "itemNumber" to it }) + others
     }
+
+    private val ITEM_NUMBER = Regex("(注?\\d+|注)([ア-ン])?(\\(\\d+\\))?")
 
     /** 点数表の部。A 基本診療料、B 医学管理等、C 在宅、D 検査、E 画像、F 投薬、G 注射、H リハビリ、I 精神、J 処置、K 手術と輸血、L 麻酔、M 放射線、N 病理、O その他 */
     private val CHAPTERS = 'A'..'O'
@@ -52,6 +57,7 @@ object DemoScore {
             "facility" -> put("facilityKind", value)
             "criterion" -> put("facilityCriterion", value)
             "blocksOutpatientManagement", "needsNotification" -> put(name, value == "1")
+            "dpcBundled" -> put("isDpcBundled", value == "1")
         }
     }
 
@@ -69,7 +75,7 @@ object DemoScore {
     }
 
     /** 国のマスターの行でも、告示から決めたものを使う列 */
-    private val OWN_COLUMNS = setOf("sectionCode", "itemKind", "facilityCriterion")
+    private val OWN_COLUMNS = setOf("sectionCode", "itemKind", "facilityCriterion", "itemNumber")
 
     /** 国のマスターにあるコードと、告示から読んだ点数。見本のコードは入れない */
     fun officialPoints(): Map<String, java.math.BigDecimal> = items.filter { it.code.startsWith("1") }.associate { it.code to it.points.toBigDecimal() }

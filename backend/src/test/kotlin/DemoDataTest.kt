@@ -232,7 +232,7 @@ class DemoDataTest : KuraseconTest() {
         val id = stay["hospitalization"].recordId
         fun coding() = doctor.query("dpcCoding", "hospitalizationId" to id, select = "coding { status } classification { code } candidates { classification { code } } obstacles doubts stage { dayNumber period } diseases { disease { dpcRole } }")
         val decided = coding()
-        assertEquals("暫定" to "999999xx99x0xx", decided["coding"].text("status") to decided["classification"].text("code"))
+        assertEquals("暫定" to "160800xx99xxx0", decided["coding"].text("status") to decided["classification"].text("code"))
         assertEquals(listOf(0, 0), listOf("obstacles", "doubts").map { decided[it].size() })
         assertEquals("7" to "Ⅱ", decided["stage"].text("dayNumber") to decided["stage"].text("period"))
         val month = clerk.query("costCalendars", "hospitalizationId" to id, select = "id").rows.single().recordId
@@ -241,12 +241,13 @@ class DemoDataTest : KuraseconTest() {
         assertEquals((9..14).map { "2026-12-%02d".format(it) }.toSet(), dates)
         assertEquals(emptyList(), calendar["problems"].rows.filter { it.text("severity")!!.startsWith("赤") }.map { it.text("message") }.toList())
         assertTrue(calendar["dpcPoints"].asInt() > 0)
-        // 処置と手術を足すと、残りの二つの分類が候補になる
+        // 手術を足すと、手術ごとに決まる分類が候補になる
         fun candidateAfter(code: String): String? {
             doctor.mutate("requestAccounting", "header" to mapOf("hospitalizationId" to id, "acceptsWarnings" to true), "input" to mapOf("items" to listOf(mapOf("procedureCode" to code))), select = "order { id }")
             return coding()["candidates"].rows.single()["classification"].text("code")
         }
-        assertEquals(listOf<String?>("999999xx99x1xx", "999999xx01xxxx"), listOf("42", "52").map(::candidateAfter))
+        // 骨折観血的手術（大腿骨）と、インプラント周囲骨折に対する骨折観血的整復固定術（大腿骨）
+        assertEquals(listOf<String?>("160800xx02xxxx", "160800xx01xxxx"), listOf("K046/3", "K046-2/3").map { candidateAfter(DemoScore.code(it)) })
     }
 
     @Test

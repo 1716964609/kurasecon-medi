@@ -16,10 +16,9 @@ object DemoMasters {
     val TREATMENT = DemoScore.code("J000/1")
     val EXERCISE_THERAPY = DemoScore.code("H002/1イ")
 
-    /** DPC を試す病名。ICD10 のコードも分類も架空 */
-    const val DPC_DISEASE = "206"
-    const val SURGERY = "52"
-    const val STRONG_TREATMENT = "42"
+    /** DPC を試す病名（大腿骨頚部骨折 閉鎖性）と分類（股関節・大腿近位の骨折、手術なし、ほかの病院からの転院ではない） */
+    const val DPC_DISEASE = "S7200"
+    const val DPC_CLASSIFICATION = "160800xx99xxx0"
 
     /** 算定ナビを試す病名と検査（UC-090 の確認の例） */
     const val HYPERTENSION = "201"
@@ -36,12 +35,7 @@ object DemoMasters {
     const val WARD_STANDARD = "一般入院"
     const val HOSPITAL_STANDARD = "架空連携"
 
-    private fun procedure(code: String, name: String, points: Int, category: String, section: String? = null) =
-        mapOf("code" to code, "name" to "架空の$name", "points" to "$points", "categoryCode" to category, "sectionCode" to section)
-
-    private val PROCEDURES = listOf(
-        procedure(STRONG_TREATMENT, "強い処置", 1200, "400", "J999") + ("isDpcBundled" to false), procedure(SURGERY, "骨をつなぐ手術", 9000, "500", "K999"),
-    ) + DemoScore.procedures
+    private val PROCEDURES = DemoScore.procedures
 
     val MEDICINES = listOf(
         Medicine("101", "架空の降圧錠", "錠", "10.40", "内用"), Medicine("102", "架空の解熱鎮痛錠", "錠", "6.10", "内用"), Medicine("103", "架空の胃薬カプセル", "カプセル", "12.30", "内用"),
@@ -58,7 +52,7 @@ object DemoMasters {
 
     data class Medicine(val code: String, val name: String, val unit: String, val price: String, val form: String)
 
-    private val DISEASES = listOf(HYPERTENSION to "架空の高血圧症", "202" to "架空の肺炎", "203" to "架空の大腿骨骨折", "204" to "架空のかぜ", "205" to "架空の打撲と捻挫", DPC_DISEASE to "架空の股関節の病気", TUMOR to "架空の悪性腫瘍", "208" to "架空の貧血", HEART_FAILURE to "架空の心不全")
+    private val DISEASES = listOf(HYPERTENSION to "架空の高血圧症", "202" to "架空の肺炎", "203" to "架空の大腿骨骨折", "204" to "架空のかぜ", "205" to "架空の打撲と捻挫", "206" to "架空の股関節の病気", TUMOR to "架空の悪性腫瘍", "208" to "架空の貧血", HEART_FAILURE to "架空の心不全")
 
     /** 見せるための患者の病名。名前は本物で、コードは見本のもの。ICD10 は決めていない */
     private val SHOWCASE_DISEASES = listOf("肺炎", "2型糖尿病", "高血圧症", "大腿骨頸部骨折", "骨粗鬆症", "脂質異常症", "感染性粉瘤", "気管支喘息", "アトピー性皮膚炎", "帯状疱疹").mapIndexed { i, name -> "${211 + i}" to name }
@@ -67,9 +61,6 @@ object DemoMasters {
     private val SPECIFIC_DISEASES = setOf("架空の悪性腫瘍", "気管支喘息")
 
     fun diseaseCode(name: String): String = SHOWCASE_DISEASES.single { it.second == name }.first
-
-    private const val DPC_ICD10 = "X999"
-    private const val DPC_MAJOR = "999999"
 
     /** 選択式コメント。最後の 1 件は、値（日付）の記入が要る */
     private val COMMENTS = listOf("901" to "架空の理由（症状が強いため）", "902" to "架空の理由（経過をみるため）", "903" to "架空の実施日")
@@ -98,19 +89,6 @@ object DemoMasters {
         accidentFee("J14", "療養の給付請求書取扱料", 2200, null, "80", "appliesTo" to "労災", "usesTechnicalRate" to false),
         accidentFee("J15", "初回入院時諸費用", 2000, "その他", "90", "appliesTo" to "自賠責", "usesTechnicalRate" to false, "isUpperLimit" to true, "maxTimes" to 1),
     )
-
-    /** UC-008：架空の疾病の、手術なし、手術なしで処置あり、手術ありの 3 分類 */
-    private fun importDpc(admin: DemoApi) {
-        fun classification(branch: String, name: String, points: Int) =
-            mapOf("code" to "${DPC_MAJOR}xx$branch", "diseaseName" to "架空の股関節の病気（$name）", "day1" to 5, "day2" to 12, "day3" to 30, "points1" to points, "points2" to points - 700, "points3" to points - 1100)
-        fun definition(kind: String, code: String, name: String, flag: String) = mapOf("majorCode" to DPC_MAJOR, "kind" to kind, "code" to code, "name" to name, "branchFlag" to flag)
-        val files = mapOf(
-            "effectiveFrom" to FROM,
-            "classifications" to listOf(classification("99x0xx", "手術なし", 2500), classification("99x1xx", "手術なし、処置あり", 2900), classification("01xxxx", "手術あり", 3300)),
-            "definitions" to listOf(definition("ICD", DPC_ICD10, "架空の股関節の病気", "0"), definition("手術", "K999", "架空の骨をつなぐ手術", "01"), definition("手術・処置等２", "J999", "架空の強い処置", "1")),
-        )
-        admin.mutate("importDpcMasters", "files" to files, select = "classifications")
-    }
 
     /** 算定ナビの手がかりが出るルールと、必要な記載。確定する前に登録する（UC-093） */
     private fun registerHintRules(admin: DemoApi, revision: Long, lifestyleCare: Long, referral: Long) {
@@ -151,29 +129,32 @@ object DemoMasters {
         }
         send("medicines", DemoPrices.medicines)
         send("equipment", DemoPrices.equipment)
+        send("diseases", DemoDpc.diseases + LocalMasters.fromEnvironment()?.diseases.orEmpty())
         admin.mutate("updateLongListedMedicines", "effectiveFrom" to FROM, "rows" to DemoPrices.longListed, select = "id")
     }
 
     private const val PRICE_ROWS = 5000
     private const val RULES = 250
 
-    /** [includesPrices] なら、本物の薬と器材の一覧も入れる。件数が多いので、使わないテストでは入れない */
+    /** [includesPrices] なら、本物の薬と器材の一覧、病名、DPC の分類も入れる。件数が多いので、使わないテストでは入れない */
     fun register(admin: DemoApi, includesPrices: Boolean = false) {
         val files = mapOf(
             "name" to NAME, "effectiveFrom" to FROM, "procedures" to PROCEDURES,
             "medicines" to (MEDICINES + SHOWCASE_MEDICINES).map { mapOf("code" to it.code, "name" to it.name, "unit" to it.unit, "price" to it.price, "dosageForm" to it.form) },
-            "diseases" to (DISEASES + SHOWCASE_DISEASES).map { (code, name) -> mapOf("code" to code, "name" to name, "isSpecificDisease" to (name in SPECIFIC_DISEASES), "icd10Code" to DPC_ICD10.takeIf { code == DPC_DISEASE }) },
+            "diseases" to (DISEASES + SHOWCASE_DISEASES).map { (code, name) -> mapOf("code" to code, "name" to name, "isSpecificDisease" to (name in SPECIFIC_DISEASES)) },
             "comments" to COMMENTS.map { (code, text) -> mapOf("code" to code, "text" to text, "needsValue" to (code == "903")) },
         )
         val revision = admin.mutateLarge("importNationalMasters", "files" to files, "NationalMasterFilesInput", select = "id").recordId
         DemoScore.relationInputs(revision).forEach { admin.mutateLarge("importProcedureRelations", "files" to it, "ProcedureRelationFilesInput", select = "id") }
-        if (includesPrices) registerPrices(admin)
+        if (includesPrices) {
+            registerPrices(admin)
+            DemoDpc.register(admin, FROM)
+        }
         val registered = DemoScore.ruleInputs(revision).chunked(RULES).flatMap { inputs ->
             inputs.zip(admin.mutateLarge("registerCalculationRules", "inputs" to inputs, "[CalculationRuleInput!]", select = "id").values().map { it.recordId })
         }
         fun additionOf(key: String) = registered.single { (input, _) -> input["procedureCode"] == DemoScore.code(key) && input["ruleType"] == "加算" }.second
         registerHintRules(admin, revision, additionOf("B001-3-3"), additionOf("B009"))
-        importDpc(admin)
         fun orderCost(kind: String, code: String, role: String, basis: String, requirement: String, source: String = SOURCE) = admin.mutate(
             "registerOrderCostRule",
             "input" to mapOf("scoreTableRevisionId" to revision, "orderKind" to kind, "procedureCode" to code, "role" to role, "quantityBasis" to basis, "requirement" to requirement, "source" to source), select = "id",

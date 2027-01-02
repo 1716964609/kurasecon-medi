@@ -1754,7 +1754,7 @@ type DpcCandidate {
   "分岐の判定と、その根拠"
   branches: [DpcBranch!]!
   classification: DpcClassification!
-  "システムでは決められず、医師が判断する項目（病態、年齢、重症度など）"
+  "システムでは決められず、医師が判断する項目（病態、年齢、重症度など）。この分類になる条件を示す"
   judgements: [String!]!
 }
 
@@ -1775,12 +1775,16 @@ type DpcClassification {
   "適用終了日"
   effectiveTo: Date
   id: Long!
+  "医科点数表で算定する分類か。入院日と点数は 0"
+  isFeeForService: Boolean!
   "入院日Ⅰまでの点数"
   points1: Int!
   "入院日Ⅱまでの点数"
   points2: Int!
   "入院日Ⅲまでの点数"
   points3: Int!
+  "手術・処置等１の桁にまとめた値。「013」は、0、1、3 のどれでもこの分類になる。空なら、桁のとおり"
+  treatmentValues: String
 }
 
 "1 回の入院の分類の決定。"
@@ -3651,6 +3655,8 @@ type MedicalProcedureMaster {
   isDpcBundled: Boolean
   "項目の種類"
   itemKind: MedicalProcedureMasterItemKind
+  "区分番号の中の項目の番号（1、3イ、注3 など）。DPC の定義表と照らし合わせる"
+  itemNumber: String
   "検体検査判断料の種類。例：生化学的検査（Ⅰ）"
   judgmentGroup: String
   "名称の読み（全角カタカナ）"
@@ -8689,7 +8695,7 @@ scalar DepartmentReceptionStatus
 "次のどれか：暫定、確定"
 scalar DpcCodingStatus
 
-"次のどれか：ICD、手術、手術・処置等１、手術・処置等２、定義副傷病、重症度等"
+"次のどれか：ICD、病態等、年齢等、手術、手術・処置等１、手術・処置等２、定義副傷病、重症度等、出来高"
 scalar DpcDefinitionKind
 
 "次のどれか：電子、紙（引換番号あり）、紙（引換番号なし）"
@@ -9714,9 +9720,13 @@ input DpcClassificationRowInput {
   day2: Int!
   day3: Int!
   diseaseName: String!
+  "医科点数表で算定する分類か。入院日と点数は 0 にする"
+  isFeeForService: Boolean
   points1: Int!
   points2: Int!
   points3: Int!
+  "手術・処置等１の桁にまとめた値"
+  treatmentValues: String
 }
 
 input DpcDefinitionRowInput {
@@ -9727,11 +9737,18 @@ input DpcDefinitionRowInput {
   kind: DpcDefinitionKind!
   majorCode: String!
   name: String!
+  "自動では確かめられない条件"
+  note: String
+  priority: Int
+  "薬や療法の見分け方"
+  rule: String
 }
 
 input DpcFilesInput {
   classifications: [DpcClassificationRowInput!]!
   codingChecks: [CodingCheckRowInput!]
+  "大きいファイルを分けて送るときの、2 回目より後か。同じ適用開始日の分類に足す"
+  continues: Boolean
   definitions: [DpcDefinitionRowInput!]!
   effectiveFrom: Date!
 }
@@ -10719,6 +10736,8 @@ input ProcedureRowInput {
   "DPC の点数に含まれるか（国のマスターの DPC 適用区分）"
   isDpcBundled: Boolean
   itemKind: MedicalProcedureMasterItemKind
+  "区分番号の中の項目の番号（1、3イ、注3 など）"
+  itemNumber: String
   judgmentGroup: String
   "名称の読み"
   kana: String

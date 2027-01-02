@@ -507,6 +507,8 @@ data class DpcClassification(
     @GraphQLDescription("入院日Ⅲまでの点数") val points3: Int,
     @GraphQLDescription("適用開始日") val effectiveFrom: LocalDate,
     @GraphQLDescription("適用終了日") val effectiveTo: LocalDate? = null,
+    @GraphQLDescription("手術・処置等１の桁にまとめた値。「013」は、0、1、3 のどれでもこの分類になる。空なら、桁のとおり") val treatmentValues: String? = null,
+    @GraphQLDescription("医科点数表で算定する分類か。入院日と点数は 0") val isFeeForService: Boolean = false,
 )
 
 object DpcClassificationTable : RecordTable<DpcClassification>("dpc_classification", "診断群分類") {
@@ -520,6 +522,8 @@ object DpcClassificationTable : RecordTable<DpcClassification>("dpc_classificati
     val points3 = integer("points_3")
     val effectiveFrom = date("effective_from")
     val effectiveTo = date("effective_to").nullable()
+    val treatmentValues = varchar("treatment_values", 10).nullable()
+    val isFeeForService = bool("is_fee_for_service")
 
     override fun idOf(record: DpcClassification) = record.id
     override fun read(row: ResultRow) = DpcClassification(
@@ -534,6 +538,8 @@ object DpcClassificationTable : RecordTable<DpcClassification>("dpc_classificati
         row[points3],
         row[effectiveFrom],
         row[effectiveTo],
+        row[treatmentValues],
+        row[isFeeForService],
     )
     override fun write(to: UpdateBuilder<*>, record: DpcClassification) {
         to[code] = record.code
@@ -546,11 +552,13 @@ object DpcClassificationTable : RecordTable<DpcClassification>("dpc_classificati
         to[points3] = record.points3
         to[effectiveFrom] = record.effectiveFrom
         to[effectiveTo] = record.effectiveTo
+        to[treatmentValues] = record.treatmentValues
+        to[isFeeForService] = record.isFeeForService
     }
 }
 
 /** 定義表。どの ICD、手術、処置、副傷病がどの分岐に入るか：種類 */
-enum class DpcDefinitionKind { ICD, 手術, `手術・処置等１`, `手術・処置等２`, 定義副傷病, 重症度等 }
+enum class DpcDefinitionKind { ICD, 病態等, 年齢等, 手術, `手術・処置等１`, `手術・処置等２`, 定義副傷病, 重症度等, 出来高 }
 
 @GraphQLDescription("定義表。どの ICD、手術、処置、副傷病がどの分岐に入るか。")
 data class DpcDefinition(
@@ -562,16 +570,22 @@ data class DpcDefinition(
     @GraphQLDescription("名称") val name: String,
     @GraphQLDescription("分岐の値") val branchFlag: String,
     @GraphQLDescription("適用開始日") val effectiveFrom: LocalDate,
+    @GraphQLDescription("国が決めた優先の順。手術は小さいほう、手術・処置等は大きいほうを先にする") val priority: Int? = null,
+    @GraphQLDescription("薬や療法の見分け方。「|」はどれか、「&」はすべて、「!」は行っていないこと。M は薬価基準収載医薬品コードの先頭、P は区分番号") val rule: String? = null,
+    @GraphQLDescription("自動では確かめられない条件。医師が判断する") val note: String? = null,
 )
 
 object DpcDefinitionTable : RecordTable<DpcDefinition>("dpc_definition", "定義表") {
     val dpcClassificationId = long("dpc_classification_id").nullable()
     val majorCode = varchar("major_code", 6)
     val kind = enumerationByName("kind", 20, DpcDefinitionKind::class)
-    val code = varchar("code", 20)
+    val code = varchar("code", 100)
     val name = varchar("name", 300)
     val branchFlag = varchar("branch_flag", 5)
     val effectiveFrom = date("effective_from")
+    val priority = integer("priority").nullable()
+    val rule = text("rule").nullable()
+    val note = varchar("note", 300).nullable()
 
     override fun idOf(record: DpcDefinition) = record.id
     override fun read(row: ResultRow) = DpcDefinition(
@@ -583,6 +597,9 @@ object DpcDefinitionTable : RecordTable<DpcDefinition>("dpc_definition", "定義
         row[name],
         row[branchFlag],
         row[effectiveFrom],
+        row[priority],
+        row[rule],
+        row[note],
     )
     override fun write(to: UpdateBuilder<*>, record: DpcDefinition) {
         to[dpcClassificationId] = record.dpcClassificationId
@@ -592,6 +609,9 @@ object DpcDefinitionTable : RecordTable<DpcDefinition>("dpc_definition", "定義
         to[name] = record.name
         to[branchFlag] = record.branchFlag
         to[effectiveFrom] = record.effectiveFrom
+        to[priority] = record.priority
+        to[rule] = record.rule
+        to[note] = record.note
     }
 }
 

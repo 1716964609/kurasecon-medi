@@ -35,7 +35,7 @@ class DpcScene(private val test: KuraseconTest) {
                 procedure("7", "架空の移植術", 9000, "500") + ("sectionCode" to "K780"), procedure("8", "架空の無関係な手術", 5000, "500") + ("sectionCode" to "K903"),
             ),
             "medicines" to listOf(medicine("1")),
-            "diseases" to listOf("1" to "A001", "2" to "B00", "3" to "R05", "4" to "C00", "5" to "Z00", "6" to "A100", "7" to "D00").map { (code, icd) -> disease(code, "架空の病気$code", "icd10Code" to icd) },
+            "diseases" to listOf("1" to "A001", "2" to "B00", "3" to "R05", "4" to "C00", "5" to "Z00", "6" to "A100", "7" to "D00", "8" to "C719", "9" to "S7200").map { (code, icd) -> disease(code, "架空の病気$code", "icd10Code" to icd) },
         )
         Masters.confirm(clerk, revision, "6", 50)
         clerk.mutate(
