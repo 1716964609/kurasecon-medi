@@ -80,11 +80,15 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
 
     override fun units(): List<UnitWithItems> = CalculationUnits.withItems(countRows().map { (unit, daily) -> unit.copy(times = daily.count) })
 
-    fun separate() {
+    /** この日の分を、ほかの日と分ける。[isRebuilt] なら、取り込み直しで作り直す算定単位は、写さずに回数だけを引く */
+    fun separate(isRebuilt: Boolean) {
         val rows = countRows()
         val shared = InpatientAccountings.countsOf(rows.map { it.first.id }).filterValues { counts -> counts.any { it.serviceDate != date } }.keys
         val items = CalculationItemTable.list { CalculationItemTable.calculationUnitId inList shared }.groupBy { it.calculationUnitId }
-        val targets = rows.filter { it.first.id in shared }
+        fun isReplaced(item: CalculationItem) = item.origin == CalculationItemOrigin.取り込み || isRefreshed(item)
+        val (replaced, targets) = rows.filter { it.first.id in shared }.partition { (unit) -> isRebuilt && items[unit.id].orEmpty().let { own -> own.isNotEmpty() && own.all(::isReplaced) } }
+        CalculationDailyCountTable.removeAll(replaced.map { it.second.id })
+        replaced.groupBy({ it.second.count }, { it.first.id }).forEach { (count, ids) -> changeTimes(ids, -count) }
         val own = CalculationUnitTable.addEach(targets.map { (unit, daily) -> unit.copy(id = 0, times = daily.count) })
         targets.zip(own).forEach { (target, new) -> separated[target.first.id] = new.id }
         moveCounts(targets.map { (unit, daily) -> daily to separated.getValue(unit.id) })
@@ -379,7 +383,14 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     /** BR-182：90 日を超え、例外でないとき */
     private val isOver90Days = dayNumber > LONG_STAY_DAYS && !stay.isOver90DaysExempt
 
-    private fun engine(): RuleEngine = RuleEngine(catalog, date, patient.id, NO_ACCOUNTING, patient.birthDate, facts(), records, hintSettings)
+    /** ルールを調べるもの。取り込んだものと履歴が同じ間は、選んだルールと前の算定を使い回す */
+    private fun engine(): RuleEngine = lastEngine?.takeIf { (from) -> from === synced }?.second
+        ?: RuleEngine(catalog, date, patient.id, NO_ACCOUNTING, patient.birthDate, facts(), records, hintSettings).also { lastEngine = synced to it }
+
+    private var lastEngine: Pair<Map<SourceKey, *>, RuleEngine>? = null
+
+    /** この日の履歴から、このカレンダーの分を除いてあるか */
+    private var isHistoryCleared = false
 
     override fun currentEngine() = engine()
 
@@ -456,6 +467,10 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
 
     /** この日の、入院の算定履歴を入れ直す。計算している間は、[except] のカレンダーの分を除いておく */
     private fun writeHistory(except: Long?) {
+        // この日を直している間に、ほかのカレンダーの分は変わらない
+        if (except != null && isHistoryCleared) return
+        isHistoryCleared = except != null
+        lastEngine = null
         CalculationHistoryTable.list { (CalculationHistoryTable.patientId eq patient.id) and (CalculationHistoryTable.calculatedOn eq date) and (CalculationHistoryTable.scope eq CalculationHistoryScope.入院) }
             .let { old -> CalculationHistoryTable.removeAll(old.map { it.id }) }
         val rows = CalculationDailyCountTable.innerJoin(CalculationUnitTable, { calculationUnitId }, { id }).innerJoin(CostCalendarTable, { CalculationUnitTable.costCalendarId }, { id })

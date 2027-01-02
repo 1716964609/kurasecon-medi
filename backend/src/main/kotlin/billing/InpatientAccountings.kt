@@ -91,7 +91,7 @@ object InpatientAccountings {
     fun import(stay: Hospitalization, dates: List<LocalDate>, request: CostSyncRequest, isRepeated: Boolean) {
         val trigger = if (isRepeated) AccountingRevisionTrigger.手動取り込み else AccountingRevisionTrigger.自動取り込み
         for ((month, days) in dates.sorted().groupBy { YearMonth.from(it) }) {
-            edit(calendarOf(stay, month).id, trigger) { days.forEach { date -> day(date) { if (isRepeated) reimport(request) else importNew(request) } } }
+            edit(calendarOf(stay, month).id, trigger) { days.forEach { date -> day(date, isRebuilt = isRepeated) { if (isRepeated) reimport(request) else importNew(request) } } }
         }
         DpcCodings.review(stay)
     }
@@ -137,8 +137,8 @@ object InpatientAccountings {
         }
 
         /** 一日の分だけを取り出して直し、同じ内容になった算定単位を、ほかの日とまとめ直す */
-        fun <R> day(date: LocalDate, block: InpatientDay.() -> R): R = dayFor(date).run {
-            separate()
+        fun <R> day(date: LocalDate, isRebuilt: Boolean = false, block: InpatientDay.() -> R): R = dayFor(date).run {
+            separate(isRebuilt)
             block().also {
                 finish()
                 merge()

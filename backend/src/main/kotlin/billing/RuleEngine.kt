@@ -20,6 +20,9 @@ import org.jetbrains.exposed.v1.core.or
 data class CountedProcedure(val code: String, val name: String, val categoryCode: String, val count: Int, val section: String? = null, val master: MedicalProcedureMaster? = null) {
     val testGroup: String? get() = master?.testGroup
 
+    /** 区分番号と、区分の中の番号まで付けたもの（「K594」と「K594/4イ」） */
+    val sections: List<String> by lazy { listOfNotNull(section, master?.itemNumber?.let { "$section/$it" }) }
+
     /** 検査の数でまとめて算定する項目か（BR-497） */
     val isCombined: Boolean get() = master?.itemKind == MedicalProcedureMasterItemKind.まとめ
 
@@ -94,9 +97,10 @@ class RuleEngine(
         (touching(present) + standing).distinctBy { it.record.id }.also { rules -> if (records != null) loadRequirements(rules.map { it.record }) }
     }
 
-    /** 行為の組ごとの、選んだルールと、前の算定。一つの計算の間に、同じ組を何度も調べる */
+    /** 行為の組ごとの、選んだルールと、読んだ前の算定。一つの計算の間に、同じ組を何度も調べる */
     private val selected = mutableMapOf<Set<String>, List<Rule>>()
-    private val calculated = mutableMapOf<Set<String>, PastCalculations>()
+    private var past = PastCalculations.NONE
+    private val pastCodes = mutableSetOf<String>()
 
     /** [present] の行為か、相手側の行為が [present] にあるルール。計算の間に何度も調べるので、読んだものを覚える */
     private fun touching(present: Set<String>): List<Rule> {
@@ -190,9 +194,7 @@ class RuleEngine(
         )
     }
 
-    /** 区分番号と、区分の中の番号まで付けたもの（「K594」と「K594/4イ」） */
-    private fun sectionsOf(present: Collection<CountedProcedure>): Set<String> =
-        present.flatMap { procedure -> listOfNotNull(procedure.section, procedure.master?.itemNumber?.let { "${procedure.section}/$it" }) }.toSet()
+    private fun sectionsOf(present: Collection<CountedProcedure>): Set<String> = present.flatMapTo(mutableSetOf()) { it.sections }
 
     /** 今月、今日までの訪問診療の回数。今日、訪問診療がなければ 0 で、前の日は読まない */
     private fun homeVisits(present: Collection<CountedProcedure>): Int {
@@ -376,8 +378,13 @@ class RuleEngine(
 
     private fun pastOf(present: Collection<CountedProcedure>, rules: List<Rule>): PastCalculations {
         val codes = present.map { it.code }.toSet() + rules.flatMap { listOfNotNull(it.code, it.related) }
-        // ほかの行為の分が入っていても、行為ごとに数えるので、結果は変わらない
-        return calculated.entries.firstOrNull { it.key.containsAll(codes) }?.value ?: PastCalculations.of(patientId, codes, date, accountingId).also { calculated[codes] = it }
+        // まだ読んでいない行為の分だけを足す。行為ごとに数えるので、ほかの行為の分が入っていても、結果は変わらない
+        val unread = codes - pastCodes
+        if (unread.isNotEmpty()) {
+            past += PastCalculations.of(patientId, unread, date, accountingId)
+            pastCodes += unread
+        }
+        return past
     }
 
     /** 条件を満たすのに、まだない行為。[Suggestion.related] は、前提となる行為のコード */

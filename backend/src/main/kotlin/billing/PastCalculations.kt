@@ -52,7 +52,12 @@ class PastCalculations private constructor(private val counts: Map<Pair<String, 
 
     fun datesOf(code: String): List<LocalDate> = byCode[code].orEmpty().filter { it.second.isCharged }.map { it.first }.sorted()
 
+    /** 別の行為の分を合わせる */
+    operator fun plus(other: PastCalculations) = PastCalculations(counts + other.counts)
+
     companion object {
+        val NONE = PastCalculations(emptyMap())
+
         /** [exceptAccountingId] の会計と、[until] より後を除く */
         fun of(patientId: Long, codes: Set<String>, until: LocalDate, exceptAccountingId: Long): PastCalculations {
             if (codes.isEmpty()) return PastCalculations(emptyMap())
