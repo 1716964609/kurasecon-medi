@@ -155,7 +155,7 @@ class RuleEngine(
     }
 
     private fun performed(present: Collection<CountedProcedure>) =
-        mapOf("実施" to facts["実施"].orEmpty() + present.map { it.code }, RuleRequirement.SECTION to present.mapNotNull { it.section }.toSet())
+        mapOf("実施" to facts["実施"].orEmpty() + present.map { it.code }, RuleRequirement.SECTION to sectionsOf(present))
 
     /** [code] に包括される項目のうち、一緒に行ったものの種類の数。「主たるもの 2 つ」のようなグループは、算定できる数までしか数えない（BR-497） */
     private fun includedKinds(code: String, present: Collection<CountedProcedure>, rules: List<Rule>): Int {
@@ -182,13 +182,17 @@ class RuleEngine(
         val others = present.filter { it.code != code }
         return facts + performed(present) + mapOf(
             // 自分の区分番号は入れない。注の加算が、元の項目なしで付いてしまう
-            RuleRequirement.SECTION to others.mapNotNull { it.section }.toSet(),
+            RuleRequirement.SECTION to sectionsOf(others),
             // ほかの項目の、国のマスターの列から求める
             "外来管理加算" to setOfNotNull("算定できない".takeIf { others.any { it.master?.blocksOutpatientManagement == true } }), "判断料" to others.mapNotNull { it.master?.judgmentGroup }.toSet(),
             "当月の回数" to setOf(count.toString()), "含む項目の種類数" to setOf(includedKinds(code, present, rules).toString()), "疾患別リハビリの単位数" to setOf(present.filter { it.section in REHABILITATION }.sumOf { it.count }.toString()),
             RuleRequirement.HOME_VISITS to setOf(homeVisits(present).toString()),
         )
     }
+
+    /** 区分番号と、区分の中の番号まで付けたもの（「K594」と「K594/4イ」） */
+    private fun sectionsOf(present: Collection<CountedProcedure>): Set<String> =
+        present.flatMap { procedure -> listOfNotNull(procedure.section, procedure.master?.itemNumber?.let { "${procedure.section}/$it" }) }.toSet()
 
     /** 今月、今日までの訪問診療の回数。今日、訪問診療がなければ 0 で、前の日は読まない */
     private fun homeVisits(present: Collection<CountedProcedure>): Int {

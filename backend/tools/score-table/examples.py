@@ -5,7 +5,7 @@
 ルールの条件と、点数表の列（年齢、入外、届出）から、条件の境目の例を選ぶ。境目は、その年齢になる日と、その前の日。
 答え（付く、確かめる、付かない）は、ここで別に計算する。計算のプログラムの答えと違えば、テストが落ちる。
 """
-import csv, glob, re, sys
+import csv, glob, re, sys, unicodedata
 from datetime import date, timedelta
 
 score, output = sys.argv[1:3]
@@ -49,16 +49,23 @@ def terms_of(text):
 
 
 def section(s):
-    m = re.match(r'([A-Z])([\d-]*)$', s); n = [int(x) for x in m[2].split('-') if x]
-    return m[1], n
+    """区分番号と、その中の番号に分ける"""
+    s, _, item = s.partition('/'); m = re.match(r'([A-Z])([\d-]*)$', s)
+    return m[1], [int(x) for x in m[2].split('-') if x], unicodedata.normalize('NFKC', item.partition('/')[0])
 
 
-def in_ranges(s, text):
-    part, n = section(s); pad = lambda v: (v + [0, 0, 0])[:3]
+def in_ranges(key, text):
+    """key は区分番号か、項目の番号。「K594/4」は 4 と 4イ などを、「K524/2～K526/3」は番号から番号までを指す"""
+    part, n, item = section(key); pad = lambda v: (v + [0, 0, 0])[:3]; number = lambda t: int((re.match(r'\d+', t) or ['-1'])[0])
     for r in text.split('|'):
-        a, _, b = r.partition('～'); (p1, a), (p2, b) = section(a), section(b or a)
+        a, _, b = r.partition('～'); (p1, a, i1), (p2, b, i2) = section(a), section(b or a)
         if p1 != part: continue
-        if not a or a == b and n == a or a != b and (pad(a) <= pad(n) <= pad(b) or pad(a) <= pad(n) and n[:len(b)] == b): return True
+        if '～' not in r:
+            if not a or n == a and (not i1 or re.match(re.escape(i1) + r'(?!\d)', item)): return True
+            continue
+        low = number(item) >= number(i1) if i1 and n == a else pad(a) <= pad(n)
+        high = 0 <= number(item) <= number(i2) if i2 and n == b else pad(n) <= pad(b) or not i2 and n[:len(b)] == b
+        if low and high: return True
     return False
 
 
@@ -83,12 +90,12 @@ def fits(birth, on, row, rule):
 
 
 def met(rule, row, facts, present, birth, on):
-    codes, sections = set(present), {by_key[k]['sectionCode'] for k in present}
+    codes = set(present)
     for name, op, value in terms_of(rule['requirement']):
         values = [v.strip().strip('{}') for v in value.split('|')]
         actual = codes | facts.get('実施', set()) if name == '実施' else {f'{on:%Y%m}'} if name == '診療年月' else {str(len(home_visits(present)))} if name == HOME_VISITS else facts.get(name, set())
         if name == '確認': continue
-        if name == '実施区分': ok = any(in_ranges(s, value) for s in sections) == (op == '=')
+        if name == '実施区分': ok = any(in_ranges(k, value) for k in present) == (op == '=')
         elif op == '=': ok = bool(actual & set(values))
         elif op == '!=': ok = not actual & set(values)
         else: ok = any(float(a) >= float(value) if op == '>=' else float(a) <= float(value) for a in actual)
@@ -120,7 +127,7 @@ def example(rule, row):
         first = value.split('|')[0].strip()
         if name == '実施' and first.startswith('{'): present.append(first.strip('{}'))
         elif name == HOME_VISITS: visits = int(value)
-        elif name == '実施区分': present.append(next(r['key'] for r in items if is_base(r) and in_ranges(r['sectionCode'], value) and (not targets_of(row['key']) or in_ranges(r['sectionCode'], targets_of(row['key'])))))
+        elif name == '実施区分': present.append(next(r['key'] for r in items if is_base(r) and in_ranges(r['key'], value) and (not targets_of(row['key']) or in_ranges(r['sectionCode'], targets_of(row['key'])))))
         else: facts.setdefault(name, set()).add(first)
     if rule['related']: present.append(keys_of(rule['related'])[0])
     if refused(row['key'], present): present.append(wards[row['key']][0])

@@ -145,13 +145,15 @@ object RuleForms {
  * 値を「|」で区切ると、どれか一つに当てはまればよい。
  */
 class RuleRequirement private constructor(val terms: List<Term>) {
-    data class Term(val name: String, val operator: String, val value: String)
+    data class Term(val name: String, val operator: String, val value: String) {
+        val ranges by lazy { SectionRanges(value) }
+    }
 
     /** 足りない条件を返す。すべて満たせば空 */
     fun unmet(facts: Map<String, Set<String>>): List<Term> = terms.filterNot { term ->
         val actual = facts[term.name].orEmpty()
         if (term.name == CONFIRMATION) true
-        else if (term.name == SECTION) SectionRanges(term.value).let { ranges -> if (term.operator == "!=") actual.none { it in ranges } else actual.any { it in ranges } }
+        else if (term.name == SECTION) if (term.operator == "!=") actual.none { it in term.ranges } else actual.any { it in term.ranges }
         else when (term.operator) {
             "=" -> term.value.split("|").any { it.trim() in actual }
             "!=" -> term.value.split("|").none { it.trim() in actual }
@@ -232,7 +234,7 @@ class RuleRequirement private constructor(val terms: List<Term>) {
                 term == null -> "条件の書き方が正しくありません：$line"
                 term.name !in names -> "条件に使えない名前です：${term.name}"
                 term.name == PERIOD && (term.operator != "=" || !PERIOD_FORMAT.matches(term.value)) -> "期間の書き方が正しくありません。「7日」や「3月」と書いてください：$line"
-                term.name in SECTIONS && !SectionRanges(term.value).isValid -> "区分番号の書き方が正しくありません：$line"
+                term.name in SECTIONS && SectionRanges(term.value).let { !it.isValid || term.name != SECTION && it.hasItems } -> "区分番号の書き方が正しくありません：$line"
                 term.operator in setOf(">=", "<=") && term.value.toBigDecimalOrNull() == null -> "数で比べる条件に、数ではない値があります：$line"
                 else -> null
             }
@@ -240,9 +242,20 @@ class RuleRequirement private constructor(val terms: List<Term>) {
     }
 }
 
-/** 点数表の区分番号の範囲。「D」は部の全体、「D005」は一つの区分、「D215～D217」は枝番も含めた続き。「|」で並べる */
+/**
+ * 点数表の区分番号の範囲。「D」は部の全体、「D005」は一つの区分、「D215～D217」は枝番も含めた続き。「|」で並べる。
+ * 「K594/4イ」のように、区分の中の番号でも指せる。「4」は、4 と、その中の 4イ などを指す。続きの両端は「K524/2～K526/3」と書く
+ */
 class SectionRanges(text: String) {
-    private data class Section(val part: Char, val numbers: List<Int>) : Comparable<Section> {
+    private data class Section(val part: Char, val numbers: List<Int>, val item: String? = null) : Comparable<Section> {
+        /** 区分の中の番号の、初めの数 */
+        val itemNumber get() = item?.takeWhile { it.isDigit() }?.toIntOrNull()
+
+        fun isSameSection(other: Section) = part == other.part && numbers == other.numbers
+
+        /** [number] か、その中の番号か */
+        fun isWithin(number: String) = item != null && item.startsWith(number) && item.getOrNull(number.length)?.isDigit() != true
+
         override fun compareTo(other: Section): Int = compareValuesBy(this, other, { it.part }, { it.numbers.getOrElse(0) { 0 } }, { it.numbers.getOrElse(1) { 0 } }, { it.numbers.getOrElse(2) { 0 } })
     }
 
@@ -254,18 +267,32 @@ class SectionRanges(text: String) {
     fun hasWhole(part: Char): Boolean = ranges.any { range -> range.size == 1 && range.single()?.let { it.part == part && it.numbers.isEmpty() } == true }
 
     /** 書き方が正しいか */
-    val isValid: Boolean get() = ranges.isNotEmpty() && ranges.all { range -> range.size <= 2 && range.all { it != null } }
+    val isValid: Boolean get() = ranges.isNotEmpty() && ranges.all { range -> range.size <= 2 && range.all { it != null } && (range.size == 1 || range.all { it?.item?.all(Char::isDigit) != false }) }
+
+    /** 区分の中の番号で指しているか */
+    val hasItems: Boolean get() = ranges.any { range -> range.any { it?.item != null } }
 
     private fun isIn(target: Section, from: Section?, to: Section?): Boolean = when {
         from == null || to == null -> false
         from.numbers.isEmpty() -> target.part == from.part
-        from == to -> target == from
-        else -> target >= from && (target <= to || target.part == to.part && target.numbers.take(to.numbers.size) == to.numbers)
+        from == to -> target.isSameSection(from) && (from.item == null || target.isWithin(from.item))
+        else -> isAfter(target, from) && isBefore(target, to)
+    }
+
+    private fun isAfter(target: Section, from: Section) =
+        if (from.itemNumber == null || !target.isSameSection(from)) target >= from else target.itemNumber?.let { it >= from.itemNumber!! } == true
+
+    private fun isBefore(target: Section, to: Section) = when {
+        to.itemNumber == null -> target <= to || target.part == to.part && target.numbers.take(to.numbers.size) == to.numbers
+        target.isSameSection(to) -> target.itemNumber?.let { it <= to.itemNumber!! } == true
+        else -> target <= to
     }
 
     private companion object {
-        val FORM = Regex("([A-Z])((?:[0-9]+(?:-[0-9]+)*)?)")
-        fun parse(text: String): Section? = FORM.matchEntire(text.trim())?.destructured?.let { (part, numbers) -> Section(part.single(), numbers.split("-").filter { it.isNotEmpty() }.map { it.toInt() }) }
+        val FORM = Regex("([A-Z])((?:[0-9]+(?:-[0-9]+)*)?)(?:/(.+))?")
+        fun parse(text: String): Section? = FORM.matchEntire(text.trim())?.destructured?.let { (part, numbers, item) ->
+            Section(part.single(), numbers.split("-").filter { it.isNotEmpty() }.map { it.toInt() }, item.ifEmpty { null }).takeIf { it.item == null || numbers.isNotEmpty() }
+        }
     }
 }
 
