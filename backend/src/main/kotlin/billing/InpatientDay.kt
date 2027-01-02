@@ -417,8 +417,9 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         // 事故の分は、出来高で計算する（BR-329）
         if (target.unit.insuranceCombinationId in liability) return null
         // 薬と器材は、一緒に行った行為と同じ扱いにする
-        val procedure = masters.procedureOf(item) ?: target.items.firstNotNullOfOrNull(masters::procedureOf)
-        val isBundled = if (procedure != null) DpcScope.isBundled(procedure) else DpcScope.isBundled(target.unit.categoryCode)
+        val procedures = target.items.mapNotNull(masters::procedureOf)
+        val procedure = masters.procedureOf(item) ?: procedures.firstOrNull()
+        val isBundled = if (procedure != null) DpcScope.isBundled(procedure, procedures) else DpcScope.isBundled(target.unit.categoryCode)
         return CalculationItemBundledBy.DPC.takeIf { isBundled }
     }
 
@@ -446,8 +447,8 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         val calculator = PointCalculator(masters, emptyMap())
         CalculationHistoryTable.addAll(
             units.flatMap { target ->
-                target.items.filter { calculator.isCounted(target.unit, it) }.flatMap { item ->
-                    item.medicalProcedureMasterId?.let { id -> List(PastCalculations.countOf(item.quantity, target.unit.times, masters.isStepped(item))) { CalculationHistory(0, patient.id, id, date, CalculationHistoryScope.入院) } }.orEmpty()
+                target.items.filter { calculator.isCounted(target.unit, it) || it.bundledBy == CalculationItemBundledBy.DPC }.flatMap { item ->
+                    item.medicalProcedureMasterId?.let { id -> List(PastCalculations.countOf(item.quantity, target.unit.times, masters.isStepped(item))) { CalculationHistory(0, patient.id, id, date, CalculationHistoryScope.入院, item.bundledBy == CalculationItemBundledBy.DPC) } }.orEmpty()
                 }
             },
         )

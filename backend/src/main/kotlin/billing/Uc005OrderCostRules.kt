@@ -39,6 +39,7 @@ object OrderCostConditions {
     const val PERFORMANCE = "装置の性能"
     const val CONTRAST = "造影"
     const val CONTRAST_METHOD = "造影の方法"
+    const val AGE = "年齢の区分"
     const val BLOOD_KIND = "製剤の種類"
     const val DISEASE_CATEGORY = "疾患別の区分"
     const val SECTION = "区分番号"
@@ -53,7 +54,7 @@ object OrderCostConditions {
         OrderCostRuleOrderKind.照射 -> listOf(
             OrderCostCondition(METHOD, ImagingDeviceMethod.entries.map { it.name }), OrderCostCondition(PART_CLASS, ImagingOptionDiagnosisClass.entries.map { it.name }),
             OrderCostCondition(DIGITAL, listOf("はい", "いいえ")), OrderCostCondition(PERFORMANCE, ImagingPerformances.ALL), OrderCostCondition(CONTRAST, listOf("あり", "なし")),
-            OrderCostCondition(CONTRAST_METHOD, ImagingOrderDetailContrastMethod.entries.map { it.name }), FACILITY,
+            OrderCostCondition(CONTRAST_METHOD, ImagingOrderDetailContrastMethod.entries.map { it.name }), OrderCostCondition(AGE, ImagingAges.NAMES), FACILITY,
         )
         OrderCostRuleOrderKind.輸血 -> listOf(OrderCostCondition(BLOOD_KIND, FacilityMedicineBloodKind.entries.map { it.name }), FACILITY)
         OrderCostRuleOrderKind.リハビリ -> listOf(

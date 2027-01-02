@@ -2,8 +2,8 @@ package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.common.atJst
 import com.sunlightjetrans.kurasecon.medi.common.toJstDate
-import com.sunlightjetrans.kurasecon.medi.karte.Ages
 import com.sunlightjetrans.kurasecon.medi.karte.Patient
+import com.sunlightjetrans.kurasecon.medi.order.AgeLimit
 import com.sunlightjetrans.kurasecon.medi.order.DepartmentReceptionStatus
 import com.sunlightjetrans.kurasecon.medi.order.DepartmentReceptionTable
 import com.sunlightjetrans.kurasecon.medi.order.FacilityMedicine
@@ -44,6 +44,14 @@ object PerformedImagings {
     fun datesOf(orderIds: Collection<Long>): Map<Long, LocalDate> = DepartmentReceptionTable.list {
         (DepartmentReceptionTable.orderId inList orderIds) and (DepartmentReceptionTable.status eq DepartmentReceptionStatus.実施済)
     }.mapNotNull { reception -> reception.performedAt?.let { reception.orderId to it.toJstDate() } }.toMap()
+}
+
+/** 撮影の加算の、年齢の区分 */
+object ImagingAges {
+    private val LIMITS = listOf("新生児" to "生後28日", "乳幼児" to "3歳", "幼児" to "6歳")
+    val NAMES = LIMITS.map { it.first }
+
+    fun nameOn(birthDate: LocalDate?, date: LocalDate): String? = if (birthDate == null) null else LIMITS.firstOrNull { (_, limit) -> AgeLimit.matches(birthDate, date, null, limit) }?.first
 }
 
 /**
@@ -125,11 +133,13 @@ class RuledCosts(private val catalog: MasterCatalog, private val date: LocalDate
         OrderCostConditions.PERFORMANCE to setOfNotNull(target.device.performance),
         OrderCostConditions.CONTRAST to setOf(if (group.any { it.detail.contrastMedicineId != null }) "あり" else "なし"),
         OrderCostConditions.CONTRAST_METHOD to group.mapNotNull { it.detail.contrastMethod?.name }.toSet(),
+        OrderCostConditions.AGE to setOfNotNull(ImagingAges.nameOn(patient.birthDate, target.performedOn)),
     )
 
     private fun notesOf(target: Imaging): List<String> = buildList {
         if (target.detail.contrastMedicineId != null) add("${target.label}：造影剤の薬剤料は、自動では付けません。確かめて足してください")
-        if (patient.birthDate != null && Ages.yearsOn(patient.birthDate, target.performedOn) < CHILD_AGE) add("${target.label}：$CHILD_AGE 歳未満の撮影の加算は、自動では付けません。確かめて足してください")
+        val age = ImagingAges.nameOn(patient.birthDate, target.performedOn) ?: return@buildList
+        if (rules.none { it.record.role == OrderCostRuleRole.年齢の加算 && it.requirement.valueOf(OrderCostConditions.METHOD).orEmpty().split("|").any { name -> name == target.device.method.name } }) add("${target.label}：$CHILD_AGE 歳未満の撮影の加算（$age）は、自動では付けません。確かめて足してください")
     }
 
     private fun missing(target: Imaging, facts: Map<String, Set<String>>) = OrderCost(
@@ -170,7 +180,11 @@ class RuledCosts(private val catalog: MasterCatalog, private val date: LocalDate
         val isFirst = all.first { it.device.method.isTomography && it.performedOn.withDayOfMonth(1) == target.performedOn.withDayOfMonth(1) } === target
         val items = found.filter { isFirst || it.record.role != OrderCostRuleRole.コンピューター断層診断 }
             .map { it to item(it, BigDecimal.ONE, REPEATED_TOMOGRAPHY_PERCENT.takeIf { _ -> !isFirst && it.record.role == OrderCostRuleRole.撮影 }) }
-        return OrderCost(unitsOf(items), notesOf(target))
+        val isHead = target.detail.bodyPart.orEmpty().startsWith("頭")
+        val infos = listOf("${target.label}：脳血管の造影では、造影剤使用加算を算定できません。そのときは外してください")
+            .filter { _ -> isHead && target.device.method == ImagingDeviceMethod.MRI && found.any { it.record.role == OrderCostRuleRole.造影剤使用加算 } } + listOf("${target.label}：頭部の外傷で撮ったときは、年齢の加算を、頭部外傷撮影加算に替えてください")
+            .filter { _ -> isHead && found.any { it.record.role == OrderCostRuleRole.年齢の加算 } }
+        return OrderCost(unitsOf(items), notesOf(target), infos)
     }
 
     // ここから、輸血（BR-268）

@@ -58,10 +58,11 @@ data class ProcedureRow(
     val facilityCriterion: String? = null,
     @GraphQLDescription("区分番号の中の項目の番号（1、3イ、注3 など）") val itemNumber: String? = null,
     @GraphQLDescription("同じ区分の中で、この項目を選ぶ条件。「面積>=100; 面積<=499.99」「部位=上腕|前腕」のように書く") val choiceCondition: String? = null,
+    @GraphQLDescription("割合の加算と減算を掛ける区分番号。「,」で並べる。空なら、この項目と同じ区分（BR-529）") val rateSections: String? = null,
 ) {
     internal fun toRecord(from: LocalDate) = MedicalProcedureMaster(
         0, code, name, points.yen(), pointType, categoryCode, from, null, sectionCode, isDpcBundled, stepFrom, stepTo, stepSize, stepPoints?.yen(),
-        kana, itemKind, setting, facilityKind, ageFrom, ageTo, blocksOutpatientManagement, judgmentGroup, testGroup, needsNotification, facilityCriterion, itemNumber, choiceCondition,
+        kana, itemKind, setting, facilityKind, ageFrom, ageTo, blocksOutpatientManagement, judgmentGroup, testGroup, needsNotification, facilityCriterion, itemNumber, choiceCondition, rateSections,
     )
 
     internal fun choiceProblem(): String? = choiceCondition?.takeIf { !ChoiceCondition.isValid(it) }?.let { "項目を選ぶ条件「$it」の書き方が正しくありません" }

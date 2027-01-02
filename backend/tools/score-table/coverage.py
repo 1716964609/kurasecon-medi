@@ -40,7 +40,7 @@ def ruled(folder, keys):
     auto, notice = set(), set()
     for file in ('rules.csv', 'rules-wards.csv'):
         for rule in csv.DictReader(open(os.path.join(folder, file), encoding='utf8')):
-            if rule['type'] != '加算': continue
+            if rule['type'] not in ('加算', '時間の加算'): continue
             (notice if '確認=' in rule['requirement'] else auto).update(patterns(rule['items'], keys))
     return auto, notice - auto
 

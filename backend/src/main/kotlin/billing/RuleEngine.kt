@@ -147,7 +147,15 @@ class RuleEngine(
         val combined = present.firstOrNull { it.code == code }
         val included = rules.filter { it.record.ruleType == CalculationRuleRuleType.包括 && it.related == code && it.code in codes }.map { it.code }.toSet() + present.filter { combined?.combines(it) == true }.map { it.code }
         val groups = rules.filter { it.record.ruleType == CalculationRuleRuleType.主たるもの && it.code in included }.groupBy { it.requirement.valueOf("グループ") }.values
-        return included.size - groups.sumOf { group -> (group.map { it.code }.toSet().size - limitOf(group.first())).coerceAtLeast(0) }
+            .map { group -> group.map { it.code }.toSet() to limitOf(group.first()) }
+        return mostAllowed(included, groups)
+    }
+
+    /** どのグループでも上限を超えないように選べる、いちばん多い数。一つの検査が、いくつものグループに入ることがある */
+    private fun mostAllowed(codes: Set<String>, groups: List<Pair<Set<String>, Int>>): Int {
+        val (crowded) = groups.firstOrNull { (group, limit) -> group.count { it in codes } > limit } ?: return codes.size
+        // 上限を超えたグループから、どれか一つを外す
+        return crowded.filter { it in codes }.maxOf { mostAllowed(codes - it, groups) }
     }
 
     /** 「主たるもの」のグループの中で、算定できる数 */
@@ -275,14 +283,17 @@ class RuleEngine(
         CalculationRuleUnit.入院中, CalculationRuleUnit.一連 -> null
     }
 
+    /** 回数を数え始める日。単位では表せない期間は、条件に書く（BR-530） */
+    private fun countedFrom(rule: Rule): LocalDate? = rule.requirement.periodStart(date) ?: windowOf(rule.record.unit)
+
     private fun checkCount(rule: Rule, target: CountedProcedure, past: PastCalculations, problems: MutableList<Judged>, notes: MutableList<String>) {
         val record = rule.record
-        val from = windowOf(record.unit)
+        val from = countedFrom(rule)
         if (from == null) notes += "${record.unit}に ${record.maxCount} 回までです。回数を確かめてください"
         else {
-            val before = past.count(target.code, from, date, record.countScope)
-            if (isExcess(rule, past)) notes += "${countMessage(record, before)}。点数に入れていません"
-            else if (before + target.count > record.maxCount!!) problems += Judged("${record.unit} ${record.maxCount} 回までの上限を超えています", finding(rule, target.code, "回数:${record.unit}${record.maxCount}", countMessage(record, before)))
+            val before = past.count(target.code, from, date, record.countScope) + inDpc(rule, past, from)
+            if (isExcess(rule, past)) notes += "${countMessage(rule, before)}。点数に入れていません"
+            else if (before + target.count > record.maxCount!!) problems += Judged("${rule.requirement.valueOf(RuleRequirement.PERIOD)?.let { "${it}に" } ?: "${record.unit} "}${record.maxCount} 回までの上限を超えています", finding(rule, target.code, "回数:${rule.requirement.valueOf(RuleRequirement.PERIOD) ?: record.unit}${record.maxCount}", countMessage(rule, before)))
         }
         if (record.maxDays == null) return
         if (record.startPoint == CalculationRuleStartPoint.初回算定日) {
@@ -298,11 +309,19 @@ class RuleEngine(
     /** 前に上限まで算定していて、点数に入れないもの（BR-498） */
     private fun isExcess(rule: Rule, past: PastCalculations): Boolean {
         if (rule.record.ruleType != CalculationRuleRuleType.算定回数 || !rule.requirement.excludesExcess) return false
-        val from = windowOf(rule.record.unit) ?: return false
-        return past.count(rule.code, from, date, rule.record.countScope) >= rule.record.maxCount!!
+        val from = countedFrom(rule) ?: return false
+        return past.count(rule.code, from, date, rule.record.countScope) + inDpc(rule, past, from) >= rule.record.maxCount!!
     }
 
-    private fun countMessage(record: CalculationRule, before: Int): String {
+    /** 退院した月の外来では、DPC の点数に含まれた月 1 回の点数を、もう算定したものとして数える（BR-531） */
+    private fun inDpc(rule: Rule, past: PastCalculations, from: LocalDate): Int {
+        val isMonthly = rule.record.unit == CalculationRuleUnit.月 && rule.record.maxCount == 1 && rule.requirement.valueOf(RuleRequirement.PERIOD) == null
+        return if (isMonthly && "外来" in facts["入外"].orEmpty()) past.bundledCount(rule.code, from, date) else 0
+    }
+
+    private fun countMessage(rule: Rule, before: Int): String {
+        val record = rule.record
+        rule.requirement.valueOf(RuleRequirement.PERIOD)?.let { return "${it}に ${record.maxCount} 回までです。その間に $before 回算定しています" }
         val (unit, now) = when (record.unit) {
             CalculationRuleUnit.月 -> "月" to "今月"
             CalculationRuleUnit.週 -> "週" to "今週"

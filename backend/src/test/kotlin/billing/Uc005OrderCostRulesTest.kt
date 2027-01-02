@@ -42,7 +42,7 @@ class Uc005OrderCostRulesTest : KuraseconTest() {
         val admin = clinic().admin
         val revision = admin.revision()
         fun names(kind: String) = admin.query("orderCostConditions", "orderKind" to kind, select = "name values").texts("name")
-        assertEquals(listOf<String?>("撮影の方法", "部位の区分", "デジタル", "装置の性能", "造影", "造影の方法", "施設基準"), names("照射"))
+        assertEquals(listOf<String?>("撮影の方法", "部位の区分", "デジタル", "装置の性能", "造影", "造影の方法", "年齢の区分", "施設基準"), names("照射"))
         assertEquals(listOf<String?>("製剤の種類", "施設基準"), names("輸血"))
         assertEquals(listOf<String?>("疾患別の区分", "区分番号", "加算", "加算の起算日の種別", "急性期の状態", "施設基準"), names("リハビリ"))
         for (wrong in listOf("製剤の種類=血漿", "撮影の方法=知らない方法", "撮影の方法>=1", "条件ではない文", " ")) assertRule("BR-265", admin.refuse(rule(revision, "requirement" to wrong)))

@@ -24,7 +24,8 @@ class WardScene(private val test: KuraseconTest, includesPrices: Boolean = false
     init {
         test.at("2026-12-28T10:00")
         val token = test.guest.mutate("login", "email" to clerk.email, "password" to clerk.password, "otp" to SimulatedIdentityProvider.currentOtp(clerk.otpSecret), select = "accessToken").text("accessToken")
-        DemoMasters.register(DemoApi(Transport(TestApp::sendWith), token, clinic.id), includesPrices)
+        // 点数表はすべての医療機関に共通なので、二つ目の医療機関では入れない
+        if (clerk.query("scoreTableRevisions", select = "id").isEmpty) DemoMasters.register(DemoApi(Transport(TestApp::sendWith), token, clinic.id), includesPrices)
     }
 
     /** [standard] の入院料を届け出た病棟 */
@@ -65,9 +66,9 @@ class WardScene(private val test: KuraseconTest, includesPrices: Boolean = false
     fun request(stay: Long, on: String, vararg keys: String) =
         doctor.mutate("requestAccounting", "header" to header(stay, on), "input" to mapOf("items" to keys.map { mapOf("procedureCode" to DemoScore.code(it)) }), select = "order { id }")
 
-    fun prescribe(stay: Long, on: String, medicine: Long, type: String = "定期", days: Int = 3) = doctor.mutate(
+    fun prescribe(stay: Long, on: String, medicine: Long, type: String = "定期", days: Int = 3, dose: String = "3") = doctor.mutate(
         "orderPrescription", "header" to header(stay, on),
-        "input" to mapOf("dispensing" to "院内", "prescriptionType" to type, "rps" to listOf(mapOf("dosageForm" to "内用", "days" to days, "usageNote" to "毎食後", "items" to listOf(mapOf("facilityMedicineId" to medicine, "dose" to "3"))))),
+        "input" to mapOf("dispensing" to "院内", "prescriptionType" to type, "rps" to listOf(mapOf("dosageForm" to "内用", "days" to days, "usageNote" to "毎食後", "items" to listOf(mapOf("facilityMedicineId" to medicine, "dose" to dose))))),
         select = "order { id }",
     )["order"].recordId.also { clerk.mutate("acceptOrders", "ids" to listOf(it), select = "order { id }") }
 

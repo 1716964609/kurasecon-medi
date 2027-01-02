@@ -6,6 +6,8 @@ import com.sunlightjetrans.kurasecon.medi.order.Injection
 import com.sunlightjetrans.kurasecon.medi.order.LabTestContent
 import com.sunlightjetrans.kurasecon.medi.order.MealContent
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterItemKind
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterPointType
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.MedicineMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.OrderRpPrescriptionType
@@ -19,6 +21,7 @@ import com.sunlightjetrans.kurasecon.medi.order.Prescription
 import com.sunlightjetrans.kurasecon.medi.order.RehabilitationContent
 import com.sunlightjetrans.kurasecon.medi.order.RpView
 import com.sunlightjetrans.kurasecon.medi.order.TransfusionContent
+import java.math.BigDecimal
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.notInList
@@ -37,9 +40,28 @@ data class DpcTreatment(val name: String, val codes: Set<String>, val category: 
 /** DPC の点数に含まれるもの（保医発0318第4号 第3の1(3)） */
 object DpcScope {
     private val BUNDLED = setOf("2", "3", "4", "6", "7", "9")
+    private const val TREATMENT = "4"
+
+    /** 第 9 部 処置の「ギプス」 */
+    private val CASTS = SectionRanges("J122～J129-4")
+    private val MAX_BUNDLED_CAST = BigDecimal(1000)
 
     /** 国のマスターの DPC 適用区分に従う。区分がなければ、投薬、注射、処置、検査、画像診断、入院料を含まれるものとする */
     fun isBundled(procedure: MedicalProcedureMaster): Boolean = procedure.isDpcBundled ?: isBundled(procedure.categoryCode)
+
+    /**
+     * 一緒に算定する行為 [together] も見て決める。処置の加算と減算は、元の処置と同じ扱いにする。ギプスは、シャーレとして使った
+     * ときなどの「100 分の 20」で 1,000 点より少なくなれば、含まれるものとする（疑義解釈 その 2 DPC 問 6-20、6-21。BR-532）
+     */
+    fun isBundled(procedure: MedicalProcedureMaster, together: List<MedicalProcedureMaster>): Boolean {
+        if (procedure.categoryCode.take(1) != TREATMENT) return isBundled(procedure)
+        val base = together.firstOrNull { it.categoryCode.take(1) == TREATMENT && it.itemKind == MedicalProcedureMasterItemKind.基本 } ?: return isBundled(procedure)
+        val target = if (procedure.itemKind == MedicalProcedureMasterItemKind.基本) procedure else base
+        if (isBundled(target)) return true
+        val reductions = together.filter { it.pointType == MedicalProcedureMasterPointType.割合減算 }
+        if (reductions.isEmpty() || target.sectionCode?.let { it in CASTS } != true) return false
+        return reductions.fold(target.points) { points, it -> points * (BigDecimal.ONE - it.points.movePointLeft(2)) } < MAX_BUNDLED_CAST
+    }
 
     fun isBundled(categoryCode: String): Boolean = categoryCode.take(1) in BUNDLED
 }

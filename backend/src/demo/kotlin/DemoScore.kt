@@ -9,8 +9,11 @@ object DemoScore {
         /** 区分番号の中の番号。「K081/2」は 2、「K082/1イ」は 1イ、「D206/注3/…」は 注3 */
         val itemNumber: String? = key.substringAfter("/", "").substringBefore("/").let { java.text.Normalizer.normalize(it, java.text.Normalizer.Form.NFKC) }.takeIf { "通則" !in key && ITEM_NUMBER.matches(it) }
 
-        fun toRow() = mapOf("code" to code, "name" to name, "points" to "$points", "pointType" to pointType, "categoryCode" to categoryCode, "sectionCode" to sectionCode) + listOfNotNull(itemNumber?.let { "itemNumber" to it }) + others
+        fun toRow() = mapOf("code" to code, "name" to name, "points" to "$points", "pointType" to pointType, "categoryCode" to categoryCode, "sectionCode" to sectionCode) + listOfNotNull(itemNumber?.let { "itemNumber" to it }, RATE_SECTIONS.entries.firstOrNull { key.startsWith(it.key) }?.let { "rateSections" to it.value }) + others
     }
+
+    /** 割合を掛ける区分が、自分の区分と違う項目（BR-529）。CT と MRI の年齢の加算は、撮影と造影剤使用加算に掛け、診断と電子画像管理加算には掛けない（告示 第３節 通則 ４、通知 第３節 ３） */
+    private val RATE_SECTIONS = mapOf("E/第3節通則4" to "E200,E201,E202")
 
     private val ITEM_NUMBER = Regex("(注?\\d+|注)([ア-ン])?(\\(\\d+\\))?")
 
@@ -76,7 +79,7 @@ object DemoScore {
     }
 
     /** 国のマスターの行でも、告示から決めたものを使う列 */
-    private val OWN_COLUMNS = setOf("sectionCode", "itemKind", "facilityCriterion", "itemNumber", "choiceCondition")
+    private val OWN_COLUMNS = setOf("sectionCode", "itemKind", "facilityCriterion", "itemNumber", "choiceCondition", "rateSections")
 
     /** 国のマスターにあるコードと、告示から読んだ点数。見本のコードは入れない */
     fun officialPoints(): Map<String, java.math.BigDecimal> = items.filter { it.code.startsWith("1") }.associate { it.code to it.points.toBigDecimal() }

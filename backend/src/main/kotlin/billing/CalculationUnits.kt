@@ -5,6 +5,7 @@ import com.sunlightjetrans.kurasecon.medi.order.EquipmentMaster
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterPriceType
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMaster
+import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterItemKind
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterPointType
 import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.MedicineMaster
@@ -90,7 +91,10 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
             val whole by lazy { same.fold(BigDecimal.ZERO) { sum, it -> sum + bases.getValue(it.unit.id) * BigDecimal(it.unit.times) } }
             // 薬剤料の減算は、調剤料などには掛けない（BR-155）
             val medicines by lazy { same.fold(BigDecimal.ZERO) { sum, it -> sum + medicinePointsOf(it) * BigDecimal(it.unit.times) } }
-            val rated = target.items.filter { isCounted(target.unit, it) && includes(it) }.mapNotNull(masters::procedureOf).filter { it.pointType in rates }.fold(BigDecimal.ZERO) { sum, it ->
+            val percents = target.items.filter { isCounted(target.unit, it) && includes(it) }.mapNotNull(masters::procedureOf).filter { it.pointType in rates }
+            val bySection = percents.groupBy { ratedItemsOf(target, it) }
+            val inSection = bySection.filterKeys { it.isNotEmpty() }.entries.fold(BigDecimal.ZERO) { sum, (items, own) -> sum + changeOf(items, own) }
+            val rated = inSection + bySection[emptyList()].orEmpty().fold(BigDecimal.ZERO) { sum, it ->
                 // 割合は健保の点数に掛ける。労災の倍率は、時間外などの加算にだけ掛ける
                 val base = if (own.signum() != 0) own else if (it.sectionCode == MEDICINE_FEE) medicines else whole
                 val part = percentOf(base, it.points).let { part -> if (AccidentRates.isExtraHours(it)) accident.apply(target.unit, it, part) else part }
@@ -101,6 +105,22 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
             if (deducted.signum() > 0 && points.signum() < 0) reject("減点の項目は、引く元になる項目と同じ算定単位に入れてください", "BR-504")
             target.unit.id to points.intValueExact()
         }
+    }
+
+    /** 割合を掛ける項目（BR-529）。決めた区分か、自分と同じ区分の項目。通則の加算は入れない。同じ算定単位になければ空 */
+    private fun ratedItemsOf(target: UnitWithItems, rate: MedicalProcedureMaster): List<CalculationItem> {
+        val sections = rate.rateSections?.split(",")?.map { it.trim() } ?: listOfNotNull(rate.sectionCode)
+        return target.items.filter { item ->
+            isCounted(target.unit, item) && masters.procedureOf(item)?.let { it.sectionCode in sections && it.pointType !in separate && it.itemKind != MedicalProcedureMasterItemKind.通則加算 } == true
+        }
+    }
+
+    /** 割合で増えるか減る点数。減算を先に掛け、端数は最後に 1 回だけ四捨五入する */
+    private fun changeOf(items: List<CalculationItem>, percents: List<MedicalProcedureMaster>): BigDecimal {
+        val (added, reduced) = percents.partition { it.pointType == MedicalProcedureMasterPointType.割合加算 }
+        val full = items.fold(BigDecimal.ZERO) { sum, item -> sum + rawPointsOf(item, masters.procedureOf(item)!!) }
+        val after = reduced.fold(full) { points, it -> points * (BigDecimal.ONE - it.points.movePointLeft(2)) } * (BigDecimal.ONE + added.fold(BigDecimal.ZERO) { sum, it -> sum + it.points.movePointLeft(2) })
+        return after.setScale(0, RoundingMode.HALF_UP) - items.fold(BigDecimal.ZERO) { sum, item -> sum + pointsOf(item, masters.procedureOf(item)!!) }
     }
 
     private fun percentOf(points: BigDecimal, percent: BigDecimal) = (points * percent.movePointLeft(2)).setScale(0, RoundingMode.HALF_UP)
@@ -142,13 +162,16 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
         return toPoints(if (hasPurchased) Calculators.roundToYen(rated) else rated)
     }
 
-    private fun pointsOf(item: CalculationItem, procedure: MedicalProcedureMaster): BigDecimal {
+    private fun pointsOf(item: CalculationItem, procedure: MedicalProcedureMaster): BigDecimal = rawPointsOf(item, procedure).setScale(0, RoundingMode.HALF_UP)
+
+    /** 端数を残した点数 */
+    private fun rawPointsOf(item: CalculationItem, procedure: MedicalProcedureMaster): BigDecimal {
         if (procedure.pointType == MedicalProcedureMasterPointType.金額) return toPoints(procedure.points * item.quantity)
         // 購入価格などから求める項目は、職員が数量に点数を入れる（BR-511）
-        if (procedure.pointType == MedicalProcedureMasterPointType.手入力) return item.quantity.setScale(0, RoundingMode.HALF_UP)
+        if (procedure.pointType == MedicalProcedureMasterPointType.手入力) return item.quantity
         val adjustment = adjustments[procedure.code] ?: PointAdjustment()
         val full = if (procedure.stepSize != null && adjustment.borrowedPoints == null) steppedPoints(procedure, item.quantity) else (adjustment.borrowedPoints ?: procedure.points) * item.quantity
-        return (adjustment.ratePercents + listOfNotNull(item.ratePercent)).fold(full) { points, percent -> points * BigDecimal(percent).movePointLeft(2) }.setScale(0, RoundingMode.HALF_UP)
+        return (adjustment.ratePercents + listOfNotNull(item.ratePercent)).fold(full) { points, percent -> points * BigDecimal(percent).movePointLeft(2) }
     }
 
     /** 数量で点数が変わる行為（docs/score-references.md の第 2 節）。端数は残し、項目の最後に四捨五入する */

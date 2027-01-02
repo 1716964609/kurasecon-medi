@@ -163,12 +163,29 @@ object DemoMasters {
         orderCost("照射", DemoScore.code("E001/1ロ"), "写真診断", "枚数", "撮影の方法=単純撮影\n部位の区分=その他", "告示 Ｅ００１ １ ロ")
         orderCost("照射", DemoScore.code("E002/1ロ"), "撮影", "枚数", "撮影の方法=単純撮影\nデジタル=はい", "告示 Ｅ００２ １ ロ")
         orderCost("照射", DemoScore.code("E/通則4イ"), "電子画像管理加算", "1回", "撮影の方法=単純撮影\nデジタル=はい", "告示 第４部 第１節 通則 ４ イ")
+        // 透視、アナログ撮影、特殊撮影、造影剤使用撮影、乳房撮影。点滴と動脈の注入の手技は、量で点数が変わるので登録しない
+        orderCost("照射", DemoScore.code("E000"), "透視診断", "1回", "撮影の方法=透視", "告示 Ｅ０００")
+        orderCost("照射", DemoScore.code("E002/1イ"), "撮影", "枚数", "撮影の方法=単純撮影\nデジタル=いいえ", "告示 Ｅ００２ １ イ")
+        for ((number, method, image) in listOf(Triple("2", "特殊撮影", "1回" to "ロ"), Triple("3", "造影剤使用撮影", "枚数" to "ハ"), Triple("4", "乳房撮影", "1回" to "ニ"))) {
+            orderCost("照射", DemoScore.code("E001/$number"), "写真診断", image.first, "撮影の方法=$method", "告示 Ｅ００１ $number")
+            for ((letter, digital) in listOf("イ" to "いいえ", "ロ" to "はい")) orderCost("照射", DemoScore.code("E002/$number$letter"), "撮影", image.first, "撮影の方法=$method\nデジタル=$digital", "告示 Ｅ００２ $number $letter")
+            orderCost("照射", DemoScore.code("E/通則4${image.second}"), "電子画像管理加算", "1回", "撮影の方法=$method\nデジタル=はい", "告示 第４部 第１節 通則 ４ ${image.second}")
+        }
+        for ((key, method) in listOf("6イ" to "注腸", "6ロ" to "その他の注入", "7" to "嚥下造影"))
+            orderCost("照射", DemoScore.code("E003/$key"), "造影剤注入手技", "1回", "撮影の方法=造影剤使用撮影\n造影の方法=$method", "告示 Ｅ００３ $key")
+        for ((key, performance) in listOf("1ロ" to "3 テスラ以上", "2" to "1.5 テスラ以上 3 テスラ未満", "3" to "1 または 2 以外")) orderCost("照射", DemoScore.code("E202/$key"), "撮影", "1回", "撮影の方法=MRI\n装置の性能=$performance", "告示 Ｅ２０２ $key")
+        // 脳血管の造影では付かないので、頭部では職員が確かめる（RuledCosts の知らせ）
+        orderCost("照射", DemoScore.code("E202/注3"), "造影剤使用加算", "1回", "撮影の方法=MRI\n造影=あり", "告示 Ｅ２０２ 注３")
         // 共同利用施設かどうかは登録していないので、「その他の場合」を算定する
         for ((key, performance) in listOf("1イ（2）" to "128 列以上", "1ロ（2）" to "64 列以上 128 列未満", "1ハ" to "16 列以上 64 列未満", "1ニ" to "4 列以上 16 列未満", "1ホ" to "イからニまで以外"))
             orderCost("照射", DemoScore.code("E200/$key"), "撮影", "1回", "撮影の方法=CT\n装置の性能=$performance", "告示 Ｅ２００ １")
         orderCost("照射", DemoScore.code("E200/注3"), "造影剤使用加算", "1回", "撮影の方法=CT\n造影=あり", "告示 Ｅ２００ 注３")
-        orderCost("照射", DemoScore.code("E/第3節通則3"), "電子画像管理加算", "1回", "撮影の方法=CT\nデジタル=はい", "告示 第４部 第３節 通則 ３")
-        orderCost("照射", DemoScore.code("E203"), "コンピューター断層診断", "1回", "撮影の方法=CT", "告示 Ｅ２０３")
+        for ((name, key) in listOf("新生児" to "新生児加算", "乳幼児" to "乳幼児加算", "幼児" to "幼児加算")) {
+            orderCost("照射", DemoScore.code("E002/注2/$key"), "年齢の加算", "1回", "撮影の方法=単純撮影|特殊撮影|造影剤使用撮影|乳房撮影\n年齢の区分=$name", "告示 Ｅ００２ 注２")
+            orderCost("照射", DemoScore.code("E/第3節通則4/$name"), "年齢の加算", "1回", "撮影の方法=CT|MRI\n年齢の区分=$name", "告示 第４部 第３節 通則 ４")
+        }
+        orderCost("照射", DemoScore.code("E/第3節通則3"), "電子画像管理加算", "1回", "撮影の方法=CT|MRI\nデジタル=はい", "告示 第４部 第３節 通則 ３")
+        orderCost("照射", DemoScore.code("E203"), "コンピューター断層診断", "1回", "撮影の方法=CT|MRI", "告示 Ｅ２０３")
         orderCost("輸血", DemoScore.code("K920/2イ"), "輸血料", "輸血量の最初の200mL", "製剤の種類=赤血球・全血", "告示 Ｋ９２０ ２ イ")
         orderCost("輸血", DemoScore.code("K920/2ロ"), "輸血料", "輸血量の残り", "製剤の種類=赤血球・全血", "告示 Ｋ９２０ ２ ロ")
         for ((category, section) in listOf("心大血管" to "H000", "脳血管" to "H001", "廃用症候群" to "H001-2", "運動器" to "H002", "呼吸器" to "H003")) for ((key, days) in listOf("1～3日" to "1～3 日", "4日～" to "4～14 日"))

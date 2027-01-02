@@ -89,6 +89,29 @@ class Uc005CalculationRulesTest : KuraseconTest() {
     }
 
     @Test
+    fun `BR-530 回数は、ルールに書いた期間で数え、期間が違う上限は矛盾としない`() {
+        fun start(text: String) = RuleRequirement.parse("数える期間=$text").periodStart(java.time.LocalDate.parse("2026-07-03"))?.toString()
+        assertEquals(listOf("2026-06-27", "2026-07-01", "2026-05-01"), listOf("7日", "1月", "3月").map(::start))
+        val admin = clinic().admin
+        val revision = admin.revision()
+        val count = rule(revision, "1", "算定回数", "unit" to "月", "maxCount" to 1)
+        admin.register(count)
+        admin.register(count + ("requirement" to "数える期間=7日"))
+        for (text in listOf("7", "0日", "7週", ">=7日")) assertRule("BR-011", admin.refuse(rule(revision, "2", "算定回数", "unit" to "月", "maxCount" to 1, "requirement" to "数える期間=$text")))
+        assertRule("BR-011", admin.refuse(rule(revision, "2", "加算", "requirement" to "数える期間=7日")))
+    }
+
+    @Test
+    fun `BR-528 時間の加算には、元になる行為と、基本の時間と、きざみの時間が要る`() {
+        val admin = clinic().admin
+        val revision = admin.revision()
+        fun timed(requirement: String) = rule(revision, "1", "時間の加算", "relatedProcedureCode" to "2", "requirement" to requirement)
+        assertRule("BR-528", admin.refuse(timed("基本の時間=120")))
+        assertRule("BR-528", admin.refuse(timed("基本の時間=120\nきざみの時間=0")))
+        admin.register(timed("基本の時間=120\nきざみの時間=30"))
+    }
+
+    @Test
     fun `UC-005 確定した版のルールは変えられない`() {
         val admin = clinic().admin
         val revision = admin.revision()

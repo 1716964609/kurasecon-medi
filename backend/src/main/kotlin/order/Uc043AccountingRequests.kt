@@ -29,6 +29,7 @@ data class AccountingRequestItemInput(
     @GraphQLDescription("補足") val note: String? = null,
     @GraphQLDescription("区分番号（例：J000）。診療行為のコードの代わりに入れると、values で項目を選ぶ。決まらなければ、会計の画面で選ぶように知らせる（BR-527）") val sectionCode: String? = null,
     @GraphQLDescription("項目を選ぶための値。名前と選べる値は procedureChoices で分かる") val values: List<ChoiceValueInput> = emptyList(),
+    @GraphQLDescription("実施した時間（分）。麻酔などの、時間で増える加算を計算する。麻酔の区分を途中で変えたら、区分ごとに 1 項目ずつ入れる（BR-528）") val minutes: Int? = null,
 ) {
     internal val valueMap: Map<String, String> get() = values.associate { it.name.trim() to it.value.trim() }
 }
@@ -46,8 +47,13 @@ data class AccountingRequestInput(val items: List<AccountingRequestItemInput>) :
         items.zip(found).forEach { (input, item) ->
             problems.check(item != null) { "$date に使えない項目があります：${AccountingRequests.keyOf(input) ?: "項目を一つ選んでください"}" }
             problems.check(input.quantity.signum() > 0 && input.quantity.stripTrailingZeros().scale() <= 2) { "数量は 0 より大きく、小数 2 桁までにしてください" }
+            problems.check(input.minutes == null || input.minutes in 1..MAX_MINUTES && (input.procedureCode != null || input.sectionCode != null), "BR-528") { "実施した時間は、診療行為にだけ、1 分から $MAX_MINUTES 分までで入力してください" }
         }
         return found
+    }
+
+    private companion object {
+        const val MAX_MINUTES = 2880
     }
 
     override fun plan(context: OrderContext, problems: Problems): OrderPlan {
@@ -114,8 +120,8 @@ object AccountingRequests {
             val chosen = ProcedureChoices.choose(procedures, values)
             if (chosen != null) {
                 val described = listOfNotNull(ProcedureChoices.describe(values).ifEmpty { null }, note).joinToString("　").ifEmpty { null }
-                RequestedItem(AccountingRequestItem(0, 0, chosen.id, quantity = input.quantity, note = described))
-            } else RequestedItem(null, AccountingRequestChoice(0, 0, input.sectionCode, ProcedureChoices.nameOf(procedures), ProcedureChoices.encode(values), input.quantity, note))
+                RequestedItem(AccountingRequestItem(0, 0, chosen.id, quantity = input.quantity, note = described, minutes = input.minutes))
+            } else RequestedItem(null, AccountingRequestChoice(0, 0, input.sectionCode, ProcedureChoices.nameOf(procedures), ProcedureChoices.encode(values), input.quantity, listOfNotNull(input.minutes?.let { "実施時間 $it 分" }, note).joinToString("　").ifEmpty { null }))
         }
     }
 
@@ -130,7 +136,7 @@ object AccountingRequests {
             if (keyOf(input) == null) return@map null
             val item = AccountingRequestItem(
                 0, 0, input.procedureCode?.let(procedures::get)?.id, medicineInputs[input]?.let(medicines::get)?.facility?.id, input.equipmentCode?.let(equipment::get)?.id,
-                input.nonInsuredServiceId?.let(services::get)?.id, input.quantity, input.note?.ifBlank { null },
+                input.nonInsuredServiceId?.let(services::get)?.id, input.quantity, input.note?.ifBlank { null }, input.minutes.takeIf { input.procedureCode != null },
             )
             item.takeIf { listOfNotNull(it.medicalProcedureMasterId, it.facilityMedicineId, it.equipmentMasterId, it.nonInsuredServiceId).size == 1 }
         }

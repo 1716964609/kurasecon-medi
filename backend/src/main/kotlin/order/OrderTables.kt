@@ -854,6 +854,7 @@ data class AccountingRequestItem(
     @GraphQLDescription("保険外診療") val nonInsuredServiceId: Long? = null,
     @GraphQLDescription("数量") val quantity: BigDecimal,
     @GraphQLDescription("補足") val note: String? = null,
+    @GraphQLDescription("実施した時間（分）。麻酔などの、時間で増える加算を計算する（BR-528）") val minutes: Int? = null,
 )
 
 object AccountingRequestItemTable : RecordTable<AccountingRequestItem>("accounting_request_item", "会計依頼の中の実施済みの項目") {
@@ -864,6 +865,7 @@ object AccountingRequestItemTable : RecordTable<AccountingRequestItem>("accounti
     val nonInsuredServiceId = long("non_insured_service_id").nullable()
     val quantity = decimal("quantity", 10, 2)
     val note = varchar("note", 500).nullable()
+    val minutes = integer("minutes").nullable()
 
     override fun idOf(record: AccountingRequestItem) = record.id
     override fun read(row: ResultRow) = AccountingRequestItem(
@@ -875,6 +877,7 @@ object AccountingRequestItemTable : RecordTable<AccountingRequestItem>("accounti
         row[nonInsuredServiceId],
         row[quantity],
         row[note],
+        row[minutes],
     )
     override fun write(to: UpdateBuilder<*>, record: AccountingRequestItem) {
         to[orderId] = record.orderId
@@ -884,6 +887,7 @@ object AccountingRequestItemTable : RecordTable<AccountingRequestItem>("accounti
         to[nonInsuredServiceId] = record.nonInsuredServiceId
         to[quantity] = record.quantity
         to[note] = record.note
+        to[minutes] = record.minutes
     }
 }
 

@@ -81,6 +81,13 @@ class Uc063OfficialDpcTest : KuraseconTest() {
     }
 
     @Test
+    fun `BR-526 UC-063 疑義解釈 その 2 DPC 問 3-3-9 後発医薬品を使っても、先発医薬品と同じ分岐になる`() {
+        val (brand, generic) = listOf("4229401D1020", "4229401D1046").map { codes("040040", 60, medicine(it)) }
+        assertTrue(brand.isNotEmpty() && brand != codes("040040", 60))
+        assertEquals(brand, generic)
+    }
+
+    @Test
     fun `BR-174 UC-063 リポソームの製剤は、同じ成分のほかの製剤と分ける`() {
         val flag = definitions.getValue("120010").single { it.code == "0101" }.branchFlag
         fun branches(code: String) = candidates("120010", 60, medicine(code)).map { row -> row.branches.single { it.label == "手術・処置等２" }.value }.toSet()

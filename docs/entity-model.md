@@ -539,6 +539,7 @@ erDiagram
 | is_dpc_bundled | DPC の点数に含まれるか（国のマスターの DPC 適用区分。0 は含まれ、1 は出来高）。空なら、診療識別で見分ける ※ | Boolean | 1 | Optional |
 | item_number | 区分番号の中の項目の番号（「K046 1」の 1）。手術の種類を、DPC の定義表と照らし合わせる（国のマスターの項番 94） ※ | String | 20 | Optional |
 | choice_condition | 同じ区分の中で、この項目を選ぶ条件（BR-527）。「面積>=100; 面積<=499.99」「部位=上腕\|前腕」のように書く ※ | String | 500 | Optional |
+| rate_sections | 割合の加算を掛ける区分番号。「,」で並べる。空なら、その項目と同じ区分に掛ける（BR-529） ※ | String | 200 | Optional |
 | step_from | きざみ値の下限値。数量で点数が変わる行為だけに入る（国のマスターの項番 31） ※ | Integer | 10 | Optional, Min: 0, Max: 99999999 |
 | step_to | きざみ値の上限値（項番 32） ※ | Integer | 10 | Optional, Min: 0, Max: 99999999 |
 | step_size | きざみ値（項番 33） ※ | Integer | 10 | Optional, Min: 1, Max: 99999999 |
@@ -643,7 +644,7 @@ erDiagram
 | id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
 | score_table_revision_id | 改定の版 | Long | 19 | Not Null, Foreign Key (SCORE_TABLE_REVISION.id) |
 | medical_procedure_master_id | 対象の行為 | Long | 19 | Not Null, Foreign Key (MEDICAL_PROCEDURE_MASTER.id) |
-| rule_type | 種類。最初の 7 種類は Henry が書いたもので、残りは点数表に基づいて補足した ※ | String | 20 | Not Null, Values: 加算, 包括, 背反, 算定回数, 施設基準, 病名, 年齢, 読み替え, 準用, 割合, 時間帯, 主たるもの, 建物の人数, 範囲の包括, 条件 |
+| rule_type | 種類。最初の 7 種類は Henry が書いたもので、残りは点数表に基づいて補足した ※ | String | 20 | Not Null, Values: 加算, 包括, 背反, 算定回数, 施設基準, 病名, 年齢, 読み替え, 準用, 割合, 時間帯, 主たるもの, 建物の人数, 範囲の包括, 条件, 時間の加算 |
 | related_procedure_id | 前提となる行為（例：乳幼児加算に対する初診料）、または相手側の行為 | Long | 19 | Optional, Foreign Key (MEDICAL_PROCEDURE_MASTER.id) |
 | requirement | 満たすべき条件。満たせば自動で算定し、満たさないのに算定していれば警告する | String | 1000 | Optional |
 | unit | 回数の単位 | String | 20 | Optional, Values: 日, 週, 月, 入院中, 一連 |
@@ -701,7 +702,9 @@ erDiagram
 | 退院からの月数 | 最後に退院した日からの、満の月数。入院したことがなければ空 | B000 の注 3 |
 | 当月の回数 | この会計を含む、今月の回数 | D208、D215 |
 | 確認 | 記録から判断できないので、職員が確かめること。文で書く（BR-496） | B000、B001-3、F400、A000 の注 7、D012 |
-| グループ | 「主たるもの」のグループの名前 | D007 |
+| グループ | 「主たるもの」のグループの名前。「時間の加算」では、時間を合わせて数える行為のまとまりの名前 | D007、L008 |
+| 基本の時間、きざみの時間 | 「時間の加算」で使う。元の点数に含まれる時間と、加算が 1 回増える時間（分）（BR-528） | L002、L004、L007、L008 |
+| 数える期間 | 「算定回数」で使う。回数を数える期間。「7日」「3月」のように書く（BR-530） | B001-4 |
 | 上限を超えた分 | 「算定回数」で使う。「算定しない」と書くと、超えた分を点数に入れない（BR-498） | D005 の 9 |
 | 含む区分、含む項目、除く区分、除く項目 | 「範囲の包括」で使う（BR-497） | B001-3、B001-3-3 |
 | 診療科、診療の方法、建物の人数 | 受付、入院と、評価の記録から求める | － |
@@ -809,7 +812,7 @@ erDiagram
 | requirement | 当てはまる条件。「名前=値」を 1 行に一つ書き、すべてを満たすときに当てはまる | String | 1000 | Not Null |
 | medical_procedure_master_id | 算定する行為。コメントを付ける役割では空 | Long | 19 | Optional, Foreign Key (MEDICAL_PROCEDURE_MASTER.id) |
 | comment_master_id | 付ける選択式コメント。行為を算定する役割では空 ※ | Long | 19 | Optional, Foreign Key (COMMENT_MASTER.id) |
-| role | 費用の中での役割。割合を掛ける相手と、月 1 回の相手を見分ける | String | 30 | Not Null, Values: 透視診断, 写真診断, 撮影, 造影剤注入手技, 造影剤使用加算, 電子画像管理加算, コンピューター断層診断, 輸血料, リハビリの加算, 起算日のコメント, 状態のコメント |
+| role | 費用の中での役割。割合を掛ける相手と、月 1 回の相手を見分ける | String | 30 | Not Null, Values: 透視診断, 写真診断, 撮影, 造影剤注入手技, 造影剤使用加算, 年齢の加算, 電子画像管理加算, コンピューター断層診断, 輸血料, リハビリの加算, 起算日のコメント, 状態のコメント |
 | quantity_basis | 数量の求め方 | String | 20 | Not Null, Values: 1回, 枚数, 輸血量の最初の200mL, 輸血量の残り, 単位数 |
 | source | 根拠（区分番号、通知の項目） | String | 500 | Not Null |
 
@@ -2614,11 +2617,13 @@ Rp の中の薬品または器材。
 | equipment_master_id | 特定器材 | Long | 19 | Optional, Foreign Key (EQUIPMENT_MASTER.id) |
 | non_insured_service_id | 保険外診療 | Long | 19 | Optional, Foreign Key (NON_INSURED_SERVICE.id) |
 | quantity | 数量 | Decimal | 10,2 | Not Null, Min: 0, Max: 99999 |
+| minutes | 実施した時間（分）。麻酔など、時間で増える加算に使う（BR-528） ※ | Integer | 10 | Optional, Min: 1, Max: 2880 |
 | note | 補足 | String | 500 | Optional |
 
 #### Constraints
 
 - 未来の日付は登録できない
+- 実施した時間は、診療行為の項目にだけ入れられる ※
 
 ### ACCOUNTING_REQUEST_CHOICE ※
 
@@ -3111,6 +3116,7 @@ Rp の中の薬品または器材。
 | medical_procedure_master_id | 診療行為 | Long | 19 | Not Null, Foreign Key (MEDICAL_PROCEDURE_MASTER.id) |
 | calculated_on | 算定日 | Date | - | Not Null |
 | scope | 入外 | String | 10 | Not Null, Values: 外来, 入院 |
+| is_dpc_bundled | DPC の点数に含まれた項目か。点数には入っていない。退院した月の外来で、月 1 回の点数を数えるために残す（BR-531） ※ | Boolean | 1 | Not Null |
 
 ### INVOICE
 

@@ -14,10 +14,10 @@ import tools.jackson.databind.JsonNode
 class Uc064OrderCostsTest : KuraseconTest() {
     private fun scene() = InpatientScene(this, hasOrderCosts = true).also { at("2026-06-01T09:00") }
 
-    /** 6 月 1 日に入院した患者の、リハビリのオーダー */
-    private inner class Training(val scene: InpatientScene, val category: String, val code: String, vararg more: Pair<String, Any?>) {
+    /** 6 月 1 日などに入院した患者の、リハビリのオーダー */
+    private inner class Training(val scene: InpatientScene, val category: String, val code: String, vararg more: Pair<String, Any?>, admittedOn: String = "2026-06-01") {
         val patient = scene.clinic.patient()
-        val stay = scene.admit(patient, "2026-06-01")
+        val stay = scene.admit(patient, admittedOn)
         private val disease = scene.doctor.mutate("registerPatientDisease", "patientId" to patient, "input" to mapOf("diseaseCode" to "1", "startDate" to "2026-06-01", "scope" to "入院"), select = "disease { id }")["disease"].recordId
         val input = mapOf("diseaseCategory" to category, "patientDiseaseId" to disease, "startReason" to "発症日", "startDateForLimit" to "2026-06-01", "hasPt" to true) + more
         val order = scene.accept(scene.doctor.mutate("orderRehabilitation", "header" to scene.header(stay), "input" to input, select = "order { id }")["order"].recordId)
@@ -95,6 +95,16 @@ class Uc064OrderCostsTest : KuraseconTest() {
         assertEquals((185 + 60 + 45) * 2, training.points("2026-06-02"))
         training.train("2026-06-03", code = "809")
         assertEquals(listOf("架空の疾患別ではない訓練"), training.names("2026-06-03"))
+    }
+
+    @Test
+    fun `BR-269 疑義解釈 その 2 問 70③ 5 月 31 日に入院し、6 月 2 日に始めたリハビリの早期加算は、2 日が 60 点、3 日から 13 日までが 25 点`(): Unit = with(scene()) {
+        val training = Training(this, "心大血管", "804", "startReason" to "急性増悪日", "startDateForLimit" to "2026-05-31", admittedOn = "2026-05-31")
+        // 13 日は土曜日、14 日は日曜日で、休日の加算 25 点も付く
+        val added = mapOf("2026-06-02" to 60, "2026-06-03" to 25, "2026-06-12" to 25, "2026-06-13" to 25 + 25, "2026-06-14" to 0 + 25, "2026-06-15" to 0)
+        added.keys.forEach { training.train(it, units = 1) }
+        assertEquals(added, added.mapValues { training.points(it.key) - 205 })
+        assertEquals(listOf(true, false), listOf("2026-06-13", "2026-06-14").map { date -> training.names(date).any { it.startsWith("早期加算") } })
     }
 
     @Test

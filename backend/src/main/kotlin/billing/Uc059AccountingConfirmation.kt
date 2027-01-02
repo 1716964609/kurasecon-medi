@@ -191,7 +191,7 @@ class InvoiceQuery : Query {
     fun calculationHistories(patientId: Long, from: LocalDate, to: LocalDate): List<CalculationHistoryView> {
         PatientTable.get(patientId)
         if (to < from || to > from.plusYears(1)) reject("期間は 1 年までにしてください")
-        val histories = CalculationHistoryTable.list { (CalculationHistoryTable.patientId eq patientId) and (CalculationHistoryTable.calculatedOn greaterEq from) and (CalculationHistoryTable.calculatedOn less to.plusDays(1)) }
+        val histories = CalculationHistoryTable.list { (CalculationHistoryTable.patientId eq patientId) and (CalculationHistoryTable.calculatedOn greaterEq from) and (CalculationHistoryTable.calculatedOn less to.plusDays(1)) and (CalculationHistoryTable.isDpcBundled eq false) }
         val procedures = MedicalProcedureMasterTable.listByIds(histories.map { it.medicalProcedureMasterId })
         return histories.sortedWith(compareByDescending<CalculationHistory> { it.calculatedOn }.thenBy { it.id }).map { CalculationHistoryView(it, procedures.getValue(it.medicalProcedureMasterId).name) }
     }

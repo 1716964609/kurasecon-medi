@@ -46,7 +46,7 @@ object OrderCopies {
             content.items.map { (item, _, code) ->
                 AccountingRequestItemInput(
                     procedureCode = code.takeIf { item.medicalProcedureMasterId != null }, facilityMedicineId = item.facilityMedicineId, equipmentCode = code.takeIf { item.equipmentMasterId != null },
-                    nonInsuredServiceId = item.nonInsuredServiceId, quantity = item.quantity, note = item.note,
+                    nonInsuredServiceId = item.nonInsuredServiceId, quantity = item.quantity, note = item.note, minutes = item.minutes,
                 )
             } + content.undecided.map { AccountingRequestItemInput(quantity = it.quantity, note = it.note, sectionCode = it.sectionCode, values = ProcedureChoices.decode(it.choiceValues).map { (name, value) -> ChoiceValueInput(name, value) }) },
         )

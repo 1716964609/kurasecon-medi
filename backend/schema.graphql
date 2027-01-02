@@ -641,6 +641,8 @@ type AccountingRequestItem {
   id: Long!
   "診療行為"
   medicalProcedureMasterId: Long
+  "実施した時間（分）。麻酔などの、時間で増える加算を計算する（BR-528）"
+  minutes: Int
   "保険外診療"
   nonInsuredServiceId: Long
   "補足"
@@ -3698,6 +3700,8 @@ type MedicalProcedureMaster {
   pointType: MedicalProcedureMasterPointType!
   "点数、金額、または割合"
   points: Decimal!
+  "割合の加算と減算を掛ける区分番号。「,」で並べる。空なら、この項目と同じ区分"
+  rateSections: String
   "点数表の区分番号（K○○○ など）。DPC の定義表と照らし合わせる"
   sectionCode: String
   "入院か外来の一方でだけ算定できるとき、そのほう"
@@ -8646,7 +8650,7 @@ scalar CalculationRuleCountScope
 "次のどれか：診療日、入院日、開始日、手術日"
 scalar CalculationRuleReferenceDate
 
-"次のどれか：加算、包括、背反、算定回数、施設基準、病名、年齢、読み替え、準用、割合、時間帯、主たるもの、建物の人数、範囲の包括、条件"
+"次のどれか：加算、包括、背反、算定回数、施設基準、病名、年齢、読み替え、準用、割合、時間帯、主たるもの、建物の人数、範囲の包括、条件、時間の加算"
 scalar CalculationRuleRuleType
 
 "次のどれか：入院日、転棟日、初回算定日、発症日、手術日、計画作成日、診療開始日"
@@ -8919,7 +8923,7 @@ scalar OrderCostRuleOrderKind
 "次のどれか：1回、枚数、輸血量の最初の200mL、輸血量の残り、単位数"
 scalar OrderCostRuleQuantityBasis
 
-"次のどれか：透視診断、写真診断、撮影、造影剤注入手技、造影剤使用加算、電子画像管理加算、コンピューター断層診断、輸血料、リハビリの加算、起算日のコメント、状態のコメント"
+"次のどれか：透視診断、写真診断、撮影、造影剤注入手技、造影剤使用加算、年齢の加算、電子画像管理加算、コンピューター断層診断、輸血料、リハビリの加算、起算日のコメント、状態のコメント"
 scalar OrderCostRuleRole
 
 "次のどれか：処方、注射、検体検査、生体検査、照射、リハビリ、食事、会計依頼、輸血"
@@ -9397,6 +9401,8 @@ input AccountingRequestItemInput {
   facilityMedicineId: Long
   "国のマスターのコード。セットで使う"
   medicineCode: String
+  "実施した時間（分）。麻酔などの、時間で増える加算を計算する。麻酔の区分を途中で変えたら、区分ごとに 1 項目ずつ入れる（BR-528）"
+  minutes: Int
   nonInsuredServiceId: Long
   "補足"
   note: String
@@ -10797,6 +10803,8 @@ input ProcedureRowInput {
   needsNotification: Boolean
   pointType: MedicalProcedureMasterPointType
   points: Decimal!
+  "割合の加算と減算を掛ける区分番号。「,」で並べる。空なら、この項目と同じ区分（BR-529）"
+  rateSections: String
   "点数表の区分番号（K○○○ など）"
   sectionCode: String
   "入院か外来の一方でだけ算定できるとき、そのほう"

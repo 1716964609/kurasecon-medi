@@ -497,6 +497,8 @@ data class CalculationHistory(
     @GraphQLDescription("診療行為") val medicalProcedureMasterId: Long,
     @GraphQLDescription("算定日") val calculatedOn: LocalDate,
     @GraphQLDescription("入外") val scope: CalculationHistoryScope,
+    /** DPC の点数に含めたか。点数には入っていない（BR-531） */
+    @get:GraphQLIgnore val isDpcBundled: Boolean = false,
 )
 
 object CalculationHistoryTable : RecordTable<CalculationHistory>("calculation_history", "過去にいつ何を算定したか") {
@@ -504,6 +506,7 @@ object CalculationHistoryTable : RecordTable<CalculationHistory>("calculation_hi
     val medicalProcedureMasterId = long("medical_procedure_master_id")
     val calculatedOn = date("calculated_on")
     val scope = enumerationByName("scope", 10, CalculationHistoryScope::class)
+    val isDpcBundled = bool("is_dpc_bundled")
 
     override fun idOf(record: CalculationHistory) = record.id
     override fun read(row: ResultRow) = CalculationHistory(
@@ -512,12 +515,14 @@ object CalculationHistoryTable : RecordTable<CalculationHistory>("calculation_hi
         row[medicalProcedureMasterId],
         row[calculatedOn],
         row[scope],
+        row[isDpcBundled],
     )
     override fun write(to: UpdateBuilder<*>, record: CalculationHistory) {
         to[patientId] = record.patientId
         to[medicalProcedureMasterId] = record.medicalProcedureMasterId
         to[calculatedOn] = record.calculatedOn
         to[scope] = record.scope
+        to[isDpcBundled] = record.isDpcBundled
     }
 }
 

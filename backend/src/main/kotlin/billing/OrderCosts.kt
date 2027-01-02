@@ -3,6 +3,7 @@ package com.sunlightjetrans.kurasecon.medi.billing
 import com.sunlightjetrans.kurasecon.medi.karte.Patient
 import com.sunlightjetrans.kurasecon.medi.order.AccountingRequestChoice
 import com.sunlightjetrans.kurasecon.medi.order.AccountingRequestContent
+import com.sunlightjetrans.kurasecon.medi.order.AccountingRequestItem
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.FacilityMedicine
 import com.sunlightjetrans.kurasecon.medi.order.FacilityMedicineTable
@@ -36,6 +37,7 @@ object Categories {
     const val INJECTION = "33"
     const val TREATMENT = "40"
     const val TRANSFUSION = "50"
+    const val ANESTHESIA = "54"
     const val OTHER = "80"
     const val MEAL = "97"
     const val NON_INSURED = "自費"
@@ -60,7 +62,7 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
     /** 施設薬剤と、薬価の行 */
     private class Medicine(val facility: FacilityMedicine, val master: MedicineMaster)
 
-    private class Sources(val procedures: Map<Long, MedicalProcedureMaster>, val medicines: Map<Long, Medicine>, val equipment: Map<Long, Long>, val specials: SpecialPrices, val choices: Map<String, List<MedicalProcedureMaster>>)
+    private class Sources(val procedures: Map<Long, MedicalProcedureMaster>, val medicines: Map<Long, Medicine>, val equipment: Map<Long, Long>, val specials: SpecialPrices, val choices: Map<String, List<MedicalProcedureMaster>>, val timed: Map<String, TimedAdditions.Addition>)
 
     fun of(views: List<OrderView>): Map<Long, OrderCost> {
         val sources = sourcesOf(views)
@@ -95,12 +97,14 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
         val currentProcedures = catalog.proceduresOn(procedures.values.map { it.code }, date)
         val currentMedicines = catalog.medicinesOn(medicines.values.map { it.code }, date)
         val currentEquipment = catalog.equipmentOn(equipment.values.map { it.code }, date)
+        val timed = requested.mapNotNull { item -> item.medicalProcedureMasterId?.let(procedures::getValue)?.takeIf { item.minutes != null || it.categoryCode.startsWith(Categories.ANESTHESIA) } }.distinct().map { currentProcedures[it.code] ?: it }
         return Sources(
             procedures.mapValues { (_, it) -> currentProcedures[it.code] ?: it },
             facilities.mapValues { (_, it) -> Medicine(it, medicines.getValue(it.medicineMasterId).let { old -> currentMedicines[old.code] ?: old }) },
             equipment.mapValues { (id, it) -> currentEquipment[it.code]?.id ?: id },
             SpecialPrices.on(prescribed.map { it.code }.toSet(), date),
             ProcedureChoices.candidates(views.mapNotNull { it.content as? AccountingRequestContent }.flatMap { it.undecided }.map { it.sectionCode }, date, patient.birthDate),
+            TimedAdditions(catalog, date).of(timed),
         )
     }
 
@@ -123,6 +127,7 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
         is AccountingRequestContent -> OrderCost(
             costOfRequest(content, sources),
             content.items.mapNotNull { view -> view.item.facilityMedicineId?.let(sources.medicines::getValue)?.let { unitNote(view.name, it, it.facility.unit) } },
+            infos = timeNotes(content, sources),
             choices = content.undecided.map { undecided(it, sources) },
         )
         // 外来では会計依頼で入力し（BR-105）、入院では実施の記録から求める
@@ -181,7 +186,8 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
     /** 行為ごとに一つの算定単位にし、薬と器材は最初の行為と一緒に計算する。保険外診療は分ける */
     private fun costOfRequest(content: AccountingRequestContent, sources: Sources): List<UnitDraft> {
         val items = content.items.map { it.item }
-        val procedures = items.filter { it.medicalProcedureMasterId != null }.map { procedure(sources, it.medicalProcedureMasterId!!, it.quantity) }
+        val (timed, others) = items.filter { it.medicalProcedureMasterId != null }.partition { additionOf(it, sources) != null }
+        val procedures = others.map { procedure(sources, it.medicalProcedureMasterId!!, it.quantity) } + timed.groupBy { additionOf(it, sources)!!.group }.values.map { costOfTimes(it, sources) }
         val supplies = items.filter { it.facilityMedicineId != null || it.equipmentMasterId != null }
             .map { item(it.quantity, medicineId = it.facilityMedicineId?.let { id -> sources.medicines.getValue(id).master.id }, equipmentId = it.equipmentMasterId?.let(sources.equipment::getValue)) }
         val services = items.mapNotNull { source -> source.nonInsuredServiceId?.let { UnitDraft(Categories.NON_INSURED, 1, listOf(item(source.quantity, serviceId = it))) } }
@@ -189,6 +195,30 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
         val first = procedures.firstOrNull() ?: UnitDraft(Categories.TREATMENT, 1, emptyList())
         return listOf(first.copy(items = first.items + supplies)) + procedures.drop(1) + services
     }
+
+    private fun additionOf(item: AccountingRequestItem, sources: Sources) =
+        if (item.minutes == null) null else item.medicalProcedureMasterId?.let { sources.timed[sources.procedures.getValue(it).code] }
+
+    /** 時間を合わせて数える項目。元の項目は、いちばん点数の高い一つだけを算定する（BR-528） */
+    private fun costOfTimes(items: List<AccountingRequestItem>, sources: Sources): UnitDraft {
+        val parts = items.groupBy { sources.procedures.getValue(it.medicalProcedureMasterId!!) }.map { (procedure, same) -> TimedAdditions.Part(procedure, procedure.points, same.sumOf { it.minutes!! }) }
+        val rule = sources.timed.getValue(parts.first().item.code)
+        val counts = TimedAdditions.countsOf(parts, rule.base, rule.step)
+        val first = parts.maxBy { it.points }.item
+        val added = parts.sortedByDescending { it.points }.filter { counts.getValue(it.item) > 0 }.map { item(BigDecimal(counts.getValue(it.item)), procedureId = sources.timed.getValue(it.item.code).procedure.id) }
+        return UnitDraft(Categories.of(first.categoryCode), 1, listOf(item(BigDecimal.ONE, procedureId = first.id)) + added)
+    }
+
+    private fun timeNotes(content: AccountingRequestContent, sources: Sources): List<String> = untimedNotes(content, sources) +
+        content.items.map { it.item }.filter { additionOf(it, sources) != null }.groupBy { additionOf(it, sources)!!.group }.values.filter { same -> same.map { it.medicalProcedureMasterId }.distinct().size > 1 }.map { same ->
+            val names = same.map { sources.procedures.getValue(it.medicalProcedureMasterId!!) }.distinct().sortedByDescending { it.points }
+            "「${names.first().name}」は、ほかの区分の時間（${same.sumOf { it.minutes!! }} 分の一部）と合わせて数えています。点数は、いちばん高い区分だけを算定します（BR-528）"
+        }
+
+    private fun untimedNotes(content: AccountingRequestContent, sources: Sources): List<String> =
+        content.items.map { it.item }.filter { it.minutes == null }.mapNotNull { it.medicalProcedureMasterId?.let(sources.procedures::getValue) }.distinct().mapNotNull { procedure ->
+            sources.timed[procedure.code]?.let { "「${procedure.name}」の実施した時間が入っていません。${it.base} 分を超えたときは「${it.procedure.name}」を算定できます。時間を確かめてください（BR-528）" }
+        }
 
     private companion object {
         const val MAX_SHOWN = 5

@@ -40,7 +40,7 @@ object OrderDescriptions {
         is MealContent -> with(content.detail) {
             listOf(line("食事：${startTiming}から", endTiming?.let { "${it}まで" }, content.diet?.name, specialDietKind?.let { "特別食加算（$it）$specialDietDisease" }, content.staple?.name, content.side?.name, content.tube?.name, content.drink?.name, caution))
         }
-        is AccountingRequestContent -> content.items.map { line("実施：${it.name}", "数量 ${plain(it.item.quantity)}", it.item.note) } +
+        is AccountingRequestContent -> content.items.map { line("実施：${it.name}", "数量 ${plain(it.item.quantity)}", it.item.minutes?.let { minutes -> "$minutes 分" }, it.item.note) } +
             content.undecided.map { line("実施：${it.name}（項目は未定）", ProcedureChoices.describe(ProcedureChoices.decode(it.choiceValues)).ifEmpty { null }, "数量 ${plain(it.quantity)}", it.note) }
         is TransfusionContent -> with(content.detail) { listOf(line("輸血：$product", "$units 単位${content.bags?.let { "（$it 袋）" }.orEmpty()}", scheduledTime, emergencyReason?.let { "緊急（$it）" })) }
     }

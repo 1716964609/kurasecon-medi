@@ -5,6 +5,8 @@ from codes import *
 import choices, columns, scope
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# 枚数で点数が変わる撮影と写真診断（告示 第４部 第１節 通則 ３）。２～５枚目は半分
+IMAGES = {'E001/3': '36', 'E002/1イ': '30', 'E002/3イ': '72', 'E002/3ロ': '77'}
 COLUMNS = ['key', 'code', 'codeOrigin', 'name', 'points', 'pointType', 'categoryCode', 'sectionCode', 'basis', 'stepFrom', 'stepTo', 'stepSize', 'stepPoints']
 MORE = ['kana', 'itemKind', 'setting', 'facility', 'ageFrom', 'ageTo', 'blocksOutpatientManagement', 'judgmentGroup', 'testGroup', 'needsNotification', 'criterion', 'dpcBundled', 'choice']
 ORDER = 'ABCDEFGHIJKLMNO'
@@ -68,6 +70,8 @@ def main(pages, ndb_path, out, master=None):
         if i not in replaced: add(r, done.get(i, (None,))[0])
     for r, c in borrowed_rows + site_rows: add(r, c)
     for f in fixed.values(): result.append([f.get(c, '') or '' for c in COLUMNS])
+    for row in result:
+        if row[0] in IMAGES: row[COLUMNS.index('stepFrom'):COLUMNS.index('stepPoints') + 1] = ['1', '5', '1', IMAGES[row[0]]]
     # 一度決めたコードは codes.tsv に残し、次も同じものを使う。見本のコードは、本物と重ならない 9 で始める
     memo_path = os.path.join(HERE, 'codes.tsv')
     count = collections.Counter(c[:6] for c in memo.values() if c[0] == '9')

@@ -94,7 +94,7 @@ object RuleForms {
         背反 -> listOf(required("relatedProcedureCode", "同時に算定できない行為"), optional("unit", "どの範囲で同時に算定できないか。空なら同じ日"))
         算定回数 -> listOf(
             required("unit", "回数の単位"), required("maxCount", "回数の上限"), optional("countScope", "回数を合計する範囲"),
-            optional("requirement", "「上限を超えた分=算定しない」と書くと、前に上限まで算定していれば、点数に入れない"),
+            optional("requirement", "「上限を超えた分=算定しない」と書くと、前に上限まで算定していれば、点数に入れない。「数える期間=7日」「数える期間=3月」と書くと、単位の代わりに、その期間で数える"),
             optional("startPoint", "どの日から数えるか"), optional("maxDays", "起算日からの最大日数"),
         )
         施設基準 -> listOf(required("requirement", "必要な届出。「施設基準=略称」"))
@@ -110,6 +110,10 @@ object RuleForms {
         主たるもの -> listOf(required("requirement", "一つだけ算定するグループの名前。「グループ=…」"), optional("maxCount", "一つではなく、いくつまで算定できるか"))
         建物の人数 -> listOf(required("requirement", "同じ建物の人数の条件。「建物の人数>=2」など"))
         条件 -> listOf(required("requirement", "算定するときに満たしていること。自動で算定する条件は「加算」に書く。記録から判断できないことは「確認=…」と書く"))
+        時間の加算 -> listOf(
+            required("relatedProcedureCode", "実施した時間を数える、元になる行為"),
+            required("requirement", "「基本の時間=120」（分。これを超えると付く）と「きざみの時間=30」（分。この時間かその端数ごとに 1 回）。時間を合わせて数える行為が複数あれば「グループ=…」"),
+        )
         範囲の包括 -> listOf(required("requirement", "対象の行為に含まれる範囲。「含む区分=D|G|B000」と「含む項目=…」（コード）、除くものの「除く区分=…」「除く項目=…」（コード）"))
     }
 
@@ -126,10 +130,12 @@ object RuleForms {
         problems.check(input.relatedProcedureCode != input.procedureCode) { "対象の行為と相手側の行為が同じです" }
         val names = when (input.ruleType) {
             範囲の包括 -> RuleRequirement.RANGE
-            算定回数 -> RuleRequirement.FACTS + RuleRequirement.EXCESS
+            算定回数 -> RuleRequirement.FACTS + RuleRequirement.EXCESS + RuleRequirement.PERIOD
+            時間の加算 -> RuleRequirement.TIMED
             else -> RuleRequirement.FACTS
         }
         input.requirement?.let { text -> RuleRequirement.problemsIn(text, names).forEach { problems.add(it, "BR-011") } }
+        if (input.ruleType == 時間の加算) problems.check(RuleRequirement.isTimed(input.requirement), "BR-528") { "「基本の時間」と「きざみの時間」に、1 以上の分の数を入れてください" }
     }
 }
 
@@ -168,6 +174,14 @@ class RuleRequirement private constructor(val terms: List<Term>) {
     /** 上限を超えた分を、点数に入れないか（BR-498） */
     val excludesExcess: Boolean get() = valueOf(EXCESS) == "算定しない"
 
+    /**
+     * 回数を数え始める日（BR-530）。日数は、今日を入れて数える。月数は、今月を入れた暦の月で数える。
+     * 決めていなければ null で、ルールの単位で数える
+     */
+    fun periodStart(date: LocalDate): LocalDate? = valueOf(PERIOD)?.let { PERIOD_FORMAT.find(it) }?.destructured?.let { (count, unit) ->
+        if (unit == "日") date.minusDays(count.toLong() - 1) else date.withDayOfMonth(1).minusMonths(count.toLong() - 1)
+    }
+
     companion object {
         /** 会計が、診療の記録から求められる事実の名前 */
         val FACTS = setOf(
@@ -182,10 +196,20 @@ class RuleRequirement private constructor(val terms: List<Term>) {
         /** 一緒に行った行為の、区分番号 */
         const val SECTION = "実施区分"
         const val EXCESS = "上限を超えた分"
+        const val PERIOD = "数える期間"
+        private val PERIOD_FORMAT = Regex("^([1-9][0-9]{0,2})(日|月)$")
         const val INCLUDED_SECTIONS = "含む区分"
         const val EXCEPT_SECTIONS = "除く区分"
         const val EXCEPT_PROCEDURES = "除く項目"
         const val INCLUDED_PROCEDURES = "含む項目"
+
+        /** 時間で増える加算の数え方（BR-528） */
+        const val GROUP = "グループ"
+        const val BASE_MINUTES = "基本の時間"
+        const val STEP_MINUTES = "きざみの時間"
+        val TIMED = setOf(GROUP, BASE_MINUTES, STEP_MINUTES)
+        fun isTimed(text: String?) = text.orEmpty().lines().mapNotNull(::term).let { terms -> listOf(BASE_MINUTES, STEP_MINUTES).all { name -> terms.any { it.name == name && it.operator == "=" && (it.value.toIntOrNull() ?: 0) > 0 } } }
+
         private val SECTIONS = setOf(SECTION, INCLUDED_SECTIONS, EXCEPT_SECTIONS)
         val RANGE = setOf(INCLUDED_SECTIONS, INCLUDED_PROCEDURES, EXCEPT_SECTIONS, EXCEPT_PROCEDURES)
 
@@ -204,6 +228,7 @@ class RuleRequirement private constructor(val terms: List<Term>) {
             when {
                 term == null -> "条件の書き方が正しくありません：$line"
                 term.name !in names -> "条件に使えない名前です：${term.name}"
+                term.name == PERIOD && (term.operator != "=" || !PERIOD_FORMAT.matches(term.value)) -> "期間の書き方が正しくありません。「7日」や「3月」と書いてください：$line"
                 term.name in SECTIONS && !SectionRanges(term.value).isValid -> "区分番号の書き方が正しくありません：$line"
                 term.operator in setOf(">=", "<=") && term.value.toBigDecimalOrNull() == null -> "数で比べる条件に、数ではない値があります：$line"
                 else -> null
@@ -255,6 +280,8 @@ object RuleBook {
         return revision
     }
 
+    private fun periodOf(rule: CalculationRule) = RuleRequirement.parse(rule.requirement).valueOf(RuleRequirement.PERIOD)
+
     /** ほかのルールとの重複と矛盾（UC-005 A3） */
     fun conflicts(rule: CalculationRule, others: List<CalculationRule>): List<String> = others.filter { it.id != rule.id }.mapNotNull { other ->
         val isSamePair = other.medicalProcedureMasterId == rule.medicalProcedureMasterId && other.relatedProcedureId == rule.relatedProcedureId
@@ -265,7 +292,7 @@ object RuleBook {
         when {
             content == other.copy(id = 0, note = null, source = null) -> "重複：ルール ${other.id} と同じ内容です（根拠：${other.source}）"
             isSamePair && rule.ruleType == other.ruleType && rule.ruleType in scopedCounts &&
-                rule.unit == other.unit && rule.countScope == other.countScope -> "矛盾：ルール ${other.id} に、同じ範囲で別の上限があります（根拠：${other.source}）"
+                rule.unit == other.unit && rule.countScope == other.countScope && periodOf(rule) == periodOf(other) -> "矛盾：ルール ${other.id} に、同じ範囲で別の上限があります（根拠：${other.source}）"
             isSamePair && rule.ruleType == other.ruleType && rule.ruleType == 準用 -> "重複：ルール ${other.id} と同じ準用です（根拠：${other.source}）"
             isReversed && types == setOf(包括) -> "矛盾：ルール ${other.id} と、互いに相手を含んでいます（根拠：${other.source}）"
             isReversed && types == setOf(背反) -> "重複：ルール ${other.id} と、向きが逆の同じ背反です（根拠：${other.source}）"
