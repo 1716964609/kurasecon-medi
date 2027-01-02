@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.karte.Patient
+import com.sunlightjetrans.kurasecon.medi.order.AccountingRequestChoice
 import com.sunlightjetrans.kurasecon.medi.order.AccountingRequestContent
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.FacilityMedicine
@@ -18,6 +19,7 @@ import com.sunlightjetrans.kurasecon.medi.order.OrderRpDosageForm
 import com.sunlightjetrans.kurasecon.medi.order.OrderView
 import com.sunlightjetrans.kurasecon.medi.order.PhysiologicalContent
 import com.sunlightjetrans.kurasecon.medi.order.Prescription
+import com.sunlightjetrans.kurasecon.medi.order.ProcedureChoices
 import com.sunlightjetrans.kurasecon.medi.order.RehabilitationContent
 import com.sunlightjetrans.kurasecon.medi.order.RpItemView
 import com.sunlightjetrans.kurasecon.medi.order.RpView
@@ -48,14 +50,17 @@ data class UnitDraft(val categoryCode: String, val times: Int, val items: List<C
  * 一つのオーダーから求めた費用。[notes] は、請求に影響するおそれがあること、[infos] は、職員が確かめること。
  * [missing] は、算定する行為を決められない理由で、職員が項目を足すまで知らせる
  */
-data class OrderCost(val units: List<UnitDraft>, val notes: List<String>, val infos: List<String> = emptyList(), val missing: List<String> = emptyList())
+data class OrderCost(val units: List<UnitDraft>, val notes: List<String>, val infos: List<String> = emptyList(), val missing: List<String> = emptyList(), val choices: List<UndecidedProcedure> = emptyList())
+
+/** 値が足りず、項目を選べなかった会計依頼（BR-527）。[section] の項目が会計に入るまで知らせる */
+data class UndecidedProcedure(val section: String, val message: String)
 
 /** オーダーの内容を、計上すべき費用に変える。コードは、診療日の確定した版で選び直す（BR-017） */
 class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate, private val patient: Patient, private val notations: () -> Set<String>) {
     /** 施設薬剤と、薬価の行 */
     private class Medicine(val facility: FacilityMedicine, val master: MedicineMaster)
 
-    private class Sources(val procedures: Map<Long, MedicalProcedureMaster>, val medicines: Map<Long, Medicine>, val equipment: Map<Long, Long>, val specials: SpecialPrices)
+    private class Sources(val procedures: Map<Long, MedicalProcedureMaster>, val medicines: Map<Long, Medicine>, val equipment: Map<Long, Long>, val specials: SpecialPrices, val choices: Map<String, List<MedicalProcedureMaster>>)
 
     fun of(views: List<OrderView>): Map<Long, OrderCost> {
         val sources = sourcesOf(views)
@@ -95,6 +100,7 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
             facilities.mapValues { (_, it) -> Medicine(it, medicines.getValue(it.medicineMasterId).let { old -> currentMedicines[old.code] ?: old }) },
             equipment.mapValues { (id, it) -> currentEquipment[it.code]?.id ?: id },
             SpecialPrices.on(prescribed.map { it.code }.toSet(), date),
+            ProcedureChoices.candidates(views.mapNotNull { it.content as? AccountingRequestContent }.flatMap { it.undecided }.map { it.sectionCode }, date, patient.birthDate),
         )
     }
 
@@ -117,10 +123,19 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
         is AccountingRequestContent -> OrderCost(
             costOfRequest(content, sources),
             content.items.mapNotNull { view -> view.item.facilityMedicineId?.let(sources.medicines::getValue)?.let { unitNote(view.name, it, it.facility.unit) } },
+            choices = content.undecided.map { undecided(it, sources) },
         )
         // 外来では会計依頼で入力し（BR-105）、入院では実施の記録から求める
         is RehabilitationContent -> OrderCost(emptyList(), emptyList(), missing = listOf("リハビリのオーダーには、診療行為のコードがありません。算定する項目を手で追加してください"))
         is ImagingContent, is TransfusionContent, is MealContent -> OrderCost(emptyList(), emptyList())
+    }
+
+    private fun undecided(choice: AccountingRequestChoice, sources: Sources): UndecidedProcedure {
+        val (candidates, values) = sources.choices[choice.sectionCode].orEmpty() to ProcedureChoices.decode(choice.choiceValues)
+        val left = if (candidates.isEmpty()) emptyList() else ProcedureChoices.remaining(candidates, values)
+        val reason = if (candidates.isEmpty()) "この日に使える項目がありません" else ProcedureChoices.lacking(candidates, values).take(MAX_SHOWN).let { if (it.isEmpty()) "書かれた値では、一つに決まりません" else "項目は「${it.joinToString("」「")}」で分かれます" }
+        val names = left.take(MAX_SHOWN).joinToString("") { "「${it.name}」" } + if (left.size > MAX_SHOWN) "など ${left.size} 件" else ""
+        return UndecidedProcedure(choice.sectionCode, "会計依頼の「${choice.name}」（${choice.sectionCode}）は、項目が決まらないので、算定していません。$reason。${if (left.isEmpty()) "" else "どれかを選んで足してください：$names"}（BR-527）")
     }
 
     private fun procedure(sources: Sources, id: Long, quantity: BigDecimal): UnitDraft {
@@ -173,5 +188,9 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
         if (supplies.isEmpty()) return procedures + services
         val first = procedures.firstOrNull() ?: UnitDraft(Categories.TREATMENT, 1, emptyList())
         return listOf(first.copy(items = first.items + supplies)) + procedures.drop(1) + services
+    }
+
+    private companion object {
+        const val MAX_SHOWN = 5
     }
 }

@@ -1,6 +1,7 @@
 package com.sunlightjetrans.kurasecon.medi.billing
 
 import com.sunlightjetrans.kurasecon.medi.KuraseconTest
+import com.sunlightjetrans.kurasecon.medi.order.AgeLimit
 import com.sunlightjetrans.kurasecon.medi.Masters.procedure
 import com.sunlightjetrans.kurasecon.medi.billing.OutpatientScene.Companion.rule
 import com.sunlightjetrans.kurasecon.medi.recordId

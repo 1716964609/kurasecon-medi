@@ -609,8 +609,27 @@ type AccountingProblemReport {
   severity: AccountingProblemReportSeverity!
 }
 
+"値が足りず、診療行為が一つに決まらなかった、会計依頼の項目。"
+type AccountingRequestChoice {
+  "書いた値。「名前=値」を 1 行に一つ"
+  choiceValues: String
+  id: Long!
+  "区分の名前"
+  name: String!
+  "補足"
+  note: String
+  "オーダー"
+  orderId: Long!
+  "数量"
+  quantity: Decimal!
+  "区分番号"
+  sectionCode: String!
+}
+
 type AccountingRequestContent {
   items: [AccountingRequestItemView!]!
+  "値が足りず、診療行為が一つに決まっていないもの。点数には入らない（BR-527）"
+  undecided: [AccountingRequestChoice!]!
 }
 
 "会計依頼の中の実施済みの項目。"
@@ -676,6 +695,8 @@ type AccountingSetItem {
   note: String
   procedureCode: String
   quantity: Decimal!
+  "区分番号。会計依頼で、値を入れて項目を選ぶ"
+  sectionCode: String
 }
 
 type AccountingToRecalculate {
@@ -1246,6 +1267,12 @@ type ChargeStandards {
   mealFees: [MealFee!]!
   otcExemptIndications: [OtcExemptIndication!]!
   otcSimilarMedicines: [OtcSimilarMedicine!]!
+}
+
+type ChoiceValue {
+  name: String!
+  "選べる値。空なら、数を入れる"
+  options: [String!]!
 }
 
 "患者が自賠責に請求できる期限（BR-348）"
@@ -3644,6 +3671,8 @@ type MedicalProcedureMaster {
   blocksOutpatientManagement: Boolean
   "診療識別"
   categoryCode: String!
+  "同じ区分の中で、この項目を選ぶ条件（例：「面積>=100; 面積<=499.99」）"
+  choiceCondition: String
   "診療行為コード"
   code: String!
   "要る施設基準の略称。「|」で区切ったどれか一つ"
@@ -6095,6 +6124,13 @@ type PrivateLine {
   taxAmount: Decimal
 }
 
+"一つの区分の中の項目と、選ぶときに使う値（BR-527）"
+type ProcedureChoiceList {
+  procedures: [MedicalProcedureMaster!]!
+  sectionCode: String!
+  values: [ChoiceValue!]!
+}
+
 "公費制度そのもの（国、都道府県、市区町村）。ドメイン図の PublicSubsidy。"
 type PublicSubsidy {
   "入院に適用するか"
@@ -6617,6 +6653,8 @@ type Query {
   priorHospitalizationSheet(hospitalizationId: Long!): PriorHospitalizationSheet!
   "UC-022：患者の、入力した他院の入院。入院日の新しい順。まだ入院したことのない患者でも読める"
   priorHospitalizations(patientId: Long!): [PriorHospitalization!]!
+  "UC-043：区分の中の項目と、項目を選ぶときに入れる値（BR-527）"
+  procedureChoices(on: Date, sectionCode: String!, setting: MedicalProcedureMasterSetting): ProcedureChoiceList!
   "その日に計算で使う点数。「準備中」の版の内容は出ない"
   procedureOn(code: String!, date: Date!): MedicalProcedureMaster
   "UC-022：続けて数えるか、新しく数え始めるかを判断し、起算日と通算日数を根拠とともに示す"
@@ -9364,6 +9402,10 @@ input AccountingRequestItemInput {
   note: String
   procedureCode: String
   quantity: Decimal
+  "区分番号（例：J000）。診療行為のコードの代わりに入れると、values で項目を選ぶ。決まらなければ、会計の画面で選ぶように知らせる（BR-527）"
+  sectionCode: String
+  "項目を選ぶための値。名前と選べる値は procedureChoices で分かる"
+  values: [ChoiceValueInput!]
 }
 
 input AllergyInput {
@@ -9565,6 +9607,14 @@ input CeilingAmountInput {
   isMultipleApplicable: Boolean
   validFrom: Date!
   validTo: Date
+}
+
+"項目を選ぶための値。面積（平方センチメートル）、長径と長さ（センチメートル）、時間（分）、左右、部位、種類など"
+input ChoiceValueInput {
+  "値の名前（例：面積）"
+  name: String!
+  "値。数か、procedureChoices の options の一つ"
+  value: String!
 }
 
 input CodingCheckRowInput {
@@ -10729,6 +10779,8 @@ input ProcedureRowInput {
   ageTo: String
   blocksOutpatientManagement: Boolean
   categoryCode: String!
+  "同じ区分の中で、この項目を選ぶ条件。「面積>=100; 面積<=499.99」「部位=上腕|前腕」のように書く"
+  choiceCondition: String
   code: String!
   facilityCriterion: String
   "病院か診療所の一方でだけ算定できるとき、そのほう"

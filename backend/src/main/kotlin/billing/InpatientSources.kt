@@ -111,6 +111,8 @@ class InpatientSources(private val stay: Hospitalization, private val date: Loca
 
     /** 薬の単位の違いなど、職員が確かめること */
     val notes: List<String> get() = (costOf.values.flatMap { it.notes } + rehabilitationCosts.notes).distinct()
+    /** 項目の決まっていない会計依頼 */
+    val choices: List<UndecidedProcedure> get() = costOf.values.flatMap { it.choices }
     val infos: List<String> get() = (costOf.values.flatMap { it.infos } + rehabilitationCosts.infos).distinct()
 
     /** リハビリの加算の行為。単位数を比べるときに除く */

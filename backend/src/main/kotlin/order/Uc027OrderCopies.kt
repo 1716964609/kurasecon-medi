@@ -48,7 +48,7 @@ object OrderCopies {
                     procedureCode = code.takeIf { item.medicalProcedureMasterId != null }, facilityMedicineId = item.facilityMedicineId, equipmentCode = code.takeIf { item.equipmentMasterId != null },
                     nonInsuredServiceId = item.nonInsuredServiceId, quantity = item.quantity, note = item.note,
                 )
-            },
+            } + content.undecided.map { AccountingRequestItemInput(quantity = it.quantity, note = it.note, sectionCode = it.sectionCode, values = ProcedureChoices.decode(it.choiceValues).map { (name, value) -> ChoiceValueInput(name, value) }) },
         )
         is TransfusionContent -> with(content.detail) {
             TransfusionInput(facilityMedicineId ?: reject("製剤を一覧から選ぶ前の輸血オーダーなので、複製できません。新しく出してください"), units, scheduledTime.orEmpty(), isBloodTypeConfirmed = false)

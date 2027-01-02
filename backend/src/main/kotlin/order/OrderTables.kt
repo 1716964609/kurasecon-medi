@@ -887,6 +887,37 @@ object AccountingRequestItemTable : RecordTable<AccountingRequestItem>("accounti
     }
 }
 
+@GraphQLDescription("値が足りず、診療行為が一つに決まらなかった、会計依頼の項目。")
+data class AccountingRequestChoice(
+    val id: Long = 0,
+    @GraphQLDescription("オーダー") val orderId: Long,
+    @GraphQLDescription("区分番号") val sectionCode: String,
+    @GraphQLDescription("区分の名前") val name: String,
+    @GraphQLDescription("書いた値。「名前=値」を 1 行に一つ") val choiceValues: String? = null,
+    @GraphQLDescription("数量") val quantity: BigDecimal,
+    @GraphQLDescription("補足") val note: String? = null,
+)
+
+object AccountingRequestChoiceTable : RecordTable<AccountingRequestChoice>("accounting_request_choice", "項目の決まっていない会計依頼") {
+    val orderId = long("order_id")
+    val sectionCode = varchar("section_code", 20)
+    val name = varchar("name", 300)
+    val choiceValues = varchar("choice_values", 1000).nullable()
+    val quantity = decimal("quantity", 10, 2)
+    val note = varchar("note", 500).nullable()
+
+    override fun idOf(record: AccountingRequestChoice) = record.id
+    override fun read(row: ResultRow) = AccountingRequestChoice(row[id], row[orderId], row[sectionCode], row[name], row[choiceValues], row[quantity], row[note])
+    override fun write(to: UpdateBuilder<*>, record: AccountingRequestChoice) {
+        to[orderId] = record.orderId
+        to[sectionCode] = record.sectionCode
+        to[name] = record.name
+        to[choiceValues] = record.choiceValues
+        to[quantity] = record.quantity
+        to[note] = record.note
+    }
+}
+
 @GraphQLDescription("輸血オーダーの内容（Henry では試作のみ）。")
 data class TransfusionOrderDetail(
     val id: Long = 0,

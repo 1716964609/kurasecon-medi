@@ -298,6 +298,12 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         return "${order.kind}のオーダーの費用が、いまの実施の内容から求めたものと違います。取り込み直すか、確かめてください（オーダー ${order.id}）"
     }
 
+    /** 区分の項目を職員が足すまで、項目を選ぶように知らせる（BR-527） */
+    protected fun undecidedProblems(choices: List<UndecidedProcedure>, calculated: Calculated): List<Problem> {
+        val present = calculated.units.flatMap { it.items }.mapNotNull { calculated.masters.procedureOf(it)?.sectionCode }.toSet()
+        return choices.filter { it.section !in present }.map { BLUE to it.message }.distinct()
+    }
+
     /** 外来と入院のどちらでも調べる問題 */
     protected fun commonProblems(calculated: Calculated): List<Problem> = buildList {
         val masters = calculated.masters

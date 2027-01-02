@@ -136,7 +136,10 @@ object Orders {
             OrderKind.生体検査 -> PhysiologicalOrderItemTable.clear(PhysiologicalOrderItemTable.orderId)
             OrderKind.照射 -> ImagingOrderDetailTable.clear(ImagingOrderDetailTable.orderId)
             OrderKind.食事 -> MealOrderDetailTable.clear(MealOrderDetailTable.orderId)
-            OrderKind.会計依頼 -> AccountingRequestItemTable.clear(AccountingRequestItemTable.orderId)
+            OrderKind.会計依頼 -> {
+                AccountingRequestItemTable.clear(AccountingRequestItemTable.orderId)
+                AccountingRequestChoiceTable.clear(AccountingRequestChoiceTable.orderId)
+            }
             OrderKind.輸血 -> TransfusionOrderDetailTable.clear(TransfusionOrderDetailTable.orderId)
             // 処方と注射は新しい番号のオーダーにし、リハビリは専用の操作で変える
             OrderKind.処方, OrderKind.注射, OrderKind.リハビリ -> error("${order.kind}は、内容を替えられない")

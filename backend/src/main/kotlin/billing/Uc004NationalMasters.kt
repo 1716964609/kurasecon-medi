@@ -13,6 +13,8 @@ import com.sunlightjetrans.kurasecon.medi.common.requirePermission
 import com.sunlightjetrans.kurasecon.medi.karte.DiseaseMaster
 import com.sunlightjetrans.kurasecon.medi.karte.DiseaseMasterTable
 import com.sunlightjetrans.kurasecon.medi.karte.MASTER_EDIT
+import com.sunlightjetrans.kurasecon.medi.order.AgeLimit
+import com.sunlightjetrans.kurasecon.medi.order.ChoiceCondition
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMaster
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterPriceType
 import com.sunlightjetrans.kurasecon.medi.order.EquipmentMasterTable
@@ -55,11 +57,14 @@ data class ProcedureRow(
     val needsNotification: Boolean? = null,
     val facilityCriterion: String? = null,
     @GraphQLDescription("区分番号の中の項目の番号（1、3イ、注3 など）") val itemNumber: String? = null,
+    @GraphQLDescription("同じ区分の中で、この項目を選ぶ条件。「面積>=100; 面積<=499.99」「部位=上腕|前腕」のように書く") val choiceCondition: String? = null,
 ) {
     internal fun toRecord(from: LocalDate) = MedicalProcedureMaster(
         0, code, name, points.yen(), pointType, categoryCode, from, null, sectionCode, isDpcBundled, stepFrom, stepTo, stepSize, stepPoints?.yen(),
-        kana, itemKind, setting, facilityKind, ageFrom, ageTo, blocksOutpatientManagement, judgmentGroup, testGroup, needsNotification, facilityCriterion, itemNumber,
+        kana, itemKind, setting, facilityKind, ageFrom, ageTo, blocksOutpatientManagement, judgmentGroup, testGroup, needsNotification, facilityCriterion, itemNumber, choiceCondition,
     )
+
+    internal fun choiceProblem(): String? = choiceCondition?.takeIf { !ChoiceCondition.isValid(it) }?.let { "項目を選ぶ条件「$it」の書き方が正しくありません" }
 
     internal fun ageProblem(): String? = listOfNotNull(ageFrom, ageTo).firstOrNull { AgeLimit.parse(it) == null }?.let { "年齢「$it」は使えません。「6歳」「生後28日」「6歳の翌月」「就学」のように書いてください" }
 
@@ -178,7 +183,7 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
 
     fun preview(): ImportPreview {
         val problems = mutableListOf<String>()
-        files.procedures.orEmpty().forEach { row -> (listOfNotNull(row.stepProblem(), row.ageProblem())).forEach { problems += "点数 ${row.code}：$it" } }
+        files.procedures.orEmpty().forEach { row -> (listOfNotNull(row.stepProblem(), row.ageProblem(), row.choiceProblem())).forEach { problems += "点数 ${row.code}：$it" } }
         val differences = mutableListOf<MasterDifference>()
         dated.forEach { inspect(it, problems, differences) }
         val comments = commentsIn(files.comments).mapValues { (_, old) -> CommentRow(old.code, old.text, old.needsValue) }

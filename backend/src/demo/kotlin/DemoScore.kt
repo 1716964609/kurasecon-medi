@@ -57,6 +57,7 @@ object DemoScore {
             "facility" -> put("facilityKind", value)
             "criterion" -> put("facilityCriterion", value)
             "blocksOutpatientManagement", "needsNotification" -> put(name, value == "1")
+            "choice" -> put("choiceCondition", value)
             "dpcBundled" -> put("isDpcBundled", value == "1")
         }
     }
@@ -75,7 +76,7 @@ object DemoScore {
     }
 
     /** 国のマスターの行でも、告示から決めたものを使う列 */
-    private val OWN_COLUMNS = setOf("sectionCode", "itemKind", "facilityCriterion", "itemNumber")
+    private val OWN_COLUMNS = setOf("sectionCode", "itemKind", "facilityCriterion", "itemNumber", "choiceCondition")
 
     /** 国のマスターにあるコードと、告示から読んだ点数。見本のコードは入れない */
     fun officialPoints(): Map<String, java.math.BigDecimal> = items.filter { it.code.startsWith("1") }.associate { it.code to it.points.toBigDecimal() }

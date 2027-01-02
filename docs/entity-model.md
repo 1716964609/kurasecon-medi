@@ -262,6 +262,7 @@ erDiagram
     ORDER ||--o| MEAL_ORDER_DETAIL : "order_id"
     MEAL_ITEM |o--o{ MEAL_ORDER_DETAIL : "diet_item_id"
     ORDER ||--o{ ACCOUNTING_REQUEST_ITEM : "order_id"
+    ORDER ||--o{ ACCOUNTING_REQUEST_CHOICE : "order_id"
     MEDICAL_PROCEDURE_MASTER |o--o{ ACCOUNTING_REQUEST_ITEM : "medical_procedure_master_id"
     FACILITY_MEDICINE |o--o{ ACCOUNTING_REQUEST_ITEM : "facility_medicine_id"
     EQUIPMENT_MASTER |o--o{ ACCOUNTING_REQUEST_ITEM : "equipment_master_id"
@@ -537,6 +538,7 @@ erDiagram
 | section_code | 点数表の区分番号（K○○○ など）。DPC の定義表と照らし合わせる ※ | String | 20 | Optional |
 | is_dpc_bundled | DPC の点数に含まれるか（国のマスターの DPC 適用区分。0 は含まれ、1 は出来高）。空なら、診療識別で見分ける ※ | Boolean | 1 | Optional |
 | item_number | 区分番号の中の項目の番号（「K046 1」の 1）。手術の種類を、DPC の定義表と照らし合わせる（国のマスターの項番 94） ※ | String | 20 | Optional |
+| choice_condition | 同じ区分の中で、この項目を選ぶ条件（BR-527）。「面積>=100; 面積<=499.99」「部位=上腕\|前腕」のように書く ※ | String | 500 | Optional |
 | step_from | きざみ値の下限値。数量で点数が変わる行為だけに入る（国のマスターの項番 31） ※ | Integer | 10 | Optional, Min: 0, Max: 99999999 |
 | step_to | きざみ値の上限値（項番 32） ※ | Integer | 10 | Optional, Min: 0, Max: 99999999 |
 | step_size | きざみ値（項番 33） ※ | Integer | 10 | Optional, Min: 1, Max: 99999999 |
@@ -2617,6 +2619,22 @@ Rp の中の薬品または器材。
 #### Constraints
 
 - 未来の日付は登録できない
+
+### ACCOUNTING_REQUEST_CHOICE ※
+
+会計依頼の中で、値が足りず、診療行為が一つに決まらなかったもの（BR-527）。点数には入らない。
+
+所管：オーダー。書き込み：UC-043。読み取り：UC-058、UC-064。
+
+| 属性 | 説明 | データ型 | 長さ/精度 | 検証ルール |
+|---|---|---|---|---|
+| id | 識別用の番号 | Long | 19 | Primary Key, Sequence |
+| order_id | オーダー | Long | 19 | Not Null, Foreign Key (ORDER.id) |
+| section_code | 区分番号 | String | 20 | Not Null |
+| name | 区分の名前 | String | 300 | Not Null |
+| choice_values | 書いた値。「名前=値」を 1 行に一つ | String | 1000 | Optional |
+| quantity | 数量 | Decimal | 10,2 | Not Null, Min: 0, Max: 99999 |
+| note | 補足 | String | 500 | Optional |
 
 ### TRANSFUSION_ORDER_DETAIL ※
 

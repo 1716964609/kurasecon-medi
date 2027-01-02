@@ -23,7 +23,7 @@ object OrderDescriptions {
         is ImagingContent -> listOf(line("${content.detail.modality}", content.detail.bodyPart))
         is RehabilitationContent -> listOf("リハビリ")
         is MealContent -> listOf("食事")
-        is AccountingRequestContent -> content.items.map { it.name }
+        is AccountingRequestContent -> content.items.map { it.name } + content.undecided.map { it.name }
         is TransfusionContent -> listOf("輸血")
     }.distinct()
 
@@ -40,7 +40,8 @@ object OrderDescriptions {
         is MealContent -> with(content.detail) {
             listOf(line("食事：${startTiming}から", endTiming?.let { "${it}まで" }, content.diet?.name, specialDietKind?.let { "特別食加算（$it）$specialDietDisease" }, content.staple?.name, content.side?.name, content.tube?.name, content.drink?.name, caution))
         }
-        is AccountingRequestContent -> content.items.map { line("実施：${it.name}", "数量 ${plain(it.item.quantity)}", it.item.note) }
+        is AccountingRequestContent -> content.items.map { line("実施：${it.name}", "数量 ${plain(it.item.quantity)}", it.item.note) } +
+            content.undecided.map { line("実施：${it.name}（項目は未定）", ProcedureChoices.describe(ProcedureChoices.decode(it.choiceValues)).ifEmpty { null }, "数量 ${plain(it.quantity)}", it.note) }
         is TransfusionContent -> with(content.detail) { listOf(line("輸血：$product", "$units 単位${content.bags?.let { "（$it 袋）" }.orEmpty()}", scheduledTime, emergencyReason?.let { "緊急（$it）" })) }
     }
 

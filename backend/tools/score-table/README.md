@@ -23,6 +23,9 @@
 | `columns-hand.tsv` | 機械で読み切れない列の値と、その根拠 |
 | `kana.swift`、`kana-fix.tsv` | 名前の読みを作る（macOS だけ）と、読み違えの直し |
 | `fixed.csv` | 依頼 14 で作った 159 項目。名前、コード、きざみ値をそのまま使う |
+| `choices.py` | 同じ区分の中の項目を、面積や部位などの値で選ぶための条件（`choice` 列）を、名前から作る |
+| `counts.py` | NDB オープンデータから、項目のコードと 1 年の算定回数だけを取り出す：`python3 -I counts.py <zip> ../../src/demo/resources/score/counts.csv.gz` |
+| `coverage.py`、`coverage.tsv` | 全項目の種類と状態、自動で算定できる割合を数えて、`docs/calculation-coverage.md` と `.csv` を書き出す：`python3 -I coverage.py ../../src/demo/resources/score ../../src/demo/resources/score/counts.csv.gz ../../../docs/calculation-coverage.csv ../../../docs/calculation-coverage.md`。機械で決まらない状態と理由は `coverage.tsv` に書く |
 | `scope.py` | DPC の点数に含まれる項目か（保医発0318第4号 第3の1(3)）を、区分番号と注の番号から決める。直接動かすと、手元のマスターと合った件数を表示する：`python3 -I scope.py ../../src/demo/resources/score/items <手元のマスター>` |
 | `build.py` | 上をまとめて、部ごとの CSV を書き出す |
 

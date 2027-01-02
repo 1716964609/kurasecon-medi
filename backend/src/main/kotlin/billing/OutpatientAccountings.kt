@@ -538,6 +538,7 @@ object OutpatientAccountings {
                 val invocation = invocations[view.order.id]
                 cost.notes.forEach { add(YELLOW to it) }
                 cost.infos.forEach { add(BLUE to it) }
+                addAll(undecidedProblems(cost.choices, calculated))
                 if (invocation !in withUnits) cost.missing.forEach { add(YELLOW to it) }
                 changedCost(view.order, cost.units, units.filter { invocation != null && it.unit.costInvocationId == invocation })?.let { add(YELLOW to it) }
             }
