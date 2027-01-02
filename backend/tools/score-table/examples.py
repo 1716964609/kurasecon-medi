@@ -19,6 +19,16 @@ rates = {r['key']: '|'.join(t for t in r['targets'].split() if '/' not in t and 
 def targets_of(key): return next((t for k, t in rates.items() if key.startswith(k)), None)
 
 
+# 入院料の加算は、それを算定できる入院料があるときだけ付く。{加算: 入院料の集まり}
+wards = {}
+for g in csv.DictReader(open(f'{score}/wards.csv')):
+    fees = [k for k in g['fees'].split('、') if k]
+    for a in filter(None, g['additions'].split('、')):
+        for k in by_key:
+            if k == a or k.startswith(a + '/'): wards.setdefault(k, []).extend(fees)
+def refused(key, present): return key in wards and not set(wards[key]) & set(present)
+
+
 def is_base(row): return '注' not in row['key'] and '通則' not in row['key']
 def keys_of(text):
     out = []
@@ -82,7 +92,7 @@ def met(rule, row, facts, present, birth, on):
     if row['setting'] and facts.get('入外') and row['setting'] not in facts['入外']: return False
     if row['facility'] and facts.get('医療機関の種別') and row['facility'] not in facts['医療機関の種別']: return False
     if row['criterion'] and not facts.get('施設基準', set()) & set(row['criterion'].split('|')): return False
-    return fits(birth, on, row, rule)
+    return not refused(row['key'], present) and fits(birth, on, row, rule)
 
 
 def births(on, row, rule):
@@ -107,6 +117,7 @@ def example(rule, row):
         elif name == '実施区分': present.append(next(r['key'] for r in items if is_base(r) and in_ranges(r['sectionCode'], value) and (not targets_of(row['key']) or in_ranges(r['sectionCode'], targets_of(row['key'])))))
         else: facts.setdefault(name, set()).add(first)
     if rule['related']: present.append(keys_of(rule['related'])[0])
+    if refused(row['key'], present): present.append(wards[row['key']][0])
     if row['setting']: facts.setdefault('入外', set()).add(row['setting'])
     if row['facility']: facts.setdefault('医療機関の種別', set()).add(row['facility'])
     if row['criterion'] and not facts.get('施設基準', set()) & set(row['criterion'].split('|')): facts.setdefault('施設基準', set()).add(row['criterion'].split('|')[0])

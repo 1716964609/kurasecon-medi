@@ -13,7 +13,7 @@ import com.sunlightjetrans.kurasecon.medi.text
 import tools.jackson.databind.JsonNode
 
 /** 見本の点数表（告示と通知から作ったもの）で、入院の費用を求める場面。患者と届出の番号は架空 */
-class WardScene(private val test: KuraseconTest, includesPrices: Boolean = false) {
+class WardScene(private val test: KuraseconTest, includesPrices: Boolean = false, raisesWages: Boolean = true) {
     val clinic = test.clinic()
     val clerk = clinic.admin
     val doctor = clinic.doctor()
@@ -26,6 +26,8 @@ class WardScene(private val test: KuraseconTest, includesPrices: Boolean = false
         val token = test.guest.mutate("login", "email" to clerk.email, "password" to clerk.password, "otp" to SimulatedIdentityProvider.currentOtp(clerk.otpSecret), select = "accessToken").text("accessToken")
         // 点数表はすべての医療機関に共通なので、二つ目の医療機関では入れない
         if (clerk.query("scoreTableRevisions", select = "id").isEmpty) DemoMasters.register(DemoApi(Transport(TestApp::sendWith), token, clinic.id), includesPrices)
+        // 届け出ていないと、入院料から賃上げの減算を引く（第2部 通則11）
+        if (raisesWages) standard("継続的に賃上げに係る取組を実施している保険医療機関の基準", "入減免")
     }
 
     /** [standard] の入院料を届け出た病棟 */

@@ -416,7 +416,9 @@ class RuleEngine(
             if (targets != null && present.none { it.master != null && it.master in targets }) return@filter false
             val hasUnknown = rules.any { it.code == rule.code && it.record.ruleType == CalculationRuleRuleType.時間帯 }
             val group = rules.firstOrNull { it.code == rule.code && it.record.ruleType == CalculationRuleRuleType.主たるもの }?.requirement?.valueOf("グループ")
-            !hasUnknown && isMet(rule, present + target, past, rules, ignored) && judge(target, present, rules, past, ignored).problems.isEmpty() && (group == null || groups.add(group))
+            !hasUnknown && isMet(rule, present + target, past, rules, ignored) && judge(target, present, rules, past, ignored).problems.isEmpty() &&
+                // 確かめるときは、どれに当たるかを職員が選ぶので、一つに絞らない
+                (needsConfirmation || group == null || groups.add(group))
         }.distinctBy { it.code }.sortedBy { it.record.id }
     }
 
@@ -556,7 +558,7 @@ class RuleEngine(
         const val EVALUATION = "評価"
         private const val EXAMINATION = "6"
         private const val RECORD = "記録"
-        private val DISEASES = setOf("病名", "病名コード")
+        private val DISEASES = setOf("病名", "病名コード", "病名の分類")
         private val ACTS = setOf("実施", RECORD)
     }
 

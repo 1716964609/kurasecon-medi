@@ -230,4 +230,15 @@ class Uc064WardFeesTest : KuraseconTest() {
             assertTrue(pair.single().let { "グリコアルブミン" in it && "6 月 10 日に算定しています" in it }, "$pair")
         }
     }
+
+    @Test
+    fun `BR-501 第2部 通則11 賃上げの取組を届け出ていなければ、入院料の種類ごとの減算を引く`() {
+        for (raisesWages in listOf(true, false)) with(WardScene(this, raisesWages = raisesWages)) {
+            val stay = admit(ward("架空の一般", "一般", "一般病棟入院基本料（急性期一般入院料６）"))
+            val fees = day(stay, first).fees
+            assertTrue(name("A100/2ヘ") in fees, "$fees")
+            assertEquals(!raisesWages, name("A/第2部通則11ロ") in fees, "$fees")
+            assertFalse(name("A/第2部通則11イ") in fees, "$fees")
+        }
+    }
 }

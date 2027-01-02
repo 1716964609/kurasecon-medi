@@ -471,6 +471,9 @@ object OutpatientAccountings {
 
         override fun notDoneHints() = CalculationHintTable.list { (CalculationHintTable.sessionId eq session.id) and (CalculationHintTable.answer eq CalculationHintAnswer.行っていない) }
 
+        /** 同じ日に、別の診療科の受診だけが先にあるか（BR-485） */
+        private val followsOtherDepartment by lazy { followsSameDepartment(session) == false }
+
         private fun factsOf(imported: Imported): Map<String, Set<String>> {
             val types = documents().map { it.clinicalDocumentTypeId }
             val firstVisit = if (accounting.visitKind == SessionAccountingVisitKind.初診) date else PastCalculations.lastFirstVisit(patient.id, date, accounting.id)
@@ -478,6 +481,7 @@ object OutpatientAccountings {
                 "時間帯" to VisitHours.of(session.scheduledAt),
                 "診察" to setOf(accounting.visitKind.name).minus(SessionAccountingVisitKind.なし.name),
                 "入外" to setOf("外来"),
+                "同じ日の別の診療科の受診" to setOf(if (followsOtherDepartment) "対象" else "対象外"),
                 "施設基準" to notations,
                 "診療科" to setOfNotNull(departmentId()?.let { DepartmentTable.get(it).name }, VisitPurposeTable.get(session.visitPurposeId).name),
             )
@@ -513,7 +517,7 @@ object OutpatientAccountings {
 
         /** 初診か再診かを、職員に確かめてもらうこと（BR-485、BR-486） */
         private fun visitKindProblems(): List<Problem> = buildList {
-            if (followsSameDepartment(session) == false) add(BLUE to "同じ日に、別の診療科の受診があります。初診か再診かを確かめてください")
+            if (followsOtherDepartment) add(BLUE to "同じ日に、別の診療科の受診があります。初診か再診かを確かめてください")
             if (accounting.isVisitKindChosen) return@buildList
             val purpose = VisitPurposeTable.get(session.visitPurposeId).name
             val told = listOf(SessionAccountingVisitKind.初診, SessionAccountingVisitKind.再診).filter { it.name in purpose }.singleOrNull() ?: return@buildList

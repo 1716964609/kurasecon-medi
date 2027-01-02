@@ -96,18 +96,22 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
     protected fun sourceOf(item: CalculationItem): List<Long?>? =
         listOf(item.medicalProcedureMasterId, item.medicineMasterId, item.equipmentMasterId, item.nonInsuredServiceId).takeIf { ids -> ids.count { it != null } == 1 }
 
+    /** 診療日に続いている、確定した病名と疑いの病名 */
     protected fun diseasesOf(excluded: PatientDiseaseScope): List<PatientDisease> = Diseases.of(patient.id).filter {
-        it.status == PatientDiseaseStatus.承認済 && !it.isSuspected && it.scope != excluded && it.startDate <= date && (it.endDate == null || it.endDate >= date)
+        it.status == PatientDiseaseStatus.承認済 && it.scope != excluded && it.startDate <= date && (it.endDate == null || it.endDate >= date)
     }
 
-    protected fun diseaseFacts(diseases: List<PatientDisease>): Map<String, Set<String>> {
-        val masters = DiseaseMasterTable.listByIds(diseases.map { it.diseaseMasterId })
+    protected fun diseaseFacts(all: List<PatientDisease>): Map<String, Set<String>> {
+        val masters = DiseaseMasterTable.listByIds(all.map { it.diseaseMasterId })
+        val diseases = all.filter { !it.isSuspected }
         // BR-063：特定疾患は、主病のときだけ当てはまる
         val isSpecific = diseases.any { it.isMain && masters.getValue(it.diseaseMasterId).isSpecificDisease }
         return mapOf(
             "主病" to diseases.filter { it.isMain }.flatMap { listOf(it.displayName, masters.getValue(it.diseaseMasterId).name) }.toSet(),
             "病名" to diseases.flatMap { listOf(it.displayName, masters.getValue(it.diseaseMasterId).name) }.toSet() + setOfNotNull("特定疾患".takeIf { isSpecific }),
-            "病名コード" to masters.values.map { it.code }.toSet(),
+            "病名コード" to diseases.map { masters.getValue(it.diseaseMasterId).code }.toSet(),
+            // ICD-10 の章の文字と、3 桁の分類。疑いの病名も入れる（BR-539）
+            "病名の分類" to masters.values.mapNotNull { it.icd10Code }.flatMap { listOf(it.take(1), it.take(ICD_CATEGORY)) }.toSet(),
         )
     }
 
@@ -435,14 +439,15 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         val procedures = catalog.proceduresOn(unconfirmed.keys, date).filterValues(::allowsAutomatic).filterKeys { it !in notDone }
         val names = calculated.present.associate { it.code to it.name }
         return procedures.keys.groupBy { unconfirmed.getValue(it).related }.flatMap { (base, codes) ->
-            if (base == null || codes.size < MANY_CONFIRMATIONS) return@flatMap codes.map {
+            if (codes.size < MANY_CONFIRMATIONS) return@flatMap codes.map {
                 BLUE to "「${procedures.getValue(it).name}」は、自動では算定していません。次のことを確かめて、当てはまれば足してください：${unconfirmed.getValue(it).text}（BR-496）"
             }
             val terms = codes.sorted().map { "「${procedures.getValue(it).name}」${unconfirmed.getValue(it).text}" }
             val groups = terms.fold(listOf(listOf<String>())) { all, term ->
                 if (all.last().isEmpty() || all.last().sumOf { it.length + 1 } + term.length <= CONFIRMATION_LENGTH) all.dropLast(1) + listOf(all.last() + term) else all + listOf(listOf(term))
             }
-            groups.map { BLUE to "「${names[base]}」に付く次の加算は、自動では算定していません。確かめて、当てはまるものを足してください：${it.joinToString("／")}（BR-536）" }
+            val subject = if (base == null) "次の項目" else "「${names[base]}」に付く次の加算"
+            groups.map { BLUE to "${subject}は、自動では算定していません。確かめて、当てはまるものを足してください：${it.joinToString("／")}（BR-536）" }
         }
     }
 
@@ -505,6 +510,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         /** 一つの行為に、確かめることのある加算がこの数だけあれば、一つの文にまとめる。文の長さは、問題の表に入るまで */
         private const val MANY_CONFIRMATIONS = 4
         private const val CONFIRMATION_LENGTH = 350
+        private const val ICD_CATEGORY = 3
         private const val TEMPORARY_DAYS = 14
 
         /** 診療識別の 1 桁目と、点数表の部 */

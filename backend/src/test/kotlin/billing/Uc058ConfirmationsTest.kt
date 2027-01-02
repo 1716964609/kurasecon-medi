@@ -5,6 +5,7 @@ import com.sunlightjetrans.kurasecon.medi.demo.DemoScore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import tools.jackson.databind.JsonNode
 
 /** 加算を自動で付けるとき、前に算定した分と、職員が確かめることの示し方（BR-536、BR-537） */
 class Uc058ConfirmationsTest : KuraseconTest() {
@@ -43,5 +44,38 @@ class Uc058ConfirmationsTest : KuraseconTest() {
         prescribe(stay, "2026-06-12", medicine, type = "臨時", days = 1)
         val fee = name("F000/2")
         assertEquals(listOf(false, true, true, true, false), (10..14).map { fee in day(stay, "2026-06-$it").points })
+    }
+
+    @Test
+    fun `UC-064 BR-539 感染症の病名がある患者だけに、感染症の加算を確かめるよう知らせ、疑いの病名でも知らせる`(): Unit = with(WardScene(this, includesPrices = true)) {
+        val ward = ward("架空の一般", "一般", "一般病棟入院基本料（急性期一般入院料６）")
+        val (isolation, hiv) = name("A220-2/1") to name("A220/1")
+        fun told(stay: Long) = day(stay, "2026-06-10").messages.joinToString("\n").let { all -> listOf(isolation, hiv).filter { it in all } }
+        fun ill(code: String, isSuspected: Boolean) = admit(ward).also {
+            doctor.mutate("registerPatientDisease", "patientId" to patientOf(it), "input" to mapOf("diseaseCode" to code, "isMain" to true, "scope" to "入院", "startDate" to "2026-06-10", "isSuspected" to isSuspected), select = "disease { id }")
+        }
+        assertEquals(emptyList(), told(admit(ward)), "感染症の病名がない")
+        assertEquals(listOf(isolation), told(ill("J10", isSuspected = false)))
+        assertEquals(listOf(isolation), told(ill("J10", isSuspected = true)), "疑似症患者も、初日は対象になる")
+        assertEquals(listOf(isolation, hiv), told(ill("B20", isSuspected = false)))
+    }
+
+    @Test
+    fun `BR-539 同じ日に別の診療科を受診した後の会計では、二つ目の診療科の初診料を確かめるよう知らせる`(): Unit = with(ScoreScene(this)) {
+        val patient = patient()
+        val second = name("A000/注5")
+        fun visit(department: String, hour: Int): JsonNode {
+            val doctor = clinic.doctor(input = mapOf("departmentId" to clinic.department(department)))
+            val session = clinic.session(patient, doctor, "2026-06-15T$hour:00:00+09:00", "架空の目的$hour")
+            doctor.mutate("openOutpatientRecord", "sessionId" to session, select = "session { id }")
+            doctor.mutate("saveOutpatientRecord", "sessionId" to session, "input" to mapOf("content" to "架空の診療録"), select = "id")
+            doctor.mutate("finishConsultation", "sessionId" to session, select = "session { id }")
+            drainQueue()
+            return accounting(session)
+        }
+        assertTrue(visit("内科", 10).messages("青").none { second in it }, "その日の一つ目の診療科")
+        val other = visit("架空の外科", 11)
+        assertTrue(other.messages("青").any { "「$second」は、自動では算定していません" in it }, "${other.messages("青")}")
+        assertTrue(second !in other.charged())
     }
 }
