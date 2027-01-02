@@ -309,8 +309,10 @@ class DemoData(
             val rice = named("米飯", admin.query("mealItems", "category" to "主食", select = "id name"))
 
             init {
-                register("registerDosageUsage", "name" to "1 日 3 回毎食後", "isAsNeeded" to false)
-                register("registerDosageUsage", "name" to "痛いとき", "isAsNeeded" to true)
+                // 画面では、登録した順に並ぶ
+                for (name in INTERNAL_USAGES) register("registerDosageUsage", "name" to name, "isAsNeeded" to false)
+                for (name in AS_NEEDED_USAGES) register("registerDosageUsage", "name" to name, "isAsNeeded" to true)
+                for (name in EXTERNAL_USAGES) register("registerDosageUsage", "name" to name, "isAsNeeded" to false)
             }
 
             fun medicine(code: String) = medicines.getValue(code)
@@ -361,6 +363,10 @@ class DemoData(
             "データ提出加算（データ提出加算２）" to "データ提", "地域加算（１級地）" to null,
             "継続的に賃上げに係る取組を実施している保険医療機関の基準" to "入減免",
         )
+
+        val INTERNAL_USAGES = listOf("1 日 1 回朝食後", "1 日 1 回夕食後", "1 日 1 回就寝前", "1 日 2 回朝夕食後", "1 日 3 回毎食後", "1 日 3 回毎食前", "1 日 3 回毎食間")
+        val AS_NEEDED_USAGES = listOf("痛いとき", "発熱時", "眠れないとき", "便秘時", "吐き気のとき")
+        val EXTERNAL_USAGES = listOf("1 日 1 回貼付", "1 日 2 回塗布", "1 日 3 回塗布", "1 日 4 回点眼", "1 日 4 回うがい")
 
         val VISIT_TIMES = listOf("09:00", "10:30", "13:00", "14:30", "16:00", "17:00")
 

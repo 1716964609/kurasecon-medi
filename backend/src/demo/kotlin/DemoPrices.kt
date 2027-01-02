@@ -36,13 +36,13 @@ object DemoPrices {
             .map { mapOf("medicineCode" to it["code"], "highestGenericPrice" to it["maxGenericPrice"], "halfDifference" to it["halfDifference"], "insuredPrice" to it["insuredPrice"]) }
     }
 
-    /** 採用薬の見本。全国で多く使われている後発品（コード、名前） */
+    /** 採用薬の見本。全国でよく使われている成分の、後発品か先発品を一つずつ（コード、名前）。選び方は Q-608 */
     val formulary: List<Pair<String, String>> by lazy { rows("formulary.csv").filter { it["code"] in codes }.map { it.getValue("code") to it.getValue("name") } }
 
-    /** 採用薬を登録する CSV */
+    /** 採用薬を登録する CSV。「ワーファリン」を「ワルファリン」でも探せるように、成分名を検索キーワードにする */
     fun formularyCsv(): String {
         val byCode = medicines.associateBy { it["code"] }
-        return (listOf("医薬品コード,名称,剤形,単位") + formulary.map { (code, name) -> byCode.getValue(code).let { "$code,$name,${it["dosageForm"]},${it["unit"]}" } }).joinToString("\n")
+        return (listOf("医薬品コード,名称,検索キーワード,剤形,単位") + formulary.map { (code, name) -> byCode.getValue(code).let { "$code,$name,${it["ingredient"] ?: ""},${it["dosageForm"]},${it["unit"]}" } }).joinToString("\n")
     }
 
     private fun Map<String, String>.flag(name: String) = getValue(name) == "1"

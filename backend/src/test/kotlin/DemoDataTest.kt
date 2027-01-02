@@ -137,9 +137,35 @@ class DemoDataTest : KuraseconTest() {
         for (domain in listOf("minato.example", "yamanote.example")) {
             val medicines = demo.user("clerk@$domain").query("facilityMedicines", select = "facilityMedicine { name } medicine { dosageForm listCode }").rows
             val real = medicines.filter { it["medicine"].text("listCode") != null }
-            assertEquals(mapOf<String?, Int>("内用" to 60, "外用" to 20, "注射" to 20), real.groupingBy { it["medicine"].text("dosageForm") }.eachCount())
+            assertEquals(mapOf<String?, Int>("内用" to 200, "外用" to 50, "注射" to 50), real.groupingBy { it["medicine"].text("dosageForm") }.eachCount())
             assertTrue(medicines.any { it["facilityMedicine"].text("name") == "架空の降圧錠" })
         }
+    }
+
+    @Test
+    fun `UC-010 UC-034 よく使われる薬を、成分の名前で、診察の画面から探せる`() {
+        val doctor = loaded().user("doctor1@minato.example")
+        val common = listOf("アムロジピン", "ロキソプロフェン", "アセトアミノフェン", "メトホルミン", "ランソプラゾール", "フロセミド", "酸化マグネシウム", "レバミピド", "ワルファリン").associateWith { "内用" } + ("セフトリアキソン" to "注射")
+        // 見本には、成分が一つだけの薬が要る。配合剤は数えない
+        val missing = common.filter { (ingredient, form) ->
+            doctor.query("searchMedicines", "keyword" to ingredient, select = "facilityMedicine { searchKeyword } medicine { dosageForm }").rows
+                .none { it["medicine"].text("dosageForm") == form && it["facilityMedicine"].text("searchKeyword").let { found -> found != null && found.startsWith(ingredient) && "・" !in found } }
+        }
+        assertEquals(emptyMap(), missing)
+    }
+
+    @Test
+    fun `UC-010 UC-034 用法は、内用、頓用、外用の順に選べる`() {
+        val usages = loaded().user("doctor1@minato.example").query("dosageUsages", select = "name isAsNeeded").rows
+        assertEquals(
+            listOf<String?>(
+                "1 日 1 回朝食後", "1 日 1 回夕食後", "1 日 1 回就寝前", "1 日 2 回朝夕食後", "1 日 3 回毎食後", "1 日 3 回毎食前", "1 日 3 回毎食間",
+                "痛いとき", "発熱時", "眠れないとき", "便秘時", "吐き気のとき",
+                "1 日 1 回貼付", "1 日 2 回塗布", "1 日 3 回塗布", "1 日 4 回点眼", "1 日 4 回うがい",
+            ),
+            usages.map { it.text("name") },
+        )
+        assertEquals(listOf<String?>("痛いとき", "発熱時", "眠れないとき", "便秘時", "吐き気のとき"), usages.filter { it["isAsNeeded"].asBoolean() }.map { it.text("name") })
     }
 
     @Test

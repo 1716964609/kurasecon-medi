@@ -92,6 +92,7 @@ def main(lists, ndb, long_listed, out):
                 generic.update({row[0]: row[3] for row in rows if len(row) > 3})
     move(items, used)
     result, taken, serial = [], set(), 0
+    amounts = {item['薬価基準収載医薬品コード'].strip(): quantity_of(used.get(item['薬価基準収載医薬品コード'].strip(), {})) for item in items}
     for item in items:
         key = item['薬価基準収載医薬品コード'].strip()
         codes = used.get(key, {})
@@ -122,7 +123,7 @@ def main(lists, ndb, long_listed, out):
     by_key = {}
     for row in result:
         by_key.setdefault(row['listCode'], row)
-    write_plain(os.path.join(out, 'formulary.csv'), formulary(result))
+    write_plain(os.path.join(out, 'formulary.csv'), formulary(result, {key for key, flag in generic.items() if flag.startswith(('3', '★'))}, amounts, used))
     special, missing = [], []
     for _, rows in book(long_listed):
         for row in rows():
@@ -138,20 +139,48 @@ def main(lists, ndb, long_listed, out):
     print('薬', len(result), '本物のコード', sum(r['codeOrigin'] == 'NDB' for r in result), '麻薬', sum(r['isNarcotic'] == '1' for r in result), '選定療養の対象', len(special), '薬価の一覧にない対象', len(missing))
 
 
-# 採用薬の見本に入れる数
-FORMULARY = {'内用': 60, '外用': 20, '注射': 20}
+# 採用薬の見本に入れる数。数量は単位の違う薬の間では比べられないので、単位ごとに枠を分ける
+FORMULARY = {
+    '内用': {('錠', 'カプセル'): 140, ('g',): 30, ('mL',): 20, ('包',): 10},
+    '外用': {('g',): 16, ('mL',): 12, ('枚',): 10, ('瓶',): 5, ('個',): 5, ('キット',): 2},
+    '注射': {('瓶',): 18, ('管',): 14, ('袋',): 8, ('筒',): 6, ('キット',): 4},
+}
 
 
-def formulary(rows):
-    """全国の数量の多い順に選んだ後発品。同じ成分は、多いものを一つだけ入れる"""
+def quantity_of(codes):
+    """薬価の一覧の 1 行の数量。会社の違う品目が 1 行にまとまっている薬では、すべてのコードの数量を足す"""
+    return sum((sum(places.values()) for _, _, places in codes.values()), Decimal(0))
+
+
+def formulary(rows, generics, amounts, used):
+    """
+    全国でよく使われる薬。順位は、成分と剤形ごとに、すべての品目の数量を足して決める。入れるのは、その中で数量のいちばん多い後発品（なければ先発品）の 1 品目。
+    後発品には、先発品と薬価が同じか高いもの（一覧の「★」）も入れる。数量のない品目は選ばない
+    """
+    # 薬価の一覧から消えた品目の数量も足せるように、コードの初めの 7 桁（薬効と成分）ごとに数える
+    totals = {}
+    for key, codes in used.items():
+        for _, unit, places in codes.values():
+            group = key[:7], unicodedata.normalize('NFKC', unit)
+            totals[group] = totals.get(group, Decimal(0)) + sum(places.values())
     chosen = []
-    for form, size in FORMULARY.items():
-        seen = set()
-        for row in sorted((r for r in rows if r['dosageForm'] == form and r['isGeneric'] and not r['isNarcotic']), key=lambda r: -(int(r['inpatient'] or 0) + int(r['outpatient'] or 0))):
-            if row['ingredient'] not in seen and len(seen) < size:
-                seen.add(row['ingredient'])
-                chosen.append({'code': row['code'], 'name': row['name']})
-    return chosen
+    for form, sizes in FORMULARY.items():
+        for units, size in sizes.items():
+            groups = {}
+            for row in rows:
+                if row['dosageForm'] == form and row['unit'] in units and not row['isNarcotic'] and amounts[row['listCode']]:
+                    groups.setdefault(row['ingredient'].replace('水和物', ''), []).append(row)
+
+            def total(group):
+                return sum(totals.get((key, unit), 0) for key in {row['listCode'][:7] for row in group} for unit in units)
+
+            # 「水和物」の有無だけが違う名前は、同じ成分とみなす
+            for group in sorted(groups.values(), key=lambda group: (-total(group), group[0]['listCode']))[:size]:
+                best = max(group, key=lambda row: (row['listCode'] in generics, amounts[row['listCode']], row['code']))
+                chosen.append(best)
+    # 瓶、管、袋で同じ品名の輸液がある。採用薬の名前は重ねられないので、単位を添える
+    names = [row['name'] for row in chosen]
+    return [{'code': row['code'], 'name': f"{row['name']}（{row['unit']}）" if names.count(row['name']) > 1 else row['name']} for row in chosen]
 
 
 def write_plain(path, rows):

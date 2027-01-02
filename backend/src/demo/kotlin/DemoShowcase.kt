@@ -63,7 +63,7 @@ internal class DemoShowcase(private val today: LocalDate, private val desk: Show
         } + DemoMasters.MEDICINES.associate { medicine ->
             medicine.name to admin.query("searchMedicines", "keyword" to medicine.name, select = "facilityMedicine { id name }").first { it["facilityMedicine"]["name"].asString() == medicine.name }["facilityMedicine"].recordId
         }
-        private val externals = (DemoMasters.SHOWCASE_MEDICINES + DemoMasters.MEDICINES).filter { it.form == "外用" }.map { it.name }.toSet()
+        private val externals = (DemoMasters.SHOWCASE_MEDICINES + DemoMasters.MEDICINES).filter { it.form == "外用" }.associate { it.name to it.unit }
 
         /** 診療行為のコードは、点数表の項目（showcase.json の procedure）から引く */
         val labTests = scenario.tests.withIndex().associate { (i, test) ->
@@ -112,6 +112,18 @@ internal class DemoShowcase(private val today: LocalDate, private val desk: Show
         fun category(name: String) = categories.getValue(name)
         fun medicine(name: String) = medicines.getValue(name)
         fun isExternal(name: String) = name in externals
+
+        /** 用法マスター（DemoData）にある名前。吸入薬の用法はマスターにないので、自由に書く */
+        fun usage(name: String, dose: String) = when (externals[name]) {
+            "枚" -> "1 日 1 回貼付"
+            "本" -> "1 日 1 回吸入"
+            null -> when (dose) {
+                "1" -> "1 日 1 回朝食後"
+                "2" -> "1 日 2 回朝夕食後"
+                else -> "1 日 3 回毎食後"
+            }
+            else -> "1 日 2 回塗布"
+        }
     }
 
     private inner class Registration(private val patient: ShowcasePatient, private val id: Long) {
@@ -169,8 +181,8 @@ internal class DemoShowcase(private val today: LocalDate, private val desk: Show
         private fun prescribe(doctor: String, header: Map<String, Any?>, dispensing: String, type: String?, days: Int, medicines: List<List<String>>) {
             val rps = medicines.map { (name, dose) ->
                 val items = "items" to listOf(mapOf("facilityMedicineId" to masters.medicine(name), "dose" to dose))
-                if (masters.isExternal(name)) mapOf("dosageForm" to "外用", "usageNote" to "1 日 1 回ぬる", items)
-                else mapOf("dosageForm" to "内用", "usageNote" to if (dose == "3") "1 日 3 回毎食後" else "1 日 1 回朝食後", "days" to days, items)
+                if (masters.isExternal(name)) mapOf("dosageForm" to "外用", "usageNote" to masters.usage(name, dose), items)
+                else mapOf("dosageForm" to "内用", "usageNote" to masters.usage(name, dose), "days" to days, items)
             }
             order(doctor, "orderPrescription", header, "dispensing" to dispensing, "prescriptionType" to type, "rps" to rps)
         }

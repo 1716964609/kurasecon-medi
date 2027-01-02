@@ -93,6 +93,19 @@ class DemoShowcaseTest : KuraseconTest() {
         assertEquals(scenario["tests"].size() + 2, admin.query("labTests", select = "id").size())
     }
 
+    @Test
+    fun `UC-010 UC-034 見本の患者の処方の用法は、用法のマスターから選べる`() {
+        val doctor = loaded().user("doctor1@minato.example")
+        val usages = doctor.query("dosageUsages", select = "name").rows.map { it.text("name") }.toSet()
+        val patients = doctor.query("patients", "limit" to 50, select = "patient { id }").rows.map { it["patient"].recordId }
+        val content = "order { id } content { ... on Prescription { rps { rp { usageNote } } } }"
+        val used = patients.flatMap { patient -> doctor.query("patientOrders", "patientId" to patient, select = "activeOrders { $content } endedOrders { $content }").let { it["activeOrders"].rows + it["endedOrders"].rows } }
+            .flatMap { it["content"]["rps"]?.rows.orEmpty() }.map { it["rp"].text("usageNote") }.toSet()
+        assertTrue(used.size > 3, "$used")
+        // 吸入薬の用法は、マスターにない
+        assertEquals(setOf<String?>("1 日 1 回吸入"), used - usages)
+    }
+
     /** 食事は入院の後の最初の食事から。過ぎた日の検査、照射、注射には、実施の記録がある */
     @Test
     fun `UC-009 UC-064 入院中の見本の患者は、入院した日から昨日まで、食事の費用があり、実施の記録がない日がない`() {
