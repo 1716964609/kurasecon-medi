@@ -51,6 +51,8 @@ class Uc043ProcedureChoicesTest : KuraseconTest() {
     fun `UC-043 BR-527 値が足りなければ選ばず、青の問題で示し、職員が項目を足すと消える`(): Unit = with(ScoreScene(this)) {
         val bill = consult(patient(), "2026-06-15") { ask(it, section("J000"), mapOf("procedureCode" to DemoScore.code("D208/1"))) }
         val message = bill.messages("青").single { "J000" in it }
+        // 画面は、文の初めのここを読んで、値を入れる欄を出す。変えるときは、画面も直す
+        assertTrue(Regex("^会計依頼の「.+」（J000）は、項目が決まらない").containsMatchIn(message), message)
         assertContains(message, "「面積」で分かれます")
         assertContains(message, "100cm2 未満")
         assertTrue(bill.items().none { it.text("name")!!.startsWith("創傷処置") })

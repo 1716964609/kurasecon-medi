@@ -135,6 +135,7 @@ class OrderCosts(private val catalog: MasterCatalog, private val date: LocalDate
         is ImagingContent, is TransfusionContent, is MealContent -> OrderCost(emptyList(), emptyList())
     }
 
+    /** 文の初めの「会計依頼の「名前」（区分番号）は、項目が決まらない」は、画面が読んでいるので変えない */
     private fun undecided(choice: AccountingRequestChoice, sources: Sources): UndecidedProcedure {
         val (candidates, values) = sources.choices[choice.sectionCode].orEmpty() to ProcedureChoices.decode(choice.choiceValues)
         val left = if (candidates.isEmpty()) emptyList() else ProcedureChoices.remaining(candidates, values)
