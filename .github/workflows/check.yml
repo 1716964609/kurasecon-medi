@@ -44,10 +44,12 @@ jobs:
       - name: 空のデータベースを作る
         run: |
           # 壊れても作り直せるので、ディスクへの書き込みを待たない
+          # jit は、約 200 の表を一つの文で空にするたびに、数秒かけて文をコンパイルしてしまうので、使わない
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
             -c "alter system set fsync = off" \
             -c "alter system set synchronous_commit = off" \
             -c "alter system set full_page_writes = off" \
+            -c "alter system set jit = off" \
             -c "select pg_reload_conf()" \
             -c "create role kurasecon_medi login" \
             -c "create database kurasecon_medi_test owner kurasecon_medi"
