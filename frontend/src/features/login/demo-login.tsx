@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { StaffList } from "./staff-list";
 
@@ -16,7 +16,10 @@ const MAIN_WORK: Record<string, string> = {
   システム管理者: "設定、マスター",
 };
 
-/** 入力しないで試すボタン。押すと、白い枠の右に職種の一覧を開く */
+/** これより狭い画面（スマートフォン）では、白い枠の横に一覧が入らない（px） */
+const NARROW = 900;
+
+/** 入力しないで試すボタン。押すと、白い枠の右に職種の一覧を開く。狭い画面では、ボタンの上に重ねて開く */
 export function DemoLogin({
   occupations,
   disabled,
@@ -27,8 +30,9 @@ export function DemoLogin({
   onSelect: (occupation: string) => void;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
+  const [isNarrow, setIsNarrow] = useState(false);
   return (
-    <Popover.Root>
+    <Popover.Root onOpenChange={(isOpen) => isOpen && setIsNarrow(window.innerWidth < NARROW)}>
       <div className="relative isolate">
         <span aria-hidden className="absolute inset-0 -z-10 animate-breathe rounded-full bg-glow blur-lg" />
         <Popover.Trigger
@@ -40,15 +44,15 @@ export function DemoLogin({
       </div>
       <Popover.Portal>
         <Popover.Positioner
-          anchor={() => trigger.current?.closest("form") ?? null}
-          side="right"
-          sideOffset={24}
+          anchor={() => (isNarrow ? trigger.current : (trigger.current?.closest("form") ?? null))}
+          side={isNarrow ? "top" : "right"}
+          sideOffset={isNarrow ? 8 : 24}
           collisionPadding={16}
         >
-          <Popover.Popup className="rounded-xl bg-popover p-6 outline-none duration-150 data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-left-4 motion-reduce:animate-none">
+          <Popover.Popup className="max-h-(--available-height) max-w-(--available-width) overflow-y-auto overscroll-contain rounded-xl bg-popover p-6 shadow-2xl outline-none duration-150 data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-left-4 motion-reduce:animate-none">
             <StaffList
               title="だれとして試しますか"
-              description={`${occupations.length} つの職種から選べます。患者も点数も架空です。実在の人の情報は、入れないでください。`}
+              description={`${occupations.length} つの職種から選べます。患者も医療機関も架空です。実在の人の情報は、入れないでください。`}
               disabled={disabled}
               choices={occupations.map((occupation) => ({
                 key: occupation,

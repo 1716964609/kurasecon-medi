@@ -13,7 +13,7 @@ export function StaffList({
   disabled?: boolean;
 }) {
   return (
-    <section aria-label={title} className="w-80">
+    <section aria-label={title} className="w-80 max-w-full">
       <h2 className="font-heading text-lg font-semibold">{title}</h2>
       <p className="mt-1 mb-3 text-muted-foreground">{description}</p>
       <ul className="divide-y overflow-hidden rounded-lg bg-background">

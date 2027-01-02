@@ -54,6 +54,7 @@
   --color-primary: var(--primary);
   --color-primary-light: var(--primary-light);
   --color-glow: var(--glow);
+  --color-marker: var(--marker);
   --animate-breathe: breathe 3.2s ease-in-out infinite;
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
@@ -82,6 +83,8 @@
   /* ログインの「パスワードなしで試す」と、その後ろの光だけに使う */
   --primary-light: #8b5cc8;
   --glow: #a64dff;
+  /* 紹介のスライドで、画面の画像を囲む線だけに使う */
+  --marker: #e8590c;
   --secondary: #f2e6ff;
   --secondary-foreground: #4c2c82;
   --muted: #fbf8fe;
