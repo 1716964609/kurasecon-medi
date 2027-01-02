@@ -1175,6 +1175,22 @@ type CalculationRule {
   unit: CalculationRuleUnit
 }
 
+"算定ルールの 1 ページ"
+type CalculationRulePage {
+  rows: [CalculationRuleRow!]!
+  "絞った後の全体の件数"
+  total: Int!
+}
+
+"算定ルールと、その行為"
+type CalculationRuleRow {
+  "対象の行為"
+  procedure: MedicalProcedureMaster!
+  "前提となる行為か、相手側の行為"
+  relatedProcedure: MedicalProcedureMaster
+  rule: CalculationRule!
+}
+
 "算定単位。一緒に計算し、一緒にレセプトに載せる組。"
 type CalculationUnit {
   "労災の処置、手術、リハビリに倍率を掛ける部位（BR-214）。対象でなければ空"
@@ -6358,6 +6374,19 @@ type Query {
   calculationInquiries(costCalendarId: Long, doctorId: Long, sessionAccountingId: Long, statuses: [CalculationInquiryStatus!]): [CalculationInquiryView!]!
   "UC-092 手順 2：問題の報告から作る、依頼の下書き"
   calculationInquiryDraft(problemReportId: Long!): CalculationInquiryDraft!
+  "UC-005：版に登録されたルールを、1 ページずつ返す"
+  calculationRulePage(
+    "対象か相手の行為の名前、読み、区分番号、条件、根拠のどれかに含まれる文字。空なら、すべて"
+    keyword: String,
+    "診療録への記載か、計画書や同意書の要るルールだけ"
+    needsRecordOrDocument: Boolean,
+    "0 から数える"
+    page: Int!,
+    ruleType: CalculationRuleRuleType,
+    scoreTableRevisionId: Long!,
+    "1 ページの件数。1～100"
+    size: Int!
+  ): CalculationRulePage!
   "UC-005：版に登録されたルール"
   calculationRules(scoreTableRevisionId: Long!): [CalculationRule!]!
   "UC-006：その日に有効な、自己負担と特別の料金の基準"

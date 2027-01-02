@@ -701,6 +701,7 @@ erDiagram
 | needs_document | 計画書、説明書、または同意書が必要か ※ | Boolean | 1 | Not Null |
 | note | データで表せない条件 | String | 1000 | Optional |
 | source | 根拠（区分番号、通知の項目、疑義解釈の問番号） ※ | String | 500 | Optional |
+| search_text | 探すための文字。条件と根拠を、全角と半角などを区別しない形にしたもの。データベースが作る（BR-546） ※ | String | - | Optional |
 
 `requirement` に使う名前 ※。「名前=値」「名前!=値」「名前>=数」「名前<=数」を 1 行に一つ書く。値を「|」で区切ると、どれか一つに当てはまればよい。
 

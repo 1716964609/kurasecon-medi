@@ -435,6 +435,7 @@ class QueryCountTest : KuraseconTest() {
         val service = admin.mutate("registerNonInsuredService", "input" to mapOf("name" to "架空の文書料", "priceWithTax" to "3300", "taxRate" to 10, "needsConsent" to false, "isPosted" to true), select = "id").recordId
         assertConstant(
             admin.reading("calculationRules", "scoreTableRevisionId" to revision, select = "id source"),
+            admin.reading("calculationRulePage", "scoreTableRevisionId" to revision, "page" to 0, "size" to 100, "keyword" to "架空", select = "total rows { rule { id } procedure { name } relatedProcedure { name } }"),
             admin.reading("chargeStandards", "on" to "2026-06-15", select = "longListedMedicines { id } copaymentLimits { id } mealFees { id }"),
             admin.reading("accountingsToRecalculate", "revisionId" to revision, select = "costCalendarId serviceDate"),
         ) {

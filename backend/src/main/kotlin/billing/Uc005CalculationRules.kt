@@ -367,6 +367,16 @@ class CalculationRuleQuery : Query {
     @GraphQLDescription("UC-005：版に登録されたルール")
     fun calculationRules(scoreTableRevisionId: Long): List<CalculationRule> = RuleBook.rulesOf(scoreTableRevisionId)
 
+    @GraphQLDescription("UC-005：版に登録されたルールを、1 ページずつ返す")
+    fun calculationRulePage(
+        scoreTableRevisionId: Long,
+        @GraphQLDescription("0 から数える") page: Int,
+        @GraphQLDescription("1 ページの件数。1～100") size: Int,
+        @GraphQLDescription("対象か相手の行為の名前、読み、区分番号、条件、根拠のどれかに含まれる文字。空なら、すべて") keyword: String? = null,
+        ruleType: CalculationRuleRuleType? = null,
+        @GraphQLDescription("診療録への記載か、計画書や同意書の要るルールだけ") needsRecordOrDocument: Boolean? = null,
+    ): CalculationRulePage = CalculationRulePages.page(scoreTableRevisionId, page, size, keyword, ruleType, needsRecordOrDocument)
+
     @GraphQLDescription("UC-005 BR-010：行為とルールの種類について、判断する日に合うルール。日はルールごとに、診療日・入院日・開始日・手術日のどれかを使う")
     fun applicableRules(
         procedureCode: String, serviceDate: LocalDate, admissionDate: LocalDate? = null, startDate: LocalDate? = null, surgeryDate: LocalDate? = null,
