@@ -117,7 +117,7 @@ function Assessments({ wardId, today }: { wardId: number; today: string }) {
                 .sort((a, b) => a.patient.patientNumber.localeCompare(b.patient.patientNumber))}
               title={(row) => row.patient.name}
               titleHeader="患者"
-              detail={(row) => row.patient.patientNumber}
+              number={(row) => row.patient.patientNumber}
               empty="この病棟に入院中の患者はいません。"
               columns={[
                 { header: "入院", width: "w-20", cell: (row) => `${row.dayNumber}日目` },

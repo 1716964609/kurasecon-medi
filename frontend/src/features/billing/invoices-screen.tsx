@@ -207,7 +207,7 @@ function InpatientInvoices({ today, scopeFilter }: { today: string; scopeFilter:
             rows={rows}
             title={({ patient }) => patient.name}
             titleHeader="患者"
-            detail={({ patient }) => patient.patientNumber}
+            number={({ patient }) => patient.patientNumber}
             columns={invoiceColumns()}
             selectedId={selected?.id}
             onSelect={(id) => setParam("selected", id)}

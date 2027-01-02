@@ -24,12 +24,15 @@ export function DataTable<Row extends { id: string }>({
   detail,
   selectedId,
   onSelect,
+  number,
   checked,
   onCheck,
   empty = "この条件に合うものはありません。",
 }: {
   rows: Row[];
   columns: Column<Row>[];
+  /** 患者番号など、行を見分ける番号。縦にそろえて、名前の左に出す */
+  number?: (row: Row) => React.ReactNode;
   title?: (row: Row) => string;
   titleHeader?: string;
   detail?: (row: Row) => React.ReactNode;
@@ -57,6 +60,7 @@ export function DataTable<Row extends { id: string }>({
               />
             </TableHead>
           )}
+          {number && <TableHead className="w-20">番号</TableHead>}
           {title && <TableHead>{titleHeader}</TableHead>}
           {columns.map((column) => (
             <TableHead key={keyOf(column)} className={cn(column.width, column.align === "right" && "text-right")}>
@@ -83,6 +87,7 @@ export function DataTable<Row extends { id: string }>({
                 />
               </TableCell>
             )}
+            {number && <TableCell className="whitespace-normal tabular-nums">{number(row)}</TableCell>}
             {title && (
               <TableCell className="whitespace-normal">
                 {onSelect ? (

@@ -311,8 +311,8 @@ function VitalRow({ category, measurements, slots, onSelect }: Props & CalendarC
   return (
     <tr>
       <th scope="row" className="pl-5 text-left font-medium">
-        {lanes.map(({ label }) => (
-          <span key={label} className="flex h-13 items-center">
+        {lanes.map(({ label, height }) => (
+          <span key={label} className="flex items-center" style={{ height }}>
             {label}
           </span>
         ))}

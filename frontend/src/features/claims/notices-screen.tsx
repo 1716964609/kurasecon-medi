@@ -298,11 +298,10 @@ function Adjustments({
   return (
     <DataTable
       rows={rows}
+      number={({ receipt }) => receipt.patientNumber}
       title={({ receipt }) => receipt.patientName}
       titleHeader="患者"
-      detail={({ receipt, notice }) =>
-        `${receipt.patientNumber ?? ""}　${formatMonth(receipt.treatmentMonth)}診療　${receipt.scope}　${notice.kind}`
-      }
+      detail={({ receipt, notice }) => `${formatMonth(receipt.treatmentMonth)}診療　${receipt.scope}　${notice.kind}`}
       selectedId={selectedId}
       onSelect={onSelect}
       empty={`${view}の通知はありません。`}

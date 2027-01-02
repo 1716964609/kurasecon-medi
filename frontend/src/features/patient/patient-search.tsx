@@ -103,8 +103,9 @@ export function PatientSearch({
     >
       {(choice) => (
         <>
+          <span className="flex-none text-xs tabular-nums">{choice.patient.patient.patientNumber}</span>
           <span className="font-bold whitespace-nowrap">{choice.patient.patient.name}</span>
-          <span className="text-xs text-muted-foreground">{describePatient(choice.patient)}</span>
+          <span className="text-xs text-muted-foreground">{describeKana(choice.patient)}</span>
           <span className="ml-auto flex flex-none items-center gap-1.5 text-xs text-muted-foreground">
             {choice.isInHospital && <Badge variant="secondary">入院中</Badge>}
             {choice.todayVisitPurposes.length > 0 ? (
@@ -119,5 +120,8 @@ export function PatientSearch({
   );
 }
 
-export const describePatient = ({ age, patient }: PatientCandidate["patient"]) =>
-  `${patient.patientNumber}　${patient.kana}　${age ?? "年齢不明"} ${patient.sex}`;
+const describeKana = ({ age, patient }: PatientCandidate["patient"]) =>
+  `${patient.kana}　${age ?? "年齢不明"} ${patient.sex}`;
+
+export const describePatient = (candidate: PatientCandidate["patient"]) =>
+  `${candidate.patient.patientNumber}　${describeKana(candidate)}`;

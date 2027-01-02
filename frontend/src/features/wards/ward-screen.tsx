@@ -217,7 +217,8 @@ function Wards({ now }: { now: string }) {
                 rows={shown}
                 title={(row) => row.patient.name}
                 titleHeader="患者"
-                detail={({ patient }) => `${patient.patientNumber}　${patient.sex}`}
+                number={({ patient }) => patient.patientNumber}
+                detail={({ patient }) => patient.sex}
                 selectedId={shown.find((row) => row.hospitalizationId === selectedId)?.id}
                 onSelect={(id) => select(shown.find((row) => row.id === id)!.hospitalizationId)}
                 empty={`${view}の患者はいません。`}

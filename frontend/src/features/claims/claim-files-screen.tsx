@@ -400,7 +400,7 @@ function Problems({ view: { problems }, month }: { view: ClaimFile; month: strin
         rows={[...rows].map(([id, found]) => ({ ...found[0], id, messages: found.map(({ error }) => error.message) }))}
         title={({ patient }) => patient?.name ?? "ファイル全体"}
         titleHeader="患者"
-        detail={({ patient }) => patient?.patientNumber}
+        number={({ patient }) => patient?.patientNumber}
         columns={[
           {
             header: "種類",

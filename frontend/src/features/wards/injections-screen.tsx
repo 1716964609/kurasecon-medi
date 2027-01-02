@@ -120,11 +120,12 @@ export const InjectionsScreen = withWard("injections", function Injections({ war
         {() => (
           <DataTable
             rows={rows}
+            number={(row) => row.patient.patientNumber}
             title={(row) => row.patient.name}
             titleHeader="患者"
             detail={(row) => (
               <>
-                {row.roomName}　{row.patient.patientNumber}
+                {row.roomName}
                 <span className="ml-2 inline-flex flex-wrap gap-1 align-middle empty:hidden">
                   <AlertBadges patientId={row.patient.id} alerts={row.alerts} />
                 </span>

@@ -58,7 +58,8 @@ export function WithdrawalTable({
       rows={rows.map((row) => ({ ...row, id: String(row.request.id) }))}
       title={({ patient }) => patient.name}
       titleHeader="患者"
-      detail={({ patient, receipt }) => `${patient.patientNumber}　${receipt.scope}`}
+      number={({ patient }) => patient.patientNumber}
+      detail={({ receipt }) => receipt.scope}
       selectedId={selectedId}
       onSelect={onSelect}
       empty="取下げの申出はありません。"

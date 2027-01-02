@@ -255,11 +255,12 @@ function Patients({ today }: { today: string }) {
         {() => (
           <DataTable
             rows={rows}
+            number={(row) => row.patient.patient.patientNumber}
             title={(row) => row.patient.patient.name}
             titleHeader="患者"
             detail={({ patient: { patient, alerts, hasSameName } }) => (
               <>
-                {patient.patientNumber}　{patient.kana}
+                {patient.kana}
                 <span className="ml-3 inline-flex flex-wrap gap-1 align-middle empty:hidden">
                   {hasSameName && <Badge variant="pending">同姓同名</Badge>}
                   <AlertBadges patientId={patient.id} alerts={alerts} />

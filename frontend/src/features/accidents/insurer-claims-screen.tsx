@@ -247,7 +247,7 @@ export function InsurerClaimsScreen() {
             rows={rows}
             title={({ patient }) => patient.name}
             titleHeader="患者"
-            detail={({ patient }) => patient.patientNumber}
+            number={({ patient }) => patient.patientNumber}
             selectedId={selected?.id}
             onSelect={(id) => setParam("selected", id)}
             checked={view === "送る前" ? checked : undefined}

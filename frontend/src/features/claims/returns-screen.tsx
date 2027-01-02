@@ -210,9 +210,8 @@ function Returns({ today }: { today: string }) {
             rows={rows}
             title={({ patientName }) => patientName}
             titleHeader="患者"
-            detail={({ patient, scope, treatmentMonth }) =>
-              `${patient?.patientNumber ?? ""}　${formatMonth(treatmentMonth)}診療　${scope}`
-            }
+            number={({ patient }) => patient?.patientNumber}
+            detail={({ scope, treatmentMonth }) => `${formatMonth(treatmentMonth)}診療　${scope}`}
             selectedId={selected?.id}
             onSelect={(id) => {
               clear();

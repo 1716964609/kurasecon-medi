@@ -240,7 +240,7 @@ export function OutpatientInvoices({ today, scopeFilter }: { today: string; scop
               rows={rows}
               title={(row) => row.patient.name}
               titleHeader="患者"
-              detail={(row) => row.patient.patientNumber}
+              number={(row) => row.patient.patientNumber}
               selectedId={selected?.id}
               onSelect={(id) => setParam("selected", id)}
               empty="この期間に、当てはまる会計はありません。"
@@ -287,7 +287,7 @@ function MachinePayments({
       rows={rows.map((row) => ({ ...row, id: String(row.invoice.invoice.id) }))}
       title={(row) => row.patient.name}
       titleHeader="患者"
-      detail={(row) => row.patient.patientNumber}
+      number={(row) => row.patient.patientNumber}
       selectedId={selectedId}
       onSelect={onSelect}
       empty="精算機に送ったまま残っている請求はありません。"

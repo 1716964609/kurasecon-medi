@@ -198,7 +198,7 @@ function Claims({ thisMonth }: { thisMonth: string }) {
             rows={rows}
             title={({ patient }) => patient.name}
             titleHeader="患者"
-            detail={({ patient }) => patient.patientNumber}
+            number={({ patient }) => patient.patientNumber}
             selectedId={selected?.id}
             onSelect={(id) => show("selected", id)}
             empty={opening.isSending ? "作り直しています。" : "この条件に合うレセプトはありません。"}

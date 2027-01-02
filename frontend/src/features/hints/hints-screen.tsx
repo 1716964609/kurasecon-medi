@@ -450,9 +450,8 @@ function Inquiries({ selectedId, onSelect, menu, notice }: ViewProps) {
             rows={rows}
             title={({ patient }) => patient.name}
             titleHeader="患者"
-            detail={({ patient, inquiry }) =>
-              `${patient.patientNumber}　${formatShortDate(inquiry.serviceDate)} の診療`
-            }
+            number={({ patient }) => patient.patientNumber}
+            detail={({ inquiry }) => `${formatShortDate(inquiry.serviceDate)} の診療`}
             selectedId={selected?.id}
             onSelect={onSelect}
             empty="返事を待っている確認はありません。"

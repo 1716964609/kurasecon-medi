@@ -212,7 +212,7 @@ function Requests({ today }: { today: string }) {
             rows={rows}
             title={(row) => row.patient.name}
             titleHeader="患者"
-            detail={(row) => row.patient.patientNumber}
+            number={(row) => row.patient.patientNumber}
             selectedId={selected?.id}
             onSelect={(id) => {
               clear();
