@@ -188,7 +188,8 @@ class Uc064WardFeesTest : KuraseconTest() {
         assertTrue(setOf("A100/2ヘ", "A100/注3イ").all { name(it) in day.fees }, "${day.fees}")
         assertTrue("食事（Ⅰ）" in day.fees, "${day.fees}")
         val total = calendar(stay, "2026-06", "totalPoints mealAmount")
-        assertEquals(DemoScore.procedures.filter { it["name"] in setOf(name("A100/2ヘ"), name("A100/注3イ")) }.sumOf { it.getValue("points").toString().toInt() }, total["totalPoints"].asInt())
+        // 入院料のほかに、その区分の入院物価対応料が付く（O100 の 2）
+        assertEquals(DemoScore.procedures.filter { it["name"] in setOf(name("A100/2ヘ"), name("A100/注3イ"), name("O100/2ヌ")) }.sumOf { it.getValue("points").toString().toInt() }, total["totalPoints"].asInt())
         assertEquals(0, total["mealAmount"].asInt() % 730)
     }
 

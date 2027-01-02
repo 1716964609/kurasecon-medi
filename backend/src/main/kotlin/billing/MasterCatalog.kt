@@ -31,7 +31,9 @@ val equipmentTimeline = Timeline(
 class RuleCache {
     val codes = mutableMapOf<Long, String>()
     val names = mutableMapOf<String, String>()
-    var standing: List<RuleEngine.Rule>? = null
+
+    /** 届け出た略称の組ごとの、前提となる行為を決めていない加算のルール */
+    val standing = mutableMapOf<Set<String>, List<RuleEngine.Rule>>()
 
     /** 行為のコードごとの、その行為か、その行為を相手にするルール */
     val touching = mutableMapOf<String, List<RuleEngine.Rule>>()

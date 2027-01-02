@@ -107,12 +107,10 @@ class PointCalculator(private val masters: ItemMasters, private val adjustments:
         }
     }
 
-    /** 割合を掛ける項目（BR-529）。決めた区分か、自分と同じ区分の項目。通則の加算は入れない。同じ算定単位になければ空 */
+    /** 割合を掛ける項目（BR-529）。通則の加算は入れない。同じ算定単位になければ空 */
     private fun ratedItemsOf(target: UnitWithItems, rate: MedicalProcedureMaster): List<CalculationItem> {
-        val sections = rate.rateSections?.split(",")?.map { it.trim() } ?: listOfNotNull(rate.sectionCode)
-        return target.items.filter { item ->
-            isCounted(target.unit, item) && masters.procedureOf(item)?.let { it.sectionCode in sections && it.pointType !in separate && it.itemKind != MedicalProcedureMasterItemKind.通則加算 } == true
-        }
+        val targets = RateTargets.of(rate) ?: return emptyList()
+        return target.items.filter { item -> isCounted(target.unit, item) && masters.procedureOf(item)?.let { it in targets } == true }
     }
 
     /** 割合で増えるか減る点数。減算を先に掛け、端数は最後に 1 回だけ四捨五入する */

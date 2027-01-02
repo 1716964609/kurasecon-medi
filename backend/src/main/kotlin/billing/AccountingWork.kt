@@ -218,6 +218,12 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         // 前提となる行為があれば、同じ算定単位に入れる
         val base = suggestion.related?.let { code -> units.firstOrNull { unit -> unit.items.any { masters.procedureOf(it)?.code == code } } }
         val category = Categories.of(procedure.categoryCode)
+        // 通則の割合は、掛ける相手のある算定単位の、それぞれに入れる（BR-529）
+        if (procedure.rateSections != null) {
+            val targets = RateTargets(procedure.rateSections)
+            units.filter { unit -> unit.items.any { item -> masters.procedureOf(item)?.let { it in targets } == true } }.forEach { CalculationItemTable.add(item.copy(calculationUnitId = it.unit.id)) }
+            return
+        }
         // 基本の行為と診療識別が違う加算（物価対応料など）は、別の算定単位にする
         if (base != null && base.unit.categoryCode == category) {
             CalculationItemTable.add(item.copy(calculationUnitId = base.unit.id))

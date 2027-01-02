@@ -7,10 +7,13 @@ import com.sunlightjetrans.kurasecon.medi.order.MedicalProcedureMasterTable
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNull
+import org.jetbrains.exposed.v1.core.like
+import org.jetbrains.exposed.v1.core.notLike
 import org.jetbrains.exposed.v1.core.or
 
 /** 1 回の会計の中の、診療行為 1 種類 */
@@ -38,12 +41,14 @@ data class RuleJudgement(val problems: List<Judged>, val lacks: List<Judged>, va
 class RuleEngine(
     private val catalog: MasterCatalog, private val date: LocalDate, private val patientId: Long, private val accountingId: Long, private val birthDate: LocalDate?,
     /** 診療の記録から求めた事実。「実施」と「当月の回数」は、ここで足す */
-    private val facts: Map<String, Set<String>>,
+    recorded: Map<String, Set<String>>,
     /** その日の記録の本文。算定ナビを使わないときは空で、結果は使う前と変わらない（NFR-056） */
     private val records: RecordTexts? = null,
     /** 手がかりの、自院での調整（UC-095） */
     private val settings: HintSettings = HintSettings.NONE,
 ) {
+    private val standards = widthsOf(recorded["施設基準"].orEmpty())
+    private val facts = recorded + mapOf("施設基準" to standards, "診療年月" to setOf("%d%02d".format(date.year, date.monthValue)))
     private val revision = catalog.revisionOn(date)
     private val age: Int? = birthDate?.let { Ages.yearsOn(it, date) }
     private val cache = revision?.let { catalog.rulesOf(it.id) } ?: RuleCache()
@@ -61,11 +66,17 @@ class RuleEngine(
         val requirement = RuleRequirement.parse(record.requirement)
     }
 
+    /** 施設基準の条件で始まるルールは多いので、届け出たものだけを読む */
     private val allStanding: List<Rule> by lazy {
         if (revision == null) emptyList()
-        else cache.standing ?: rulesOf(CalculationRuleTable.list {
-            (CalculationRuleTable.scoreTableRevisionId eq revision.id) and (CalculationRuleTable.ruleType eq CalculationRuleRuleType.加算) and CalculationRuleTable.relatedProcedureId.isNull()
-        }).also { cache.standing = it }
+        else cache.standing.getOrPut(standards) {
+            val requirement = CalculationRuleTable.requirement
+            val isOpen = requirement.isNull() or (requirement notLike "$STANDARD%")
+            val isNotified = standards.fold<String, Op<Boolean>>(isOpen) { any, name -> any or (requirement like "$STANDARD%$name%") }
+            rulesOf(CalculationRuleTable.list {
+                (CalculationRuleTable.scoreTableRevisionId eq revision.id) and (CalculationRuleTable.ruleType eq CalculationRuleRuleType.加算) and CalculationRuleTable.relatedProcedureId.isNull() and isNotified
+            })
+        }
     }
 
     private fun rulesOf(records: List<CalculationRule>): List<Rule> {
@@ -394,6 +405,9 @@ class RuleEngine(
         return candidates.sortedWith(compareByDescending<Rule> { masters[it.code]?.points }.thenBy { it.code }).filter { rule ->
             val master = masters[rule.code] ?: return@filter false
             val target = countedOnce(master)
+            // 通則の割合は、掛ける相手がなければ付けない（BR-529）
+            val targets = master.rateSections?.let(::RateTargets)
+            if (targets != null && present.none { it.master != null && it.master in targets }) return@filter false
             val hasUnknown = rules.any { it.code == rule.code && it.record.ruleType == CalculationRuleRuleType.時間帯 }
             val group = rules.firstOrNull { it.code == rule.code && it.record.ruleType == CalculationRuleRuleType.主たるもの }?.requirement?.valueOf("グループ")
             !hasUnknown && isMet(rule, present + target, past, rules, ignored) && judge(target, present, rules, past, ignored).problems.isEmpty() && (group == null || groups.add(group))
@@ -515,6 +529,12 @@ class RuleEngine(
 
     companion object {
         private val PARTS = 'B'..'N'
+        private const val STANDARD = "施設基準="
+
+        /** 届出の略称の数字は、全角でも半角でも同じものとする（BR-533） */
+        private fun widthsOf(names: Set<String>): Set<String> =
+            names.flatMap { name -> listOf(name, name.map { if (it in '0'..'9') it + ('０' - '0') else it }.joinToString(""), name.map { if (it in '０'..'９') it - ('０' - '0') else it }.joinToString("")) }.toSet()
+
         /** 疾患別リハビリテーション料の区分番号。1 単位を 1 回として数える */
         val REHABILITATION = setOf("H000", "H001", "H001-2", "H002", "H003")
         /** 足りない条件を表す言葉 */

@@ -58,7 +58,7 @@ data class ProcedureRow(
     val facilityCriterion: String? = null,
     @GraphQLDescription("区分番号の中の項目の番号（1、3イ、注3 など）") val itemNumber: String? = null,
     @GraphQLDescription("同じ区分の中で、この項目を選ぶ条件。「面積>=100; 面積<=499.99」「部位=上腕|前腕」のように書く") val choiceCondition: String? = null,
-    @GraphQLDescription("割合の加算と減算を掛ける区分番号。「,」で並べる。空なら、この項目と同じ区分（BR-529）") val rateSections: String? = null,
+    @GraphQLDescription("割合の加算と減算を掛ける区分番号。「,」で並べる。「K000～K617-6」は続き、「K633/4」は区分の中の番号、「-」で始まるものは除くもの。「-注」は注の加算を除く。空なら、この項目と同じ区分（BR-529）") val rateSections: String? = null,
 ) {
     internal fun toRecord(from: LocalDate) = MedicalProcedureMaster(
         0, code, name, points.yen(), pointType, categoryCode, from, null, sectionCode, isDpcBundled, stepFrom, stepTo, stepSize, stepPoints?.yen(),
@@ -68,6 +68,8 @@ data class ProcedureRow(
     internal fun choiceProblem(): String? = choiceCondition?.takeIf { !ChoiceCondition.isValid(it) }?.let { "項目を選ぶ条件「$it」の書き方が正しくありません" }
 
     internal fun ageProblem(): String? = listOfNotNull(ageFrom, ageTo).firstOrNull { AgeLimit.parse(it) == null }?.let { "年齢「$it」は使えません。「6歳」「生後28日」「6歳の翌月」「就学」のように書いてください" }
+
+    internal fun rateProblem(): String? = rateSections?.takeIf { !RateTargets(it).isValid }?.let { "割合を掛ける区分「$it」の書き方が正しくありません" }
 
     /** きざみ値の四つは、すべて入っているか、すべて空かのどちらかとする */
     internal fun stepProblem(): String? {
@@ -184,7 +186,7 @@ class NationalMasterImport(private val files: NationalMasterFiles) {
 
     fun preview(): ImportPreview {
         val problems = mutableListOf<String>()
-        files.procedures.orEmpty().forEach { row -> (listOfNotNull(row.stepProblem(), row.ageProblem(), row.choiceProblem())).forEach { problems += "点数 ${row.code}：$it" } }
+        files.procedures.orEmpty().forEach { row -> (listOfNotNull(row.stepProblem(), row.ageProblem(), row.choiceProblem(), row.rateProblem())).forEach { problems += "点数 ${row.code}：$it" } }
         val differences = mutableListOf<MasterDifference>()
         dated.forEach { inspect(it, problems, differences) }
         val comments = commentsIn(files.comments).mapValues { (_, old) -> CommentRow(old.code, old.text, old.needsValue) }

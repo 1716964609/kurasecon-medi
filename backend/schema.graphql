@@ -3700,7 +3700,7 @@ type MedicalProcedureMaster {
   pointType: MedicalProcedureMasterPointType!
   "点数、金額、または割合"
   points: Decimal!
-  "割合の加算と減算を掛ける区分番号。「,」で並べる。空なら、この項目と同じ区分"
+  "割合の加算と減算を掛ける区分番号。「,」で並べる。「K000～K617-6」は続き、「K633/4」は区分の中の番号、「-」で始まるものは除くもの。空なら、この項目と同じ区分"
   rateSections: String
   "点数表の区分番号（K○○○ など）。DPC の定義表と照らし合わせる"
   sectionCode: String
@@ -10807,7 +10807,7 @@ input ProcedureRowInput {
   needsNotification: Boolean
   pointType: MedicalProcedureMasterPointType
   points: Decimal!
-  "割合の加算と減算を掛ける区分番号。「,」で並べる。空なら、この項目と同じ区分（BR-529）"
+  "割合の加算と減算を掛ける区分番号。「,」で並べる。「K000～K617-6」は続き、「K633/4」は区分の中の番号、「-」で始まるものは除くもの。「-注」は注の加算を除く。空なら、この項目と同じ区分（BR-529）"
   rateSections: String
   "点数表の区分番号（K○○○ など）"
   sectionCode: String

@@ -50,7 +50,7 @@ data class MedicalProcedureMaster(
     @GraphQLDescription("要る施設基準の略称。「|」で区切ったどれか一つ") val facilityCriterion: String? = null,
     @GraphQLDescription("区分番号の中の項目の番号（1、3イ、注3 など）。DPC の定義表と照らし合わせる") val itemNumber: String? = null,
     @GraphQLDescription("同じ区分の中で、この項目を選ぶ条件（例：「面積>=100; 面積<=499.99」）") val choiceCondition: String? = null,
-    @GraphQLDescription("割合の加算と減算を掛ける区分番号。「,」で並べる。空なら、この項目と同じ区分") val rateSections: String? = null,
+    @GraphQLDescription("割合の加算と減算を掛ける区分番号。「,」で並べる。「K000～K617-6」は続き、「K633/4」は区分の中の番号、「-」で始まるものは除くもの。空なら、この項目と同じ区分") val rateSections: String? = null,
 ) {
     /** 数量が、回数ではなく、枚数や量や点数を表すか */
     internal val isMeasured: Boolean get() = stepSize != null || pointType == MedicalProcedureMasterPointType.手入力
@@ -83,7 +83,7 @@ object MedicalProcedureMasterTable : RecordTable<MedicalProcedureMaster>("medica
     val facilityCriterion = varchar("facility_criterion", 100).nullable()
     val itemNumber = varchar("item_number", 20).nullable()
     val choiceCondition = varchar("choice_condition", 500).nullable()
-    val rateSections = varchar("rate_sections", 200).nullable()
+    val rateSections = varchar("rate_sections", 1000).nullable()
 
     /** 探すための文字。名前と読みから、データベースが作る */
     val searchText = text("search_text").nullable()

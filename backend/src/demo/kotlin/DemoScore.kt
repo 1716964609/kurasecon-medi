@@ -9,11 +9,11 @@ object DemoScore {
         /** 区分番号の中の番号。「K081/2」は 2、「K082/1イ」は 1イ、「D206/注3/…」は 注3 */
         val itemNumber: String? = key.substringAfter("/", "").substringBefore("/").let { java.text.Normalizer.normalize(it, java.text.Normalizer.Form.NFKC) }.takeIf { "通則" !in key && ITEM_NUMBER.matches(it) }
 
-        fun toRow() = mapOf("code" to code, "name" to name, "points" to "$points", "pointType" to pointType, "categoryCode" to categoryCode, "sectionCode" to sectionCode) + listOfNotNull(itemNumber?.let { "itemNumber" to it }, RATE_SECTIONS.entries.firstOrNull { key.startsWith(it.key) }?.let { "rateSections" to it.value }) + others
+        fun toRow() = mapOf("code" to code, "name" to name, "points" to "$points", "pointType" to pointType, "categoryCode" to categoryCode, "sectionCode" to sectionCode) + listOfNotNull(itemNumber?.let { "itemNumber" to it }, rateSections.entries.firstOrNull { key.startsWith(it.key) }?.let { "rateSections" to it.value }) + others
     }
 
-    /** 割合を掛ける区分が、自分の区分と違う項目（BR-529）。CT と MRI の年齢の加算は、撮影と造影剤使用加算に掛け、診断と電子画像管理加算には掛けない（告示 第３節 通則 ４、通知 第３節 ３） */
-    private val RATE_SECTIONS = mapOf("E/第3節通則4" to "E200,E201,E202")
+    /** 割合を掛ける相手が、自分の区分と違う項目（BR-529）。通則の加算で、key はその前が同じものすべて */
+    private val rateSections by lazy { rows("rates.csv").associate { it.getValue("key") to it.getValue("targets").replace(" ", ",") } }
 
     private val ITEM_NUMBER = Regex("(注?\\d+|注)([ア-ン])?(\\(\\d+\\))?")
 
@@ -25,8 +25,8 @@ object DemoScore {
 
     private val read: List<Item> = CHAPTERS.flatMap { rows("items/$it.csv") }.map { Item(it.getValue("key"), it.getValue("code"), it.getValue("name"), it.getValue("points").toInt(), it.getValue("pointType"), it.getValue("categoryCode"), it.getValue("sectionCode"), it.getValue("basis"), othersOf(it)) }
 
-    /** 入院料のルールは、告示の区分と条件の組み合わせから作る（tools/score-table/wards.py） */
-    private val rules = rows("rules.csv") + rows("rules-wards.csv")
+    /** 入院料と、賃上げと物価の評価のルールは、告示の区分と条件の組み合わせから作る（tools/score-table/wards.py、support.py）。注の加算は rules-additions.csv に書く */
+    private val rules = listOf("rules.csv", "rules-wards.csv", "rules-support.csv", "rules-additions.csv").flatMap(::rows)
     private val REFERENCE = Regex("\\{(.+?)}")
 
     /** 手元のマスターがあれば、見本のコードを、区分番号と点数が同じで、名前の近い本物のコードに替える */
@@ -88,9 +88,9 @@ object DemoScore {
 
     private fun item(key: String): Item = checkNotNull(byKey[key]) { "点数表に項目がありません：$key" }
 
-    /** 空白で並べた項目。末尾の「*」は、その前が同じ項目のすべて */
+    /** 空白で並べた項目。末尾の「*」は、その前が同じ項目のすべて。区分番号だけなら、その区分の、注の加算を除くすべて */
     private fun codesOf(keys: String): List<String> = keys.split(" ").filter { it.isNotEmpty() }.flatMap { key ->
-        if (key.endsWith("*")) items.filter { it.key.startsWith(key.dropLast(1)) }.map { it.code }.also { check(it.isNotEmpty()) { "点数表に項目がありません：$key" } } else listOf(code(key))
+        if (key.endsWith("*")) items.filter { it.key.startsWith(key.dropLast(1)) }.map { it.code }.also { check(it.isNotEmpty()) { "点数表に項目がありません：$key" } } else if (key in byKey) listOf(code(key)) else matching(key)
     }
 
     /** 登録する操作の入力を 1 件ずつ。一つの行に項目を並べたものは、項目ごとのルールに分ける */

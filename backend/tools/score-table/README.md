@@ -53,6 +53,12 @@
 
 `wards.py` は、入院料の注から、入院料ごとに算定できる加算の表と、入院料を決めるルールを書き出す。読めない加算の名前があれば、止まって名前を表示する。
 
+## 加算のルールと、その例
+
+`support.py` は、第 15 部のルールを、区分の番号と名前から組み立てる：`python3 -I support.py ../../src/demo/resources/score/items ../../src/demo/resources/score/rules-support.csv`
+
+`examples.py` は、加算のルールごとに、条件に合う例と合わない例を作る：`python3 -I examples.py ../../src/demo/resources/score ../../src/test/resources/score/additions.tsv`。ルールを足したら作り直す。答えは計算のプログラムとは別に求めるので、`Uc058AdditionRulesTest` で食い違いが分かる。
+
 ## 読み取れない注
 
 次の注は、点数を上げ下げするのではなく、複数の項目の合計の上限や、ほかの項目の点数の読み替えを定めているので、行にしない。`build.py` が番号を表示する。

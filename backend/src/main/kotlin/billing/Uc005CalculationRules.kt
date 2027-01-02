@@ -83,7 +83,7 @@ object RuleForms {
 
     fun fieldsOf(type: CalculationRuleRuleType): List<RuleField> = when (type) {
         加算 -> listOf(
-            required("requirement", "自動で算定する条件"),
+            optional("requirement", "自動で算定する条件。前提となる行為を決めないときは必要"),
             optional("relatedProcedureCode", "同じ日に必要な、前提となる行為"),
             optional("ageFrom", "年齢の下限"), optional("ageTo", "年齢の上限"),
         )
@@ -124,6 +124,7 @@ object RuleForms {
         )
         fieldsOf(input.ruleType).filter { it.isRequired && values[it.name] == null }
             .forEach { problems.add("「${input.ruleType}」のルールには ${it.name}（${it.meaning}）が必要です", "BR-011") }
+        if (input.ruleType == 加算 && values["requirement"] == null && input.relatedProcedureCode == null) problems.add("「加算」のルールには requirement（自動で算定する条件）か relatedProcedureCode（前提となる行為）が必要です", "BR-011")
         if (input.ruleType == 年齢 && input.ageFrom == null && input.ageTo == null) problems.add("年齢の下限か上限が必要です", "BR-011")
         problems.check(input.ageFrom == null || input.ageTo == null || input.ageFrom <= input.ageTo) { "年齢の上限が下限より小さいです" }
         problems.check(!input.source.isNullOrBlank()) { "根拠を入力してください" }
@@ -189,7 +190,7 @@ class RuleRequirement private constructor(val terms: List<Term>) {
             "病棟の種別", "入院日数", "診療科", "医療区分", "ADL 区分", "90 日ルール", "診療の方法", "初診からの日数", "当月の回数", "許可病床数",
             "主病", "医療機関の種別", "一般病床数", "実施区分", "含む項目の種類数", "処方日数", "退院からの月数", "確認",
             "届出の区分", "病棟での日数", "生活療養", "医療区分（疾患・状態）", "医療区分（処置等）", "退院の日", "室料差額の病室",
-            "時間帯", "院内処方の剤形", "注射の方法", "点滴の量", "皮内・皮下・筋肉内注射の回数", "静脈内注射の回数", "疾患別リハビリの単位数", "外来管理加算", "判断料",
+            "時間帯", "院内処方の剤形", "注射の方法", "点滴の量", "皮内・皮下・筋肉内注射の回数", "静脈内注射の回数", "疾患別リハビリの単位数", "外来管理加算", "判断料", "診療年月",
         )
         const val CONFIRMATION = "確認"
 
@@ -273,6 +274,11 @@ private const val MAX_RULES = 500
 
 object RuleBook {
     fun rulesOf(revisionId: Long) = CalculationRuleTable.list { CalculationRuleTable.scoreTableRevisionId eq revisionId }
+
+    /** [rule] と重複か矛盾をするかもしれない、同じ行為か、相手側の行為のルール */
+    fun near(rule: CalculationRule): List<CalculationRule> = CalculationRuleTable.list {
+        (CalculationRuleTable.scoreTableRevisionId eq rule.scoreTableRevisionId) and (CalculationRuleTable.medicalProcedureMasterId inList listOfNotNull(rule.medicalProcedureMasterId, rule.relatedProcedureId))
+    }
 
     fun openRevision(revisionId: Long): ScoreTableRevision {
         val revision = ScoreTableRevisionTable.lock(revisionId)
@@ -364,9 +370,14 @@ class CalculationRuleMutation : Mutation {
         if (inputs.isEmpty() || inputs.size > MAX_RULES) reject("一度に登録できるルールは、1～$MAX_RULES 件です")
         val codes = inputs.flatMap { listOfNotNull(it.procedureCode, it.relatedProcedureCode) }.toSet()
         val revisions = inputs.map { it.scoreTableRevisionId }.distinct().associateWith { id -> RuleBook.openRevision(id).let { it to NationalMasterLookup.proceduresOn(codes, it.effectiveFrom) } }
+        // 1 件ずつ読み直すと、件数の 2 乗で遅くなる。今あるルールを 1 回だけ読み、足した分を加えていく
+        val procedureIds = revisions.values.flatMap { (_, procedures) -> procedures.values.map { it.id } }.toSet()
+        val present = CalculationRuleTable.list { (CalculationRuleTable.scoreTableRevisionId inList revisions.keys) and (CalculationRuleTable.medicalProcedureMasterId inList procedureIds) }
+            .groupByTo(mutableMapOf()) { it.scoreTableRevisionId to it.medicalProcedureMasterId }
         return inputs.map { input ->
             val (revision, procedures) = revisions.getValue(input.scoreTableRevisionId)
-            CalculationRuleTable.add(checked(input, 0, revision, procedures::get))
+            val rule = checked(input, 0, revision, { rule -> listOfNotNull(rule.medicalProcedureMasterId, rule.relatedProcedureId).distinct().flatMap { present[revision.id to it].orEmpty() } }, procedures::get)
+            CalculationRuleTable.add(rule).also { present.getOrPut(revision.id to it.medicalProcedureMasterId, ::mutableListOf) += it }
         }
     }
 
@@ -461,10 +472,10 @@ class CalculationRuleMutation : Mutation {
 
     private fun checked(input: CalculationRuleInput, id: Long): CalculationRule {
         val revision = RuleBook.openRevision(input.scoreTableRevisionId)
-        return checked(input, id, revision) { procedureAt(it, revision.effectiveFrom) }
+        return checked(input, id, revision, RuleBook::near) { procedureAt(it, revision.effectiveFrom) }
     }
 
-    private fun checked(input: CalculationRuleInput, id: Long, revision: ScoreTableRevision, procedureOf: (String) -> MedicalProcedureMaster?): CalculationRule {
+    private fun checked(input: CalculationRuleInput, id: Long, revision: ScoreTableRevision, othersOf: (CalculationRule) -> List<CalculationRule>, procedureOf: (String) -> MedicalProcedureMaster?): CalculationRule {
         val problems = Problems()
         RuleForms.check(input, problems)
         val procedure = procedureOf(input.procedureCode)
@@ -478,7 +489,7 @@ class CalculationRuleMutation : Mutation {
             input.startPoint, input.maxDays, input.referenceDate, input.ratePercent, input.ageFrom, input.ageTo, input.timeCondition,
             input.needsRecord, input.needsDocument, input.note, input.source,
         )
-        validate { RuleBook.conflicts(rule, RuleBook.rulesOf(revision.id)).forEach { add(it) } }
+        validate { RuleBook.conflicts(rule, othersOf(rule)).forEach { add(it) } }
         return rule
     }
 }

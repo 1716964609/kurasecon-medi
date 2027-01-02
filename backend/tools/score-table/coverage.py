@@ -1,6 +1,6 @@
 """全項目を「あ（行えば算定）・い（条件がそろうと付く）・う（人が決める）」に分け、状態と、全国の算定回数のうち自動で算定できる割合を数える。
 
-使い方：python3 -I coverage.py <点数表のフォルダ（items、rules.csv、rules-wards.csv）> <counts.csv.gz> <書き出す CSV> <書き出す表（md）> [手元の診療行為マスター]
+使い方：python3 -I coverage.py <点数表のフォルダ（items、rules*.csv）> <counts.csv.gz> <書き出す CSV> <書き出す表（md）> [手元の診療行為マスター]
 
 分け方は、告示の部と節、注と通則で決める。手元のマスターは、告示等識別区分の数を突き合わせるだけに使い、値は書き出さない"""
 import collections, csv, fnmatch, glob, gzip, os, re, sys
@@ -38,7 +38,7 @@ def patterns(text, keys):
 def ruled(folder, keys):
     """自動で付けるルールのある項目と、確かめることを知らせるだけの項目"""
     auto, notice = set(), set()
-    for file in ('rules.csv', 'rules-wards.csv'):
+    for file in ('rules.csv', 'rules-wards.csv', 'rules-support.csv', 'rules-additions.csv'):
         for rule in csv.DictReader(open(os.path.join(folder, file), encoding='utf8')):
             if rule['type'] not in ('加算', '時間の加算'): continue
             (notice if '確認=' in rule['requirement'] else auto).update(patterns(rule['items'], keys))
