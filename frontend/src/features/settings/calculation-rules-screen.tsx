@@ -3,17 +3,19 @@
 import { useState } from "react";
 import { FormDialog, type FormField, type FormValues } from "@/components/form-dialog";
 import { Notice } from "@/components/notice";
+import { FilterSelect } from "@/components/filter-select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RecordRequirementSection } from "@/features/hints/record-requirements";
 import { graphql } from "@/gql";
-import type { AllCalculationRulesQuery, CalculationRuleInput, CopyCalculationRulesMutation } from "@/gql/graphql";
+import type { CalculationRuleInput, CalculationRulePageQuery, CopyCalculationRulesMutation } from "@/gql/graphql";
 import { useAction, useData, useDataList } from "@/lib/query";
+import { useDebounced } from "@/lib/use-debounced";
+import { ALL } from "@/lib/use-url-filters";
 import { procedureField } from "./code-field";
-import { MasterSection } from "./master-section";
+import { MasterSection, PAGE_SIZE } from "./master-section";
 import { MasterTabs } from "./master-tabs";
 import { flag, isYes, numberOrNull, numberText, textOrNull } from "./master-values";
-import { useProcedureNames } from "./national-names";
 import { useCan } from "./permissions";
 import { FacilityCriterionSection, NursingNeedItemSection } from "./requirement-sections";
 import { OrderCostRuleSection } from "./order-cost-rules";
@@ -21,27 +23,50 @@ import { readOnlyReason, RevisionPicker } from "./revision-picker";
 import type { Revision } from "./revisions";
 
 const RULES = graphql(`
-  query AllCalculationRules($revisionId: Long!) {
-    calculationRules(scoreTableRevisionId: $revisionId) {
-      id
-      ruleType
-      medicalProcedureMasterId
-      relatedProcedureId
-      requirement
-      unit
-      maxCount
-      countScope
-      startPoint
-      maxDays
-      ratePercent
-      ageFrom
-      ageTo
-      timeCondition
-      referenceDate
-      needsRecord
-      needsDocument
-      note
-      source
+  query CalculationRulePage(
+    $revisionId: Long!
+    $page: Int!
+    $size: Int!
+    $keyword: String
+    $ruleType: CalculationRuleRuleType
+  ) {
+    calculationRulePage(
+      scoreTableRevisionId: $revisionId
+      page: $page
+      size: $size
+      keyword: $keyword
+      ruleType: $ruleType
+    ) {
+      total
+      rows {
+        rule {
+          id
+          ruleType
+          requirement
+          unit
+          maxCount
+          countScope
+          startPoint
+          maxDays
+          ratePercent
+          ageFrom
+          ageTo
+          timeCondition
+          referenceDate
+          needsRecord
+          needsDocument
+          note
+          source
+        }
+        procedure {
+          code
+          name
+        }
+        relatedProcedure {
+          code
+          name
+        }
+      }
     }
   }
 `);
@@ -116,7 +141,8 @@ export function CalculationRulesScreen() {
   return <MasterTabs current="算定ルール" label="ルールの種類" tabs={TABS} />;
 }
 
-type Rule = AllCalculationRulesQuery["calculationRules"][number];
+type RuleRow = CalculationRulePageQuery["calculationRulePage"]["rows"][number];
+type Rule = RuleRow["rule"] & Omit<RuleRow, "rule">;
 type RuleType = Rule["ruleType"];
 
 const RULE_TYPES: RuleType[] = [
@@ -169,12 +195,20 @@ function RuleSection({
   /** 複製する元にできる、ほかの版 */
   others: { value: string; label: string }[];
 }) {
-  const query = useData(RULES, { revisionId: revision.id });
+  const [opened, setOpened] = useState({ page: 0, keyword: "" });
+  const [ruleType, setRuleType] = useState(ALL);
+  // 2 万件を超えるので、探すのとページ送りは、バックエンドで行う
+  const query = useData(RULES, {
+    revisionId: revision.id,
+    page: opened.page,
+    size: PAGE_SIZE,
+    keyword: textOrNull(useDebounced(opened.keyword.trim())),
+    ruleType: ruleType === ALL ? null : (ruleType as RuleType),
+  });
   const act = useAction();
-  const rows = query.data?.calculationRules ?? [];
-  const procedures = useProcedureNames(
-    rows.flatMap((rule) => [rule.medicalProcedureMasterId, rule.relatedProcedureId]),
-  );
+  const rows = (query.data?.calculationRulePage.rows ?? []).map(({ rule, ...names }): Rule => ({ ...rule, ...names }));
+  const nameOfCode = (code: string) =>
+    rows.flatMap((rule) => [rule.procedure, rule.relatedProcedure]).find((procedure) => procedure?.code === code)?.name;
   const canEdit = useCan("マスター編集") && revision.status === "準備中";
   const [isCopying, setIsCopying] = useState(false);
   const [copied, setCopied] = useState<CopyCalculationRulesMutation["copyCalculationRules"] | null>(null);
@@ -189,7 +223,7 @@ function RuleSection({
       const field = { name, label: `${short}：${meaning}`, required: isRequired };
       const when = (v: FormValues) => v.ruleType === ruleType;
       return name === "relatedProcedureCode"
-        ? { ...procedureField({ ...field, on: revision.effectiveFrom, nameOfCode: procedures.nameOfCode }), when }
+        ? { ...procedureField({ ...field, on: revision.effectiveFrom, nameOfCode }), when }
         : { ...field, ...input, when };
     }),
   );
@@ -235,18 +269,31 @@ function RuleSection({
         rows={rows}
         readOnly={readOnlyReason(revision)}
         nameHeader="対象の行為"
-        nameOf={(rule) => procedures.nameOf(rule.medicalProcedureMasterId)}
-        searchOf={(rule) => [rule.ruleType, rule.requirement, rule.source, rule.note]}
+        nameOf={(rule) => rule.procedure.name}
+        paged={{ ...opened, total: query.data?.calculationRulePage.total ?? 0, onTurn: setOpened }}
         actions={
-          canEdit && (
-            <Button variant="secondary" disabled={others.length === 0} onClick={() => setIsCopying(true)}>
-              ほかの版から複製
-            </Button>
-          )
+          <>
+            <div className="w-36">
+              <FilterSelect
+                label="種類"
+                value={ruleType}
+                options={RULE_TYPES}
+                onChange={(value) => {
+                  setRuleType(value ?? ALL);
+                  setOpened({ ...opened, page: 0 });
+                }}
+              />
+            </div>
+            {canEdit && (
+              <Button variant="secondary" disabled={others.length === 0} onClick={() => setIsCopying(true)}>
+                ほかの版から複製
+              </Button>
+            )}
+          </>
         }
         columns={[
           { header: "種類", width: "w-24", cell: (rule) => <Badge variant="secondary">{rule.ruleType}</Badge> },
-          { header: "条件", width: "w-1/3", wrap: true, cell: (rule) => summaryOf(rule, procedures.nameOf) },
+          { header: "条件", width: "w-1/3", wrap: true, cell: summaryOf },
           { header: "基準の日", width: "w-20", cell: (rule) => rule.referenceDate },
           { header: "根拠", width: "w-32", wrap: true, cell: (rule) => rule.source ?? "―" },
         ]}
@@ -257,7 +304,7 @@ function RuleSection({
             label: "対象の行為",
             required: true,
             on: revision.effectiveFrom,
-            nameOfCode: procedures.nameOfCode,
+            nameOfCode,
           }),
           ...typeFields,
           { name: "note", label: "データで表せない条件" },
@@ -276,8 +323,8 @@ function RuleSection({
         initial={{ referenceDate: "診療日" }}
         toValues={(rule) => ({
           ...toValues(rule),
-          procedureCode: procedures.codeOf(rule.medicalProcedureMasterId),
-          relatedProcedureCode: procedures.codeOf(rule.relatedProcedureId),
+          procedureCode: rule.procedure.code,
+          relatedProcedureCode: rule.relatedProcedure?.code ?? "",
         })}
         onRegister={(values) => act(REGISTER, { input: toInput(values) })}
         onUpdate={({ id }, values) => act(UPDATE, { id, input: toInput(values) })}
@@ -301,12 +348,12 @@ function RuleSection({
   );
 }
 
-function summaryOf(rule: Rule, nameOf: (id: number | null) => string) {
+function summaryOf(rule: Rule) {
   const age = [rule.ageFrom !== null && `${rule.ageFrom}歳以上`, rule.ageTo !== null && `${rule.ageTo}歳以下`].filter(
     Boolean,
   );
   return [
-    rule.relatedProcedureId !== null && `相手：${nameOf(rule.relatedProcedureId)}`,
+    rule.relatedProcedure && `相手：${rule.relatedProcedure.name}`,
     rule.requirement?.replaceAll("\n", "、"),
     rule.maxCount !== null && `${rule.unit}に ${rule.maxCount} 回まで`,
     rule.maxCount === null && rule.unit && `${rule.unit}のあいだ`,

@@ -68,6 +68,17 @@ type Props<Row extends MasterRow> = {
   csv?: CsvImport;
   /** 見出しの横に足すボタン */
   actions?: React.ReactNode;
+  /** 探すのとページ送りを、バックエンドに任せるとき。rows には、開いているページの分だけを渡す */
+  paged?: Paged;
+};
+
+type Paged = {
+  /** 探した後の、全体の件数 */
+  total: number;
+  /** 0 から数える */
+  page: number;
+  keyword: string;
+  onTurn: (next: { page: number; keyword: string }) => void;
 };
 
 type Period = { validFrom: string | null; validTo: string | null };
@@ -85,12 +96,13 @@ const periodFields = (needsStart: boolean): FormField[] => [
   { name: "validTo", label: "終了日", type: "date", width: "half" },
 ];
 
-/** 1 ページの行。算定ルールは 2 万件を超えるので、すべてを出すと画面が止まる */
-const PAGE_SIZE = 50;
+/** 1 ページの行 */
+export const PAGE_SIZE = 50;
 
 /** マスターの一覧と入力。追加、変更、期間の終わり、CSV の登録を、どのマスターでも同じように扱う */
 export function MasterSection<Row extends MasterRow>(props: Props<Row>) {
-  const { title, note, query, rows, nameHeader, nameOf, detailOf, searchOf, columns, actions, csv, protect } = props;
+  const { title, note, query, rows, nameHeader, nameOf, detailOf, searchOf, columns, actions, csv, protect, paged } =
+    props;
   const { onChange, onUpdate, onEnd, onRemove, rowActions } = props;
   const {
     removal = { label: "消す", title: "登録を消しますか", description: (row) => `「${nameOf(row)}」を消します。` },
@@ -105,7 +117,7 @@ export function MasterSection<Row extends MasterRow>(props: Props<Row>) {
   // 項目が少ないものは、複製しても手間が減らない
   const canCopy = props.fields.length + (props.newFields?.length ?? 0) > 2;
   const settled = useDeferredValue(keyword);
-  const shown = settled.trim()
+  const found = settled.trim()
     ? rows.filter((row) =>
         matchesSearch(settled, nameOf(row), ...(searchOf?.(row) ?? []).filter((text) => typeof text === "string")),
       )
@@ -113,21 +125,25 @@ export function MasterSection<Row extends MasterRow>(props: Props<Row>) {
   const top = useRef<HTMLElement>(null);
   const [turnedTo, setTurnedTo] = useState(0);
   // 行が減って、開いていたページがなくなったら、最後のページを出す
-  const page = Math.min(turnedTo, Math.max(Math.ceil(shown.length / PAGE_SIZE) - 1, 0));
+  const page = paged?.page ?? Math.min(turnedTo, Math.max(Math.ceil(found.length / PAGE_SIZE) - 1, 0));
+  const total = paged?.total ?? found.length;
+  const shown = paged ? rows : found.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const turn = (next: { page: number; keyword: string }) => {
+    if (paged) return paged.onTurn(next);
+    setKeyword(next.keyword);
+    setTurnedTo(next.page);
+  };
 
   return (
     <section ref={top} aria-label={title}>
-      <ScreenTitle title={title} note={note ?? `${shown.length.toLocaleString()}件`}>
+      <ScreenTitle title={title} note={note ?? `${total.toLocaleString()}件`}>
         <Input
           type="search"
           aria-label={`${title}を探す`}
           placeholder="探す"
           className="w-44"
-          value={keyword}
-          onChange={(event) => {
-            setKeyword(event.target.value);
-            setTurnedTo(0);
-          }}
+          value={paged?.keyword ?? keyword}
+          onChange={(event) => turn({ page: 0, keyword: event.target.value })}
         />
         {actions}
         {csv && (
@@ -153,7 +169,7 @@ export function MasterSection<Row extends MasterRow>(props: Props<Row>) {
         {() => (
           <>
             <DataTable
-              rows={shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((row) => ({ id: String(row.id), row }))}
+              rows={shown.map((row) => ({ id: String(row.id), row }))}
               title={({ row }) => nameOf(row)}
               titleHeader={nameHeader}
               detail={detailOf && (({ row }) => detailOf(row))}
@@ -217,9 +233,9 @@ export function MasterSection<Row extends MasterRow>(props: Props<Row>) {
             <Pager
               page={page}
               size={PAGE_SIZE}
-              total={shown.length}
+              total={total}
               onChange={(next) => {
-                setTurnedTo(next);
+                turn({ page: next, keyword: paged?.keyword ?? keyword });
                 top.current?.scrollIntoView({ block: "start" });
               }}
             />

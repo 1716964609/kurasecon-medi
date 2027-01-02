@@ -27,6 +27,11 @@ const REQUIREMENTS = graphql(`
       responsibleRole
       source
     }
+  }
+`);
+
+const RULES = graphql(`
+  query RulesForRequirements($revisionId: Long!) {
     calculationRules(scoreTableRevisionId: $revisionId) {
       id
       ruleType
@@ -80,7 +85,8 @@ export function RecordRequirementSection({ revision }: { revision: Revision }) {
   const act = useAction();
   const query = useData(REQUIREMENTS, { revisionId: revision.id });
   const rows = query.data?.recordRequirements ?? [];
-  const rules = query.data?.calculationRules ?? [];
+  // 2 万件を超えるので、一覧とは別に読み、一覧を待たせない
+  const rules = useData(RULES, { revisionId: revision.id }).data?.calculationRules ?? [];
   const procedures = useProcedureNames(rules.map((rule) => rule.medicalProcedureMasterId));
   const ruleOf = (id: number) => rules.find((rule) => rule.id === id);
   const nameOfRule = (id: number) => {

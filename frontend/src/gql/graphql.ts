@@ -4022,7 +4022,14 @@ export type RecordRequirementsQueryVariables = Exact<{
 }>;
 
 
-export type RecordRequirementsQuery = { recordRequirements: Array<{ id: number, calculationRuleId: number, role: "必要な記載" | "行ったことを示す語句", name: string, keywords: string, recordKind: "診療録" | "看護記録" | "リハビリ記録" | "手術記録" | "すべて", responsibleRole: "医師" | "看護師" | "療法士", source: string }>, calculationRules: Array<{ id: number, ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数" | "範囲の包括" | "条件" | "時間の加算", medicalProcedureMasterId: number, needsRecord: boolean, needsDocument: boolean, source: string | null }> };
+export type RecordRequirementsQuery = { recordRequirements: Array<{ id: number, calculationRuleId: number, role: "必要な記載" | "行ったことを示す語句", name: string, keywords: string, recordKind: "診療録" | "看護記録" | "リハビリ記録" | "手術記録" | "すべて", responsibleRole: "医師" | "看護師" | "療法士", source: string }> };
+
+export type RulesForRequirementsQueryVariables = Exact<{
+  revisionId: number;
+}>;
+
+
+export type RulesForRequirementsQuery = { calculationRules: Array<{ id: number, ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数" | "範囲の包括" | "条件" | "時間の加算", medicalProcedureMasterId: number, needsRecord: boolean, needsDocument: boolean, source: string | null }> };
 
 export type SaveRecordRequirementMutationVariables = Exact<{
   id?: number | null | undefined;
@@ -5775,12 +5782,16 @@ export type SetStatementColumnExceptionsMutationVariables = Exact<{
 
 export type SetStatementColumnExceptionsMutation = { setStatementColumnExceptions: { standard: { id: number } } };
 
-export type AllCalculationRulesQueryVariables = Exact<{
+export type CalculationRulePageQueryVariables = Exact<{
   revisionId: number;
+  page: number;
+  size: number;
+  keyword?: string | null | undefined;
+  ruleType?: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数" | "範囲の包括" | "条件" | "時間の加算" | null | undefined;
 }>;
 
 
-export type AllCalculationRulesQuery = { calculationRules: Array<{ id: number, ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数" | "範囲の包括" | "条件" | "時間の加算", medicalProcedureMasterId: number, relatedProcedureId: number | null, requirement: string | null, unit: "日" | "週" | "月" | "入院中" | "一連" | null, maxCount: number | null, countScope: "外来のみ" | "入院のみ" | "入外通算" | "診療科ごと" | "紹介先ごと" | null, startPoint: "入院日" | "転棟日" | "初回算定日" | "発症日" | "手術日" | "計画作成日" | "診療開始日" | null, maxDays: number | null, ratePercent: number | null, ageFrom: number | null, ageTo: number | null, timeCondition: "時間外" | "休日" | "深夜" | "夜間・早朝" | null, referenceDate: "診療日" | "入院日" | "開始日" | "手術日", needsRecord: boolean, needsDocument: boolean, note: string | null, source: string | null }> };
+export type CalculationRulePageQuery = { calculationRulePage: { total: number, rows: Array<{ rule: { id: number, ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数" | "範囲の包括" | "条件" | "時間の加算", requirement: string | null, unit: "日" | "週" | "月" | "入院中" | "一連" | null, maxCount: number | null, countScope: "外来のみ" | "入院のみ" | "入外通算" | "診療科ごと" | "紹介先ごと" | null, startPoint: "入院日" | "転棟日" | "初回算定日" | "発症日" | "手術日" | "計画作成日" | "診療開始日" | null, maxDays: number | null, ratePercent: number | null, ageFrom: number | null, ageTo: number | null, timeCondition: "時間外" | "休日" | "深夜" | "夜間・早朝" | null, referenceDate: "診療日" | "入院日" | "開始日" | "手術日", needsRecord: boolean, needsDocument: boolean, note: string | null, source: string | null }, procedure: { code: string, name: string }, relatedProcedure: { code: string, name: string } | null }> } };
 
 export type RuleFieldsQueryVariables = Exact<{
   ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数" | "範囲の包括" | "条件" | "時間の加算";
@@ -15046,6 +15057,10 @@ export const RecordRequirementsDocument = new TypedDocumentString(`
     responsibleRole
     source
   }
+}
+    `) as unknown as TypedDocumentString<RecordRequirementsQuery, RecordRequirementsQueryVariables>;
+export const RulesForRequirementsDocument = new TypedDocumentString(`
+    query RulesForRequirements($revisionId: Long!) {
   calculationRules(scoreTableRevisionId: $revisionId) {
     id
     ruleType
@@ -15055,7 +15070,7 @@ export const RecordRequirementsDocument = new TypedDocumentString(`
     source
   }
 }
-    `) as unknown as TypedDocumentString<RecordRequirementsQuery, RecordRequirementsQueryVariables>;
+    `) as unknown as TypedDocumentString<RulesForRequirementsQuery, RulesForRequirementsQueryVariables>;
 export const SaveRecordRequirementDocument = new TypedDocumentString(`
     mutation SaveRecordRequirement($id: Long, $input: RecordRequirementInput!) {
   saveRecordRequirement(id: $id, input: $input) {
@@ -18985,31 +19000,48 @@ export const SetStatementColumnExceptionsDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<SetStatementColumnExceptionsMutation, SetStatementColumnExceptionsMutationVariables>;
-export const AllCalculationRulesDocument = new TypedDocumentString(`
-    query AllCalculationRules($revisionId: Long!) {
-  calculationRules(scoreTableRevisionId: $revisionId) {
-    id
-    ruleType
-    medicalProcedureMasterId
-    relatedProcedureId
-    requirement
-    unit
-    maxCount
-    countScope
-    startPoint
-    maxDays
-    ratePercent
-    ageFrom
-    ageTo
-    timeCondition
-    referenceDate
-    needsRecord
-    needsDocument
-    note
-    source
+export const CalculationRulePageDocument = new TypedDocumentString(`
+    query CalculationRulePage($revisionId: Long!, $page: Int!, $size: Int!, $keyword: String, $ruleType: CalculationRuleRuleType) {
+  calculationRulePage(
+    scoreTableRevisionId: $revisionId
+    page: $page
+    size: $size
+    keyword: $keyword
+    ruleType: $ruleType
+  ) {
+    total
+    rows {
+      rule {
+        id
+        ruleType
+        requirement
+        unit
+        maxCount
+        countScope
+        startPoint
+        maxDays
+        ratePercent
+        ageFrom
+        ageTo
+        timeCondition
+        referenceDate
+        needsRecord
+        needsDocument
+        note
+        source
+      }
+      procedure {
+        code
+        name
+      }
+      relatedProcedure {
+        code
+        name
+      }
+    }
   }
 }
-    `) as unknown as TypedDocumentString<AllCalculationRulesQuery, AllCalculationRulesQueryVariables>;
+    `) as unknown as TypedDocumentString<CalculationRulePageQuery, CalculationRulePageQueryVariables>;
 export const RuleFieldsDocument = new TypedDocumentString(`
     query RuleFields($ruleType: CalculationRuleRuleType!) {
   ruleFields(ruleType: $ruleType) {
