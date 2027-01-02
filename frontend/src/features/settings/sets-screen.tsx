@@ -9,9 +9,11 @@ import { ScreenTitle } from "@/components/layout/screen-title";
 import { Loaded } from "@/components/loaded";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { graphql } from "@/gql";
 import type { AllOrderSetsQuery, OrderSetInput } from "@/gql/graphql";
 import { addDays, isActiveOn } from "@/lib/format";
+import { matchesSearch } from "@/lib/search";
 import { useAction, useData } from "@/lib/query";
 import { useNow } from "@/lib/use-now";
 import { useAsOf } from "./as-of-date";
@@ -35,6 +37,15 @@ const SETS = graphql(`
       items {
         itemKind
         displayName
+        content
+      }
+    }
+    facilityMedicines(on: $on, includesAll: true) {
+      facilityMedicine {
+        id
+      }
+      medicine {
+        code
       }
     }
     orderSetsWithAbolishedCodes(on: $on) {
@@ -109,6 +120,18 @@ const REGISTER_FOLDER = graphql(`
   }
 `);
 
+type SetRow = AllOrderSetsQuery["orderSets"][number];
+
+/** 探している言葉かコードを含む項目。コードは、中身の JSON にあるものと、採用薬の番号から引いたものを見る */
+function findItems({ items }: SetRow, words: string[], codeOf: Map<number, string>) {
+  if (words.length === 0) return [];
+  return items.filter(({ displayName, content }) => {
+    const codes = [...content.matchAll(/"\w*[cC]ode":"([^"]+)"/g)].map(([, code]) => code);
+    const medicines = [...content.matchAll(/"facilityMedicineId":(\d+)/g)].map(([, id]) => codeOf.get(Number(id)));
+    return words.some((word) => displayName.includes(word) || codes.includes(word) || medicines.includes(word));
+  });
+}
+
 /** S35 セットとテンプレート（UC-012） */
 export function SetsScreen() {
   return (
@@ -134,13 +157,20 @@ function SetSection() {
   const act = useAction();
   const today = useNow()?.slice(0, 10) ?? "";
   const [view, setView] = useState<(typeof VIEWS)[number]>("すべて");
+  const [keyword, setKeyword] = useState("");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = () => setDialog(null);
   const { orderSets = [], orderSetFolders = [], orderSetsWithAbolishedCodes = [] } = query.data ?? {};
   const abolished = new Map(orderSetsWithAbolishedCodes.map(({ orderSet, codes }) => [orderSet.id, codes]));
   const folderOf = (id: number | null) => orderSetFolders.find((folder) => folder.id === id)?.name ?? "";
+  const words = keyword.split(/\s+/).filter(Boolean);
+  const codeOf = new Map(
+    query.data?.facilityMedicines.map(({ facilityMedicine, medicine }) => [facilityMedicine.id, medicine.code]),
+  );
   const rows = orderSets
+    .map((row) => ({ ...row, found: findItems(row, words, codeOf) }))
     .filter(({ orderSet }) => view === "すべて" || abolished.has(orderSet.id))
+    .filter(({ orderSet, found }) => words.length === 0 || found.length > 0 || matchesSearch(keyword, orderSet.name))
     .toSorted(
       (a, b) =>
         folderOf(a.orderSet.orderSetFolderId).localeCompare(folderOf(b.orderSet.orderSetFolderId)) ||
@@ -150,6 +180,15 @@ function SetSection() {
   return (
     <>
       <ScreenTitle title="セット" note={`${rows.length}件`}>
+        <Input
+          type="search"
+          aria-label="セットを探す"
+          placeholder="名前、薬、コード"
+          title="空白で区切ると、どれか一つを含むセットを出します"
+          className="w-52 bg-background"
+          value={keyword}
+          onChange={(event) => setKeyword(event.target.value)}
+        />
         <Chips label="絞り込み" options={VIEWS} value={view} onChange={setView} />
         {view !== "すべて" && asOfInput}
         <Button variant="secondary" onClick={() => setDialog({ kind: "フォルダ" })}>
@@ -178,9 +217,20 @@ function SetSection() {
                 header: "内容",
                 width: "w-1/3",
                 wrap: true,
-                cell: ({ orderSet, items }) => (
+                cell: ({ orderSet, items, found }) => (
                   <>
-                    {items.map(({ displayName }) => displayName).join("、")}
+                    {items.map((item, index) => (
+                      <span key={index}>
+                        {index > 0 && "、"}
+                        {found.includes(item) ? (
+                          <mark className="rounded-sm bg-accent px-1 font-bold text-accent-foreground">
+                            {item.displayName}
+                          </mark>
+                        ) : (
+                          item.displayName
+                        )}
+                      </span>
+                    ))}
                     {abolished.has(orderSet.id) && (
                       <Badge variant="problem" className="ml-2">
                         使えない：{abolished.get(orderSet.id)?.join("、")}

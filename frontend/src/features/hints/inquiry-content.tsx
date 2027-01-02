@@ -1,3 +1,4 @@
+import { withoutRuleNumbers } from "@/lib/api";
 import { formatDateTime, formatShortDate, toLocal } from "@/lib/format";
 import { questionOf, type InquiryView } from "./inquiry";
 
@@ -8,7 +9,7 @@ export function InquiryContent({ view }: { view: InquiryView }) {
     <>
       <div className="rounded-lg bg-background px-3.5 py-2.5">
         <p className="text-xs text-muted-foreground">{formatShortDate(inquiry.serviceDate)} の診療</p>
-        <p className="font-bold">{inquiry.subject}</p>
+        <p className="font-bold">{withoutRuleNumbers(inquiry.subject)}</p>
         <p className="mt-1 whitespace-pre-wrap">{questionOf(inquiry)}</p>
         {source && <p className="mt-1 text-xs text-muted-foreground">根拠　{source}</p>}
       </div>

@@ -22,6 +22,7 @@ export function MailingPrint({ statementIds, onClose }: { statementIds: number[]
       open={data !== undefined || error !== null}
       onOpenChange={onClose}
       title="保険会社に送る書類"
+      fileName={["保険会社に送る書類", today]}
       pages={
         error
           ? [<Refusal key="error" reasons={error.reasons} />]

@@ -2,8 +2,11 @@
 
 import { IdCardIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
+import { Chips } from "@/components/chips";
 import { FilterSelect } from "@/components/filter-select";
 import { ListLayout, ListMenuItem } from "@/components/layout/list-layout";
+import { PatientSearchBox } from "@/components/layout/patient-search-box";
 import { ScreenTitle } from "@/components/layout/screen-title";
 import { Loaded } from "@/components/loaded";
 import { Button } from "@/components/ui/button";
@@ -16,6 +19,7 @@ import { useNow } from "@/lib/use-now";
 import { ALL, useUrlFilters } from "@/lib/use-url-filters";
 import { QualificationDialog } from "./qualification-dialog";
 import { ReceptionDialog, type ReceivedPatient } from "./reception-dialog";
+import { ReceptionFloor } from "./reception-floor";
 import { ReceptionTable } from "./reception-table";
 import { SessionPanel } from "./session-panel";
 import { SESSIONS } from "./session-row";
@@ -43,6 +47,7 @@ function Reception({ now }: { now: string }) {
   const status = params.get("status") ?? ALL;
   const purposeId = params.get("purpose") ?? ALL;
   const doctorId = params.get("doctor");
+  const layout = params.get("layout") === "list" ? "一覧" : "院内の図";
   const date = params.get("date") ?? today;
   const purposes = useVisitPurposes(date);
   const doctors = useDoctors(date);
@@ -57,7 +62,7 @@ function Reception({ now }: { now: string }) {
     .filter(({ visitPurpose }) => purposeId === ALL || String(visitPurpose.id) === purposeId)
     .filter(({ patient }) => matchesSearch(keyword, patient.patientNumber, patient.name, patient.kana));
   const rows = candidates.filter(({ session }) => status === ALL || session.status === status);
-  const selected = rows.find(({ session }) => String(session.id) === params.get("selected"));
+  const selected = candidates.find(({ session }) => String(session.id) === params.get("selected"));
 
   const waits = (query.data?.sessions ?? [])
     .filter(({ session }) => session.status === "受付")
@@ -79,16 +84,9 @@ function Reception({ now }: { now: string }) {
           onSelect={() => setParam("status", label)}
         />
       ))}
+      search={<PatientSearchBox value={keyword} onChange={setKeyword} />}
       filters={
         <>
-          <Input
-            type="search"
-            aria-label="患者を探す"
-            placeholder="患者番号、氏名"
-            className="bg-background"
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-          />
           <Input
             type="date"
             aria-label="日付"
@@ -122,7 +120,7 @@ function Reception({ now }: { now: string }) {
             onCancelled={() => setParam("selected", null)}
           />
         ) : (
-          <p className="px-1 text-muted-foreground">一覧から患者を選ぶと、ここに操作が出ます。</p>
+          <EmptyPanel>一覧から患者を選ぶと、ここに操作が出ます。</EmptyPanel>
         )
       }
     >
@@ -133,6 +131,12 @@ function Reception({ now }: { now: string }) {
           `${rows.length}件${date === today && longestWait > 0 ? `　待ち時間は最長 ${longestWait} 分` : ""}`
         }
       >
+        <Chips
+          label="見せ方"
+          options={["院内の図", "一覧"] as const}
+          value={layout}
+          onChange={(value) => setParam("layout", value === "一覧" ? "list" : null)}
+        />
         <Button variant="secondary" className="h-9.5 px-5" onClick={() => setIsReadingCard(true)}>
           <IdCardIcon data-icon="inline-start" aria-hidden />
           カードで受付
@@ -144,14 +148,25 @@ function Reception({ now }: { now: string }) {
       </ScreenTitle>
 
       <Loaded query={query}>
-        {() => (
-          <ReceptionTable
-            rows={rows}
-            today={today}
-            selectedId={selected?.session.id}
-            onSelect={(id) => setParam("selected", id)}
-          />
-        )}
+        {() =>
+          layout === "院内の図" ? (
+            <ReceptionFloor
+              rows={candidates}
+              now={now}
+              isToday={date === today}
+              status={status === ALL ? undefined : status}
+              selectedId={selected?.session.id}
+              onSelect={(id) => setParam("selected", id)}
+            />
+          ) : (
+            <ReceptionTable
+              rows={rows}
+              today={today}
+              selectedId={selected?.session.id}
+              onSelect={(id) => setParam("selected", id)}
+            />
+          )
+        }
       </Loaded>
 
       {adding && (

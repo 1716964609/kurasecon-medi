@@ -123,8 +123,8 @@ function StayForm({
   );
 }
 
-/** 転棟、転室の予定（UC-024） */
-export function TransferDialog({ stay, now, onClose }: Props) {
+/** 転棟、転室の予定（UC-024）。bed は、病棟の図で置いた病床 */
+export function TransferDialog({ stay, now, bed, onClose }: Props & { bed?: string }) {
   const act = useAction();
   const [on, setOn] = useState(now.slice(0, 10));
   const beds = useBedChoices(on, {});
@@ -137,7 +137,7 @@ export function TransferDialog({ stay, now, onClose }: Props) {
         { name: "movedAt", label: "移動日時", type: "datetime-local", required: true },
         { name: "bed", label: "病床", type: "select", options: beds.choices, required: true },
       ]}
-      initial={{ movedAt: now }}
+      initial={{ movedAt: now, bed: bed ?? "" }}
       onValuesChange={(values, changed) => {
         if (changed === "movedAt" && values.movedAt && !values.movedAt.startsWith(on)) {
           setOn(values.movedAt.slice(0, 10));

@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { Field, FieldError, OptionSelect, toChoice, type Option } from "@/components/form";
 import { CONTINUE, Refusal } from "@/components/refusal";
 import { SearchList } from "@/components/search-list";
+import { Slip, SlipPart } from "@/components/slip";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -54,6 +55,8 @@ export type FormField = {
   required?: boolean;
   unit?: string;
   placeholder?: string;
+  /** 伝票の形にするときの区切り。例：何を、いつ。SlipForm の並びで出す */
+  part?: string;
   /** 1 行に占める幅。省くと 1 行全体 */
   width?: "half" | "third";
   maxLength?: number;
@@ -71,11 +74,13 @@ const NOT_SELECTED = { value: "-", label: "なし" };
 type Props = {
   fields: FormField[];
   initial?: FormValues;
+  /** まだ触っていない欄に入れておく値。後から届いてもよい */
+  suggested?: FormValues;
   /** 項目をまたぐ検査。項目の名前ごとに理由を返す */
   validate?: (values: FormValues) => Record<string, string | undefined>;
   /** 入力に合わせて変わる説明や知らせ */
   note?: (values: FormValues) => React.ReactNode;
-  /** 一つを変えたときに、ほかの項目も埋める。例：ひな型を選ぶと本文が入る */
+  /** 一つを変えたときに、ほかの項目も埋める。例：ひな型を選ぶと本文が入る。suggested の値は入っていない */
   onValuesChange?: (values: FormValues, changed: string) => FormValues;
   action?: string;
   /**
@@ -85,6 +90,8 @@ type Props = {
   onSave: (values: FormValues, acceptsWarnings: boolean) => unknown;
   /** 渡すと、左下に「削除」を出す */
   onDelete?: () => unknown;
+  /** 渡すと、伝票の形で出す。parts は区切りの並び */
+  slip?: { name: string; head: React.ReactNode; parts: readonly string[] };
 };
 
 /** 入力の重ねる表示。エラーは保存を押したときにまとめて出す（NFR-031）。 */
@@ -115,9 +122,21 @@ export function FormDialog({
   );
 }
 
-function FormBody({ fields, initial, validate, note, onValuesChange, action = "保存", onSave, onDelete }: Props) {
+function FormBody({
+  fields,
+  initial,
+  suggested,
+  validate,
+  note,
+  onValuesChange,
+  action = "保存",
+  onSave,
+  onDelete,
+  slip,
+}: Props) {
   const id = useId();
-  const [values, setValues] = useState<FormValues>(initial ?? {});
+  const [entered, setEntered] = useState<FormValues>(initial ?? {});
+  const values = { ...suggested, ...entered };
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const visible = fields.filter((field) => !field.when || field.when(values));
   const { isSending, reasons, needsConfirmation, submit, clear } = useSubmit();
@@ -148,26 +167,44 @@ function FormBody({ fields, initial, validate, note, onValuesChange, action = "�
     );
   }
 
+  const item = (field: FormField) => (
+    <FormItem
+      key={field.name}
+      id={`${id}-${field.name}`}
+      field={field}
+      value={values[field.name] ?? ""}
+      error={errors[field.name]}
+      onChange={(value) => {
+        const next = { ...entered, [field.name]: value };
+        setEntered(onValuesChange ? onValuesChange(next, field.name) : next);
+        setErrors({ ...errors, [field.name]: undefined });
+        clear();
+      }}
+    />
+  );
+
   return (
     <form onSubmit={save} noValidate className="flex min-h-0 flex-col gap-4">
-      <div className="-mx-1 grid min-h-0 grid-cols-6 gap-4 overflow-y-auto px-1 pb-1">
-        {visible.map((field) => (
-          <FormItem
-            key={field.name}
-            id={`${id}-${field.name}`}
-            field={field}
-            value={values[field.name] ?? ""}
-            error={errors[field.name]}
-            onChange={(value) => {
-              const next = { ...values, [field.name]: value };
-              setValues(onValuesChange ? onValuesChange(next, field.name) : next);
-              setErrors({ ...errors, [field.name]: undefined });
-              clear();
-            }}
-          />
-        ))}
-        {note && <div className="col-span-6 empty:hidden">{note(values)}</div>}
-      </div>
+      {slip ? (
+        <div className="scroll-sheet -mx-1 flex min-h-0 flex-col gap-4 px-1 pb-3">
+          {note && <div className="empty:hidden">{note(values)}</div>}
+          <Slip name={slip.name} head={slip.head}>
+            {slip.parts
+              .map((part) => ({ part, own: visible.filter((field) => field.part === part) }))
+              .filter(({ own }) => own.length > 0)
+              .map(({ part, own }) => (
+                <SlipPart key={part} label={part}>
+                  <div className="grid grid-cols-6 gap-3">{own.map(item)}</div>
+                </SlipPart>
+              ))}
+          </Slip>
+        </div>
+      ) : (
+        <div className="-mx-1 grid min-h-0 grid-cols-6 gap-4 overflow-y-auto px-1 pb-1">
+          {visible.map(item)}
+          {note && <div className="col-span-6 empty:hidden">{note(values)}</div>}
+        </div>
+      )}
       <Refusal reasons={reasons} needsConfirmation={needsConfirmation} />
       <DialogFooter>
         {onDelete && (
@@ -264,12 +301,24 @@ function FormItem({
       <fieldset className={cn("flex flex-col gap-2", span)}>
         <legend className="mb-2 font-medium">{field.label}</legend>
         {(field.groups ?? [{ label: "", options: field.options ?? [] }]).map((group) => (
-          <div key={group.label} className="flex flex-wrap items-center gap-2">
-            {group.label && <span className="w-16 text-xs text-muted-foreground">{group.label}</span>}
+          <div
+            key={group.label}
+            className={cn(
+              field.groups
+                ? "grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-3 border-t border-rule pt-1.5"
+                : "flex flex-wrap items-center gap-2",
+            )}
+          >
+            {group.label && <span className="col-span-full text-xs text-muted-foreground">{group.label}</span>}
             {group.options.map(toChoice).map((option) => (
               <label
                 key={option.value}
-                className="flex h-8.5 items-center gap-1.5 rounded-full bg-muted px-3.5 has-checked:bg-accent has-checked:font-bold has-checked:text-accent-foreground"
+                className={cn(
+                  "flex items-center gap-1.5 has-checked:font-bold",
+                  field.groups
+                    ? "min-h-8 rounded-sm px-1 has-checked:bg-accent"
+                    : "h-8.5 rounded-lg bg-muted px-3.5 has-checked:bg-accent has-checked:text-accent-foreground",
+                )}
               >
                 <input
                   type="checkbox"

@@ -3,6 +3,7 @@
 import { IdCardIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { FilterSelect } from "@/components/filter-select";
+import { PatientSearchBox } from "@/components/layout/patient-search-box";
 import { ListLayout, ListMenuItem } from "@/components/layout/list-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -136,16 +137,9 @@ export function SampleReceptionScreen() {
           onSelect={() => setParam("status", label === ALL ? null : label)}
         />
       ))}
+      search={<PatientSearchBox value={keyword} onChange={setKeyword} />}
       filters={
         <>
-          <Input
-            type="search"
-            aria-label="患者を探す"
-            placeholder="患者番号、氏名"
-            className="bg-background"
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-          />
           <Input
             type="date"
             aria-label="日付"

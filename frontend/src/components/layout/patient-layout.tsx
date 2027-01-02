@@ -7,7 +7,11 @@ import { graphql } from "@/gql";
 import type { PatientBandQuery } from "@/gql/graphql";
 import { useData } from "@/lib/query";
 import { useNow } from "@/lib/use-now";
+import { cn } from "@/lib/utils";
+import { FoldedCover } from "./binder";
 import { PatientBand, type PatientTab } from "./patient-band";
+import { PaneHost } from "@/components/side-pane";
+import { RightSheet } from "./sheets";
 
 const PATIENT_BAND = graphql(`
   query PatientBand($patientId: Long!, $today: Date!) {
@@ -67,17 +71,31 @@ export function PatientLayout({
 }) {
   const { data } = usePatientBand(patientId, now.slice(0, 10));
   return (
-    <>
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden pt-5">
-        <div className="px-7">{data && <PatientBand data={data} currentTab={currentTab} />}</div>
-        <main className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-7 py-6">{children}</main>
-      </div>
-      {panel && (
-        <aside aria-label="操作" className="flex w-59 flex-none flex-col gap-2.5 overflow-y-auto bg-panel px-4 py-6">
-          {panel}
-        </aside>
+    <PaneHost className="flex min-w-0 flex-1">
+      {(slot) => (
+        <>
+          <FoldedCover>
+            {data && <PatientBand data={data} currentTab={currentTab} />}
+            <main className="paper binder-page flex min-h-0 flex-1">
+              <div
+                className={cn(
+                  "scroll-sheet flex min-w-0 flex-1 flex-col gap-6 px-7 py-6 [--sheet-bottom:1.5rem]",
+                  panel && "pr-11",
+                )}
+              >
+                {children}
+              </div>
+            </main>
+          </FoldedCover>
+          {slot}
+          {panel && (
+            <RightSheet label="操作" className="-ml-4 w-59">
+              {panel}
+            </RightSheet>
+          )}
+        </>
       )}
-    </>
+    </PaneHost>
   );
 }
 

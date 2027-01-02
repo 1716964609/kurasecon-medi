@@ -1,13 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable } from "@/components/data-table";
 import { FormDialog } from "@/components/form-dialog";
+import { Notice } from "@/components/notice";
 import { Section } from "@/components/section";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { graphql } from "@/gql";
+import type { SettlementCandidatesQuery } from "@/gql/graphql";
 import { formatDateTime, formatShortDate, toLocal } from "@/lib/format";
 import { formatYen } from "@/lib/money";
 import { useAction, useData } from "@/lib/query";
@@ -27,16 +30,23 @@ const SETTLEMENTS = graphql(`
   }
 `);
 
-const CANDIDATES = graphql(`
+export const SETTLEMENT_CANDIDATES = graphql(`
   query SettlementCandidates($patientId: Long!, $from: Date!, $to: Date!) {
     settlementCandidates(patientId: $patientId, from: $from, to: $to) {
       totalAmount
       lines {
         sessionId
         visitedOn
+        visitKind
         invoice {
           balance
         }
+      }
+      excluded {
+        sessionId
+        visitedOn
+        amount
+        reason
       }
     }
   }
@@ -59,6 +69,14 @@ const CANCEL = graphql(`
     }
   }
 `);
+
+const REASONS = {
+  未確定: "会計を、まだ確定していません。",
+  要再確定: "会計が変わっています。もう一度確定すると入ります。",
+  一部を領収済み: "一部を領収しています。残りは、この請求だけで領収してください。",
+  回収対象外: "回収の対象から外しています。",
+  精算機で支払い済み: "自動精算機で支払い済みです。先に結果を受け取ってください。",
+} as const satisfies Record<SettlementCandidatesQuery["settlementCandidates"]["excluded"][number]["reason"], string>;
 
 /** 複数回の外来をまとめて精算する（UC-062） */
 export function SettlementsSection({ patientId, today }: { patientId: number; today: string }) {
@@ -129,22 +147,25 @@ export function SettlementsSection({ patientId, today }: { patientId: number; to
   );
 }
 
-function SettleDialog({
+/** from を省くと、今月の初めからにする */
+export function SettleDialog({
   patientId,
   today,
+  from = `${today.slice(0, 7)}-01`,
   onClose,
   onSettled,
 }: {
   patientId: number;
   today: string;
+  from?: string;
   onClose: () => void;
   onSettled: (id: number) => void;
 }) {
   const act = useAction();
   const methods = usePaymentMethods();
-  const [period, setPeriod] = useState({ from: `${today.slice(0, 7)}-01`, to: today });
+  const [period, setPeriod] = useState({ from, to: today });
   const { data, error } = useData(
-    CANDIDATES,
+    SETTLEMENT_CANDIDATES,
     { patientId, ...period },
     { enabled: period.from !== "" && period.to !== "" },
   );
@@ -173,20 +194,39 @@ function SettleDialog({
         error ? (
           <p className="text-problem">{error.message}</p>
         ) : (
-          !!candidates?.lines.length && (
-            <div className="rounded-lg bg-muted px-4 py-1">
-              <ul className="divide-y">
-                {candidates.lines.map(({ sessionId, visitedOn, invoice }) => (
-                  <li key={sessionId} className="flex justify-between py-2">
-                    {formatShortDate(visitedOn)} の外来
-                    <span>{formatYen(Number(invoice.balance))}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="flex justify-between border-t py-2 font-bold">
-                合計
-                <span>{formatYen(Number(candidates.totalAmount))}</span>
-              </p>
+          candidates && (
+            <div className="flex flex-col gap-3">
+              {candidates.lines.length > 0 && (
+                <div className="rounded-lg bg-muted px-4 py-1">
+                  <ul className="divide-y">
+                    {candidates.lines.map(({ sessionId, visitedOn, visitKind, invoice }) => (
+                      <li key={sessionId} className="flex justify-between py-2">
+                        {formatShortDate(visitedOn)} の外来{visitKind !== "なし" && `（${visitKind}）`}
+                        <span>{formatYen(Number(invoice.balance))}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="flex justify-between border-t py-2 font-bold">
+                    合計
+                    <span>{formatYen(Number(candidates.totalAmount))}</span>
+                  </p>
+                </div>
+              )}
+              {candidates.excluded.length > 0 && (
+                <Notice tone="pending" title="次の会計は、入っていません">
+                  <ul className="flex flex-col gap-1.5">
+                    {candidates.excluded.map(({ sessionId, visitedOn, amount, reason }) => (
+                      <li key={sessionId}>
+                        {formatShortDate(visitedOn)} の外来{amount && `　${formatYen(Number(amount))}`}：
+                        {REASONS[reason]}
+                        <Link href={`/billing/outpatient/${sessionId}`} className="ml-2 font-bold underline">
+                          会計を開く
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </Notice>
+              )}
             </div>
           )
         )

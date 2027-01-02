@@ -5,7 +5,7 @@ import { Notice } from "@/components/notice";
 import { graphql } from "@/gql";
 import type { PatientBasicsFragment } from "@/gql/graphql";
 import { formatShortDate } from "@/lib/format";
-import { useAction } from "@/lib/query";
+import { useAction, useData } from "@/lib/query";
 import { normalizeForSearch } from "@/lib/search";
 import { SimilarNameNotice } from "@/features/languages/similar-name-notice";
 import { usePatientChoices } from "./patient-search";
@@ -48,6 +48,12 @@ const UPDATE_PATIENT = graphql(`
   }
 `);
 
+const NEXT_PATIENT_NUMBER = graphql(`
+  query NextPatientNumber {
+    nextPatientNumber
+  }
+`);
+
 /** D01 患者の新規登録と、S11 の基本情報の変更（UC-014） */
 export function PatientDialog({
   patient,
@@ -63,6 +69,8 @@ export function PatientDialog({
   onSaved?: (patient: PatientBasicsFragment) => unknown;
 }) {
   const act = useAction();
+  // 次の番号を入れておく。変えてもよく、飛ばしてもよい（UC-014 の手順 3）
+  const number = useData(NEXT_PATIENT_NUMBER, {}, { enabled: !patient }).data?.nextPatientNumber;
 
   async function save(values: FormValues) {
     const input = {
@@ -114,6 +122,7 @@ export function PatientDialog({
             }
           : initial
       }
+      suggested={number ? { patientNumber: number } : undefined}
       note={(values) => (
         <div className="flex flex-col gap-2.5">
           <SameNameNotice name={values.name ?? ""} kana={values.kana ?? ""} exceptId={patient?.id} />

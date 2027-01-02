@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { DataTable } from "@/components/data-table";
 import { ListLayout, ListMenuItem } from "@/components/layout/list-layout";
 import { ScreenTitle } from "@/components/layout/screen-title";
@@ -192,12 +193,12 @@ function Notices({ today }: { today: string }) {
           withdrawal ? (
             <WithdrawalPanel key={withdrawal.request.id} row={withdrawal} />
           ) : (
-            <p className="px-1 text-muted-foreground">一覧から取下げを選ぶと、ここに操作が出ます。</p>
+            <EmptyPanel>一覧から取下げを選ぶと、ここに操作が出ます。</EmptyPanel>
           )
         ) : selected ? (
           <AdjustmentPanel key={selected.id} row={selected} usesHints={usesHints} />
         ) : (
-          <p className="px-1 text-muted-foreground">一覧から通知を選ぶと、ここに操作が出ます。</p>
+          <EmptyPanel>一覧から通知を選ぶと、ここに操作が出ます。</EmptyPanel>
         )
       }
     >

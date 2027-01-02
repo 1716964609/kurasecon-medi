@@ -80,6 +80,7 @@ function PatientRow({
   const { patient } = stay;
   return (
     <tr
+      data-picked={isSelected || undefined}
       className={cn(
         "cursor-pointer hover:bg-muted [&>td]:border-b [&>td]:py-2",
         isSelected && "bg-row-selected hover:bg-row-selected",

@@ -1,5 +1,6 @@
 "use client";
 
+import { NotebookPenIcon } from "lucide-react";
 import { useState } from "react";
 import { FormDialog } from "@/components/form-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -22,10 +23,13 @@ const UPDATE_MEMO = graphql(`
 export function RoomHeading({
   status: { room, occupiedBeds, sex },
   wardName,
+  isCompact,
 }: {
   status: RoomStatus;
   /** すべての病棟を見ているときに添える */
   wardName?: string;
+  /** 図の中に出すとき。言葉の代わりに絵にする */
+  isCompact?: boolean;
 }) {
   const act = useAction();
   const [isEditing, setIsEditing] = useState(false);
@@ -49,7 +53,7 @@ export function RoomHeading({
         aria-label={`${room.name}の備考を${room.memo ? "直す" : "書く"}`}
         onClick={() => setIsEditing(true)}
       >
-        {room.memo ? "直す" : "備考"}
+        {isCompact ? <NotebookPenIcon aria-hidden /> : room.memo ? "直す" : "備考"}
       </Button>
       {isEditing && (
         <FormDialog

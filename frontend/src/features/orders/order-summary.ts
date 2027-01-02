@@ -1,4 +1,4 @@
-import { formatShortDate } from "@/lib/format";
+import { formatShortDate, toHalfWidth } from "@/lib/format";
 import { CANCELLED, type OrderKind, type OrderView, type RpView } from "./order-view";
 
 /** 1000.500 → 1000.5 */
@@ -16,7 +16,7 @@ export function summarizeOrder({ content }: Pick<OrderView, "content">): string 
     case "LabTestContent":
       return content.tests.map(({ labTest }) => labTest.name).join("、");
     case "PhysiologicalContent":
-      return content.procedures.map(({ procedure }) => procedure.name).join("、");
+      return content.procedures.map(({ procedure }) => toHalfWidth(procedure.name)).join("、");
     case "ImagingContent":
       return present([content.imaging.modality, `${content.imaging.laterality ?? ""}${content.imaging.bodyPart}`]);
     case "RehabilitationContent":
@@ -26,7 +26,13 @@ export function summarizeOrder({ content }: Pick<OrderView, "content">): string 
         .flatMap((item) => item?.name ?? [])
         .join("、");
     case "AccountingRequestContent":
-      return content.requests.map(({ name, item }) => `${name} × ${plain(item.quantity)}`).join("、");
+      return [
+        ...content.requests.map(
+          ({ name, item }) =>
+            `${toHalfWidth(name)}${item.minutes ? ` ${item.minutes}分` : ""} × ${plain(item.quantity)}`,
+        ),
+        ...content.undecided.map(({ name, quantity }) => `${name}（会計で決める） × ${plain(quantity)}`),
+      ].join("、");
     case "TransfusionContent":
       return present([content.transfusion.product, `${content.transfusion.units}単位`]);
   }
@@ -96,7 +102,10 @@ function contentDetails(content: OrderView["content"]): Part[] {
       ];
     }
     case "AccountingRequestContent":
-      return content.requests.map(({ name, item }) => item.note && `${name}：${item.note}`);
+      // 項目が一つだけなら、名前は上に出ているので、補足だけを書く
+      return accountingNotes(content).map(([name, note]) =>
+        content.requests.length + content.undecided.length > 1 ? `${name}：${note}` : note,
+      );
     case "TransfusionContent": {
       const { scheduledTime, emergencyReason } = content.transfusion;
       return [scheduledTime, content.bags && `${content.bags}袋`, emergencyReason && `緊急：${emergencyReason}`];
@@ -152,3 +161,12 @@ export function orderPeriod({ order }: { order: Pick<OrderView["order"], "kind" 
 }
 
 export const isCancelled = ({ order }: OrderView) => CANCELLED.includes(order.status);
+
+const accountingNotes = (content: Extract<OrderView["content"], { __typename?: "AccountingRequestContent" }>) =>
+  [
+    ...content.requests.map(({ name, item }) => [name, item.note ?? ""]),
+    ...content.undecided.map(({ name, choiceValues, note }) => [
+      name,
+      present([choiceValues?.replaceAll("\n", "、"), note]),
+    ]),
+  ].filter(([, note]) => note);

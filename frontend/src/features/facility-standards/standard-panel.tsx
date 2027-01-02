@@ -10,6 +10,7 @@ import { graphql } from "@/gql";
 import type { DecideFacilityCriterionMutationVariables } from "@/gql/graphql";
 import { fileUrl, uploadFile } from "@/lib/api";
 import { formatDate, formatShortDate } from "@/lib/format";
+import { withoutHeic } from "@/lib/photo";
 import { useAction } from "@/lib/query";
 import { useSubmit } from "@/lib/use-submit";
 import { FilingDialog } from "./filing-dialog";
@@ -220,7 +221,8 @@ export function StandardPanel({
         onChange={(event) => {
           const [file] = event.target.files ?? [];
           event.target.value = "";
-          if (file) submit(async () => act(SAVE_COPY, { id, storageKey: (await uploadFile(file)).key }));
+          if (file)
+            submit(async () => act(SAVE_COPY, { id, storageKey: (await uploadFile(await withoutHeic(file))).key }));
         }}
       />
 

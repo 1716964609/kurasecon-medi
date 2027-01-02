@@ -17,7 +17,7 @@ import type { DataViewProps } from "./data-screen";
 import { useMeasurements, useMeasurementSheet, type Measurement, type SheetItem } from "./measurement-sheet";
 import { formatValue } from "./measurement-value";
 import { MedicalCategoriesSection } from "./medical-categories-section";
-import { VitalChart } from "./vital-chart";
+import { groupForCharts, VitalChart } from "./vital-chart";
 
 const SET_VISIBILITY = graphql(`
   mutation SetItemVisibility($patientId: Long!, $itemId: Long!, $isVisible: Boolean!) {
@@ -63,11 +63,11 @@ export function TablesView({ patient, now, categories, header, onInput, children
           <>
             {measurements.length > 0 && (
               <div className="grid grid-cols-3 gap-3 empty:hidden">
-                {items!
-                  .filter(({ item }) => item.inputType === "数字" || item.inputType === "合計")
-                  .map((sheetItem) => (
-                    <VitalChart key={sheetItem.item.id} sheetItem={sheetItem} measurements={measurements} />
-                  ))}
+                {groupForCharts(
+                  items!.filter(({ item }) => item.inputType === "数字" || item.inputType === "合計"),
+                ).map((group) => (
+                  <VitalChart key={group.title} group={group} measurements={measurements} />
+                ))}
               </div>
             )}
             <Section

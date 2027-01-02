@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { Barcode } from "@/components/barcode";
 import { DataTable } from "@/components/data-table";
 import { FilterSelect } from "@/components/filter-select";
@@ -369,7 +370,7 @@ export function RequestsScreen() {
             </ActionGroup>
           </>
         ) : (
-          <p className="px-1 text-muted-foreground">一覧から依頼を選ぶと、ここに内容が出ます。</p>
+          <EmptyPanel>一覧から依頼を選ぶと、ここに内容が出ます。</EmptyPanel>
         )
       }
     >
@@ -448,6 +449,7 @@ export function RequestsScreen() {
         open={printing.length > 0}
         onOpenChange={(open) => !open && setPrinting([])}
         title="注射ラベルのプレビュー"
+        fileName={["注射ラベル"]}
         pages={printing.map((order) => (
           <div
             key={order.id}

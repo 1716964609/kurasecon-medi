@@ -337,7 +337,7 @@ function Calendar({ view, stay, now }: { view: CalendarView; stay: CostCalendars
           onOpenDay={(date) => setDialog({ kind: "日", date })}
           onOpenRow={(row) => setDialog({ kind: "行", row })}
         />
-        <div className="grid grid-cols-2 gap-3 empty:hidden xl:grid-cols-3">
+        <div className="grid grid-cols-2 items-start gap-3 empty:hidden xl:grid-cols-3">
           {view.missingDates.length > 0 && (
             <Notice
               tone="problem"

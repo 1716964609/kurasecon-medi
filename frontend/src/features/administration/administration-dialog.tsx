@@ -180,7 +180,8 @@ function Steps({ task, patient, onClose, now, verifiedAt }: Props & { now: strin
               <Input
                 id={`${id}-password`}
                 type="password"
-                autoComplete="current-password"
+                // ブラウザが代わりに入れると、本人を確かめられない
+                autoComplete="one-time-code"
                 autoFocus
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}

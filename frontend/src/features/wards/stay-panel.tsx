@@ -380,7 +380,12 @@ function OutsideVisits({ detail: { hospitalization: stay, outsideVisits }, now }
       ))}
       {editing && <OutsideVisitDialog stay={stay} now={now} visit={editing} onClose={() => setEditing(null)} />}
       {explanation && (
-        <PrintDialog open onOpenChange={() => setExplanation(null)} title="相手の医療機関に渡す説明">
+        <PrintDialog
+          open
+          onOpenChange={() => setExplanation(null)}
+          title="相手の医療機関に渡す説明"
+          fileName={["他院受診の説明", stay.patient.patientNumber]}
+        >
           <p className="whitespace-pre-line">{explanation}</p>
         </PrintDialog>
       )}

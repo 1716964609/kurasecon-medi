@@ -34,6 +34,7 @@ graphql(`
     points1
     points2
     points3
+    isFeeForService
   }
 `);
 
@@ -219,6 +220,11 @@ function CodingBody({
                 <span>
                   <span className="font-bold">{classification.diseaseName}</span>
                   <span className="ml-2 text-muted-foreground">{classification.code}</span>
+                  {classification.isFeeForService && (
+                    <Badge variant="secondary" className="ml-2">
+                      出来高
+                    </Badge>
+                  )}
                   {judgements.map((judgement) => (
                     <span key={judgement} className="block text-xs text-pending">
                       医師が判断：{judgement}
@@ -240,26 +246,32 @@ function CodingBody({
                 </Badge>
               )}
             </p>
-            <ol className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  ["Ⅰ", 1, shown.day1, shown.points1],
-                  ["Ⅱ", shown.day1 + 1, shown.day2, shown.points2],
-                  ["Ⅲ", shown.day2 + 1, shown.day3, shown.points3],
-                ] as const
-              ).map(([name, from, to, points]) => {
-                const isCurrent = view.stage?.period === name;
-                return (
-                  <li key={name} className={cn("rounded-lg bg-muted px-4 py-3", isCurrent && "bg-accent font-bold")}>
-                    <p>
-                      期間{name}　{from}～{to}日
-                    </p>
-                    <p className="text-lg">{formatNumber(points)}点／日</p>
-                    {isCurrent && <p className="text-xs">今は {view.stage?.dayNumber} 日目</p>}
-                  </li>
-                );
-              })}
-            </ol>
+            {shown.isFeeForService ? (
+              <p className="rounded-lg bg-muted px-4 py-3">
+                入院日と点数の決まっていない分類です。決めると、医科点数表で計算します。
+              </p>
+            ) : (
+              <ol className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ["Ⅰ", 1, shown.day1, shown.points1],
+                    ["Ⅱ", shown.day1 + 1, shown.day2, shown.points2],
+                    ["Ⅲ", shown.day2 + 1, shown.day3, shown.points3],
+                  ] as const
+                ).map(([name, from, to, points]) => {
+                  const isCurrent = view.stage?.period === name;
+                  return (
+                    <li key={name} className={cn("rounded-lg bg-muted px-4 py-3", isCurrent && "bg-accent font-bold")}>
+                      <p>
+                        期間{name}　{from}～{to}日
+                      </p>
+                      <p className="text-lg">{formatNumber(points)}点／日</p>
+                      {isCurrent && <p className="text-xs">今は {view.stage?.dayNumber} 日目</p>}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
           </>
         )}
         {view.stage?.period === "出来高" && (
@@ -279,6 +291,7 @@ function CodingBody({
                 )}
               </li>
             ))}
+            <li className="py-2 text-xs text-muted-foreground">自院の係数を掛けた点数です。</li>
           </ul>
         )}
         <Treatments label="包括に含まれる治療" names={view.bundledTreatments} />

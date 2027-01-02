@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { Chips } from "@/components/chips";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormDialog, type FormField, type FormValues } from "@/components/form-dialog";
+import { ImageViewer } from "@/components/image-viewer";
 import { PatientLayout, withPatient } from "@/components/layout/patient-layout";
 import { Loaded } from "@/components/loaded";
 import { Notice } from "@/components/notice";
@@ -77,6 +78,8 @@ export const FilesScreen = withPatient(function Files({ patient, now }) {
   const files = all
     .filter((file) => folder === ALL || nameOf(file) === folder)
     .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+
+  const fileOf = (id: string) => files.find((file) => String(file.id) === id)!;
 
   const fields: FormField[] = [
     { name: "title", label: "タイトル", required: true },
@@ -173,7 +176,20 @@ export const FilesScreen = withPatient(function Files({ patient, now }) {
           }}
         />
       )}
-      {target?.type === "見る" && (
+      {target?.type === "見る" && isImage(target.file) && (
+        <ImageViewer
+          images={files.filter(isImage).map(({ id, title, storageKey, memo }) => ({
+            id: String(id),
+            title,
+            url: fileUrl(storageKey),
+            note: memo ?? undefined,
+          }))}
+          startId={String(target.file.id)}
+          onClose={close}
+          actions={(id) => <FileActions onSelect={(type) => setTarget({ type, file: fileOf(id) })} />}
+        />
+      )}
+      {target?.type === "見る" && !isImage(target.file) && (
         <Dialog open onOpenChange={(open) => !open && close()}>
           <DialogContent className="sm:max-w-3xl">
             <DialogHeader>
@@ -184,16 +200,7 @@ export const FilesScreen = withPatient(function Files({ patient, now }) {
             </DialogHeader>
             <Preview file={target.file} />
             <DialogFooter>
-              <Button
-                variant="ghost"
-                className="text-problem hover:text-problem"
-                onClick={() => setTarget({ ...target, type: "削除" })}
-              >
-                削除
-              </Button>
-              <Button variant="secondary" onClick={() => setTarget({ ...target, type: "直す" })}>
-                タイトルなどを直す
-              </Button>
+              <FileActions onSelect={(type) => setTarget({ ...target, type })} />
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -228,13 +235,27 @@ export const FilesScreen = withPatient(function Files({ patient, now }) {
   );
 });
 
-function Thumbnail({ file: { mimeType, storageKey } }: { file: PatientFile }) {
-  const isImage = mimeType.startsWith("image/");
-  const Icon = isImage ? ImageIcon : mimeType.startsWith("video/") ? FilmIcon : FileIcon;
+const isImage = ({ mimeType }: PatientFile) => mimeType.startsWith("image/");
+
+function FileActions({ onSelect }: { onSelect: (type: "直す" | "削除") => void }) {
+  return (
+    <>
+      <Button variant="ghost" className="text-problem hover:text-problem" onClick={() => onSelect("削除")}>
+        削除
+      </Button>
+      <Button variant="secondary" onClick={() => onSelect("直す")}>
+        タイトルなどを直す
+      </Button>
+    </>
+  );
+}
+
+function Thumbnail({ file }: { file: PatientFile }) {
+  const Icon = isImage(file) ? ImageIcon : file.mimeType.startsWith("video/") ? FilmIcon : FileIcon;
   return (
     <span className="relative flex h-32 items-center justify-center bg-secondary">
-      {isImage ? (
-        <Image src={fileUrl(storageKey)} alt="" fill unoptimized className="object-cover" />
+      {isImage(file) ? (
+        <Image src={fileUrl(file.storageKey)} alt="" fill unoptimized className="object-cover" />
       ) : (
         <Icon className="size-9 text-muted-foreground" strokeWidth={1.4} aria-hidden />
       )}
@@ -244,12 +265,6 @@ function Thumbnail({ file: { mimeType, storageKey } }: { file: PatientFile }) {
 
 function Preview({ file: { mimeType, storageKey, title } }: { file: PatientFile }) {
   const url = fileUrl(storageKey);
-  if (mimeType.startsWith("image/"))
-    return (
-      <span className="relative block h-120">
-        <Image src={url} alt={title} fill unoptimized className="object-contain" />
-      </span>
-    );
   if (mimeType.startsWith("video/")) return <video src={url} controls className="max-h-120 w-full" />;
   if (mimeType === "application/pdf") return <iframe src={url} title={title} className="h-120 w-full" />;
   return (

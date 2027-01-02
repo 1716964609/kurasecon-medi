@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
 import { Notice } from "@/components/notice";
@@ -38,7 +39,7 @@ export function SessionPanel({
   const [isCancelling, setIsCancelling] = useState(false);
 
   if (!session || !patient) {
-    return <p className="px-1 text-muted-foreground">一覧から患者を選ぶと、ここに操作が出ます。</p>;
+    return <EmptyPanel>一覧から患者を選ぶと、ここに操作が出ます。</EmptyPanel>;
   }
 
   return (

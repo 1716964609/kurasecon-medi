@@ -184,6 +184,13 @@ graphql(`
       }
     }
     ... on AccountingRequestContent {
+      undecided {
+        sectionCode
+        name
+        choiceValues
+        quantity
+        note
+      }
       requests: items {
         code
         name
@@ -193,6 +200,7 @@ graphql(`
           equipmentMasterId
           nonInsuredServiceId
           quantity
+          minutes
           note
         }
       }

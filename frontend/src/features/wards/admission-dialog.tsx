@@ -48,7 +48,7 @@ export const PLACES = ["自宅", "他の病院", "介護施設"];
 
 type Props = {
   today: string;
-  /** 病床マップで選んだ病床 */
+  /** 病棟の図で選んだ病床か、置いた病床 */
   bed?: string;
   /** 患者の画面から開いたとき */
   patient?: { id: number; name: string; patientNumber: string };
@@ -63,13 +63,15 @@ export function AdmissionDialog({ today, bed, stay, onClose, onSaved, ...props }
   const act = useAction();
   const [patient, setPatient] = useState(props.patient ?? stay?.patient);
   const [on, setOn] = useState(stay?.hospitalization.admittedOn ?? today);
-  const currentBed = stay?.ward
-    ? toBedValue({
-        wardId: stay.ward.id,
-        roomId: stay.room?.id ?? null,
-        bedPosition: stay.location?.bedPosition ?? null,
-      })
-    : bed;
+  const currentBed =
+    bed ??
+    (stay?.ward
+      ? toBedValue({
+          wardId: stay.ward.id,
+          roomId: stay.room?.id ?? null,
+          bedPosition: stay.location?.bedPosition ?? null,
+        })
+      : undefined);
   const beds = useBedChoices(on, { allowsUndecided: true, current: currentBed });
   const departments = useDepartments(on);
   const doctors = useDoctors(on);

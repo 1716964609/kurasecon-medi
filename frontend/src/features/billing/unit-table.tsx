@@ -31,6 +31,7 @@ export function UnitTable({
   onOpen?: (unit: Unit) => void;
   onRemove?: (unit: Unit) => void;
 }) {
+  const [opened, setOpened] = useState<string[]>([]);
   const columns: Column<Unit & { id: string }>[] = [
     {
       header: countLabel,
@@ -82,50 +83,74 @@ export function UnitTable({
       ),
     });
   }
+  // 点数に入らない項目は、理由が同じものをまとめて、表の下に名前だけを並べる
+  const folded = [...Map.groupBy(units.filter(exclusionOf), (unit) => exclusionOf(unit)!)].filter(
+    ([reason, same]) => same.length > FOLDED_FROM && !opened.includes(reason),
+  );
+  const isFolded = new Set(folded.flatMap(([, same]) => same));
+  const shown = units.filter((unit) => !isFolded.has(unit));
   return (
-    <DataTable
-      rows={units.map((unit) => ({ ...unit, id: String(unit.unit.id) }))}
-      title={describeUnit}
-      titleHeader={onOpen ? "項目（選ぶと直せます）" : "項目"}
-      onSelect={onOpen && ((id) => onOpen(units.find(({ unit }) => String(unit.id) === id)!))}
-      detail={(row) => {
-        const { unit, insuranceName } = row;
-        const notes = [
-          categoryLabel(unit.categoryCode),
-          !isNonInsured(row) && !hasOnlyFee(row) && `${formatNumber(unit.points)}点`,
-          Number(unit.feeAmount) > 0 && formatYen(Number(unit.feeAmount)),
-          columnsOf(row),
-          unit.isAutoCalculated && "★自動",
-          exclusionOf(row),
-          unit.accidentSite && `労災の倍率：${unit.accidentSite}`,
-        ];
-        return (
-          <>
-            <span className={cn("block", exclusionOf(row) && "text-pending")}>{notes.filter(Boolean).join("　")}</span>
-            {combinations.length > 1 &&
-              !isNonInsured(row) &&
-              (onInsurance ? (
-                <Inner>
-                  <OptionSelect
-                    id={`insurance-${unit.id}`}
-                    label={`${describeUnit(row)}の保険`}
-                    className="mt-1 h-7 w-full max-w-60 text-xs"
-                    value={String(unit.insuranceCombinationId)}
-                    options={combinations.map(({ id, name }) => ({ value: String(id), label: name }))}
-                    onChange={(value) => value && onInsurance(row, Number(value))}
-                  />
-                </Inner>
-              ) : (
-                <span className="block">{insuranceName}</span>
-              ))}
-          </>
-        );
-      }}
-      empty="算定する項目はまだありません。"
-      columns={columns}
-    />
+    <>
+      <DataTable
+        rows={shown.map((unit) => ({ ...unit, id: String(unit.unit.id) }))}
+        title={describeUnit}
+        titleHeader={onOpen ? "項目（選ぶと直せます）" : "項目"}
+        onSelect={onOpen && ((id) => onOpen(units.find(({ unit }) => String(unit.id) === id)!))}
+        detail={(row) => {
+          const { unit, insuranceName } = row;
+          const notes = [
+            categoryLabel(unit.categoryCode),
+            !isNonInsured(row) && !hasOnlyFee(row) && `${formatNumber(unit.points)}点`,
+            Number(unit.feeAmount) > 0 && formatYen(Number(unit.feeAmount)),
+            columnsOf(row),
+            unit.isAutoCalculated && "★自動",
+            exclusionOf(row),
+            unit.accidentSite && `労災の倍率：${unit.accidentSite}`,
+          ];
+          return (
+            <span className="flex flex-wrap items-center gap-x-3">
+              <span className={cn(exclusionOf(row) && "text-pending")}>{notes.filter(Boolean).join("　")}</span>
+              {combinations.length > 1 &&
+                !isNonInsured(row) &&
+                (onInsurance ? (
+                  <Inner>
+                    <OptionSelect
+                      id={`insurance-${unit.id}`}
+                      label={`${describeUnit(row)}の保険`}
+                      className="-ml-2 w-auto max-w-60 data-[size=default]:h-6 gap-1 border-0 bg-transparent px-2 text-xs text-muted-foreground hover:bg-secondary"
+                      value={String(unit.insuranceCombinationId)}
+                      options={combinations.map(({ id, name }) => ({ value: String(id), label: name }))}
+                      onChange={(value) => value && onInsurance(row, Number(value))}
+                    />
+                  </Inner>
+                ) : (
+                  <span>{insuranceName}</span>
+                ))}
+            </span>
+          );
+        }}
+        empty={folded.length > 0 ? "点数に入る項目はありません。" : "算定する項目はまだありません。"}
+        columns={columns}
+      />
+      {folded.map(([reason, same]) => (
+        <p key={reason} className="-mt-2 flex items-start gap-3 rounded-sm bg-muted/70 px-3 py-2 text-xs">
+          <span className="min-w-0 flex-1 leading-relaxed text-muted-foreground">
+            <span className="mr-2 font-bold text-foreground">
+              {reason}　{same.length} 項目
+            </span>
+            {same.map(describeUnit).join("、")}
+          </span>
+          <Button variant="ghost" size="xs" onClick={() => setOpened([...opened, reason])}>
+            一つずつ見る
+          </Button>
+        </p>
+      ))}
+    </>
   );
 }
+
+/** 同じ理由の項目が、これより多いときにまとめる */
+export const FOLDED_FROM = 2;
 
 /** 自賠責の明細書の欄。職員が選び直したものには印を付ける */
 function columnsOf({ items }: Unit) {

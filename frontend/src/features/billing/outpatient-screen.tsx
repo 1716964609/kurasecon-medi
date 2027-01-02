@@ -6,6 +6,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { OptionSelect } from "@/components/form";
 import { FormDialog } from "@/components/form-dialog";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
+import { ChartPaper } from "@/components/chart-paper";
 import { PatientBand } from "@/components/layout/patient-band";
 import { usePatientBand } from "@/components/layout/patient-layout";
 import { WorkLayout } from "@/components/layout/work-layout";
@@ -27,6 +28,7 @@ import { useAction, useData } from "@/lib/query";
 import { useStaffName } from "@/lib/use-me";
 import { useNow } from "@/lib/use-now";
 import { useSubmit } from "@/lib/use-submit";
+import { cn } from "@/lib/utils";
 import { AccidentPayer } from "./accident-charge";
 import { isNonInsured, useCombinations, type Unit } from "./accounting";
 import { AccountingSetDialog } from "./accounting-set-dialog";
@@ -314,25 +316,25 @@ function Billing({ accounting, note, now }: { accounting: Accounting; note: stri
 
   return (
     <WorkLayout
+      band={band && <PatientBand data={band} currentTab="会計" />}
       past={
         <>
-          {band && <PatientBand data={band} currentTab="会計" />}
           <div className="flex flex-1 flex-col gap-3 overflow-y-auto py-6 pr-7">
             <div className="flex items-baseline gap-2.5">
               <h2 className="text-[1.0625rem] font-bold">外来診療録</h2>
               <span className="font-medium">{formatDateTime(toLocal(session.scheduledAt))}</span>
               <span className="ml-auto text-xs text-muted-foreground">医師 {staffName(session.doctorId)}</span>
             </div>
-            {note ? (
-              <p className="rounded-lg bg-paper px-3.5 py-2.5 leading-relaxed whitespace-pre-wrap">
-                {parseRecord(note).text}
-              </p>
-            ) : (
-              <p className="text-muted-foreground">本文はありません。</p>
-            )}
-            {orders.map((order) => (
-              <OrderCard key={order.order.id} view={order} />
-            ))}
+            <ChartPaper
+              notes={
+                <p className={cn("px-3 pb-3 whitespace-pre-wrap", note ? "ruled" : "py-3 text-muted-foreground")}>
+                  {note ? parseRecord(note).text : "本文はありません。"}
+                </p>
+              }
+              orders={orders.map((order) => (
+                <OrderCard key={order.order.id} view={order} />
+              ))}
+            />
             <p className="text-xs text-muted-foreground">
               会計とオーダーが合わないときは、オーダーを正とします。先にオーダーを直してください。
             </p>
@@ -415,6 +417,12 @@ function Billing({ accounting, note, now }: { accounting: Accounting; note: stri
               </Button>
             )}
             <Link
+              href={`/patients/${patientId}/billing`}
+              className={buttonVariants({ variant: "outline", className: "border-transparent" })}
+            >
+              患者の会計を見る
+            </Link>
+            <Link
               href={`/reception?selected=${session.id}`}
               className={buttonVariants({ variant: "outline", className: "border-transparent" })}
             >
@@ -445,7 +453,18 @@ function Billing({ accounting, note, now }: { accounting: Accounting; note: stri
       {(hasPending || problems.some(({ isDismissed }) => !isDismissed)) && (
         <div className="flex flex-col gap-2.5">
           <PendingOrders accounting={accounting} orders={orders} />
-          <ProblemList problems={problems} hints={hints} inquiries={inquiries} canAsk={isStarted} />
+          <ProblemList
+            problems={problems}
+            hints={hints}
+            inquiries={inquiries}
+            canAsk={isStarted}
+            choosing={{
+              on,
+              setting: "外来",
+              onChoose: (procedureCode) =>
+                act(ADD_UNIT, { accountingId, input: { items: [{ procedureCode, quantity: "1" }] } }),
+            }}
+          />
         </div>
       )}
 
@@ -464,7 +483,12 @@ function Billing({ accounting, note, now }: { accounting: Accounting; note: stri
         <Button variant="secondary" className="self-start" onClick={() => setDialog("セット")}>
           セットから足す
         </Button>
-        <AddUnit on={on} combinations={combinations} onAdd={(input) => act(ADD_UNIT, { accountingId, input })} />
+        <AddUnit
+          on={on}
+          setting="外来"
+          combinations={combinations}
+          onAdd={(input) => act(ADD_UNIT, { accountingId, input })}
+        />
       </section>
 
       {revisions.length > 0 && (

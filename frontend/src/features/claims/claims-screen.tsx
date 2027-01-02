@@ -2,11 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { DataTable } from "@/components/data-table";
 import { FilterSelect } from "@/components/filter-select";
 import { FormDialog, YES } from "@/components/form-dialog";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
 import { ListLayout, ListMenuItem } from "@/components/layout/list-layout";
+import { PatientSearchBox } from "@/components/layout/patient-search-box";
 import { ScreenTitle } from "@/components/layout/screen-title";
 import { Loaded } from "@/components/loaded";
 import { Notice } from "@/components/notice";
@@ -135,16 +137,9 @@ function Claims({ thisMonth }: { thisMonth: string }) {
           ))}
         </>
       }
+      search={<PatientSearchBox value={keyword} onChange={setKeyword} />}
       filters={
         <>
-          <Input
-            type="search"
-            aria-label="患者を探す"
-            placeholder="患者番号、氏名"
-            className="bg-background"
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-          />
           <Input
             type="month"
             aria-label="請求年月"
@@ -172,7 +167,7 @@ function Claims({ thisMonth }: { thisMonth: string }) {
             onGo={(tab) => router.push(`/patients/${selected.patient.id}/${tab}`)}
           />
         ) : (
-          <p className="px-1 text-muted-foreground">一覧からレセプトを選ぶと、ここに操作が出ます。</p>
+          <EmptyPanel>一覧からレセプトを選ぶと、ここに操作が出ます。</EmptyPanel>
         )
       }
     >

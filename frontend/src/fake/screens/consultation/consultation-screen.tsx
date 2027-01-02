@@ -145,9 +145,9 @@ function Consultation({ session }: { session: Session }) {
 
   return (
     <WorkLayout
+      band={<PatientBand patient={patient} today={today} status={session.status} currentTab="外来" />}
       past={
         <>
-          <PatientBand patient={patient} today={today} status={session.status} currentTab="外来" />
           <PastRecords
             sessions={pastSessions}
             documents={data.documents}

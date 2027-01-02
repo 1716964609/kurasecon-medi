@@ -467,6 +467,7 @@ function StatementPrint({ view, title, onClose }: { view: StatementView; title: 
       open
       onOpenChange={onClose}
       title={title}
+      fileName={["自賠責の明細書", view.header.patientNumber, view.statement.periodStart]}
       pages={[
         error ? (
           <Refusal key="error" reasons={error.reasons} />

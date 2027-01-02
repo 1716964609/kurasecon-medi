@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { DataTable } from "@/components/data-table";
 import { FormDialog } from "@/components/form-dialog";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
@@ -164,7 +165,7 @@ export function StandardsScreen() {
             )}
           </>
         ) : (
-          <p className="px-1 text-muted-foreground">一覧から施設基準を選ぶと、ここに操作が出ます。</p>
+          <EmptyPanel>一覧から施設基準を選ぶと、ここに操作が出ます。</EmptyPanel>
         )
       }
     >
@@ -303,7 +304,12 @@ export function StandardsScreen() {
         />
       )}
       {selected && (
-        <PrintDialog open={isPrinting} onOpenChange={setIsPrinting} title="届出の様式">
+        <PrintDialog
+          open={isPrinting}
+          onOpenChange={setIsPrinting}
+          title="届出の様式"
+          fileName={["施設基準の届出書", selected.name]}
+        >
           <p className="text-center text-xl font-bold">施設基準に係る届出書（見本）</p>
           <p className="text-right text-sm">
             {formatDate(today)}

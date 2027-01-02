@@ -206,6 +206,7 @@ function IssueBody({
         open={printing !== null}
         onOpenChange={(open) => !open && setPrinting(null)}
         title={printing?.form === "電子" ? "処方内容の控え" : "処方箋"}
+        fileName={[printing?.form === "電子" ? "処方内容の控え" : "処方箋"]}
       >
         <p className="text-center text-2xl font-bold tracking-widest">
           {printing?.form === "電子" ? "処方内容（控え）" : "処方箋"}

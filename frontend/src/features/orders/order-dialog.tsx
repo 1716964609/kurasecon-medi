@@ -9,8 +9,9 @@ import { useData } from "@/lib/query";
 import { useMe } from "@/lib/use-me";
 import { AllergyNote } from "./allergy-note";
 import { useSaveOrder, type Encounter, type OrderEntry } from "./order-actions";
-import { initialValues, ORDER_FORMS, type FormOrderKind } from "./order-forms";
+import { initialValues, ORDER_FORMS, ORDER_PARTS, withParts, type FormOrderKind } from "./order-forms";
 import { useOrderMasters } from "./order-masters";
+import { SLIP_NAMES, SlipPatient } from "./order-slip";
 import type { OrderKind, OrderView } from "./order-view";
 import { PrescriptionDialog } from "./prescription-dialog";
 
@@ -110,7 +111,12 @@ function OrderFormDialog({
       onOpenChange={(open) => !open && onClose()}
       title={`${kind}を${previous ? "直す" : copyOf ? "複製" : "追加"}`}
       description={form.description}
-      fields={form.fields(context)}
+      fields={withParts(kind, form.fields(context))}
+      slip={{
+        name: SLIP_NAMES[kind],
+        head: <SlipPatient patientId={patientId} today={on} />,
+        parts: ORDER_PARTS[kind].parts,
+      }}
       initial={initialValues(kind, context)}
       validate={(values) => form.validate?.(values, context) ?? {}}
       onValuesChange={form.onValuesChange}

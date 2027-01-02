@@ -14,16 +14,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { logout } from "@/lib/api";
+import { runBeforeLogout } from "@/lib/before-logout";
 import { openFresh } from "@/lib/navigation";
+import { useCalm } from "@/lib/use-calm";
 
 /** ログイン中の職員。押すと、医療機関の選び直しとログアウトができる */
 export function AccountButton({ home, canChangeInstitution }: { home: Home | null; canChangeInstitution: boolean }) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
+  const [isCalm, setCalm] = useCalm();
   const name = home?.staff.name ?? "確認できません";
   const occupation = home && (home.staff.occupation ?? home.staff.role);
 
   async function leave() {
+    await runBeforeLogout();
     await logout();
     openFresh("/login");
   }
@@ -44,6 +48,15 @@ export function AccountButton({ home, canChangeInstitution }: { home: Home | nul
           {!home && (
             <Notice tone="problem">サーバーにつながりません。少し待ってから、画面を開き直してください。</Notice>
           )}
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4.5 accent-primary"
+              checked={isCalm}
+              onChange={(event) => setCalm(event.target.checked)}
+            />
+            画面の動きを減らす
+          </label>
           <DialogFooter>
             {canChangeInstitution && (
               <Button variant="secondary" onClick={() => router.push("/institutions")}>
@@ -66,7 +79,7 @@ export function AccountFace({ name, caption, onClick }: { name: string; caption?
     <button
       type="button"
       aria-label={`ログイン中の職員：${name}`}
-      className="flex w-16 flex-col items-center gap-0.5 rounded-lg py-1 text-xs text-sidebar-foreground outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex w-16 flex-col items-center gap-0.5 rounded-lg py-1 text-xs text-stone-foreground outline-none hover:bg-white/12 focus-visible:ring-2 focus-visible:ring-ring"
       onClick={onClick}
     >
       <span className="flex size-8 items-center justify-center rounded-full bg-accent text-sm font-bold text-accent-foreground">

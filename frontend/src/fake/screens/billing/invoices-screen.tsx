@@ -2,14 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { DataTable } from "@/components/data-table";
 import { FilterSelect } from "@/components/filter-select";
 import { FormDialog } from "@/components/form-dialog";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
 import { ListLayout, ListMenuItem } from "@/components/layout/list-layout";
+import { PatientSearchBox } from "@/components/layout/patient-search-box";
 import { ScreenTitle } from "@/components/layout/screen-title";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useFakeStore } from "@/fake/store";
 import type { Invoice } from "@/fake/types";
 import { downloadCsv } from "@/lib/download";
@@ -94,16 +95,9 @@ export function InvoicesScreen() {
           ))}
         </>
       }
+      search={<PatientSearchBox value={keyword} onChange={setKeyword} />}
       filters={
         <>
-          <Input
-            type="search"
-            aria-label="患者を探す"
-            placeholder="患者番号、氏名"
-            className="bg-background"
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-          />
           <FilterSelect
             label="入外"
             value={scope}
@@ -144,7 +138,7 @@ export function InvoicesScreen() {
             </ActionGroup>
           </>
         ) : (
-          <p className="px-1 text-muted-foreground">一覧から請求を選ぶと、ここに操作が出ます。</p>
+          <EmptyPanel>一覧から請求を選ぶと、ここに操作が出ます。</EmptyPanel>
         )
       }
     >

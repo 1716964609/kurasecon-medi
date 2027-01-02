@@ -32,6 +32,10 @@ const ITEMS: NavItem[] = [
   { label: "外来", icon: HospitalIcon, href: "/reception", prefixes: ["/reception", "/sessions"] },
   { label: "病棟", icon: BedDoubleIcon, href: "/wards", prefixes: ["/wards"] },
   { label: "依頼", icon: InboxIcon, href: "/requests", prefixes: ["/requests"] },
+];
+
+/** 医事課が使うもの */
+const OFFICE_ITEMS: NavItem[] = [
   { label: "会計", icon: CalculatorIcon, href: "/billing/inpatient", prefixes: ["/billing"] },
   { label: "レセプト", icon: ReceiptTextIcon, href: "/claims", prefixes: ["/claims"] },
   { label: "施設基準", icon: ClipboardCheckIcon, href: "/facility-standards", prefixes: ["/facility-standards"] },
@@ -44,7 +48,7 @@ const SETTINGS: NavItem = {
   prefixes: ["/settings", "/simulators"],
 };
 
-type Slots = { guide: React.ReactNode; account: React.ReactNode };
+type Slots = { office: React.ReactNode; guide: React.ReactNode; account: React.ReactNode };
 
 export function MainNav(slots: Slots) {
   // 番号を含む URL では、今の画面がどれかは開くまで決まらない。それまでは、どれも選んでいない形で出す。
@@ -59,11 +63,11 @@ function CurrentNavBar(slots: Slots) {
   return <NavBar pathname={usePathname()} {...slots} />;
 }
 
-function NavBar({ pathname, guide, account }: { pathname: string } & Slots) {
+function NavBar({ pathname, office, guide, account }: { pathname: string } & Slots) {
   return (
     <nav
       aria-label="主メニュー"
-      className="flex w-18 flex-none flex-col items-center gap-3.5 overflow-y-auto bg-sidebar py-5"
+      className="z-30 flex w-18 flex-none flex-col items-center gap-3.5 overflow-y-auto bg-stone py-5 shadow-stone"
     >
       <Image
         src="/logo-small.svg"
@@ -77,6 +81,7 @@ function NavBar({ pathname, guide, account }: { pathname: string } & Slots) {
       {ITEMS.map((item) => (
         <NavLink key={item.label} item={item} pathname={pathname} />
       ))}
+      {office}
       <div className="mt-auto flex flex-col items-center gap-2.5">
         {guide}
         <NavLink item={SETTINGS} pathname={pathname} />
@@ -86,15 +91,25 @@ function NavBar({ pathname, guide, account }: { pathname: string } & Slots) {
   );
 }
 
+/** ほかの職種には、今いる画面のものだけを出す。URL やリンクからは、だれでも開ける */
+export function OfficeLinks({ isOffice }: { isOffice: boolean }) {
+  const pathname = usePathname();
+  return OFFICE_ITEMS.filter((item) => isOffice || isIn(item, pathname)).map((item) => (
+    <NavLink key={item.label} item={item} pathname={pathname} />
+  ));
+}
+
+const isIn = ({ prefixes }: NavItem, pathname: string) => prefixes.some((prefix) => pathname.startsWith(prefix));
+
 function NavLink({ item, pathname }: { item: NavItem; pathname: string }) {
-  const active = item.prefixes.some((prefix) => pathname.startsWith(prefix));
+  const active = isIn(item, pathname);
   const Icon = item.icon;
   const content = (
     <>
       <span
         className={cn(
           "flex h-8 w-13 items-center justify-center rounded-full transition-colors",
-          active ? "bg-sidebar-accent" : "group-hover:bg-secondary",
+          active ? "bg-background text-primary" : "group-hover:bg-white/12",
         )}
       >
         <Icon className="size-5.5" strokeWidth={1.8} aria-hidden />
@@ -103,8 +118,8 @@ function NavLink({ item, pathname }: { item: NavItem; pathname: string }) {
     </>
   );
   const className = cn(
-    "group flex w-18 flex-col items-center gap-0.5 text-xs text-sidebar-foreground outline-none focus-visible:underline",
-    active && "font-bold text-sidebar-accent-foreground",
+    "group flex w-18 flex-col items-center gap-0.5 text-xs text-stone-foreground outline-none hover:text-white focus-visible:underline",
+    active && "font-bold text-white",
   );
 
   return (

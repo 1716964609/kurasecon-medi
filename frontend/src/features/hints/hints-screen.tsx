@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { DataTable } from "@/components/data-table";
 import { FormDialog } from "@/components/form-dialog";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
@@ -15,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ClaimsMenu } from "@/features/claims/claims-menu";
+import { withoutRuleNumbers } from "@/lib/api";
 import { addDays, formatPeriod, formatShortDate } from "@/lib/format";
 import { useDepartments, useDoctors } from "@/lib/masters";
 import { formatNumber } from "@/lib/money";
@@ -136,7 +138,7 @@ function Statistics({ today, selectedId, onSelect, menu, notice }: ViewProps) {
         selected ? (
           <StatisticPanel key={selected.id} row={selected} from={from} to={to} />
         ) : (
-          <Placeholder>一覧から手がかりを選ぶと、ここに答えの内訳が出ます。</Placeholder>
+          <EmptyPanel>一覧から手がかりを選ぶと、ここに答えの内訳が出ます。</EmptyPanel>
         )
       }
     >
@@ -455,7 +457,12 @@ function Inquiries({ selectedId, onSelect, menu, notice }: ViewProps) {
             onSelect={onSelect}
             empty="返事を待っている確認はありません。"
             columns={[
-              { header: "内容", width: "w-2/5", wrap: true, cell: ({ inquiry }) => inquiry.subject },
+              {
+                header: "内容",
+                width: "w-2/5",
+                wrap: true,
+                cell: ({ inquiry }) => withoutRuleNumbers(inquiry.subject),
+              },
               { header: "医師", width: "w-28", cell: ({ doctorName }) => doctorName },
               {
                 header: "期限",

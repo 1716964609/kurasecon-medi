@@ -71,6 +71,7 @@ const CHOICES: Record<Kind, { roles: Rule["role"][]; bases: Rule["quantityBasis"
       "撮影",
       "造影剤注入手技",
       "造影剤使用加算",
+      "年齢の加算",
       "電子画像管理加算",
       "コンピューター断層診断",
     ],

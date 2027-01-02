@@ -16,6 +16,7 @@ import type {
   SettlementReceiptQuery,
 } from "@/gql/graphql";
 import type { ApiError } from "@/lib/api";
+import { documentNumber } from "@/lib/document-number";
 import { formatDate, formatDateTime, formatMonth, formatShortDate, toLocal } from "@/lib/format";
 import { formatNumber, formatYen } from "@/lib/money";
 import { useData } from "@/lib/query";
@@ -217,6 +218,7 @@ const SETTLEMENT_RECEIPT = graphql(`
       lines {
         sessionId
         visitedOn
+        visitKind
         invoice {
           amount
         }
@@ -231,17 +233,27 @@ type DocumentKinds = OutpatientDocumentsQueryVariables["kinds"];
 function LoadedPrint<Data>({
   query,
   title,
+  fileNameOf,
   pagesOf,
   onClose,
 }: {
   query: { data: Data | undefined; error: ApiError | null; refetch: () => unknown };
   title: string;
+  fileNameOf: (data: Data) => string[];
   pagesOf: (data: Data) => React.ReactNode[];
   onClose: () => void;
 }) {
   const close = (open: boolean) => !open && onClose();
   if (query.data !== undefined) {
-    return <PrintDialog open onOpenChange={close} title={title} pages={pagesOf(query.data)} />;
+    return (
+      <PrintDialog
+        open
+        onOpenChange={close}
+        title={title}
+        fileName={fileNameOf(query.data)}
+        pages={pagesOf(query.data)}
+      />
+    );
   }
   return (
     <Dialog open onOpenChange={close}>
@@ -268,10 +280,29 @@ export function OutpatientPrint({
     <LoadedPrint
       query={query}
       title="印刷のプレビュー"
+      fileNameOf={({ outpatientDocuments }) => outpatientFileName(outpatientDocuments)}
       pagesOf={({ outpatientDocuments }) => outpatientPages(outpatientDocuments)}
       onClose={onClose}
     />
   );
+}
+
+/** 1 種類だけのときは、その書類の名前にする */
+function outpatientFileName(documents: OutpatientDocuments) {
+  const { receipt, statement, prescriptions, medicineInformation, medicineNotebook } = documents;
+  const kinds = [
+    receipt && "領収書",
+    statement && "診療明細書",
+    ...prescriptions.slice(0, 1).map(({ title }) => title),
+    medicineInformation && "お薬の説明",
+    medicineNotebook && "お薬手帳",
+  ].filter((kind) => !!kind);
+  const header = (receipt ?? statement ?? medicineInformation ?? medicineNotebook)?.header;
+  return [
+    kinds.length === 1 ? kinds[0]! : "会計の書類",
+    header?.patientNumber ?? "",
+    header?.visitedOn ?? prescriptions.at(0)?.issuedOn ?? "",
+  ];
 }
 
 function outpatientPages(documents: OutpatientDocumentsQuery["outpatientDocuments"]) {
@@ -297,13 +328,17 @@ function Heading({
   title,
   header,
   on,
+  of,
   children,
 }: {
   title: string;
   header: Institution;
   on: string;
+  /** 番号を付ける書類の中身。番号は PDF の名前にも付くので、紙と照らし合わせられる */
+  of?: object;
   children?: React.ReactNode;
 }) {
+  const number = of && documentNumber(JSON.stringify(of));
   return (
     <>
       <p className="text-center text-2xl font-bold tracking-widest">{title}</p>
@@ -314,6 +349,7 @@ function Heading({
           {children}
         </div>
         <div className="text-right">
+          {number && <p data-document-number={number}>No. {number}</p>}
           <p>{formatDate(on)}</p>
           <p>{header.institutionName}</p>
           <p>{header.institutionAddress}</p>
@@ -368,7 +404,7 @@ function Receipt({ receipt }: { receipt: NonNullable<OutpatientDocuments["receip
   const { header } = receipt;
   return (
     <>
-      <Heading title="領収書" header={header} on={receipt.issuedOn}>
+      <Heading title="領収書" header={header} on={receipt.issuedOn} of={receipt}>
         <p>
           受診日 {formatDate(header.visitedOn)}　担当 {header.doctorName}
         </p>
@@ -509,9 +545,10 @@ export function InpatientInvoicePrint({
       open
       onOpenChange={(open) => !open && onClose()}
       title="請求書のプレビュー"
+      fileName={["入院の請求書", documents.length === 1 ? documents[0].patientNumber : "", documents[0]?.yearMonth]}
       pages={documents.map((document) => (
         <div key={document.invoiceId} className="contents">
-          <Heading title="入院診療費請求書" header={document} on={document.issuedOn}>
+          <Heading title="入院診療費請求書" header={document} on={document.issuedOn} of={document}>
             {inpatientPeriod(document)}
           </Heading>
           <InpatientInvoiceBody document={document} />
@@ -528,6 +565,7 @@ export function InpatientReceiptPrint({ paymentId, onClose }: { paymentId: numbe
     <LoadedPrint
       query={query}
       title="領収書のプレビュー"
+      fileNameOf={({ inpatientReceipt: { invoice } }) => ["入院の領収書", invoice.patientNumber, invoice.yearMonth]}
       pagesOf={({ inpatientReceipt }) => [<InpatientReceipt key="receipt" receipt={inpatientReceipt} />]}
       onClose={onClose}
     />
@@ -538,7 +576,7 @@ function InpatientReceipt({ receipt }: { receipt: InpatientReceiptQuery["inpatie
   const { invoice } = receipt;
   return (
     <>
-      <Heading title="入院診療費領収書" header={invoice} on={invoice.issuedOn}>
+      <Heading title="入院診療費領収書" header={invoice} on={invoice.issuedOn} of={receipt}>
         {inpatientPeriod(invoice)}
       </Heading>
       <InpatientInvoiceBody document={invoice} />
@@ -564,6 +602,7 @@ export function AccidentReceiptPrint({ paymentId, onClose }: { paymentId: number
     <LoadedPrint
       query={query}
       title="領収書のプレビュー"
+      fileNameOf={({ accidentInvoiceReceipt: receipt }) => ["領収書", receipt.patientNumber, receipt.issuedOn]}
       pagesOf={({ accidentInvoiceReceipt }) => [<AccidentReceipt key="receipt" receipt={accidentInvoiceReceipt} />]}
       onClose={onClose}
     />
@@ -573,7 +612,7 @@ export function AccidentReceiptPrint({ paymentId, onClose }: { paymentId: number
 function AccidentReceipt({ receipt }: { receipt: AccidentReceiptQuery["accidentInvoiceReceipt"] }) {
   return (
     <>
-      <Heading title="領収書" header={receipt} on={receipt.issuedOn}>
+      <Heading title="領収書" header={receipt} on={receipt.issuedOn} of={receipt}>
         <p>
           {formatShortDate(receipt.periodStart)}～{formatShortDate(receipt.periodEnd)} の自賠責の明細書
         </p>
@@ -602,6 +641,11 @@ export function SettlementReceiptPrint({ id, onClose }: { id: number; onClose: (
     <LoadedPrint
       query={query}
       title="領収書のプレビュー"
+      fileNameOf={({ settlementReceipt: { patientNumber, settlement } }) => [
+        "領収書",
+        patientNumber,
+        toLocal(settlement.settledAt).slice(0, 10),
+      ]}
       pagesOf={({ settlementReceipt }) => [<SettlementReceipt key="receipt" receipt={settlementReceipt} />]}
       onClose={onClose}
     />
@@ -612,14 +656,17 @@ function SettlementReceipt({ receipt }: { receipt: SettlementReceiptQuery["settl
   const { settlement, lines, methodName } = receipt;
   return (
     <>
-      <Heading title="領収書" header={receipt} on={toLocal(settlement.settledAt).slice(0, 10)}>
+      <Heading title="領収書" header={receipt} on={toLocal(settlement.settledAt).slice(0, 10)} of={receipt}>
         <p>
           {formatShortDate(settlement.periodFrom)}～{formatShortDate(settlement.periodTo)} の受診
         </p>
       </Heading>
       <PrintRows
         rows={[
-          ...lines.map(({ visitedOn, invoice }): Row => [formatDate(visitedOn), yen(invoice.amount)]),
+          ...lines.map(({ visitedOn, visitKind, invoice }): Row => [
+            [formatDate(visitedOn), visitKind !== "なし" && visitKind].filter(Boolean).join("　"),
+            yen(invoice.amount),
+          ]),
           ["合計", strong(settlement.totalAmount)],
         ]}
       />

@@ -70,6 +70,7 @@ export function DataTable<Row extends { id: string }>({
           <TableRow
             key={row.id}
             data-state={row.id === selectedId ? "selected" : undefined}
+            data-picked={row.id === selectedId || undefined}
             className={cn(onSelect && "cursor-pointer")}
             onClick={() => onSelect?.(row.id)}
           >

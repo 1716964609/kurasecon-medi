@@ -21,6 +21,7 @@ import type { ReceiptPreviewQuery } from "@/gql/graphql";
 import { formatDate, formatMonth, formatShortDate } from "@/lib/format";
 import { formatNumber, formatYen } from "@/lib/money";
 import { useAction, useData } from "@/lib/query";
+import { cn } from "@/lib/utils";
 import { NoteDialog, type Note } from "./note-dialog";
 import { ReceiptProblems } from "./receipt-problems";
 import { PURPOSES, type ReceiptRow } from "./receipts";
@@ -92,6 +93,7 @@ const PREVIEW = graphql(`
             name
             quantity
             isComment
+            isCombined
             commentValue
           }
         }
@@ -391,9 +393,11 @@ function Paper({
                 <td className="w-10 align-top">{line.categoryCode}</td>
                 <td>
                   {line.items.map((item, itemIndex) => (
-                    <span key={itemIndex} className="block">
+                    <span key={itemIndex} className={cn("block", item.isCombined && "pl-4")}>
                       {item.name}
-                      {item.isComment ? item.commentValue : Number(item.quantity) !== 1 && ` × ${plain(item.quantity)}`}
+                      {item.isComment
+                        ? item.commentValue
+                        : Number(item.quantity) !== 1 && ` ×\u00a0${plain(item.quantity)}`}
                     </span>
                   ))}
                 </td>

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Chips } from "@/components/chips";
 import { DataTable } from "@/components/data-table";
 import { ListLayout, ListMenuItem } from "@/components/layout/list-layout";
+import { PatientSearchBox } from "@/components/layout/patient-search-box";
 import { ScreenTitle } from "@/components/layout/screen-title";
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
@@ -84,16 +85,7 @@ export function WardScreen() {
           ))}
         </>
       }
-      filters={
-        <Input
-          type="search"
-          aria-label="患者を探す"
-          placeholder="患者番号、氏名"
-          className="bg-background"
-          value={keyword}
-          onChange={(event) => setKeyword(event.target.value)}
-        />
-      }
+      search={<PatientSearchBox value={keyword} onChange={setKeyword} />}
       panel={
         <StayPanel key={selected?.id} stay={selected} patient={selected && patientOf(selected)} onOpen={setTarget} />
       }

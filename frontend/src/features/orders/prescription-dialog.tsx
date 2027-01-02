@@ -7,6 +7,7 @@ import { Field, OptionSelect } from "@/components/form";
 import { SEPARATOR } from "@/components/form-dialog";
 import { CONTINUE, Refusal } from "@/components/refusal";
 import { Badge } from "@/components/ui/badge";
+import { Slip, SlipPart } from "@/components/slip";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -26,6 +27,7 @@ import { MedicineSearch, type Medicine } from "./item-search";
 import type { OrderEntry } from "./order-actions";
 import { doseLabel } from "./order-summary";
 import type { OrderView } from "./order-view";
+import { SLIP_NAMES, SlipPatient } from "./order-slip";
 import { OtcJudgementField } from "./otc-judgement-field";
 import { needsPregnancyAnswer, useOtcCheck, type OtcCheck } from "./otc-similar";
 import { PregnancyCheck } from "./pregnancy-check";
@@ -190,60 +192,74 @@ function PrescriptionForm({
 
   return (
     <form onSubmit={save} noValidate className="flex min-h-0 flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-        {isInpatient && <Chips label="処方の区分" options={CATEGORIES} value={category} onChange={setCategory} />}
-        <Chips label="院内か院外か" options={["院外", "院内"] as const} value={dispensing} onChange={setDispensing} />
-        {isInpatient && patientId !== undefined && (
-          <Field id={`${id}-date`} label="開始日" className="w-44">
-            <Input
-              id={`${id}-date`}
-              type="date"
-              required
-              value={date}
-              onChange={(event) => event.target.value && setDate(event.target.value)}
-            />
-          </Field>
+      <div className="scroll-sheet -mx-1 flex min-h-0 flex-col gap-4 px-1 pb-3">
+        {note}
+        {patientId !== undefined && check && needsPregnancyAnswer(check) && (
+          <PregnancyCheck patientId={patientId} check={check} />
         )}
-        {settings.hospitalSettings.medicalInstitution.isRefillEnabled && !isInpatient && dispensing === "院外" && (
-          <Field id={`${id}-refill`} label="リフィル" className="w-32">
-            <OptionSelect
-              id={`${id}-refill`}
-              value={refillCount ? String(refillCount) : NO_REFILL}
-              // 最大 3 回まで（BR-084）
-              options={[NO_REFILL, { value: "2", label: "2回" }, { value: "3", label: "3回" }]}
-              onChange={(value) => setRefillCount(value && value !== NO_REFILL ? Number(value) : null)}
+        <Slip
+          name={SLIP_NAMES.処方}
+          head={patientId !== undefined && <SlipPatient patientId={patientId} today={today} />}
+        >
+          <SlipPart label="渡し方">
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+              {isInpatient && <Chips label="処方の区分" options={CATEGORIES} value={category} onChange={setCategory} />}
+              <Chips
+                label="院内か院外か"
+                options={["院外", "院内"] as const}
+                value={dispensing}
+                onChange={setDispensing}
+              />
+              {isInpatient && patientId !== undefined && (
+                <Field id={`${id}-date`} label="開始日" className="w-44">
+                  <Input
+                    id={`${id}-date`}
+                    type="date"
+                    required
+                    value={date}
+                    onChange={(event) => event.target.value && setDate(event.target.value)}
+                  />
+                </Field>
+              )}
+              {settings.hospitalSettings.medicalInstitution.isRefillEnabled &&
+                !isInpatient &&
+                dispensing === "院外" && (
+                  <Field id={`${id}-refill`} label="リフィル" className="w-32">
+                    <OptionSelect
+                      id={`${id}-refill`}
+                      value={refillCount ? String(refillCount) : NO_REFILL}
+                      // 最大 3 回まで（BR-084）
+                      options={[NO_REFILL, { value: "2", label: "2回" }, { value: "3", label: "3回" }]}
+                      onChange={(value) => setRefillCount(value && value !== NO_REFILL ? Number(value) : null)}
+                    />
+                  </Field>
+                )}
+            </div>
+          </SlipPart>
+          {rps.map((rp, index) => (
+            <RpFields
+              key={rp.number}
+              id={`${id}-${rp.number}`}
+              order={index + 1}
+              rp={rp}
+              on={date}
+              usages={settings.dosageUsages}
+              check={check}
+              isDoctor={isDoctor}
+              isInpatient={isInpatient}
+              onChange={(values) => change(rps.map((r) => (r === rp ? { ...r, ...values } : r)))}
+              onRemove={() => change(rps.filter((r) => r !== rp))}
             />
-          </Field>
-        )}
-      </div>
-      {note}
-      {patientId !== undefined && check && needsPregnancyAnswer(check) && (
-        <PregnancyCheck patientId={patientId} check={check} />
-      )}
-      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1 pb-1">
-        {rps.map((rp, index) => (
-          <RpFields
-            key={rp.number}
-            id={`${id}-${rp.number}`}
-            order={index + 1}
-            rp={rp}
-            on={date}
-            usages={settings.dosageUsages}
-            check={check}
-            isDoctor={isDoctor}
-            isInpatient={isInpatient}
-            onChange={(values) => change(rps.map((r) => (r === rp ? { ...r, ...values } : r)))}
-            onRemove={() => change(rps.filter((r) => r !== rp))}
-          />
-        ))}
-        <Field id={`${id}-search`} label={rps.length === 0 ? "薬" : "別の Rp に薬を足す"}>
-          <MedicineSearch
-            id={`${id}-search`}
-            on={date}
-            accepts={(medicine) => prescribableForms(medicine).length > 0 && !medicine.facilityMedicine.bloodKind}
-            onSelect={addRp}
-          />
-        </Field>
+          ))}
+          <SlipPart label={<label htmlFor={`${id}-search`}>{rps.length === 0 ? "薬" : "次の Rp"}</label>}>
+            <MedicineSearch
+              id={`${id}-search`}
+              on={date}
+              accepts={(medicine) => prescribableForms(medicine).length > 0 && !medicine.facilityMedicine.bloodKind}
+              onSelect={addRp}
+            />
+          </SlipPart>
+        </Slip>
       </div>
 
       <Refusal reasons={reasons} needsConfirmation={needsConfirmation} />
@@ -301,131 +317,144 @@ function RpFields({
   }
 
   return (
-    <fieldset className="flex min-w-0 flex-col gap-3 rounded-lg bg-muted px-4 py-3">
+    <fieldset className="min-w-0">
       <legend className="sr-only">Rp {order}</legend>
-      <div className="flex items-center gap-2.5">
-        <span aria-hidden className="font-bold">
-          Rp {order}
-        </span>
-        <span className="text-xs text-muted-foreground">{dosageForm}</span>
-        <Button variant="ghost" size="xs" className="ml-auto text-muted-foreground" onClick={onRemove}>
-          この Rp を消す
-        </Button>
-      </div>
+      <SlipPart
+        label={<span aria-hidden>Rp {order}</span>}
+        note={
+          <>
+            <p className="text-xs text-muted-foreground">{dosageForm}</p>
+            <Button
+              variant="ghost"
+              size="xs"
+              className="mt-1 -ml-2.5 text-muted-foreground"
+              aria-label="この Rp を消す"
+              onClick={onRemove}
+            >
+              消す
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          {items.map((item, index) => (
+            <ItemFields
+              key={`${item.facilityMedicineId ?? item.equipmentCode}-${index}`}
+              id={`${id}-${index}`}
+              item={item}
+              label={doseLabel(rp)}
+              check={check}
+              isDoctor={isDoctor}
+              isInpatient={isInpatient}
+              onChange={(values) =>
+                onChange({ items: items.map((it, i) => (i === index ? { ...it, ...values } : it)) })
+              }
+              onRemove={items.length > 1 ? () => onChange({ items: items.filter((_, i) => i !== index) }) : undefined}
+            />
+          ))}
 
-      {items.map((item, index) => (
-        <ItemFields
-          key={`${item.facilityMedicineId ?? item.equipmentCode}-${index}`}
-          id={`${id}-${index}`}
-          item={item}
-          label={doseLabel(rp)}
-          check={check}
-          isDoctor={isDoctor}
-          isInpatient={isInpatient}
-          onChange={(values) => onChange({ items: items.map((it, i) => (i === index ? { ...it, ...values } : it)) })}
-          onRemove={items.length > 1 ? () => onChange({ items: items.filter((_, i) => i !== index) }) : undefined}
-        />
-      ))}
-
-      {isAdding ? (
-        <MedicineSearch
-          id={`${id}-search`}
-          autoFocus
-          on={on}
-          accepts={(medicine) =>
-            prescribableForms(medicine).includes(dosageForm) &&
-            !items.some((item) => item.facilityMedicineId === medicine.facilityMedicine.id)
-          }
-          onSelect={(medicine) => {
-            onChange({ items: [...items, newItem(medicine)] });
-            setIsAdding(false);
-          }}
-        />
-      ) : (
-        <Button variant="ghost" size="sm" className="self-start text-info" onClick={() => setIsAdding(true)}>
-          同じ用法の薬を足す
-        </Button>
-      )}
-
-      <div className="flex items-end gap-3">
-        <Field id={`${id}-usage`} label="用法" className="w-48">
-          <OptionSelect
-            id={`${id}-usage`}
-            className="bg-background"
-            value={rp.dosageUsageId ? String(rp.dosageUsageId) : null}
-            options={usages.map((usage) => ({ value: String(usage.id), label: usage.name }))}
-            onChange={changeUsage}
-          />
-        </Field>
-        {isInternal &&
-          (rp.isAsNeeded ? (
-            <NumberInput
-              label="回数"
-              unit="回分"
-              value={rp.repeatCount}
-              onChange={(repeatCount) => onChange({ repeatCount })}
+          {isAdding ? (
+            <MedicineSearch
+              id={`${id}-search`}
+              autoFocus
+              on={on}
+              accepts={(medicine) =>
+                prescribableForms(medicine).includes(dosageForm) &&
+                !items.some((item) => item.facilityMedicineId === medicine.facilityMedicine.id)
+              }
+              onSelect={(medicine) => {
+                onChange({ items: [...items, newItem(medicine)] });
+                setIsAdding(false);
+              }}
             />
           ) : (
-            <NumberInput label="日数" unit="日分" value={rp.days} onChange={(days) => onChange({ days })} />
-          ))}
-        {dosageForm === "外用" && (
-          <TextInput
-            id={`${id}-site`}
-            label="部位"
-            value={rp.bodySite}
-            onChange={(bodySite) => onChange({ bodySite })}
-          />
-        )}
-        <TextInput
-          id={`${id}-note`}
-          label="補足"
-          value={rp.usageNote}
-          onChange={(usageNote) => onChange({ usageNote })}
-        />
-        {!showsMore && (
-          <Button variant="ghost" size="sm" className="text-info" onClick={() => setShowsMore(true)}>
-            細かい指定
-          </Button>
-        )}
-      </div>
-      {showsMore && (
-        <div className="flex items-end gap-3">
-          <NumberInput
-            label="間に空ける日数"
-            unit="日おき"
-            value={rp.intervalDays}
-            onChange={(intervalDays) => onChange({ intervalDays })}
-          />
-          <Field id={`${id}-instruction`} label="調剤の指示" className="w-32">
-            <OptionSelect
-              id={`${id}-instruction`}
-              className="bg-background"
-              value={rp.dispensingInstruction ?? NOT_SPECIFIED}
-              options={[NOT_SPECIFIED, "粉砕", "混合", "溶解", "別包"]}
-              onChange={(value) =>
-                onChange({
-                  dispensingInstruction: value === NOT_SPECIFIED ? null : (value as DraftRp["dispensingInstruction"]),
-                })
-              }
+            <Button variant="ghost" size="sm" className="self-start text-info" onClick={() => setIsAdding(true)}>
+              同じ用法の薬を足す
+            </Button>
+          )}
+
+          <div className="flex flex-wrap items-end gap-3">
+            <Field id={`${id}-usage`} label="用法" className="w-48">
+              <OptionSelect
+                id={`${id}-usage`}
+                className="bg-background"
+                value={rp.dosageUsageId ? String(rp.dosageUsageId) : null}
+                options={usages.map((usage) => ({ value: String(usage.id), label: usage.name }))}
+                onChange={changeUsage}
+              />
+            </Field>
+            {isInternal &&
+              (rp.isAsNeeded ? (
+                <NumberInput
+                  label="回数"
+                  unit="回分"
+                  value={rp.repeatCount}
+                  onChange={(repeatCount) => onChange({ repeatCount })}
+                />
+              ) : (
+                <NumberInput label="日数" unit="日分" value={rp.days} onChange={(days) => onChange({ days })} />
+              ))}
+            {dosageForm === "外用" && (
+              <TextInput
+                id={`${id}-site`}
+                label="部位"
+                value={rp.bodySite}
+                onChange={(bodySite) => onChange({ bodySite })}
+              />
+            )}
+            <TextInput
+              id={`${id}-note`}
+              label="補足"
+              value={rp.usageNote}
+              onChange={(usageNote) => onChange({ usageNote })}
             />
-          </Field>
-          <TextInput
-            id={`${id}-excess`}
-            label="日数や枚数が上限を超える理由"
-            value={rp.excessReason}
-            onChange={(excessReason) => onChange({ excessReason })}
-          />
-          <label className="flex items-center gap-1.5 pb-2 text-xs whitespace-nowrap">
-            <input
-              type="checkbox"
-              className="size-4 accent-primary"
-              checked={rp.isExcludedFromPolypharmacy ?? false}
-              onChange={(event) => onChange({ isExcludedFromPolypharmacy: event.target.checked })}
-            />
-            多剤投与に数えない
-          </label>
+            {!showsMore && (
+              <Button variant="ghost" size="sm" className="text-info" onClick={() => setShowsMore(true)}>
+                細かい指定
+              </Button>
+            )}
+          </div>
+          {showsMore && (
+            <div className="flex flex-wrap items-end gap-3">
+              <NumberInput
+                label="間に空ける日数"
+                unit="日おき"
+                value={rp.intervalDays}
+                onChange={(intervalDays) => onChange({ intervalDays })}
+              />
+              <Field id={`${id}-instruction`} label="調剤の指示" className="w-32">
+                <OptionSelect
+                  id={`${id}-instruction`}
+                  className="bg-background"
+                  value={rp.dispensingInstruction ?? NOT_SPECIFIED}
+                  options={[NOT_SPECIFIED, "粉砕", "混合", "溶解", "別包"]}
+                  onChange={(value) =>
+                    onChange({
+                      dispensingInstruction:
+                        value === NOT_SPECIFIED ? null : (value as DraftRp["dispensingInstruction"]),
+                    })
+                  }
+                />
+              </Field>
+              <TextInput
+                id={`${id}-excess`}
+                label="日数や枚数が上限を超える理由"
+                value={rp.excessReason}
+                onChange={(excessReason) => onChange({ excessReason })}
+              />
+              <label className="flex items-center gap-1.5 pb-2 text-xs whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  checked={rp.isExcludedFromPolypharmacy ?? false}
+                  onChange={(event) => onChange({ isExcludedFromPolypharmacy: event.target.checked })}
+                />
+                多剤投与に数えない
+              </label>
+            </div>
+          )}
         </div>
-      )}
+      </SlipPart>
     </fieldset>
   );
 }
@@ -456,9 +485,9 @@ function ItemFields({
   const medicine = check?.medicines.find((m) => m.facilityMedicineId === item.facilityMedicineId);
 
   return (
-    <div className="flex flex-col gap-2 rounded-md bg-background p-3">
-      <div className="flex items-center gap-2.5">
-        <span className="flex min-w-0 flex-1 items-center gap-2 font-bold">
+    <div className="flex flex-col gap-2 border-b border-dashed border-rule pb-3">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <span className="flex min-w-32 flex-1 items-center gap-2 font-bold">
           {name}
           {isNarcotic && <Badge variant="problem">麻薬</Badge>}
         </span>
@@ -568,7 +597,7 @@ function TextInput({
   onChange: (value: string) => void;
 }) {
   return (
-    <Field id={id} label={label} className="flex-1">
+    <Field id={id} label={label} className="min-w-44 flex-1">
       <Input
         id={id}
         className="bg-background"

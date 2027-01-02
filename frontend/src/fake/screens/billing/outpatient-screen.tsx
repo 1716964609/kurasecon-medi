@@ -98,9 +98,9 @@ function OutpatientBilling({ session, accounting }: { session: Session; accounti
   return (
     <WorkLayout
       wide
+      band={<PatientBand patient={patient} today={today} status={session.status} currentTab="会計" />}
       past={
         <>
-          <PatientBand patient={patient} today={today} status={session.status} currentTab="会計" />
           <div className="flex flex-1 flex-col gap-3 overflow-y-auto py-6 pr-7">
             <div className="flex items-baseline gap-2.5">
               <h2 className="text-[1.0625rem] font-bold">外来診療録</h2>

@@ -247,6 +247,7 @@ export function StatementDialog({
           open={isPrinting}
           onOpenChange={setIsPrinting}
           title={isForPatient ? "患者に渡す書類" : "保険会社に送る書類"}
+          fileName={["自賠責の明細書", sheet.patient.patientNumber]}
           pages={[
             <StatementSheet key="statement" sheet={sheet} />,
             ...(certificate

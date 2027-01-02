@@ -410,10 +410,23 @@ const toSheet = ({ certificate: c, findings, doctorName }: ResidualCertificate):
 });
 
 /** 確定した後遺障害診断書のプレビュー */
-export function ResidualPrint({ id, onClose }: { id: number; onClose: () => void }) {
+export function ResidualPrint({
+  id,
+  patientNumber,
+  onClose,
+}: {
+  id: number;
+  patientNumber: string;
+  onClose: () => void;
+}) {
   const document = useData(DOCUMENT, { id }).data?.residualCertificate;
   return (
-    <PrintDialog open={document !== undefined} onOpenChange={onClose} title="後遺障害診断書のプレビュー">
+    <PrintDialog
+      open={document !== undefined}
+      onOpenChange={onClose}
+      title="後遺障害診断書のプレビュー"
+      fileName={["後遺障害診断書", patientNumber, document?.certificate.certificate.symptomFixedOn]}
+    >
       {document && (
         <DisabilitySheet
           certificate={toSheet(document.certificate)}

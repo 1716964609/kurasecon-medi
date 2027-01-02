@@ -170,12 +170,12 @@ function ReviewDialog({
 export function ExplanationPrintDialog({
   view,
   records,
-  patientName,
+  patient,
   onClose,
 }: {
   view: ExplanationRecord;
   records: ExplanationRecord[];
-  patientName: string;
+  patient: { name: string; patientNumber: string };
   onClose: () => void;
 }) {
   const previous = records.find(({ record }) => record.id === view.record.previousRecordId);
@@ -184,10 +184,11 @@ export function ExplanationPrintDialog({
       open
       onOpenChange={onClose}
       title={view.formName}
+      fileName={[view.formName, patient.patientNumber]}
       pages={[view, previous]
         .filter((item) => item !== undefined)
         .map((item) => (
-          <RecordSheet key={item.record.id} view={item} patientName={patientName} />
+          <RecordSheet key={item.record.id} view={item} patientName={patient.name} />
         ))}
     />
   );

@@ -53,6 +53,7 @@ const SAME_DAY_SESSIONS = graphql(`
         scheduledAt
       }
       visitPurpose {
+        id
         name
       }
     }
@@ -60,7 +61,7 @@ const SAME_DAY_SESSIONS = graphql(`
 `);
 
 /** 受け付ける患者。detail は番号や年齢 */
-export type ReceivedPatient = { id: number; name: string; detail: string };
+export type ReceivedPatient = { id: number; name: string; detail: string; isInHospital?: boolean };
 
 type Props = {
   now: string;
@@ -96,7 +97,7 @@ function ReceptionForm({ now, session: editing, patient: initialPatient, onClose
   const act = useAction();
   const { isSending, error: refusal, submit } = useSubmit();
   const isStarted = editing !== undefined && editing.session.status !== "受付";
-  const [patient, setPatient] = useState(
+  const [patient, setPatient] = useState<ReceivedPatient | undefined>(
     editing
       ? { id: editing.patient.id, name: editing.patient.name, detail: editing.patient.patientNumber }
       : initialPatient,
@@ -115,6 +116,14 @@ function ReceptionForm({ now, session: editing, patient: initialPatient, onClose
   const date = values.scheduledAt.slice(0, 10) || now.slice(0, 10);
   const purposes = useVisitPurposes(date);
   const doctors = useDoctors(date);
+  const sameDay = useData(
+    SAME_DAY_SESSIONS,
+    { on: date, patientId: patient?.id ?? 0 },
+    { enabled: patient !== undefined },
+  ).data?.sessions.filter(({ session }) => session.id !== editing?.session.id);
+  // 同じ日の同じ来院目的でも、もう一度来た人は受け付ける。二重に押しただけの受付と分けるために、確かめてから保存する（BR-030）
+  const isRepeatVisit =
+    patient !== undefined && !!sameDay?.some(({ visitPurpose }) => String(visitPurpose.id) === values.visitPurposeId);
 
   function save(event: React.FormEvent) {
     event.preventDefault();
@@ -132,6 +141,7 @@ function ReceptionForm({ now, session: editing, patient: initialPatient, onClose
       doctorId: Number(values.doctorId),
       patientMemo: values.patientMemo.trim() || null,
       countsAsVisitDay: values.countsAsVisitDay === YES,
+      ...(isRepeatVisit && { isRepeatVisit }),
     };
     submit(async () => {
       const saved = editing
@@ -160,11 +170,29 @@ function ReceptionForm({ now, session: editing, patient: initialPatient, onClose
             id={`${id}-patient`}
             invalid={!!errors.patient}
             onSelect={(choice) =>
-              setPatient({ id: choice.patient.id, name: choice.patient.name, detail: describePatient(choice) })
+              setPatient({
+                id: choice.patient.id,
+                name: choice.patient.name,
+                detail: describePatient(choice),
+                isInHospital: choice.isInHospital,
+              })
             }
           />
         )}
-        {patient && <SameDayNote date={date} patientId={patient.id} exceptId={editing?.session.id} />}
+        {patient?.isInHospital && (
+          <Notice tone="pending">入院中の患者です。外来で受け付けてよいか、確かめてください。</Notice>
+        )}
+        {patient && !!sameDay?.length && (
+          <p className="rounded-lg bg-info-soft px-3.5 py-2 text-[0.8125rem] text-info">
+            同じ日の受付があります：
+            {sameDay
+              .map(
+                (other) =>
+                  `${formatTime(other.session.scheduledAt)} ${other.visitPurpose.name}（${other.session.status}）`,
+              )
+              .join("、")}
+          </p>
+        )}
       </Field>
 
       <Field id={`${id}-scheduled-at`} label="診療日時" error={errors.scheduledAt}>
@@ -220,29 +248,18 @@ function ReceptionForm({ now, session: editing, patient: initialPatient, onClose
         実日数に数える
       </label>
 
+      {isRepeatVisit && (
+        <Notice tone="pending">
+          同じ日に、同じ来院目的の受付があります。もう一度来院したときだけ、続けてください。
+        </Notice>
+      )}
       {refusal && <Notice tone="problem">{refusal}</Notice>}
       <DialogFooter>
         <DialogClose render={<Button variant="secondary" />}>やめる</DialogClose>
         <Button type="submit" disabled={isSending}>
-          保存
+          {isRepeatVisit ? "もう一度受け付ける" : "保存"}
         </Button>
       </DialogFooter>
     </form>
-  );
-}
-
-function SameDayNote({ date, patientId, exceptId }: { date: string; patientId: number; exceptId?: number }) {
-  const { data } = useData(SAME_DAY_SESSIONS, { on: date, patientId });
-  const others = data?.sessions.filter(({ session }) => session.id !== exceptId) ?? [];
-  if (others.length === 0) return null;
-  return (
-    <p className="rounded-lg bg-info-soft px-3.5 py-2 text-[0.8125rem] text-info">
-      同じ日の受付があります：
-      {others
-        .map(
-          (other) => `${formatTime(other.session.scheduledAt)} ${other.visitPurpose.name}（${other.session.status}）`,
-        )
-        .join("、")}
-    </p>
   );
 }

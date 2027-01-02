@@ -1,5 +1,6 @@
 import type { TypedDocumentString } from "@/gql/graphql";
 import type { GuideAnswer } from "@/guide/ask";
+import { toHalfWidth } from "./format";
 import { openFresh } from "./navigation";
 
 // ブラウザから BFF を呼ぶ。バックエンドには直接つながない
@@ -22,6 +23,9 @@ export type GraphQLError = {
 };
 
 /** 利用者に見せられる理由を持つエラー */
+/** 仕様の番号は、利用者には見せない */
+export const withoutRuleNumbers = (text: string) => toHalfWidth(text.replace(/（(UC|BR)-\d+）/g, ""));
+
 export class ApiError extends Error {
   /** 問題が複数あるときは、すべて入る（NFR-031） */
   readonly reasons: string[];
@@ -30,8 +34,7 @@ export class ApiError extends Error {
     readonly code: ErrorCode,
     reasons: string[],
   ) {
-    // 仕様の番号は、利用者には見せない
-    const texts = reasons.map((reason) => reason.replace(/（(UC|BR)-\d+）/g, ""));
+    const texts = reasons.map(withoutRuleNumbers);
     super(texts.map((text) => `${text}。`).join(""));
     this.reasons = texts;
   }

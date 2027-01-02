@@ -55,6 +55,8 @@ export function cardOf(kind: CardKind, owner: CardOwnerQuery | undefined, today:
   const current = owner.patientInsurances.current;
   const card: QualificationInput = {
     ...STRANGER,
+    // 保険の番号は人ごとに違うので、患者番号から作る
+    number: patient.patientNumber,
     ...current?.insurance,
     ...(current && { burdenRate: current.burdenRate }),
     patientNumber: patient.patientNumber,

@@ -2,9 +2,11 @@
 
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { Chips } from "@/components/chips";
 import { DataTable } from "@/components/data-table";
 import { ListLayout, ListMenuItem } from "@/components/layout/list-layout";
+import { PatientSearchBox } from "@/components/layout/patient-search-box";
 import { ScreenTitle } from "@/components/layout/screen-title";
 import { Loaded } from "@/components/loaded";
 import { Notice } from "@/components/notice";
@@ -16,10 +18,10 @@ import { useData } from "@/lib/query";
 import { matchesSearch } from "@/lib/search";
 import { useNow } from "@/lib/use-now";
 import { useUrlFilters } from "@/lib/use-url-filters";
-import { cn } from "@/lib/utils";
 import { AdmissionDialog } from "./admission-dialog";
 import { toBedValue } from "./bed";
-import { BedMap } from "./bed-map";
+import { Building } from "./building";
+import { FloorPlan } from "./floor-plan";
 import { RoomList, type WardRoom } from "./room-list";
 import { StayPanel } from "./stay-panel";
 import { WardMenu } from "./ward-menu";
@@ -87,7 +89,7 @@ function Wards({ now }: { now: string }) {
     overview.data?.wards.find(({ ward }) => String(ward.id) === params.get("ward")) ?? overview.data?.wards[0];
   const wardId = isAll ? null : (current?.ward.id ?? null);
   const view = VIEWS.find((v) => v === params.get("view")) ?? VIEWS[0];
-  const layout = params.get("layout") === "map" ? "病床マップ" : "リスト";
+  const layout = params.get("layout") === "list" ? "一覧" : "病室の図";
   const status = useWardStatus(date, wardId);
   const { data: discharged } = useData(DISCHARGED, { wardId });
   const selectedId = Number(params.get("selected")) || undefined;
@@ -122,12 +124,22 @@ function Wards({ now }: { now: string }) {
   const countOf = (label: (typeof VIEWS)[number]) =>
     label === "入院中" ? (isAll ? overview.data?.occupiedBeds : current?.occupiedBeds) : rows[label].length;
 
+  const occupancy = isAll ? overview.data : current;
+  const rate = isAll && overview.data?.occupancyRate;
+
   return (
     <ListLayout
       title="病棟"
       panelLabel="選んだ患者"
       menu={
         <>
+          {overview.data && (
+            <Building
+              overview={overview.data}
+              selectedId={wardId}
+              onSelect={(id) => setParam("ward", id === null ? ALL_WARDS : String(id))}
+            />
+          )}
           <WardMenu wardId={current?.ward.id} current="list" />
           {VIEWS.map((label) => (
             <ListMenuItem
@@ -140,66 +152,23 @@ function Wards({ now }: { now: string }) {
           ))}
         </>
       }
-      filters={
-        <Input
-          type="search"
-          aria-label="患者を探す"
-          placeholder="患者番号、氏名"
-          className="bg-background"
-          value={keyword}
-          onChange={(event) => setKeyword(event.target.value)}
-        />
-      }
+      search={<PatientSearchBox value={keyword} onChange={setKeyword} />}
       panel={
         selectedId ? (
           <StayPanel key={selectedId} id={selectedId} now={now} onRemoved={() => setParam("selected", null)} />
         ) : (
-          <p className="px-1 text-muted-foreground">一覧から患者を選ぶと、ここに操作が出ます。</p>
+          <EmptyPanel>一覧から患者を選ぶと、ここに操作が出ます。</EmptyPanel>
         )
       }
     >
       <ScreenTitle
         title={isAll ? "すべての病棟" : (current?.ward.name ?? "病棟")}
-        note={isAll ? undefined : current?.ward.wardType}
+        note={
+          occupancy &&
+          [`${occupancy.occupiedBeds}/${occupancy.bedCount}床`, rate && `稼働率 ${rate}%`].filter(Boolean).join("　")
+        }
       >
-        {view === "入院中" && (
-          <Chips
-            label="見せ方"
-            options={["リスト", "病床マップ"] as const}
-            value={layout}
-            onChange={(value) => setParam("layout", value === "病床マップ" ? "map" : null)}
-          />
-        )}
-        <Button
-          className="font-bold"
-          onClick={() => setAdmitting(wardId ? { bed: toBedValue({ wardId, roomId: null, bedPosition: null }) } : {})}
-        >
-          <PlusIcon data-icon="inline-start" aria-hidden />
-          入院を登録
-        </Button>
-      </ScreenTitle>
-
-      <div className="mb-5 flex flex-wrap items-center gap-2.5">
-        {overview.data && (
-          <WardCard
-            name="すべての病棟"
-            occupiedBeds={overview.data.occupiedBeds}
-            bedCount={overview.data.bedCount}
-            rate={overview.data.occupancyRate}
-            isSelected={isAll}
-            onSelect={() => setParam("ward", ALL_WARDS)}
-          />
-        )}
-        {overview.data?.wards.map(({ ward, ...occupancy }) => (
-          <WardCard
-            key={ward.id}
-            name={ward.name}
-            {...occupancy}
-            isSelected={ward.id === wardId}
-            onSelect={() => setParam("ward", String(ward.id))}
-          />
-        ))}
-        <div className="ml-auto flex items-center gap-1">
+        <div className="flex items-center gap-1">
           <Button variant="ghost" size="icon-sm" aria-label="前の日" onClick={() => moveTo(addDays(date, -1))}>
             <ChevronLeftIcon />
           </Button>
@@ -217,7 +186,23 @@ function Wards({ now }: { now: string }) {
             今日
           </Button>
         </div>
-      </div>
+        {view === "入院中" && (
+          <Chips
+            label="見せ方"
+            options={["病室の図", "一覧"] as const}
+            value={layout}
+            onChange={(value) => setParam("layout", value === "一覧" ? "list" : null)}
+          />
+        )}
+        <Button
+          className="font-bold"
+          onClick={() => setAdmitting(wardId ? { bed: toBedValue({ wardId, roomId: null, bedPosition: null }) } : {})}
+        >
+          <PlusIcon data-icon="inline-start" aria-hidden />
+          入院を登録
+        </Button>
+      </ScreenTitle>
+
       {date !== today && view === "入院中" && (
         <Notice tone="info" className="mb-4">
           {formatDate(date)} の{date > today ? "見込みです。入院、移動、退院の予定を当てはめています。" : "状況です。"}
@@ -246,10 +231,14 @@ function Wards({ now }: { now: string }) {
             );
           }
           const rooms = roomsOf(data, isAll);
-          return layout === "病床マップ" ? (
-            <BedMap
+          return layout === "病室の図" ? (
+            <FloorPlan
               rooms={rooms}
+              unassigned={data.unassigned}
               arrivals={data.arrivals}
+              now={now}
+              date={date}
+              matches={matches}
               selectedId={selectedId}
               onSelect={select}
               onAdmit={(bed) => setAdmitting({ bed })}
@@ -284,42 +273,3 @@ const toRows = (movements: WardMovement[] = []): MovementRow[] =>
     from: placeOf(movement.fromWard, movement.fromRoom),
     to: placeOf(movement.toWard, movement.toRoom),
   }));
-
-/** 病棟を選ぶ札。使っている病床の数と空きを出す（UC-077 の手順 2） */
-function WardCard({
-  name,
-  occupiedBeds,
-  bedCount,
-  rate,
-  isSelected,
-  onSelect,
-}: {
-  name: string;
-  occupiedBeds: number;
-  bedCount: number;
-  /** すべての病棟の稼働率（BR-247） */
-  rate?: string | null;
-  isSelected: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={isSelected}
-      className={cn(
-        "flex flex-col rounded-lg bg-muted px-4 py-2 text-left outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring",
-        isSelected && "bg-accent text-accent-foreground hover:bg-accent",
-      )}
-      onClick={onSelect}
-    >
-      <span className="text-xs">{name}</span>
-      <span>
-        <strong className="text-lg">{occupiedBeds}</strong>/{bedCount}床
-        <span className="ml-2.5 text-xs">
-          空き{bedCount - occupiedBeds}
-          {rate && `　稼働率 ${rate}%`}
-        </span>
-      </span>
-    </button>
-  );
-}

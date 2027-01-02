@@ -4,7 +4,7 @@ import { useState } from "react";
 import { FormDialog } from "@/components/form-dialog";
 import { Refusal } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
-import { AccountingItemSearch, type FoundItem } from "@/features/orders/item-search";
+import { AccountingItemSearch, type FoundItem, type Setting } from "@/features/orders/item-search";
 import { idIn } from "@/features/orders/picked-items";
 import type { CalculationItemInput, CalculationUnitInput } from "@/gql/graphql";
 import { useSubmit } from "@/lib/use-submit";
@@ -32,10 +32,12 @@ function toItem({ key, medicineCode }: FoundItem, quantity = "1"): CalculationIt
  */
 export function AddUnit({
   on,
+  setting,
   combinations,
   onAdd,
 }: {
   on: string;
+  setting: Setting;
   /** この日に選べる保険。労災か自賠責があれば、それだけの項目も足せる */
   combinations: Combination[];
   onAdd: (input: CalculationUnitInput) => Promise<unknown>;
@@ -47,6 +49,7 @@ export function AddUnit({
     <>
       <AccountingItemSearch
         on={on}
+        setting={setting}
         onSelect={(item) =>
           idIn(item.key, "procedure") || idIn(item.key, "service")
             ? submit(() => onAdd({ items: [toItem(item)] }))

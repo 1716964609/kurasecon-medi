@@ -595,6 +595,7 @@ function AccidentDetail({
         open={dialog?.kind === "診断書を印刷" || dialog?.kind === "後遺障害を印刷"}
         onOpenChange={(open) => !open && close()}
         title="診断書のプレビュー"
+        fileName={["診断書", patient.patientNumber]}
       >
         {dialog?.kind === "診断書を印刷" && (
           <CertificateSheet certificate={dialog.certificate} patient={patient} institution={data.institution} />

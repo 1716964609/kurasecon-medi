@@ -46,6 +46,7 @@ export function PrintValuesDialog({
         open
         onOpenChange={(open) => !open && onClose()}
         title="印刷のプレビュー"
+        fileName={[group ?? "数値と評価", props.patient.patientNumber, settings.until]}
         isLandscape={days >= LANDSCAPE_FROM}
       >
         <Page {...props} settings={settings} days={days} />

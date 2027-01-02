@@ -2,19 +2,26 @@
 
 import { useState } from "react";
 import { Chips } from "@/components/chips";
+import { FilterSelect } from "@/components/filter-select";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
 import { PatientLayout, withPatient } from "@/components/layout/patient-layout";
 import { Loaded } from "@/components/loaded";
 import { MoreButton } from "@/components/more-button";
 import { Refusal } from "@/components/refusal";
+import { Landing, useLanded } from "@/components/landing";
+import { InPane } from "@/components/side-pane";
 import { Button } from "@/components/ui/button";
+import { MoreMenu } from "@/components/ui/menu";
 import { LabResultDialog } from "@/features/lab-results/result-dialog";
 import { useEncounters } from "@/features/patient/encounters";
+import { StartVisit } from "@/features/reception/start-visit";
 import { useAction } from "@/lib/query";
 import { useMe } from "@/lib/use-me";
+import { ALL } from "@/lib/use-url-filters";
 import { useSubmit } from "@/lib/use-submit";
-import { IssueDialog } from "./issue-dialog";
+import { IssueDialog, issueLabel } from "./issue-dialog";
 import { CONFIRM_CANCELLATION, type Encounter } from "./order-actions";
+import { ORDER_ICONS } from "./order-icons";
 import { OrderCard } from "./order-card";
 import { OrderDialog, type OrderTarget } from "./order-dialog";
 import { CancelOrderDialog, DecideDateDialog, DiscontinueDialog, OrderHistoryDialog } from "./order-operation-dialogs";
@@ -37,12 +44,18 @@ export const OrdersScreen = withPatient(function Orders({ patient, now }) {
   const encounters = useEncounters(patient.id, today);
   const isDoctor = useMe()?.staff.role === "医師";
   const [view, setView] = useState<(typeof VIEWS)[number]>("今のオーダー");
-  const [kind, setKind] = useState<OrderKind | "すべて">("すべて");
-  const query = usePatientOrders(patient.id, kind === "すべて" ? undefined : kind);
+  const [kind, setKind] = useState<OrderKind | typeof ALL>(ALL);
+  const query = usePatientOrders(patient.id, kind === ALL ? undefined : kind);
+  // 種類で絞り込むと番号の並びが変わるので、絞り込んでいる間は見ない
+  const landed = useLanded(kind === ALL ? query.data?.active.map(({ order }) => order.id) : undefined);
   const [target, setTarget] = useState<OrderTarget | null>(null);
   const [isExpanding, setIsExpanding] = useState(false);
   const [operation, setOperation] = useState<{ type: Operation; view: OrderView } | null>(null);
   const close = () => setOperation(null);
+  const changeView = (next: (typeof VIEWS)[number]) => {
+    setView(next);
+    setKind(ALL);
+  };
 
   // 入院中なら入院に、そうでなければ今日の受付に出す
   const stay = encounters?.activeStay;
@@ -64,10 +77,15 @@ export const OrdersScreen = withPatient(function Orders({ patient, now }) {
       panel={
         encounters && (
           <>
+            {!encounter && (
+              <StartVisit patient={patient} now={now}>
+                入院していないので、受け付けるとオーダーを出せます。
+              </StartVisit>
+            )}
             <h2 className="pl-1 text-[0.8125rem] font-bold">{stay ? "入院" : "外来"}のオーダーを追加</h2>
             <ActionGroup>
               {KINDS.filter((k) => stay || !INPATIENT_ONLY.includes(k)).map((k) => (
-                <ActionItem key={k} disabled={!encounter} onClick={() => setTarget({ kind: k })}>
+                <ActionItem key={k} icon={ORDER_ICONS[k]} disabled={!encounter} onClick={() => setTarget({ kind: k })}>
                   {k}
                 </ActionItem>
               ))}
@@ -77,11 +95,6 @@ export const OrdersScreen = withPatient(function Orders({ patient, now }) {
                 セットから入れる
               </ActionItem>
             </ActionGroup>
-            {!encounter && (
-              <p className="px-1 text-xs text-muted-foreground">
-                入院していないので、外来受付で受け付けると、オーダーを出せます。
-              </p>
-            )}
           </>
         )
       }
@@ -92,75 +105,106 @@ export const OrdersScreen = withPatient(function Orders({ patient, now }) {
           return (
             <>
               <div className="flex flex-wrap items-center gap-3">
-                <Chips label="表示" options={VIEWS} value={view} onChange={setView} />
-                <Chips label="種類" options={["すべて", ...KINDS]} value={kind} onChange={setKind} />
-              </div>
-              {shown.length === 0 && (
-                <p className="rounded-lg bg-muted px-4 py-10 text-center text-muted-foreground">{view}はありません。</p>
-              )}
-              <div className="flex max-w-4xl flex-col gap-3">
-                {shown.map((item) => (
-                  <div key={item.order.id} className="flex flex-col gap-1">
-                    <OrderCard
-                      view={item}
-                      showsPeriod
-                      actions={
-                        <OrderActions
-                          view={item}
-                          isFinished={isFinished}
-                          isDoctor={isDoctor}
-                          onEdit={() => setTarget({ kind: item.order.kind, previous: item })}
-                          onOperate={(type) => setOperation({ type, view: item })}
-                        />
-                      }
+                <h2 className="font-heading text-[1.375rem] font-semibold">指示簿</h2>
+                <div className="ml-auto flex items-center gap-2.5">
+                  {isFinished && (
+                    <FilterSelect
+                      label="種類"
+                      value={kind}
+                      options={KINDS.map((name) => ({ value: name, label: name }))}
+                      onChange={(value) => setKind((value as OrderKind | null) ?? ALL)}
                     />
-                    <p className="flex items-center px-3.5 text-xs text-muted-foreground">
-                      {item.order.scope}　{item.createdByName}が入力
-                      {/* 取り消したものと終わったものも、写して出し直せる（BR-115） */}
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        className="ml-auto"
-                        disabled={!encounter || (!stay && INPATIENT_ONLY.includes(item.order.kind))}
-                        onClick={() => setTarget({ kind: item.order.kind, copyOf: item })}
-                      >
-                        複製
-                      </Button>
-                      <Button variant="ghost" size="xs" onClick={() => setOperation({ type: "履歴", view: item })}>
-                        履歴
-                      </Button>
-                    </p>
-                  </div>
-                ))}
-                {isFinished && <MoreButton query={query} />}
+                  )}
+                  <Chips label="表示" options={VIEWS} value={view} onChange={changeView} />
+                </div>
               </div>
+              {shown.length === 0 ? (
+                <p className="rounded-sm border border-rule px-4 py-10 text-center text-muted-foreground">
+                  {view}はありません。
+                </p>
+              ) : (
+                <div className="flex flex-col divide-y divide-rule rounded-sm border-2 border-primary/60">
+                  {KINDS.map((name) => ({ name, own: shown.filter(({ order }) => order.kind === name) }))
+                    .filter(({ own }) => own.length > 0)
+                    .map(({ name, own }) => (
+                      <KindRow key={name} kind={name}>
+                        {own.map((item) => (
+                          <Landing key={item.order.id} isNew={landed.includes(item.order.id)}>
+                            <OrderCard
+                              view={item}
+                              isGrouped
+                              showsPeriod
+                              actions={
+                                <>
+                                  <OrderActions
+                                    view={item}
+                                    isFinished={isFinished}
+                                    isDoctor={isDoctor}
+                                    onEdit={() => setTarget({ kind: item.order.kind, previous: item })}
+                                    onOperate={(type) => setOperation({ type, view: item })}
+                                  />
+                                  <MoreMenu
+                                    label={`${item.order.kind}のほかの操作`}
+                                    actions={[
+                                      // 取り消したものと終わったものも、写して出し直せる（BR-115）
+                                      {
+                                        label: "複製",
+                                        disabled: !encounter || (!stay && INPATIENT_ONLY.includes(item.order.kind)),
+                                        onSelect: () => setTarget({ kind: item.order.kind, copyOf: item }),
+                                      },
+                                      { label: "履歴", onSelect: () => setOperation({ type: "履歴", view: item }) },
+                                      ...(canCancel(item, isFinished)
+                                        ? [
+                                            {
+                                              label: "取消",
+                                              isQuiet: true,
+                                              onSelect: () => setOperation({ type: "取消", view: item }),
+                                            },
+                                          ]
+                                        : []),
+                                    ]}
+                                  />
+                                </>
+                              }
+                            />
+                          </Landing>
+                        ))}
+                      </KindRow>
+                    ))}
+                </div>
+              )}
+              {isFinished && <MoreButton query={query} />}
             </>
           );
         }}
       </Loaded>
 
-      {target && targetEncounter && (
-        <OrderDialog
-          target={target}
-          patientId={patient.id}
-          encounter={targetEncounter}
-          doctorId={doctorId}
-          now={now}
-          onClose={() => setTarget(null)}
-        />
-      )}
-      {isExpanding && encounter && (
-        <SetDialog
-          kinds={[stay ? "入院オーダー" : "外来診療録", "会計依頼"]}
-          patientId={patient.id}
-          encounter={encounter}
-          doctorId={isDoctor ? null : doctorId}
-          today={today}
-          onClose={() => setIsExpanding(false)}
-        />
-      )}
+      <InPane>
+        {target && targetEncounter && (
+          <OrderDialog
+            target={target}
+            patientId={patient.id}
+            encounter={targetEncounter}
+            doctorId={doctorId}
+            now={now}
+            onClose={() => setTarget(null)}
+          />
+        )}
+        {isExpanding && encounter && (
+          <SetDialog
+            kinds={[stay ? "入院オーダー" : "外来診療録", "会計依頼"]}
+            patientId={patient.id}
+            encounter={encounter}
+            doctorId={isDoctor ? null : doctorId}
+            today={today}
+            onClose={() => setIsExpanding(false)}
+          />
+        )}
+      </InPane>
       {operation?.type === "結果" && <LabResultDialog order={operation.view.order} onClose={close} />}
-      {operation?.type === "処方箋" && <IssueDialog view={operation.view} today={today} onClose={close} />}
+      {operation?.type === "処方箋" && (
+        <IssueDialog view={operation.view} patientNumber={patient.patientNumber} today={today} onClose={close} />
+      )}
       {operation?.type === "日付" && <DecideDateDialog view={operation.view} today={today} onClose={close} />}
       {operation?.type === "中止" && <DiscontinueDialog view={operation.view} today={today} onClose={close} />}
       {operation?.type === "取消" && <CancelOrderDialog view={operation.view} onClose={close} />}
@@ -171,6 +215,26 @@ export const OrdersScreen = withPatient(function Orders({ patient, now }) {
 
 const encounterOf = ({ order }: OrderView): Encounter =>
   order.hospitalizationId !== null ? { hospitalizationId: order.hospitalizationId } : { sessionId: order.sessionId! };
+
+/** 取り消せるもの。ふだんは使わないので、「…」の中に置く */
+const canCancel = (view: OrderView, isFinished: boolean) =>
+  !isCancelled(view) && !isFinished && view.order.status !== "取消未承認";
+
+/** 指示簿の、種類ごとの段。左のますに、絵と種類を書く */
+function KindRow({ kind, children }: { kind: OrderKind; children: React.ReactNode }) {
+  const Icon = ORDER_ICONS[kind];
+  return (
+    <section aria-label={kind} className="grid grid-cols-[6.5rem_minmax(0,1fr)]">
+      <h3 className="flex flex-col items-center gap-1.5 border-r border-rule bg-muted px-2 py-3.5 text-[0.8125rem] font-bold">
+        <span className="flex size-9 items-center justify-center rounded-md bg-accent text-primary">
+          <Icon className="size-5" aria-hidden />
+        </span>
+        {kind}
+      </h3>
+      <div className="divide-y divide-rule">{children}</div>
+    </section>
+  );
+}
 
 /** 状態に合う操作だけを出す。実施の記録があるかどうかは、操作したときにバックエンドが確かめる（BR-118、BR-119） */
 function OrderActions({
@@ -209,13 +273,12 @@ function OrderActions({
   return (
     <>
       {hasResult && action("結果", () => onOperate("結果"))}
-      {isOutside && order.status !== "未承認" && action("処方箋", () => onOperate("処方箋"))}
+      {isOutside && order.status !== "未承認" && action(issueLabel(order), () => onOperate("処方箋"))}
       {!isFinished && order.status !== "取消未承認" && (
         <>
           {order.status === "準備中" && isDoctor && action("日付を決める", () => onOperate("日付"))}
           {action("直す", onEdit)}
           {LASTING.includes(order.kind) && order.startDate && action("中止", () => onOperate("中止"), "")}
-          {action("取消", () => onOperate("取消"), "text-muted-foreground")}
         </>
       )}
     </>

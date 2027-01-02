@@ -2,11 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { Chips } from "@/components/chips";
 import { DataTable } from "@/components/data-table";
 import { FormDialog } from "@/components/form-dialog";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
 import { ListLayout, ListMenuItem } from "@/components/layout/list-layout";
+import { PatientSearchBox } from "@/components/layout/patient-search-box";
 import { ScreenTitle } from "@/components/layout/screen-title";
 import { Loaded } from "@/components/loaded";
 import { Button } from "@/components/ui/button";
@@ -143,17 +145,10 @@ function InpatientInvoices({ today, scopeFilter }: { today: string; scopeFilter:
           ))}
         </>
       }
+      search={<PatientSearchBox value={keyword} onChange={setKeyword} />}
       filters={
         <>
           {scopeFilter}
-          <Input
-            type="search"
-            aria-label="患者を探す"
-            placeholder="患者番号、氏名"
-            className="bg-background"
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-          />
           <Input
             type="month"
             aria-label="診療月"
@@ -192,7 +187,7 @@ function InpatientInvoices({ today, scopeFilter }: { today: string; scopeFilter:
             </ActionGroup>
           </>
         ) : (
-          <p className="px-1 text-muted-foreground">一覧から請求を選ぶと、ここに操作が出ます。</p>
+          <EmptyPanel>一覧から請求を選ぶと、ここに操作が出ます。</EmptyPanel>
         )
       }
     >

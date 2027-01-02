@@ -1,9 +1,13 @@
 "use client";
 
 import { use } from "react";
+import { PaneHost } from "@/components/side-pane";
+import { FoldedCover } from "@/components/layout/binder";
+import { RightSheet } from "@/components/layout/sheets";
 import { NotFoundMessage } from "@/components/not-found-message";
 import { useFakeStore } from "@/fake/store";
 import type { Patient } from "@/fake/types";
+import { cn } from "@/lib/utils";
 import { PatientBand, type PatientTab } from "./patient-band";
 
 export type PatientParams = { params: Promise<{ patientId: string }> };
@@ -25,19 +29,31 @@ export function PatientLayout({
 }) {
   const today = useFakeStore().data.now.slice(0, 10);
   return (
-    <>
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden pt-5">
-        <div className="px-7">
-          <PatientBand patient={patient} today={today} currentTab={currentTab} />
-        </div>
-        <main className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-7 py-6">{children}</main>
-      </div>
-      {panel && (
-        <aside aria-label="操作" className="flex w-59 flex-none flex-col gap-2.5 overflow-y-auto bg-panel px-4 py-6">
-          {panel}
-        </aside>
+    <PaneHost className="flex min-w-0 flex-1">
+      {(slot) => (
+        <>
+          <FoldedCover>
+            <PatientBand patient={patient} today={today} currentTab={currentTab} />
+            <main className="paper binder-page flex min-h-0 flex-1">
+              <div
+                className={cn(
+                  "scroll-sheet flex min-w-0 flex-1 flex-col gap-6 px-7 py-6 [--sheet-bottom:1.5rem]",
+                  panel && "pr-11",
+                )}
+              >
+                {children}
+              </div>
+            </main>
+          </FoldedCover>
+          {slot}
+          {panel && (
+            <RightSheet label="操作" className="-ml-4 w-59">
+              {panel}
+            </RightSheet>
+          )}
+        </>
       )}
-    </>
+    </PaneHost>
   );
 }
 

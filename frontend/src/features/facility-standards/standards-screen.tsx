@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { DataTable } from "@/components/data-table";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
 import { ListLayout, ListMenuItem } from "@/components/layout/list-layout";
@@ -113,7 +114,7 @@ function Standards({ today }: { today: string }) {
           />
         ) : (
           <>
-            <p className="px-1 text-muted-foreground">一覧から施設基準を選ぶと、ここに操作が出ます。</p>
+            <EmptyPanel>一覧から施設基準を選ぶと、ここに操作が出ます。</EmptyPanel>
             <ActionGroup>
               <ActionItem
                 disabled={isSending}

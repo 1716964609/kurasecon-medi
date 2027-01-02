@@ -2,16 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { DataTable } from "@/components/data-table";
 import { FilterSelect } from "@/components/filter-select";
 import { OptionSelect } from "@/components/form";
 import { FormDialog } from "@/components/form-dialog";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
 import { ListLayout, ListMenuItem } from "@/components/layout/list-layout";
+import { PatientSearchBox } from "@/components/layout/patient-search-box";
 import { ScreenTitle } from "@/components/layout/screen-title";
 import { Notice } from "@/components/notice";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { useFakeStore } from "@/fake/store";
 import { PAYERS, type Claim } from "@/fake/types";
 import { addMonths, formatMonth, formatShortDate } from "@/lib/format";
@@ -73,16 +74,9 @@ export function ClaimsScreen() {
           ))}
         </>
       }
+      search={<PatientSearchBox value={keyword} onChange={setKeyword} />}
       filters={
         <>
-          <Input
-            type="search"
-            aria-label="患者を探す"
-            placeholder="患者番号、氏名"
-            className="bg-background"
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-          />
           <OptionSelect
             id="billing-month"
             label="請求年月"
@@ -144,7 +138,7 @@ export function ClaimsScreen() {
             </ActionGroup>
           </>
         ) : (
-          <p className="px-1 text-muted-foreground">一覧からレセプトを選ぶと、ここに操作が出ます。</p>
+          <EmptyPanel>一覧からレセプトを選ぶと、ここに操作が出ます。</EmptyPanel>
         )
       }
     >

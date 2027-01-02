@@ -54,7 +54,12 @@ export function PatientLabelDialog({
   onClose: () => void;
 }) {
   return (
-    <PrintDialog open onOpenChange={(open) => !open && onClose()} title={`${kind}のプレビュー`}>
+    <PrintDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={`${kind}のプレビュー`}
+      fileName={[kind, patient.patientNumber]}
+    >
       <div className="m-auto flex w-full flex-col items-center gap-4 rounded-lg border-2 border-black px-6 py-5">
         <div className="self-start">
           <p className="text-2xl font-bold">{patient.name} 様</p>

@@ -14,7 +14,7 @@ export function SectionMenu({ items, current }: { items: { label: string; href: 
           aria-current={item.label === current ? "page" : undefined}
           className={cn(
             "rounded-lg px-3.5 py-2 outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring",
-            item.label === current && "font-bold text-accent-foreground",
+            item.label === current && "bg-accent font-bold text-accent-foreground hover:bg-accent",
           )}
         >
           {item.label}

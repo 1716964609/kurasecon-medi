@@ -10,9 +10,19 @@
   --font-sans: "Noto Sans JP Variable", "Hiragino Sans", "Yu Gothic", sans-serif;
   --font-heading: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;
   --color-panel: var(--panel);
+  --color-rule: var(--rule);
+  --color-stone: var(--stone);
+  --color-stone-foreground: var(--stone-foreground);
+  --color-desk: var(--desk);
+  --shadow-stone: var(--shadow-from-stone);
+  --shadow-sheet-left: var(--shadow-from-left);
+  --shadow-sheet-right: var(--shadow-from-right);
+  --shadow-folder: var(--shadow-from-top);
+  --shadow-raised: var(--shadow-from-raised);
   --color-row-selected: var(--row-selected);
   --color-tab-line: var(--tab-line);
   --color-paper: var(--paper);
+  --color-page-curl: var(--page-curl);
   --color-problem: var(--problem);
   --color-problem-soft: var(--problem-soft);
   --color-problem-strong: var(--problem-strong);
@@ -81,8 +91,25 @@
   --border: #efe6f7;
   --input: #dccdf3;
   --ring: #a56cda;
-  --panel: #f8f2fd;
-  --row-selected: #f6eefe;
+  --panel: #fbf8fe;
+  --row-selected: #e6d6f8;
+
+  /*
+   * 重なり。上にあるものほど、下に影を落とす。
+   * 重し（主メニュー）＞ 左右の紙（表示と操作）＞ 机（中身）。重ねる表示は、そのすべての上に出す
+   */
+  --stone: #3a2264;
+  --stone-foreground: #d9cbee;
+  --desk: #f1ebf8;
+  /* カルテのバインダー。表紙の上に見出しの紙が出る高さ（components/layout/binder.tsx） */
+  --binder-tabs: 2.625rem;
+  --leather: #4b3474;
+  --page-curl: rgb(42 26 66 / 0.24);
+  --shadow-from-stone: 3px 0 14px rgb(42 26 66 / 0.38);
+  --shadow-from-left: 5px 0 18px rgb(76 44 130 / 0.17), 1px 0 2px rgb(76 44 130 / 0.1);
+  --shadow-from-right: -5px 0 18px rgb(76 44 130 / 0.17), -1px 0 2px rgb(76 44 130 / 0.1);
+  --shadow-from-top: 0 -2px 10px rgb(76 44 130 / 0.1);
+  --shadow-from-raised: 0 1px 2px rgb(76 44 130 / 0.12), 0 4px 12px rgb(76 44 130 / 0.1);
   --tab-line: #a56cda;
 
   /* 意味のある色：一つの色は一つのことだけを表す */
@@ -98,7 +125,10 @@
   --info-soft: #e7effb;
   --paper: #faf7ee;
 
-  --radius: 0.625rem;
+  /* 角は小さくする。紙と罫線の形に見せる */
+  --radius: 0.375rem;
+  /* 紙の上の罫線 */
+  --rule: #d6c8e8;
 
   --sidebar: #fbf8fe;
   --sidebar-foreground: #66567c;
@@ -139,6 +169,191 @@
   .animate-breathe {
     animation: none;
     opacity: 0.55;
+  }
+}
+
+/*
+ * 机と、その上の紙。机の上では薄い紫のボタンや札が沈むので、白くする。紙の上では元に戻す。
+ * 選んだ行は札と同じ色なので、行の中の札を白くする
+ */
+@layer components {
+  /* 罫線の入った、文章を書く紙。行の高さと罫線の間隔をそろえる */
+  .ruled {
+    line-height: 1.75rem;
+    background-image: linear-gradient(transparent calc(1.75rem - 1px), var(--border) calc(1.75rem - 1px));
+    background-size: 100% 1.75rem;
+    background-origin: content-box;
+    background-attachment: local;
+  }
+
+  .desk {
+    --secondary: #ffffff;
+    --accent: #dccbf3;
+    background: var(--desk);
+  }
+  .paper {
+    --secondary: #f2e6ff;
+    --accent: #e6d6f8;
+    background: var(--background);
+  }
+  /* バインダーに綴じた紙は、画面の白より少し温かい */
+  .binder-cover {
+    --background: #fffdf9;
+    background: url("/leather.svg"), linear-gradient(#5a4088, var(--leather) 40%, #402b66);
+    background-blend-mode: soft-light;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22);
+  }
+  .binder-lining {
+    border-radius: 3px;
+    background: linear-gradient(to right, #1d1133, #3a265e 30%, #402a67 50%, #3a265e 70%, #1d1133);
+  }
+  .binder-rail {
+    border-radius: 8px / 6px;
+    background: linear-gradient(to right, #6a6377, #d8d5de 18%, #f6f5f8 34%, #bdb8c6 55%, #918a9e 80%, #575064);
+    box-shadow:
+      0 0 0 0.5px #2a1f3d,
+      1px 2px 5px rgb(0 0 0 / 0.55);
+  }
+  .binder-rivet {
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff, #b0aabb 45%, #5f576c);
+    box-shadow: 0 1px 1px rgb(0 0 0 / 0.5);
+  }
+  .binder-stack {
+    border-radius: 2px 0 0 2px;
+    background: repeating-linear-gradient(to left, #c9bdd9 0 1px, #fdfbff 1px 2px);
+    box-shadow: -3px 4px 6px rgb(20 8 40 / 0.4);
+  }
+  /* 方眼の紙。小さな線の図を載せる */
+  .graph-paper {
+    background-image:
+      linear-gradient(rgb(113 69 164 / 0.07) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(113 69 164 / 0.07) 1px, transparent 1px);
+    background-size: 8px 8px;
+  }
+  /* 頁の下にのぞく、次の紙の端 */
+  .binder-page {
+    box-shadow:
+      0 1px #c9bdd9,
+      0 2px #fdfbff,
+      0 3px #c9bdd9,
+      0 4px #fdfbff,
+      0 5px #b5a6ca,
+      0 9px 10px rgb(20 8 40 / 0.45);
+  }
+}
+[data-picked] {
+  --accent: #ffffff;
+  --secondary: #ffffff;
+}
+
+/*
+ * 自分だけで送れる紙。下にまだ続きがある間は、底に影を出し、終わりまで送ると消える。
+ * 送る必要のない長さなら、はじめから出ない
+ */
+@layer components {
+  .scroll-sheet {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--stone) 35%, transparent) transparent;
+  }
+  .scroll-sheet::after {
+    content: "";
+    position: sticky;
+    bottom: calc(-1 * var(--sheet-bottom, 0px));
+    flex: none;
+    display: block;
+    width: 100%;
+    height: 1.75rem;
+    margin-top: -1.75rem;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(transparent, color-mix(in srgb, var(--stone) 20%, transparent));
+    animation: sheet-more linear;
+    animation-timeline: scroll(self);
+  }
+}
+@keyframes sheet-more {
+  from,
+  92% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* 病歴の本の、綴じ目と頁 */
+/* 左の頁は、綴じ目を軸に持ち上がり、立ったところで見えなくなる。戻すときは、その逆 */
+@keyframes lift-page {
+  to {
+    transform: rotateY(86deg);
+  }
+}
+@keyframes lift-page-shade {
+  to {
+    opacity: 1;
+  }
+}
+/* 保存した伝票が、書かれた場所に降りる。そのあと少しの間、色を残して場所を知らせる（components/landing.tsx） */
+@keyframes land {
+  from {
+    opacity: 0.4;
+    transform: translate(3.5rem, -0.75rem) rotate(0.8deg) scale(1.03);
+    box-shadow: 0 14px 28px rgb(76 44 130 / 0.3);
+  }
+}
+@keyframes landed-mark {
+  from,
+  60% {
+    background-color: var(--row-selected);
+  }
+}
+.landed {
+  animation:
+    land 250ms cubic-bezier(0.2, 0.8, 0.3, 1),
+    landed-mark 2.4s ease-out;
+}
+/* 本人が「画面の動きを減らす」を選んだとき（lib/use-calm.ts） */
+[data-calm] *:not(.scroll-sheet),
+[data-calm] *:not(.scroll-sheet)::before {
+  transition-duration: 1ms !important;
+  animation-duration: 1ms !important;
+  animation-delay: 0ms !important;
+}
+/* 動きを減らしても、どこに入ったかの色は残す */
+[data-calm] .landed {
+  animation: landed-mark 2.4s ease-out !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .landed {
+    animation: landed-mark 2.4s ease-out;
+  }
+  .page-turn {
+    animation-duration: 1ms !important;
+  }
+}
+
+/*
+ * 一覧で選んだものと、右に出した紙をつなぐ帯。選んだものの右端から、紙の左端まで同じ色でつなぐ。
+ * 位置を決める仕組みがないブラウザでは出さない（選んだ行の色だけで分かる）
+ */
+[data-picked] {
+  anchor-name: --picked;
+}
+.picked-link {
+  display: none;
+}
+@supports (anchor-name: --picked) and (position-visibility: anchors-visible) {
+  .picked-link {
+    display: block;
+    position: absolute;
+    position-anchor: --picked;
+    position-visibility: anchors-visible;
+    top: anchor(top);
+    bottom: anchor(bottom);
+    left: anchor(right);
+    right: 0;
   }
 }
 

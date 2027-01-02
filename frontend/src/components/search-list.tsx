@@ -57,14 +57,22 @@ export function SearchResults<Item>({
   className,
   keyword,
   found,
+  foundLabel,
+  note,
   onKeywordChange,
+  onFocus,
   onSelect,
   children,
 }: Props<Item> & {
   keyword: string;
   /** まだ探していないときは渡さない */
   found: Item[] | undefined;
+  /** 候補の上に出す見出し */
+  foundLabel?: string;
+  /** 候補の下に出す説明 */
+  note?: string | false;
   onKeywordChange: (keyword: string) => void;
+  onFocus?: () => void;
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -78,6 +86,7 @@ export function SearchResults<Item>({
         placeholder={placeholder}
         className={cn("bg-background ring-1 ring-border", className)}
         value={keyword}
+        onFocus={onFocus}
         onChange={(event) => onKeywordChange(event.target.value)}
         onKeyDown={(event) => {
           // 変換を確定する Enter では動かさない
@@ -87,7 +96,15 @@ export function SearchResults<Item>({
         }}
       />
       {found && (
-        <ul className="divide-y divide-border overflow-hidden rounded-lg bg-background ring-1 ring-border">
+        <ul
+          aria-label={foundLabel}
+          className="max-h-60 divide-y divide-border overflow-y-auto rounded-lg bg-background ring-1 ring-border"
+        >
+          {foundLabel && (
+            <li aria-hidden className="bg-muted px-3.5 py-1 text-xs text-muted-foreground">
+              {foundLabel}
+            </li>
+          )}
           {found.map((item) => (
             <li key={itemKey(item)}>
               <button
@@ -100,6 +117,7 @@ export function SearchResults<Item>({
             </li>
           ))}
           {found.length === 0 && <li className="px-3.5 py-2 text-muted-foreground">見つかりません。</li>}
+          {note && <li className="px-3.5 py-2 text-xs text-muted-foreground">{note}</li>}
         </ul>
       )}
     </div>

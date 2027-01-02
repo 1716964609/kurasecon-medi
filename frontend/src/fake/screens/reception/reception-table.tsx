@@ -43,6 +43,7 @@ export function ReceptionTable({
             <TableRow
               key={session.id}
               data-state={session.id === selectedId ? "selected" : undefined}
+              data-picked={session.id === selectedId || undefined}
               className="cursor-pointer"
               onClick={() => onSelect(session.id)}
             >

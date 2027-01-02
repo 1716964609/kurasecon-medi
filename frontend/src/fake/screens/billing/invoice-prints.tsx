@@ -34,6 +34,7 @@ export function InvoicePrintDialog({
       open={kind !== null && invoices.length > 0}
       onOpenChange={(open) => !open && onClose()}
       title={`${kind ?? ""}のプレビュー`}
+      fileName={[kind]}
       pages={patientIds.map((id) => (
         <InvoicePage key={id} kind={kind ?? "請求書"} invoices={invoices.filter((i) => i.patientId === id)} />
       ))}

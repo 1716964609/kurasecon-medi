@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { DataTable } from "@/components/data-table";
 import { ScreenTitle } from "@/components/layout/screen-title";
 import { Badge } from "@/components/ui/badge";
@@ -77,7 +78,7 @@ export const InjectionsScreen = withWard("injections", function Injections({ war
         }
       />
     ) : (
-      <p className="px-1 text-muted-foreground">一覧から投与を選ぶと、ここに操作が出ます。</p>
+      <EmptyPanel>一覧から投与を選ぶと、ここに操作が出ます。</EmptyPanel>
     ),
   );
 });

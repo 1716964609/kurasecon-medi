@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { DataTable } from "@/components/data-table";
 import { FilterSelect } from "@/components/filter-select";
 import { ListLayout, ListMenuItem } from "@/components/layout/list-layout";
@@ -170,7 +171,7 @@ function Requests({ today }: { today: string }) {
             onPrint={() => print([selected])}
           />
         ) : (
-          <p className="px-1 text-muted-foreground">一覧から依頼を選ぶと、ここに内容が出ます。</p>
+          <EmptyPanel>一覧から依頼を選ぶと、ここに内容が出ます。</EmptyPanel>
         )
       }
     >

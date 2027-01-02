@@ -468,11 +468,15 @@ function AccidentDetail({
       )}
       {dialog?.kind === "終わり" && <EndingDialog accident={accident} today={today} onClose={close} />}
       {dialog?.kind === "後遺障害" && <ResidualDialog accidentId={accident.id} onClose={close} />}
-      {dialog?.kind === "後遺障害を印刷" && <ResidualPrint id={dialog.id} onClose={close} />}
+      {dialog?.kind === "後遺障害を印刷" && (
+        <ResidualPrint id={dialog.id} patientNumber={patient.patientNumber} onClose={close} />
+      )}
       {dialog?.kind === "後遺障害を渡す" && (
         <HandoverDialog id={dialog.id} accident={view} today={today} onClose={close} />
       )}
-      {dialog?.kind === "診断書を印刷" && <CertificatePrint id={dialog.id} onClose={close} />}
+      {dialog?.kind === "診断書を印刷" && (
+        <CertificatePrint id={dialog.id} patientNumber={patient.patientNumber} onClose={close} />
+      )}
       {dialog?.kind === "明細書" && (
         <StatementDialog month={dialog.month} patientId={patient.id} today={today} onClose={close} />
       )}

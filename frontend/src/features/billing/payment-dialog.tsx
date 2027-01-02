@@ -20,15 +20,17 @@ import {
 import { Input } from "@/components/ui/input";
 import { graphql } from "@/gql";
 import type { InvoicePaymentsQuery, OutpatientDocumentsQueryVariables } from "@/gql/graphql";
-import { formatDateTime, toLocal } from "@/lib/format";
+import { addDays, addMonths, formatDateTime, toLocal } from "@/lib/format";
 import { formatYen } from "@/lib/money";
 import { useAction, useData } from "@/lib/query";
+import { useNow } from "@/lib/use-now";
 import { useSubmit } from "@/lib/use-submit";
 import { cn } from "@/lib/utils";
-import { AccidentReceiptPrint, InpatientReceiptPrint, OutpatientPrint } from "./documents";
+import { AccidentReceiptPrint, InpatientReceiptPrint, OutpatientPrint, SettlementReceiptPrint } from "./documents";
 import { MACHINE_POLL_SECONDS, PENDING_PAYMENTS } from "./machine-payments";
 import { TravelStatementButton } from "./travel-statement";
 import { usePaymentMethods } from "./payment-methods";
+import { SETTLEMENT_CANDIDATES, SettleDialog } from "./settlements-section";
 
 const PAYMENTS = graphql(`
   query InvoicePayments($invoiceId: Long!) {
@@ -229,9 +231,7 @@ function PaymentBody({ screen, sessionId, onClose }: { screen: Screen; sessionId
               <Row label="保険会社が払った分" value={`-${view.insurerPaidAmount}`} />
             )}
           </dl>
-          {Number(screen.pastUnpaid) > 0 && (
-            <Notice tone="pending">ほかの請求に、未収が {yen(screen.pastUnpaid)} あります。</Notice>
-          )}
+          <OtherUnpaid amount={screen.pastUnpaid} patientId={screen.patient.id} sessionId={sessionId} />
           {Number(screen.pastOverpaid) > 0 && (
             <Notice tone="pending">ほかの請求に、過入金が {yen(screen.pastOverpaid)} あります。</Notice>
           )}
@@ -244,7 +244,7 @@ function PaymentBody({ screen, sessionId, onClose }: { screen: Screen; sessionId
                 autoFocus={isPaid}
                 onClick={() => setPrinting({})}
               >
-                まとめて印刷
+                書類をまとめて印刷
               </Button>
               {KINDS.map((kind) => (
                 <Button key={kind} variant="secondary" size="sm" onClick={() => setPrinting({ kinds: [kind] })}>
@@ -302,6 +302,49 @@ function PaymentBody({ screen, sessionId, onClose }: { screen: Screen; sessionId
       {printing && sessionId !== undefined && (
         <OutpatientPrint sessionId={sessionId} kinds={printing.kinds} onClose={() => setPrinting(null)} />
       )}
+    </>
+  );
+}
+
+/** ほかの請求の未収。外来どうしなら、この請求と合わせて一度に領収できる（UC-062） */
+function OtherUnpaid({ amount, patientId, sessionId }: { amount: string; patientId: number; sessionId?: number }) {
+  const today = useNow()?.slice(0, 10) ?? "";
+  const [isSettling, setIsSettling] = useState(false);
+  const [printingId, setPrintingId] = useState<number | null>(null);
+  // 一度に精算できるのは 1 年分まで
+  const period = { from: today && addDays(addMonths(today, -12), 1), to: today };
+  const { data } = useData(
+    SETTLEMENT_CANDIDATES,
+    { patientId, ...period },
+    { enabled: today !== "" && sessionId !== undefined && Number(amount) > 0 },
+  );
+  const { lines = [], totalAmount = "0" } = data?.settlementCandidates ?? {};
+  const canSettle = lines.length > 1 && lines.some((line) => line.sessionId === sessionId);
+
+  return (
+    <>
+      {Number(amount) > 0 && (
+        <Notice
+          tone="pending"
+          action={canSettle ? `合わせて ${yen(totalAmount)} を領収` : undefined}
+          onAction={() => setIsSettling(true)}
+        >
+          ほかの請求に、未収が {yen(amount)} あります。
+        </Notice>
+      )}
+      {isSettling && (
+        <SettleDialog
+          patientId={patientId}
+          today={today}
+          from={lines[0]?.visitedOn}
+          onClose={() => setIsSettling(false)}
+          onSettled={(id) => {
+            setIsSettling(false);
+            setPrintingId(id);
+          }}
+        />
+      )}
+      {printingId !== null && <SettlementReceiptPrint id={printingId} onClose={() => setPrintingId(null)} />}
     </>
   );
 }

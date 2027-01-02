@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { DataTable } from "@/components/data-table";
 import { FormDialog, type FormValues } from "@/components/form-dialog";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
@@ -153,7 +154,7 @@ export function ClaimFilesScreen() {
             </ActionGroup>
           </>
         ) : (
-          <p className="px-1 text-muted-foreground">一覧からファイルを選ぶと、ここに操作が出ます。</p>
+          <EmptyPanel>一覧からファイルを選ぶと、ここに操作が出ます。</EmptyPanel>
         )
       }
     >

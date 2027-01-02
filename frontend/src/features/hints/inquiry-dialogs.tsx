@@ -2,6 +2,7 @@
 
 import { FormDialog } from "@/components/form-dialog";
 import { Notice } from "@/components/notice";
+import { withoutRuleNumbers } from "@/lib/api";
 import { formatShortDate } from "@/lib/format";
 import { useDoctors } from "@/lib/masters";
 import { useAction, useData } from "@/lib/query";
@@ -126,7 +127,7 @@ function QuestionForm({
       })}
       note={({ questionType }) => (
         <>
-          <Notice tone="info" title={draft.subject}>
+          <Notice tone="info" title={withoutRuleNumbers(draft.subject)}>
             {QUESTIONS[questionType as QuestionType]}
             {draft.source && <span className="block text-xs">根拠　{draft.source}</span>}
           </Notice>
@@ -166,7 +167,7 @@ export function ReplyDialog({ view, onClose }: { view: InquiryView; onClose: () 
         { name: "reply", label: "書き足すこと", type: "textarea", maxLength: 1000 },
       ]}
       note={() => (
-        <Notice tone="info" title={inquiry.subject}>
+        <Notice tone="info" title={withoutRuleNumbers(inquiry.subject)}>
           <span className="whitespace-pre-wrap">{questionOf(inquiry)}</span>
           <span className="block text-xs">
             記載が必要な項目は、診療録に書いてから答えてください。この答えは、診療録の代わりになりません。

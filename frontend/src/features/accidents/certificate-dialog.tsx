@@ -402,10 +402,23 @@ export const CertificatePage = ({ document }: { document: Document }) => (
 );
 
 /** 確定した診断書のプレビュー。患者に渡す写しなので、同意は確かめない */
-export function CertificatePrint({ id, onClose }: { id: number; onClose: () => void }) {
+export function CertificatePrint({
+  id,
+  patientNumber,
+  onClose,
+}: {
+  id: number;
+  patientNumber: string;
+  onClose: () => void;
+}) {
   const { data } = useData(DOCUMENT, { id });
   return (
-    <PrintDialog open={data !== undefined} onOpenChange={onClose} title="診断書のプレビュー">
+    <PrintDialog
+      open={data !== undefined}
+      onOpenChange={onClose}
+      title="診断書のプレビュー"
+      fileName={["診断書", patientNumber]}
+    >
       {data && <CertificatePage document={data.accidentCertificate} />}
     </PrintDialog>
   );

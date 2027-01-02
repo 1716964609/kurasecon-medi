@@ -2,11 +2,12 @@ import type { Choice } from "@/components/form";
 import { SEPARATOR, YES, type FormField, type FormValues } from "@/components/form-dialog";
 import type { OrderMastersQuery, RpItemInput } from "@/gql/graphql";
 import { toLocal, toOffset } from "@/lib/format";
-import { AccountingItemSearch, formsOf, MedicineSearch, PhysiologicalTestSearch } from "./item-search";
+import { AccountingItemSearch, formsOf, MedicineSearch, PhysiologicalTestSearch, settingOf } from "./item-search";
 import type { OrderInputs } from "./order-actions";
 import { plain } from "./order-summary";
 import type { Content, OrderKind, OrderView, RpView } from "./order-view";
 import { idIn, parsePicked, PickedItems, type PickedItem } from "./picked-items";
+import { parseValues, SectionValues } from "./section-choice";
 
 // D08 のうち、処方以外の 8 種類。どれも同じ部品（FormDialog）で入力し、違いはこの表だけで表す（NFR-032）
 
@@ -307,7 +308,7 @@ export const ORDER_FORMS: { [Kind in FormOrderKind]: OrderForm<Kind> } = {
   },
 
   生体検査: {
-    fields: ({ on }) => [
+    fields: ({ on, isInpatient }) => [
       { ...START_DATE, label: "実施日", when: (v) => v.undecided !== YES },
       { name: "undecided", label: "日付未定", type: "check", width: "half" },
       {
@@ -323,6 +324,7 @@ export const ORDER_FORMS: { [Kind in FormOrderKind]: OrderForm<Kind> } = {
               <PhysiologicalTestSearch
                 id={id}
                 on={on}
+                setting={settingOf(isInpatient)}
                 invalid={invalid}
                 onSelect={({ key, name }) => add({ key, name })}
               />
@@ -703,7 +705,7 @@ export const ORDER_FORMS: { [Kind in FormOrderKind]: OrderForm<Kind> } = {
 
   会計依頼: {
     description: "すでに行ったことだけを登録します。",
-    fields: ({ on }) => [
+    fields: ({ on, isInpatient }) => [
       {
         name: "items",
         label: "項目",
@@ -718,10 +720,27 @@ export const ORDER_FORMS: { [Kind in FormOrderKind]: OrderForm<Kind> } = {
               <AccountingItemSearch
                 id={id}
                 on={on}
+                setting={settingOf(isInpatient)}
+                hasSections
                 invalid={invalid}
                 onSelect={({ key, name, unit }) => add({ key, name, unit, quantity: "1" })}
               />
             )}
+            more={(item, edit) => {
+              const sectionCode = idIn(item.key, "section");
+              return (
+                sectionCode && (
+                  <SectionValues
+                    item={item}
+                    sectionCode={sectionCode}
+                    on={on}
+                    setting={settingOf(isInpatient)}
+                    hint="分からない値は空けておけます。会計のときに決めます。"
+                    onChange={(values) => edit({ values })}
+                  />
+                )
+              );
+            }}
             onChange={onChange}
           />
         ),
@@ -729,8 +748,8 @@ export const ORDER_FORMS: { [Kind in FormOrderKind]: OrderForm<Kind> } = {
       { ...START_DATE, label: "実施日" },
     ],
     values: (content) => ({
-      items: JSON.stringify(
-        (content as Content<"AccountingRequestContent">).requests.map(({ code, name, item }) => ({
+      items: JSON.stringify([
+        ...(content as Content<"AccountingRequestContent">).requests.map(({ code, name, item }) => ({
           key: item.facilityMedicineId
             ? `medicine:${item.facilityMedicineId}`
             : item.nonInsuredServiceId
@@ -739,19 +758,30 @@ export const ORDER_FORMS: { [Kind in FormOrderKind]: OrderForm<Kind> } = {
           name,
           quantity: plain(item.quantity),
           note: item.note ?? "",
+          minutes: item.minutes?.toString(),
         })),
-      ),
+        ...(content as Content<"AccountingRequestContent">).undecided.map((choice) => ({
+          key: `section:${choice.sectionCode}`,
+          name: choice.name,
+          quantity: plain(choice.quantity),
+          note: choice.note ?? "",
+          values: parseValues(choice.choiceValues),
+        })),
+      ]),
     }),
     validate: ({ items }) => ({
       items: hasError(parsePicked(items)) ? "数量を入れてください。" : undefined,
     }),
     input: ({ items }) => ({
-      items: parsePicked(items).map(({ key, quantity, note }) => ({
+      items: parsePicked(items).map(({ key, quantity, note, values, minutes }) => ({
         procedureCode: idIn(key, "procedure"),
+        sectionCode: idIn(key, "section"),
+        values: Object.entries(values ?? {}).flatMap(([name, value]) => (value ? [{ name, value }] : [])),
         facilityMedicineId: number(idIn(key, "medicine") ?? ""),
         equipmentCode: idIn(key, "equipment"),
         nonInsuredServiceId: number(idIn(key, "service") ?? ""),
         quantity,
+        minutes: number(minutes ?? ""),
         note: text(note),
       })),
     }),
@@ -809,6 +839,107 @@ export const ORDER_FORMS: { [Kind in FormOrderKind]: OrderForm<Kind> } = {
     }),
   },
 };
+
+/** 伝票の区切り。人が考える順に並べ、どの項目をどこに置くかを決める */
+export const ORDER_PARTS: { [Kind in FormOrderKind]: { parts: readonly string[]; of: Record<string, string> } } = {
+  注射: {
+    parts: ["何を", "どうやって", "いつ", "備考"],
+    of: {
+      isDone: "いつ",
+      performedAt: "いつ",
+      unverifiedReason: "いつ",
+      startDate: "いつ",
+      days: "いつ",
+      items: "何を",
+      technique: "どうやって",
+      infusionRate: "どうやって",
+      timings: "いつ",
+      intervalDays: "いつ",
+      note: "備考",
+    },
+  },
+  検体検査: { parts: ["いつ", "何を調べる"], of: { startDate: "いつ", isUrgent: "いつ", tests: "何を調べる" } },
+  生体検査: { parts: ["何を調べる", "いつ"], of: { startDate: "いつ", undecided: "いつ", items: "何を調べる" } },
+  照射: {
+    parts: ["何で", "どこを、どう撮る", "造影", "いつ", "補足"],
+    of: {
+      startDate: "いつ",
+      device: "何で",
+      part: "どこを、どう撮る",
+      directions: "どこを、どう撮る",
+      condition: "どこを、どう撮る",
+      side: "どこを、どう撮る",
+      imageCount: "どこを、どう撮る",
+      contrastMethod: "造影",
+      contrast: "造影",
+      supplement: "補足",
+    },
+  },
+  リハビリ: {
+    parts: ["何のために", "何を", "いつ、どこで", "気をつけること", "加算", "備考"],
+    of: {
+      category: "何のために",
+      disease: "何のために",
+      startReason: "何のために",
+      countedFrom: "何のために",
+      goal: "何のために",
+      pt: "何を",
+      ot: "何を",
+      st: "何を",
+      ptContent: "何を",
+      otContent: "何を",
+      stContent: "何を",
+      startDate: "いつ、どこで",
+      endDate: "いつ、どこで",
+      location: "いつ、どこで",
+      planEvaluatedOn: "いつ、どこで",
+      complication: "気をつけること",
+      contraindication: "気をつけること",
+      additionTarget: "加算",
+      earlyAdditionAdmissionDate: "加算",
+      additionStartReason: "加算",
+      additionStartDate: "加算",
+      acutePeriods: "加算",
+      note: "備考",
+    },
+  },
+  食事: {
+    parts: ["いつ", "何を", "特別食", "注意事項"],
+    of: {
+      startDate: "いつ",
+      startTiming: "いつ",
+      endDate: "いつ",
+      endTiming: "いつ",
+      diet: "特別食",
+      specialDietKind: "特別食",
+      specialDietDisease: "特別食",
+      staple: "何を",
+      side: "何を",
+      tube: "何を",
+      drink: "何を",
+      isOnlyTubeProduct: "何を",
+      caution: "注意事項",
+    },
+  },
+  会計依頼: { parts: ["何を", "いつ"], of: { items: "何を", startDate: "いつ" } },
+  輸血: {
+    parts: ["何を", "いつ", "確かめたこと", "緊急のとき"],
+    of: {
+      product: "何を",
+      units: "何を",
+      startDate: "いつ",
+      time: "いつ",
+      isBloodTypeConfirmed: "確かめたこと",
+      consentFile: "確かめたこと",
+      isEmergency: "緊急のとき",
+      emergencyReason: "緊急のとき",
+    },
+  },
+};
+
+/** 項目に、伝票の区切りを付ける。決めていない項目があれば、最後の区切りに入れて隠さない */
+export const withParts = (kind: FormOrderKind, fields: FormField[]): FormField[] =>
+  fields.map((field) => ({ ...field, part: ORDER_PARTS[kind].of[field.name] ?? ORDER_PARTS[kind].parts.at(-1) }));
 
 const THERAPIES = [
   { name: "pt", label: "理学療法", placeholder: "例：関節可動域訓練、筋力増強訓練" },

@@ -85,7 +85,12 @@ function TravelStatement({
   }
   if (statement && isPrinting) {
     return (
-      <PrintDialog open onOpenChange={onClose} title="旅行保険の明細">
+      <PrintDialog
+        open
+        onOpenChange={onClose}
+        title="旅行保険の明細"
+        fileName={["旅行保険の明細", statement.patientNumber, statement.visitedOn]}
+      >
         <Sheet statement={statement} />
       </PrintDialog>
     );

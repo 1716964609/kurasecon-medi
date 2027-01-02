@@ -143,11 +143,17 @@ export type AccountingRequestItemInput = {
   facilityMedicineId?: number | null | undefined;
   /** 国のマスターのコード。セットで使う */
   medicineCode?: string | null | undefined;
+  /** 実施した時間（分）。麻酔などの、時間で増える加算を計算する。麻酔の区分を途中で変えたら、区分ごとに 1 項目ずつ入れる（BR-528） */
+  minutes?: number | null | undefined;
   nonInsuredServiceId?: number | null | undefined;
   /** 補足 */
   note?: string | null | undefined;
   procedureCode?: string | null | undefined;
   quantity?: string | null | undefined;
+  /** 区分番号（例：J000）。診療行為のコードの代わりに入れると、values で項目を選ぶ。決まらなければ、会計の画面で選ぶように知らせる（BR-527） */
+  sectionCode?: string | null | undefined;
+  /** 項目を選ぶための値。名前と選べる値は procedureChoices で分かる */
+  values?: Array<ChoiceValueInput> | null | undefined;
 };
 
 export type AllergyInput = {
@@ -255,7 +261,7 @@ export type CalculationRuleInput = {
   relatedProcedureCode?: string | null | undefined;
   /** 条件。「名前=値」を改行で並べると、すべてを満たすときという意味になる（例：「診察=初診」「内服薬の種類数>=7」） */
   requirement?: string | null | undefined;
-  ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数";
+  ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数" | "範囲の包括" | "条件" | "時間の加算";
   scoreTableRevisionId: number;
   /** 根拠（区分番号、通知の項目、疑義解釈の問番号） */
   source?: string | null | undefined;
@@ -334,6 +340,14 @@ export type CeilingAmountInput = {
   isMultipleApplicable?: boolean | null | undefined;
   validFrom: string;
   validTo?: string | null | undefined;
+};
+
+/** 項目を選ぶための値。面積（平方センチメートル）、長径と長さ（センチメートル）、時間（分）、左右、部位、種類など */
+export type ChoiceValueInput = {
+  /** 値の名前（例：面積） */
+  name: string;
+  /** 値。数か、procedureChoices の options の一つ */
+  value: string;
 };
 
 export type CodingCheckRowInput = {
@@ -480,9 +494,13 @@ export type DpcClassificationRowInput = {
   day2: number;
   day3: number;
   diseaseName: string;
+  /** 医科点数表で算定する分類か。入院日と点数は 0 にする */
+  isFeeForService?: boolean | null | undefined;
   points1: number;
   points2: number;
   points3: number;
+  /** 手術・処置等１の桁にまとめた値 */
+  treatmentValues?: string | null | undefined;
 };
 
 export type DpcDefinitionRowInput = {
@@ -490,14 +508,21 @@ export type DpcDefinitionRowInput = {
   /** 分類 1 件だけに関わるときの分類番号 */
   classificationCode?: string | null | undefined;
   code: string;
-  kind: "ICD" | "手術" | "手術・処置等１" | "手術・処置等２" | "定義副傷病" | "重症度等";
+  kind: "ICD" | "病態等" | "年齢等" | "手術" | "手術・処置等１" | "手術・処置等２" | "定義副傷病" | "重症度等" | "出来高";
   majorCode: string;
   name: string;
+  /** 自動では確かめられない条件 */
+  note?: string | null | undefined;
+  priority?: number | null | undefined;
+  /** 薬や療法の見分け方 */
+  rule?: string | null | undefined;
 };
 
 export type DpcFilesInput = {
   classifications: Array<DpcClassificationRowInput>;
   codingChecks?: Array<CodingCheckRowInput> | null | undefined;
+  /** 大きいファイルを分けて送るときの、2 回目より後か。同じ適用開始日の分類に足す */
+  continues?: boolean | null | undefined;
   definitions: Array<DpcDefinitionRowInput>;
   effectiveFrom: string;
 };
@@ -506,6 +531,7 @@ export type EquipmentRowInput = {
   code: string;
   name: string;
   price: string;
+  priceType?: "金額" | "購入価格" | "割合加算" | "乗算割合" | null | undefined;
   unit?: string | null | undefined;
 };
 
@@ -1037,11 +1063,15 @@ export type MedicalInstitutionInput = {
 export type MedicineRowInput = {
   code: string;
   dosageForm: "内用" | "外用" | "注射" | "歯科";
+  /** 成分名 */
+  ingredient?: string | null | undefined;
   isBiosimilar?: boolean | null | undefined;
   isNarcotic?: boolean | null | undefined;
   isOriginalWithGeneric?: boolean | null | undefined;
   isRefillable?: boolean | null | undefined;
   isSelfInjectable?: boolean | null | undefined;
+  /** 薬価基準収載医薬品コード（12 桁） */
+  listCode?: string | null | undefined;
   maxDays?: number | null | undefined;
   name: string;
   price: string;
@@ -1182,7 +1212,7 @@ export type OrderCostRuleInput = {
   quantityBasis: "1回" | "枚数" | "輸血量の最初の200mL" | "輸血量の残り" | "単位数";
   /** 当てはまる条件。「名前=値」を 1 行に一つ書く（例：「撮影の方法=単純撮影」）。使える名前と値は orderCostConditions で分かる */
   requirement: string;
-  role: "透視診断" | "写真診断" | "撮影" | "造影剤注入手技" | "造影剤使用加算" | "電子画像管理加算" | "コンピューター断層診断" | "輸血料" | "リハビリの加算" | "起算日のコメント" | "状態のコメント";
+  role: "透視診断" | "写真診断" | "撮影" | "造影剤注入手技" | "造影剤使用加算" | "年齢の加算" | "電子画像管理加算" | "コンピューター断層診断" | "輸血料" | "リハビリの加算" | "起算日のコメント" | "状態のコメント";
   scoreTableRevisionId: number;
   /** 根拠（区分番号、通知の項目） */
   source: string;
@@ -1443,15 +1473,36 @@ export type PriorHospitalizationInput = {
 };
 
 export type ProcedureRowInput = {
+  /** 年齢の下限。6歳、生後28日 など */
+  ageFrom?: string | null | undefined;
+  /** 年齢の上限（この年齢になる前の日まで）。6歳、生後28日、6歳の翌月、就学 など */
+  ageTo?: string | null | undefined;
+  blocksOutpatientManagement?: boolean | null | undefined;
   categoryCode: string;
+  /** 同じ区分の中で、この項目を選ぶ条件。「面積>=100; 面積<=499.99」「部位=上腕|前腕」のように書く */
+  choiceCondition?: string | null | undefined;
   code: string;
+  facilityCriterion?: string | null | undefined;
+  /** 病院か診療所の一方でだけ算定できるとき、そのほう */
+  facilityKind?: "病院" | "診療所" | null | undefined;
   /** DPC の点数に含まれるか（国のマスターの DPC 適用区分） */
   isDpcBundled?: boolean | null | undefined;
+  itemKind?: "基本" | "加算" | "通則加算" | "まとめ" | null | undefined;
+  /** 区分番号の中の項目の番号（1、3イ、注3 など） */
+  itemNumber?: string | null | undefined;
+  judgmentGroup?: string | null | undefined;
+  /** 名称の読み */
+  kana?: string | null | undefined;
   name: string;
-  pointType?: "点数" | "金額" | "割合加算" | "割合減算" | null | undefined;
+  needsNotification?: boolean | null | undefined;
+  pointType?: "点数" | "金額" | "割合加算" | "割合減算" | "減点" | "手入力" | null | undefined;
   points: string;
+  /** 割合の加算と減算を掛ける区分番号。「,」で並べる。「K000～K617-6」は続き、「K633/4」は区分の中の番号、「-」で始まるものは除くもの。「-注」は注の加算を除く。空なら、この項目と同じ区分（BR-529） */
+  rateSections?: string | null | undefined;
   /** 点数表の区分番号（K○○○ など） */
   sectionCode?: string | null | undefined;
+  /** 入院か外来の一方でだけ算定できるとき、そのほう */
+  setting?: "入院" | "外来" | null | undefined;
   /** きざみ値の下限値（項番 31）。数量で点数が変わる行為では、四つの値をすべて入れる */
   stepFrom?: number | null | undefined;
   /** きざみ点数（項番 34） */
@@ -1460,6 +1511,7 @@ export type ProcedureRowInput = {
   stepSize?: number | null | undefined;
   /** きざみ値の上限値（項番 32） */
   stepTo?: number | null | undefined;
+  testGroup?: string | null | undefined;
 };
 
 export type PublicSubsidyInput = {
@@ -1737,6 +1789,8 @@ export type SessionInput = {
   /** 実日数に数えるか */
   countsAsVisitDay?: boolean | null | undefined;
   doctorId: number;
+  /** 同じ日の同じ来院目的で、もう一度受け付ける。省けば断る（BR-030） */
+  isRepeatVisit?: boolean | null | undefined;
   /** 当日の備考。この受付だけで有効（BR-031） */
   patientMemo?: string | null | undefined;
   scheduledAt: string;
@@ -2423,9 +2477,9 @@ export type AccountingItemsOfSetQueryVariables = Exact<{
 
 export type AccountingItemsOfSetQuery = { accountingItemsOfSet: Array<{ procedureCode: string | null, medicineCode: string | null, equipmentCode: string | null, nonInsuredServiceId: number | null, quantity: string }> };
 
-export type ItemFieldsFragment = { code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } };
+export type ItemFieldsFragment = { code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | "まとめ" | "回数の上限" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } };
 
-export type UnitFieldsFragment = { insuranceName: string, isCommentOnly: boolean, orderId: number | null, totalPoints: number, unit: { id: number, categoryCode: string, claimType: "自動" | "常に出来高" | "入院料に包括" | "算定しない", insuranceCombinationId: number, departmentId: number | null, isAutoCalculated: boolean, accidentSite: "四肢" | "手" | null, points: number, feeAmount: string, times: number }, items: Array<{ code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } }> };
+export type UnitFieldsFragment = { insuranceName: string, isCommentOnly: boolean, orderId: number | null, totalPoints: number, unit: { id: number, categoryCode: string, claimType: "自動" | "常に出来高" | "入院料に包括" | "算定しない", insuranceCombinationId: number, departmentId: number | null, isAutoCalculated: boolean, accidentSite: "四肢" | "手" | null, points: number, feeAmount: string, times: number }, items: Array<{ code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | "まとめ" | "回数の上限" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } }> };
 
 export type ProblemFieldsFragment = { id: number, severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, isDismissed: boolean, serviceDate: string | null, hintKey: string | null };
 
@@ -2551,7 +2605,7 @@ export type SettlementReceiptQueryVariables = Exact<{
 }>;
 
 
-export type SettlementReceiptQuery = { settlementReceipt: { institutionName: string, institutionAddress: string, institutionPhoneNumber: string, patientNumber: string, patientName: string, methodName: string, settlement: { totalAmount: string, settledAt: string, periodFrom: string, periodTo: string }, lines: Array<{ sessionId: number, visitedOn: string, invoice: { amount: string } }> } };
+export type SettlementReceiptQuery = { settlementReceipt: { institutionName: string, institutionAddress: string, institutionPhoneNumber: string, patientNumber: string, patientName: string, methodName: string, settlement: { totalAmount: string, settledAt: string, periodFrom: string, periodTo: string }, lines: Array<{ sessionId: number, visitedOn: string, visitKind: "初診" | "再診" | "なし", invoice: { amount: string } }> } };
 
 export type ExportInvoiceBalancesQueryVariables = Exact<{
   scope: "外来" | "入院";
@@ -2611,7 +2665,7 @@ export type SessionAccountingQueryVariables = Exact<{
 }>;
 
 
-export type SessionAccountingQuery = { sessionAccounting: { canConfirm: boolean, totalPoints: number, insuranceAmount: string, privateAmount: string, patientAmount: string, accounting: { id: number, status: "未確定" | "確定" | "要再確定", visitKind: "初診" | "再診" | "なし" }, session: { id: number, status: "受付" | "診察中" | "会計待" | "会計済", scheduledAt: string, doctorId: number, patientId: number }, charges: Array<{ insuranceCombinationId: number, insuranceName: string, points: number, amount: string, isLimited: boolean, yenPerPoint: string, accident: { method: "確認中" | "一括対応" | "窓口で全額" | "健康保険" | "労災" | null, payer: string | null, copayment: string | null, amounts: { technical: string, medicine: string, examination: string, other: string, total: string } | null } | null }>, specialCharges: Array<{ kind: "一部保険外療養" | "長期収載品", medicineNames: Array<string>, total: string }>, units: Array<{ insuranceName: string, isCommentOnly: boolean, orderId: number | null, totalPoints: number, unit: { id: number, categoryCode: string, claimType: "自動" | "常に出来高" | "入院料に包括" | "算定しない", insuranceCombinationId: number, departmentId: number | null, isAutoCalculated: boolean, accidentSite: "四肢" | "手" | null, points: number, feeAmount: string, times: number }, items: Array<{ code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } }> }>, unimportedOrders: Array<{ orderId: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", reason: string | null, isOtherDepartment: boolean }>, conflicts: Array<{ orderId: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", isCanceled: boolean, conflict: { reason: "入院の重複" | "手動入力との重複" | "取り込み後のオーダー変更" } }>, problems: Array<{ id: number, severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, isDismissed: boolean, serviceDate: string | null, hintKey: string | null }>, invoice: { amount: string, paidAmount: string, insurerPaidAmount: string, balance: string, balanceKind: "なし" | "未収" | "過入", invoice: { id: number, patientId: number, status: "作成済（未確定）" | "確定済" | "請求後変更" | "取消済", issuedOn: string, excludedFromCollection: boolean, sessionAccountingId: number | null, costCalendarId: number | null, accidentStatementId: number | null, overriddenAmount: string | null, overriddenMealAmount: string | null, discountAmount: string } } | null } | null, outpatientRecord: { record: { id: number, content: string } | null } };
+export type SessionAccountingQuery = { sessionAccounting: { canConfirm: boolean, totalPoints: number, insuranceAmount: string, privateAmount: string, patientAmount: string, accounting: { id: number, status: "未確定" | "確定" | "要再確定", visitKind: "初診" | "再診" | "なし" }, session: { id: number, status: "受付" | "診察中" | "会計待" | "会計済", scheduledAt: string, doctorId: number, patientId: number }, charges: Array<{ insuranceCombinationId: number, insuranceName: string, points: number, amount: string, isLimited: boolean, yenPerPoint: string, accident: { method: "確認中" | "一括対応" | "窓口で全額" | "健康保険" | "労災" | null, payer: string | null, copayment: string | null, amounts: { technical: string, medicine: string, examination: string, other: string, total: string } | null } | null }>, specialCharges: Array<{ kind: "一部保険外療養" | "長期収載品", medicineNames: Array<string>, total: string }>, units: Array<{ insuranceName: string, isCommentOnly: boolean, orderId: number | null, totalPoints: number, unit: { id: number, categoryCode: string, claimType: "自動" | "常に出来高" | "入院料に包括" | "算定しない", insuranceCombinationId: number, departmentId: number | null, isAutoCalculated: boolean, accidentSite: "四肢" | "手" | null, points: number, feeAmount: string, times: number }, items: Array<{ code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | "まとめ" | "回数の上限" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } }> }>, unimportedOrders: Array<{ orderId: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", reason: string | null, isOtherDepartment: boolean }>, conflicts: Array<{ orderId: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", isCanceled: boolean, conflict: { reason: "入院の重複" | "手動入力との重複" | "取り込み後のオーダー変更" } }>, problems: Array<{ id: number, severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, isDismissed: boolean, serviceDate: string | null, hintKey: string | null }>, invoice: { amount: string, paidAmount: string, insurerPaidAmount: string, balance: string, balanceKind: "なし" | "未収" | "過入", invoice: { id: number, patientId: number, status: "作成済（未確定）" | "確定済" | "請求後変更" | "取消済", issuedOn: string, excludedFromCollection: boolean, sessionAccountingId: number | null, costCalendarId: number | null, accidentStatementId: number | null, overriddenAmount: string | null, overriddenMealAmount: string | null, discountAmount: string } } | null } | null, outpatientRecord: { record: { id: number, content: string } | null } };
 
 export type AccountingRevisionsQueryVariables = Exact<{
   accountingId: number;
@@ -2821,7 +2875,7 @@ export type SettlementCandidatesQueryVariables = Exact<{
 }>;
 
 
-export type SettlementCandidatesQuery = { settlementCandidates: { totalAmount: string, lines: Array<{ sessionId: number, visitedOn: string, invoice: { balance: string } }> } };
+export type SettlementCandidatesQuery = { settlementCandidates: { totalAmount: string, lines: Array<{ sessionId: number, visitedOn: string, visitKind: "初診" | "再診" | "なし", invoice: { balance: string } }>, excluded: Array<{ sessionId: number, visitedOn: string, amount: string | null, reason: "未確定" | "要再確定" | "一部を領収済み" | "回収対象外" | "精算機で支払い済み" }> } };
 
 export type SettleInvoicesMutationVariables = Exact<{
   patientId: number;
@@ -2871,7 +2925,7 @@ export type PatientCalendarQueryVariables = Exact<{
 
 
 export type PatientCalendarQuery = { patientCalendar: { undatedOrderCount: number, days: Array<{ date: string, dayNumber: number | null }>, rows: Array<{ doctorName: string, startDate: string, endDate: string, isOpenEnded: boolean, order: { id: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", status: "未承認" | "未受諾" | "準備中" | "有効" | "取消未承認" | "取消済" | "取消確認済", startDate: string | null, endDate: string | null, note: string | null }, rp: { usageName: string | null, rp: { id: number, rpNumber: number, dosageForm: "内用" | "外用" | "注射", prescriptionType: "定期" | "臨時" | "退院時" | "外来" | null, dispensing: "院内" | "院外" | null, dosageUsageId: number | null, usageNote: string | null, isAsNeeded: boolean, days: number | null, repeatCount: number | null, intervalDays: number | null, isExcludedFromPolypharmacy: boolean, dispensingInstruction: "粉砕" | "混合" | "溶解" | "別包" | null, bodySite: string | null, excessReason: string | null, injectionTechnique: string | null, infusionRate: string | null, isSlidingScale: boolean, discontinuedFrom: string | null }, timings: Array<{ scheduledTime: string | null, timing: "起床時" | "朝" | "昼" | "夕" | "眠前" | null }>, items: Array<{ code: string, name: string, isNarcotic: boolean, item: { id: number, facilityMedicineId: number | null, equipmentMasterId: number | null, dose: string, unit: string, billingQuantity: string | null, isBroughtIn: boolean, isWardStock: boolean, genericSubstitution: "変更不可" | "患者希望" | null, noSubstitutionReason: "効能効果" | "副作用・相互作用" | "ガイドライン" | "剤形" | "在庫状況等" | null, selectedTreatmentReason: string | null, comment: string | null, isCommentPrinted: boolean }, otcSimilarJudgement: { result: "○" | "―", exemptReason: "18歳年度末まで" | "がん" | "指定難病・小児慢性" | "国の公費" | "入院時" | "検査・処置・手術" | "長期使用" | "OTCにない効能" | "妊婦・授乳婦" | null, evidence: string | null, useStartedOn: string | null } | null }> } | null, content:
-        | { __typename: 'AccountingRequestContent', requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, note: string | null } }> }
+        | { __typename: 'AccountingRequestContent', undecided: Array<{ sectionCode: string, name: string, choiceValues: string | null, quantity: string, note: string | null }>, requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, minutes: number | null, note: string | null } }> }
         | { __typename: 'ImagingContent', imaging: { imagingDeviceId: number | null, modality: string, bodyPartOptionId: number | null, bodyPart: string, laterality: "右" | "左" | "両側" | null, directions: string | null, imageCount: number | null, condition: string | null, contrastMethod: "点滴注射" | "動脈注射" | "注腸" | "その他の注入" | "嚥下造影" | "手技なし" | null, contrastMedicineId: number | null, contrastQuantity: string | null, supplement: string | null }, contrastMedicine: { id: number, name: string, unit: string } | null }
         | { __typename: 'Injection', rps: Array<{ usageName: string | null, rp: { id: number, rpNumber: number, dosageForm: "内用" | "外用" | "注射", prescriptionType: "定期" | "臨時" | "退院時" | "外来" | null, dispensing: "院内" | "院外" | null, dosageUsageId: number | null, usageNote: string | null, isAsNeeded: boolean, days: number | null, repeatCount: number | null, intervalDays: number | null, isExcludedFromPolypharmacy: boolean, dispensingInstruction: "粉砕" | "混合" | "溶解" | "別包" | null, bodySite: string | null, excessReason: string | null, injectionTechnique: string | null, infusionRate: string | null, isSlidingScale: boolean, discontinuedFrom: string | null }, timings: Array<{ scheduledTime: string | null, timing: "起床時" | "朝" | "昼" | "夕" | "眠前" | null }>, items: Array<{ code: string, name: string, isNarcotic: boolean, item: { id: number, facilityMedicineId: number | null, equipmentMasterId: number | null, dose: string, unit: string, billingQuantity: string | null, isBroughtIn: boolean, isWardStock: boolean, genericSubstitution: "変更不可" | "患者希望" | null, noSubstitutionReason: "効能効果" | "副作用・相互作用" | "ガイドライン" | "剤形" | "在庫状況等" | null, selectedTreatmentReason: string | null, comment: string | null, isCommentPrinted: boolean }, otcSimilarJudgement: { result: "○" | "―", exemptReason: "18歳年度末まで" | "がん" | "指定難病・小児慢性" | "国の公費" | "入院時" | "検査・処置・手術" | "長期使用" | "OTCにない効能" | "妊婦・授乳婦" | null, evidence: string | null, useStartedOn: string | null } | null }> }> }
         | { __typename: 'LabTestContent', tests: Array<{ item: { isUrgent: boolean }, labTest: { id: number, name: string } }> }
@@ -3124,7 +3178,7 @@ export type ReceiptPreviewQueryVariables = Exact<{
 }>;
 
 
-export type ReceiptPreviewQuery = { receiptPreview: { canBeClaimed: boolean, problems: Array<{ kind: "外来請求未確定" | "入院請求未確定" | "未取込オーダー" | "入院保険組合せ未登録" | "保険無効" | "公費無効" | "算定日なし" | "必須コメントなし" | "病名なし" | "会計の問題" | "記録不可", message: string, blocksClaim: boolean }>, outsidePrescriptions: Array<{ orderId: number, issuedOn: string, rps: Array<{ rp: { id: number }, items: Array<{ name: string }> }> }>, content: { patientName: string, totalPoints: number, dpcPoints: number, burdenRate: number | null, specialNotes: Array<string>, institution: { name: string, institutionCode: string }, patient: { birthDate: string | null, sex: "男" | "女" | "不明" }, insurance: { insurerNumber: string, symbol: string | null, number: string, relationship: "本人" | "家族" } | null, subsidies: Array<{ subsidy: { id: number, payerNumber: string, recipientNumber: string | null }, system: { name: string } }>, diseases: Array<{ disease: { id: number, displayName: string, isMain: boolean, startDate: string, outcome: "治癒" | "軽快" | "中止" | "死亡" | "転医" | null } }>, lines: Array<{ categoryCode: string, points: number, times: number, items: Array<{ code: string | null, name: string, quantity: string, isComment: boolean, commentValue: string | null }> }>, meals: Array<{ name: string, count: number, amount: string }>, remarks: Array<{ id: number, text: string, commentMasterId: number | null, insuranceCombinationId: number | null, monthFrom: string, monthTo: string | null, scope: "外来" | "入院", orderId: number | null, hospitalizationId: number | null }>, symptomDescriptions: Array<{ id: number, category: string, text: string, insuranceCombinationId: number | null, monthFrom: string, monthTo: string | null, scope: "外来" | "入院" }> } }, receiptSpecialNotes: Array<{ id: number, code: string, startDate: string, endDate: string | null }> };
+export type ReceiptPreviewQuery = { receiptPreview: { canBeClaimed: boolean, problems: Array<{ kind: "外来請求未確定" | "入院請求未確定" | "未取込オーダー" | "入院保険組合せ未登録" | "保険無効" | "公費無効" | "算定日なし" | "必須コメントなし" | "病名なし" | "会計の問題" | "記録不可", message: string, blocksClaim: boolean }>, outsidePrescriptions: Array<{ orderId: number, issuedOn: string, rps: Array<{ rp: { id: number }, items: Array<{ name: string }> }> }>, content: { patientName: string, totalPoints: number, dpcPoints: number, burdenRate: number | null, specialNotes: Array<string>, institution: { name: string, institutionCode: string }, patient: { birthDate: string | null, sex: "男" | "女" | "不明" }, insurance: { insurerNumber: string, symbol: string | null, number: string, relationship: "本人" | "家族" } | null, subsidies: Array<{ subsidy: { id: number, payerNumber: string, recipientNumber: string | null }, system: { name: string } }>, diseases: Array<{ disease: { id: number, displayName: string, isMain: boolean, startDate: string, outcome: "治癒" | "軽快" | "中止" | "死亡" | "転医" | null } }>, lines: Array<{ categoryCode: string, points: number, times: number, items: Array<{ code: string | null, name: string, quantity: string, isComment: boolean, isCombined: boolean, commentValue: string | null }> }>, meals: Array<{ name: string, count: number, amount: string }>, remarks: Array<{ id: number, text: string, commentMasterId: number | null, insuranceCombinationId: number | null, monthFrom: string, monthTo: string | null, scope: "外来" | "入院", orderId: number | null, hospitalizationId: number | null }>, symptomDescriptions: Array<{ id: number, category: string, text: string, insuranceCombinationId: number | null, monthFrom: string, monthTo: string | null, scope: "外来" | "入院" }> } }, receiptSpecialNotes: Array<{ id: number, code: string, startDate: string, endDate: string | null }> };
 
 export type RemoveReceiptRemarkMutationVariables = Exact<{
   id: number;
@@ -3258,6 +3312,15 @@ export type CopyOrderMutationVariables = Exact<{
 
 export type CopyOrderMutation = { copyOrder: { doctorName: string } };
 
+export type SinceLastQueryVariables = Exact<{
+  patientId: number;
+  from: string;
+  to: string;
+}>;
+
+
+export type SinceLastQuery = { labTestResults: Array<{ name: string, rows: Array<{ labTest: { id: number, name: string, unit: string | null }, range: { lowerLimit: string | null, upperLimit: string | null } | null, cells: Array<{ testedOn: string, result: { value: string, abnormalFlag: "H" | "L" | null } | null }> }> }>, measurementCategories: Array<{ items: Array<{ item: { id: number, name: string, unit: string | null } }> }>, measurements: Array<{ record: { recordedAt: string }, values: Array<{ measurementItemId: number, value: string, abnormalFlag: "H" | "L" | null }> }> };
+
 export type RecordTemplatesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -3298,6 +3361,13 @@ export type CloseOutpatientRecordMutationVariables = Exact<{
 
 
 export type CloseOutpatientRecordMutation = { closeOutpatientRecord: boolean };
+
+export type KeepOutpatientRecordOpenMutationVariables = Exact<{
+  sessionId: number;
+}>;
+
+
+export type KeepOutpatientRecordOpenMutation = { keepOutpatientRecordOpen: boolean };
 
 export type SaveOutpatientRecordMutationVariables = Exact<{
   sessionId: number;
@@ -3787,7 +3857,7 @@ export type HintRuleDraftQueryVariables = Exact<{
 }>;
 
 
-export type HintRuleDraftQuery = { institutionHintRuleDraft: { procedureCode: string | null, medicineCode: string | null, itemName: string | null, origin: string, requirement: string, message: string, responsibleRole: "医師" | "看護師" | "療法士", pastCount: number, pastPoints: number, nationalRules: Array<{ id: number, ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数", source: string | null }> } };
+export type HintRuleDraftQuery = { institutionHintRuleDraft: { procedureCode: string | null, medicineCode: string | null, itemName: string | null, origin: string, requirement: string, message: string, responsibleRole: "医師" | "看護師" | "療法士", pastCount: number, pastPoints: number, nationalRules: Array<{ id: number, ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数" | "範囲の包括" | "条件" | "時間の加算", source: string | null }> } };
 
 export type TryHintRuleQueryVariables = Exact<{
   input: InstitutionHintRuleInput;
@@ -3952,7 +4022,7 @@ export type RecordRequirementsQueryVariables = Exact<{
 }>;
 
 
-export type RecordRequirementsQuery = { recordRequirements: Array<{ id: number, calculationRuleId: number, role: "必要な記載" | "行ったことを示す語句", name: string, keywords: string, recordKind: "診療録" | "看護記録" | "リハビリ記録" | "手術記録" | "すべて", responsibleRole: "医師" | "看護師" | "療法士", source: string }>, calculationRules: Array<{ id: number, ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数", medicalProcedureMasterId: number, needsRecord: boolean, needsDocument: boolean, source: string | null }> };
+export type RecordRequirementsQuery = { recordRequirements: Array<{ id: number, calculationRuleId: number, role: "必要な記載" | "行ったことを示す語句", name: string, keywords: string, recordKind: "診療録" | "看護記録" | "リハビリ記録" | "手術記録" | "すべて", responsibleRole: "医師" | "看護師" | "療法士", source: string }>, calculationRules: Array<{ id: number, ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数" | "範囲の包括" | "条件" | "時間の加算", medicalProcedureMasterId: number, needsRecord: boolean, needsDocument: boolean, source: string | null }> };
 
 export type SaveRecordRequirementMutationVariables = Exact<{
   id?: number | null | undefined;
@@ -4065,7 +4135,7 @@ export type CostCalendarQueryVariables = Exact<{
 }>;
 
 
-export type CostCalendarQuery = { costCalendar: { totalPoints: number, dpcPoints: number, patientAmount: string, privateAmount: string, burdenProblems: Array<string>, missingDates: Array<string>, calendar: { id: number, yearMonth: string, isLocked: boolean, hospitalizationId: number }, patient: { id: number, name: string }, charges: Array<{ insuranceCombinationId: number, insuranceName: string, insuranceAmount: string, mealAmount: string, isLimited: boolean, yenPerPoint: string, accident: { method: "確認中" | "一括対応" | "窓口で全額" | "健康保険" | "労災" | null, payer: string | null, copayment: string | null, amounts: { technical: string, medicine: string, examination: string, other: string, total: string } | null } | null }>, rows: Array<{ departmentName: string | null, insuranceName: string, totalPoints: number, unit: { id: number, categoryCode: string, claimType: "自動" | "常に出来高" | "入院料に包括" | "算定しない", insuranceCombinationId: number, departmentId: number | null, isAutoCalculated: boolean, accidentSite: "四肢" | "手" | null, points: number, feeAmount: string, times: number }, items: Array<{ code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } }>, days: Array<{ date: string, count: number }> }>, conflicts: Array<{ serviceDate: string, orderKind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血" | null, conflict: { id: number, reason: "入院の重複" | "手動入力との重複" | "取り込み後のオーダー変更" } }>, problems: Array<{ id: number, severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, isDismissed: boolean, serviceDate: string | null, hintKey: string | null }> } };
+export type CostCalendarQuery = { costCalendar: { totalPoints: number, dpcPoints: number, patientAmount: string, privateAmount: string, burdenProblems: Array<string>, missingDates: Array<string>, calendar: { id: number, yearMonth: string, isLocked: boolean, hospitalizationId: number }, patient: { id: number, name: string }, charges: Array<{ insuranceCombinationId: number, insuranceName: string, insuranceAmount: string, mealAmount: string, isLimited: boolean, yenPerPoint: string, accident: { method: "確認中" | "一括対応" | "窓口で全額" | "健康保険" | "労災" | null, payer: string | null, copayment: string | null, amounts: { technical: string, medicine: string, examination: string, other: string, total: string } | null } | null }>, rows: Array<{ departmentName: string | null, insuranceName: string, totalPoints: number, unit: { id: number, categoryCode: string, claimType: "自動" | "常に出来高" | "入院料に包括" | "算定しない", insuranceCombinationId: number, departmentId: number | null, isAutoCalculated: boolean, accidentSite: "四肢" | "手" | null, points: number, feeAmount: string, times: number }, items: Array<{ code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | "まとめ" | "回数の上限" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } }>, days: Array<{ date: string, count: number }> }>, conflicts: Array<{ serviceDate: string, orderKind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血" | null, conflict: { id: number, reason: "入院の重複" | "手動入力との重複" | "取り込み後のオーダー変更" } }>, problems: Array<{ id: number, severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, isDismissed: boolean, serviceDate: string | null, hintKey: string | null }> } };
 
 export type CopyFromPreviousMonthMutationVariables = Exact<{
   calendarId: number;
@@ -4081,7 +4151,7 @@ export type CostCalendarDayQueryVariables = Exact<{
 }>;
 
 
-export type CostCalendarDayQuery = { costCalendarDay: { totalPoints: number, units: Array<{ insuranceName: string, isCommentOnly: boolean, orderId: number | null, totalPoints: number, unit: { id: number, categoryCode: string, claimType: "自動" | "常に出来高" | "入院料に包括" | "算定しない", insuranceCombinationId: number, departmentId: number | null, isAutoCalculated: boolean, accidentSite: "四肢" | "手" | null, points: number, feeAmount: string, times: number }, items: Array<{ code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } }> }>, bundledItems: Array<{ calculationItemId: number, name: string, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | null, containers: Array<string> }>, problems: Array<{ id: number, severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, isDismissed: boolean, serviceDate: string | null, hintKey: string | null }> } };
+export type CostCalendarDayQuery = { costCalendarDay: { totalPoints: number, units: Array<{ insuranceName: string, isCommentOnly: boolean, orderId: number | null, totalPoints: number, unit: { id: number, categoryCode: string, claimType: "自動" | "常に出来高" | "入院料に包括" | "算定しない", insuranceCombinationId: number, departmentId: number | null, isAutoCalculated: boolean, accidentSite: "四肢" | "手" | null, points: number, feeAmount: string, times: number }, items: Array<{ code: string | null, name: string, feeAmount: string | null, isExcluded: boolean, item: { id: number, quantity: string, commentMasterId: number | null, commentValue: string | null, medicalProcedureMasterId: number | null, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | "まとめ" | "回数の上限" | null, ratePercent: number | null, specialCharge: "一部保険外療養" | "長期収載品" | null, origin: "取り込み" | "自動" | "手動", mealFeeId: number | null, accidentFeeItemId: number | null, statementColumn: "技術" | "薬剤等" | "診察" | "その他" | "食事" | null, isColumnManual: boolean | null } }> }>, bundledItems: Array<{ calculationItemId: number, name: string, bundledBy: "入院料" | "DPC" | "管理料" | "手術" | "なし" | "まとめ" | "回数の上限" | null, containers: Array<string> }>, problems: Array<{ id: number, severity: "赤（確定できない）" | "黄（請求に問題のおそれ）" | "青（要確認）", message: string, isDismissed: boolean, serviceDate: string | null, hintKey: string | null }> } };
 
 export type EditCalendarDayMutationVariables = Exact<{
   calendarId: number;
@@ -4093,14 +4163,14 @@ export type EditCalendarDayMutationVariables = Exact<{
 
 export type EditCalendarDayMutation = { editCalendarDay: { totalPoints: number } };
 
-export type DpcClassFragment = { code: string, diseaseName: string, day1: number, day2: number, day3: number, points1: number, points2: number, points3: number };
+export type DpcClassFragment = { code: string, diseaseName: string, day1: number, day2: number, day3: number, points1: number, points2: number, points3: number, isFeeForService: boolean };
 
 export type DpcCodingQueryVariables = Exact<{
   hospitalizationId: number;
 }>;
 
 
-export type DpcCodingQuery = { dpcCoding: { periodStart: string, isSameSeries: boolean, obstacles: Array<string>, doubts: Array<string>, feeForServiceReason: string | null, feeForServiceTreatments: Array<string>, bundledTreatments: Array<string>, coding: { status: "暫定" | "確定", decidedAt: string } | null, classification: { code: string, diseaseName: string, day1: number, day2: number, day3: number, points1: number, points2: number, points3: number } | null, candidates: Array<{ judgements: Array<string>, classification: { code: string, diseaseName: string, day1: number, day2: number, day3: number, points1: number, points2: number, points3: number } }>, stage: { period: string, dayNumber: number, points: number } | null, diseases: Array<{ disease: { id: number, displayName: string, dpcRole: "主傷病" | "入院の契機" | "医療資源を最も投入" | "医療資源を２番目に投入" | "入院時併存症" | "入院後発症疾患" | null }, master: { icd10Code: string | null } }>, monthlyAmounts: Array<{ id: number, yearMonth: string, days1: number, days2: number, days3: number, points: number, adjustmentPoints: number | null }> } };
+export type DpcCodingQuery = { dpcCoding: { periodStart: string, isSameSeries: boolean, obstacles: Array<string>, doubts: Array<string>, feeForServiceReason: string | null, feeForServiceTreatments: Array<string>, bundledTreatments: Array<string>, coding: { status: "暫定" | "確定", decidedAt: string } | null, classification: { code: string, diseaseName: string, day1: number, day2: number, day3: number, points1: number, points2: number, points3: number, isFeeForService: boolean } | null, candidates: Array<{ judgements: Array<string>, classification: { code: string, diseaseName: string, day1: number, day2: number, day3: number, points1: number, points2: number, points3: number, isFeeForService: boolean } }>, stage: { period: string, dayNumber: number, points: number } | null, diseases: Array<{ disease: { id: number, displayName: string, dpcRole: "主傷病" | "入院の契機" | "医療資源を最も投入" | "医療資源を２番目に投入" | "入院時併存症" | "入院後発症疾患" | null }, master: { icd10Code: string | null } }>, monthlyAmounts: Array<{ id: number, yearMonth: string, days1: number, days2: number, days3: number, points: number, adjustmentPoints: number | null }> } };
 
 export type DecideDpcCodingMutationVariables = Exact<{
   hospitalizationId: number;
@@ -4459,18 +4529,20 @@ export type SearchMedicinesQuery = { searchMedicines: Array<{ facilityMedicine: 
 export type SearchPhysiologicalTestsQueryVariables = Exact<{
   keyword: string;
   on?: string | null | undefined;
+  setting?: "入院" | "外来" | null | undefined;
 }>;
 
 
-export type SearchPhysiologicalTestsQuery = { searchPhysiologicalTests: Array<{ code: string, name: string }> };
+export type SearchPhysiologicalTestsQuery = { searchPhysiologicalTests: Array<{ code: string, name: string, sectionCode: string | null, points: string, pointType: "点数" | "金額" | "割合加算" | "割合減算" | "減点" | "手入力" }> };
 
 export type SearchAccountingItemsQueryVariables = Exact<{
   keyword: string;
   on?: string | null | undefined;
+  setting?: "入院" | "外来" | null | undefined;
 }>;
 
 
-export type SearchAccountingItemsQuery = { searchAccountingItems: { procedures: Array<{ code: string, name: string }>, medicines: Array<{ facilityMedicine: { id: number, name: string, unit: string }, medicine: { code: string } }>, equipment: Array<{ code: string, name: string, unit: string | null }>, nonInsuredServices: Array<{ id: number, name: string }> } };
+export type SearchAccountingItemsQuery = { searchAccountingItems: { totalProcedures: number, procedures: Array<{ code: string, name: string, sectionCode: string | null, points: string, pointType: "点数" | "金額" | "割合加算" | "割合減算" | "減点" | "手入力", itemKind: "基本" | "加算" | "通則加算" | "まとめ" | null }>, medicines: Array<{ facilityMedicine: { id: number, name: string, unit: string }, medicine: { code: string } }>, equipment: Array<{ code: string, name: string, unit: string | null }>, nonInsuredServices: Array<{ id: number, name: string }> } };
 
 export type SearchNationalMedicinesQueryVariables = Exact<{
   keyword: string;
@@ -4709,7 +4781,7 @@ export type OrderHistoryQuery = { orderHistory: Array<{ changedAt: string, chang
 
 export type RpFieldsFragment = { usageName: string | null, rp: { id: number, rpNumber: number, dosageForm: "内用" | "外用" | "注射", prescriptionType: "定期" | "臨時" | "退院時" | "外来" | null, dispensing: "院内" | "院外" | null, dosageUsageId: number | null, usageNote: string | null, isAsNeeded: boolean, days: number | null, repeatCount: number | null, intervalDays: number | null, isExcludedFromPolypharmacy: boolean, dispensingInstruction: "粉砕" | "混合" | "溶解" | "別包" | null, bodySite: string | null, excessReason: string | null, injectionTechnique: string | null, infusionRate: string | null, isSlidingScale: boolean, discontinuedFrom: string | null }, timings: Array<{ scheduledTime: string | null, timing: "起床時" | "朝" | "昼" | "夕" | "眠前" | null }>, items: Array<{ code: string, name: string, isNarcotic: boolean, item: { id: number, facilityMedicineId: number | null, equipmentMasterId: number | null, dose: string, unit: string, billingQuantity: string | null, isBroughtIn: boolean, isWardStock: boolean, genericSubstitution: "変更不可" | "患者希望" | null, noSubstitutionReason: "効能効果" | "副作用・相互作用" | "ガイドライン" | "剤形" | "在庫状況等" | null, selectedTreatmentReason: string | null, comment: string | null, isCommentPrinted: boolean }, otcSimilarJudgement: { result: "○" | "―", exemptReason: "18歳年度末まで" | "がん" | "指定難病・小児慢性" | "国の公費" | "入院時" | "検査・処置・手術" | "長期使用" | "OTCにない効能" | "妊婦・授乳婦" | null, evidence: string | null, useStartedOn: string | null } | null }> };
 
-type OrderContentFields_AccountingRequestContent_Fragment = { __typename: 'AccountingRequestContent', requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, note: string | null } }> };
+type OrderContentFields_AccountingRequestContent_Fragment = { __typename: 'AccountingRequestContent', undecided: Array<{ sectionCode: string, name: string, choiceValues: string | null, quantity: string, note: string | null }>, requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, minutes: number | null, note: string | null } }> };
 
 type OrderContentFields_ImagingContent_Fragment = { __typename: 'ImagingContent', imaging: { imagingDeviceId: number | null, modality: string, bodyPartOptionId: number | null, bodyPart: string, laterality: "右" | "左" | "両側" | null, directions: string | null, imageCount: number | null, condition: string | null, contrastMethod: "点滴注射" | "動脈注射" | "注腸" | "その他の注入" | "嚥下造影" | "手技なし" | null, contrastMedicineId: number | null, contrastQuantity: string | null, supplement: string | null }, contrastMedicine: { id: number, name: string, unit: string } | null };
 
@@ -4740,7 +4812,7 @@ export type OrderContentFieldsFragment =
 ;
 
 export type OrderFieldsFragment = { createdByName: string, doctorName: string, order: { id: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", scope: "外来" | "入院", status: "未承認" | "未受諾" | "準備中" | "有効" | "取消未承認" | "取消済" | "取消確認済", sessionId: number | null, hospitalizationId: number | null, patientId: number, doctorId: number, createdBy: number, startDate: string | null, endDate: string | null, note: string | null, refillCount: number | null, insuranceCombinationId: number | null }, content:
-    | { __typename: 'AccountingRequestContent', requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, note: string | null } }> }
+    | { __typename: 'AccountingRequestContent', undecided: Array<{ sectionCode: string, name: string, choiceValues: string | null, quantity: string, note: string | null }>, requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, minutes: number | null, note: string | null } }> }
     | { __typename: 'ImagingContent', imaging: { imagingDeviceId: number | null, modality: string, bodyPartOptionId: number | null, bodyPart: string, laterality: "右" | "左" | "両側" | null, directions: string | null, imageCount: number | null, condition: string | null, contrastMethod: "点滴注射" | "動脈注射" | "注腸" | "その他の注入" | "嚥下造影" | "手技なし" | null, contrastMedicineId: number | null, contrastQuantity: string | null, supplement: string | null }, contrastMedicine: { id: number, name: string, unit: string } | null }
     | { __typename: 'Injection', rps: Array<{ usageName: string | null, rp: { id: number, rpNumber: number, dosageForm: "内用" | "外用" | "注射", prescriptionType: "定期" | "臨時" | "退院時" | "外来" | null, dispensing: "院内" | "院外" | null, dosageUsageId: number | null, usageNote: string | null, isAsNeeded: boolean, days: number | null, repeatCount: number | null, intervalDays: number | null, isExcludedFromPolypharmacy: boolean, dispensingInstruction: "粉砕" | "混合" | "溶解" | "別包" | null, bodySite: string | null, excessReason: string | null, injectionTechnique: string | null, infusionRate: string | null, isSlidingScale: boolean, discontinuedFrom: string | null }, timings: Array<{ scheduledTime: string | null, timing: "起床時" | "朝" | "昼" | "夕" | "眠前" | null }>, items: Array<{ code: string, name: string, isNarcotic: boolean, item: { id: number, facilityMedicineId: number | null, equipmentMasterId: number | null, dose: string, unit: string, billingQuantity: string | null, isBroughtIn: boolean, isWardStock: boolean, genericSubstitution: "変更不可" | "患者希望" | null, noSubstitutionReason: "効能効果" | "副作用・相互作用" | "ガイドライン" | "剤形" | "在庫状況等" | null, selectedTreatmentReason: string | null, comment: string | null, isCommentPrinted: boolean }, otcSimilarJudgement: { result: "○" | "―", exemptReason: "18歳年度末まで" | "がん" | "指定難病・小児慢性" | "国の公費" | "入院時" | "検査・処置・手術" | "長期使用" | "OTCにない効能" | "妊婦・授乳婦" | null, evidence: string | null, useStartedOn: string | null } | null }> }> }
     | { __typename: 'LabTestContent', tests: Array<{ item: { isUrgent: boolean }, labTest: { id: number, name: string } }> }
@@ -4769,7 +4841,7 @@ export type PatientOrdersQueryVariables = Exact<{
 
 
 export type PatientOrdersQuery = { patientOrders: { hasMoreEnded: boolean, activeOrders: Array<{ createdByName: string, doctorName: string, order: { id: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", scope: "外来" | "入院", status: "未承認" | "未受諾" | "準備中" | "有効" | "取消未承認" | "取消済" | "取消確認済", sessionId: number | null, hospitalizationId: number | null, patientId: number, doctorId: number, createdBy: number, startDate: string | null, endDate: string | null, note: string | null, refillCount: number | null, insuranceCombinationId: number | null }, content:
-        | { __typename: 'AccountingRequestContent', requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, note: string | null } }> }
+        | { __typename: 'AccountingRequestContent', undecided: Array<{ sectionCode: string, name: string, choiceValues: string | null, quantity: string, note: string | null }>, requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, minutes: number | null, note: string | null } }> }
         | { __typename: 'ImagingContent', imaging: { imagingDeviceId: number | null, modality: string, bodyPartOptionId: number | null, bodyPart: string, laterality: "右" | "左" | "両側" | null, directions: string | null, imageCount: number | null, condition: string | null, contrastMethod: "点滴注射" | "動脈注射" | "注腸" | "その他の注入" | "嚥下造影" | "手技なし" | null, contrastMedicineId: number | null, contrastQuantity: string | null, supplement: string | null }, contrastMedicine: { id: number, name: string, unit: string } | null }
         | { __typename: 'Injection', rps: Array<{ usageName: string | null, rp: { id: number, rpNumber: number, dosageForm: "内用" | "外用" | "注射", prescriptionType: "定期" | "臨時" | "退院時" | "外来" | null, dispensing: "院内" | "院外" | null, dosageUsageId: number | null, usageNote: string | null, isAsNeeded: boolean, days: number | null, repeatCount: number | null, intervalDays: number | null, isExcludedFromPolypharmacy: boolean, dispensingInstruction: "粉砕" | "混合" | "溶解" | "別包" | null, bodySite: string | null, excessReason: string | null, injectionTechnique: string | null, infusionRate: string | null, isSlidingScale: boolean, discontinuedFrom: string | null }, timings: Array<{ scheduledTime: string | null, timing: "起床時" | "朝" | "昼" | "夕" | "眠前" | null }>, items: Array<{ code: string, name: string, isNarcotic: boolean, item: { id: number, facilityMedicineId: number | null, equipmentMasterId: number | null, dose: string, unit: string, billingQuantity: string | null, isBroughtIn: boolean, isWardStock: boolean, genericSubstitution: "変更不可" | "患者希望" | null, noSubstitutionReason: "効能効果" | "副作用・相互作用" | "ガイドライン" | "剤形" | "在庫状況等" | null, selectedTreatmentReason: string | null, comment: string | null, isCommentPrinted: boolean }, otcSimilarJudgement: { result: "○" | "―", exemptReason: "18歳年度末まで" | "がん" | "指定難病・小児慢性" | "国の公費" | "入院時" | "検査・処置・手術" | "長期使用" | "OTCにない効能" | "妊婦・授乳婦" | null, evidence: string | null, useStartedOn: string | null } | null }> }> }
         | { __typename: 'LabTestContent', tests: Array<{ item: { isUrgent: boolean }, labTest: { id: number, name: string } }> }
@@ -4779,7 +4851,7 @@ export type PatientOrdersQuery = { patientOrders: { hasMoreEnded: boolean, activ
         | { __typename: 'RehabilitationContent', rehabilitation: { diseaseCategory: "心大血管" | "脳血管" | "廃用症候群" | "運動器" | "呼吸器", patientDiseaseId: number, startReason: "発症日" | "手術日" | "急性増悪日" | "治療開始日", startDateForLimit: string, hasPt: boolean, hasOt: boolean, hasSt: boolean, ptContent: string | null, otContent: string | null, stContent: string | null, complication: string | null, contraindication: string | null, goal: string | null, location: string | null, planEvaluatedOn: string | null, additionTarget: "対象" | "対象外" | null, additionStartReason: "発症日" | "手術日" | "急性増悪日" | null, additionStartDate: string | null, earlyAdditionAdmissionDate: string | null, previousAdmissionDate: string | null, isTransferredIn: boolean }, disease: { displayName: string }, acutePeriods: Array<{ state: "ア" | "イ" | "ウ" | "エ", isSuspected: boolean, startedOn: string, endedOn: string | null }>, additionPeriods: Array<{ addition: "早期" | "初期" | "急性期" | "休日", to: string }> }
         | { __typename: 'TransfusionContent', bags: number | null, transfusion: { facilityMedicineId: number | null, product: string, units: number, scheduledTime: string | null, bloodTypeConfirmed: boolean, consentFileId: number | null, emergencyReason: string | null }, medicine: { unit: string } | null }
        }>, endedOrders: Array<{ createdByName: string, doctorName: string, order: { id: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", scope: "外来" | "入院", status: "未承認" | "未受諾" | "準備中" | "有効" | "取消未承認" | "取消済" | "取消確認済", sessionId: number | null, hospitalizationId: number | null, patientId: number, doctorId: number, createdBy: number, startDate: string | null, endDate: string | null, note: string | null, refillCount: number | null, insuranceCombinationId: number | null }, content:
-        | { __typename: 'AccountingRequestContent', requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, note: string | null } }> }
+        | { __typename: 'AccountingRequestContent', undecided: Array<{ sectionCode: string, name: string, choiceValues: string | null, quantity: string, note: string | null }>, requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, minutes: number | null, note: string | null } }> }
         | { __typename: 'ImagingContent', imaging: { imagingDeviceId: number | null, modality: string, bodyPartOptionId: number | null, bodyPart: string, laterality: "右" | "左" | "両側" | null, directions: string | null, imageCount: number | null, condition: string | null, contrastMethod: "点滴注射" | "動脈注射" | "注腸" | "その他の注入" | "嚥下造影" | "手技なし" | null, contrastMedicineId: number | null, contrastQuantity: string | null, supplement: string | null }, contrastMedicine: { id: number, name: string, unit: string } | null }
         | { __typename: 'Injection', rps: Array<{ usageName: string | null, rp: { id: number, rpNumber: number, dosageForm: "内用" | "外用" | "注射", prescriptionType: "定期" | "臨時" | "退院時" | "外来" | null, dispensing: "院内" | "院外" | null, dosageUsageId: number | null, usageNote: string | null, isAsNeeded: boolean, days: number | null, repeatCount: number | null, intervalDays: number | null, isExcludedFromPolypharmacy: boolean, dispensingInstruction: "粉砕" | "混合" | "溶解" | "別包" | null, bodySite: string | null, excessReason: string | null, injectionTechnique: string | null, infusionRate: string | null, isSlidingScale: boolean, discontinuedFrom: string | null }, timings: Array<{ scheduledTime: string | null, timing: "起床時" | "朝" | "昼" | "夕" | "眠前" | null }>, items: Array<{ code: string, name: string, isNarcotic: boolean, item: { id: number, facilityMedicineId: number | null, equipmentMasterId: number | null, dose: string, unit: string, billingQuantity: string | null, isBroughtIn: boolean, isWardStock: boolean, genericSubstitution: "変更不可" | "患者希望" | null, noSubstitutionReason: "効能効果" | "副作用・相互作用" | "ガイドライン" | "剤形" | "在庫状況等" | null, selectedTreatmentReason: string | null, comment: string | null, isCommentPrinted: boolean }, otcSimilarJudgement: { result: "○" | "―", exemptReason: "18歳年度末まで" | "がん" | "指定難病・小児慢性" | "国の公費" | "入院時" | "検査・処置・手術" | "長期使用" | "OTCにない効能" | "妊婦・授乳婦" | null, evidence: string | null, useStartedOn: string | null } | null }> }> }
         | { __typename: 'LabTestContent', tests: Array<{ item: { isUrgent: boolean }, labTest: { id: number, name: string } }> }
@@ -4812,13 +4884,22 @@ export type PrescriptionDefaultsQueryVariables = Exact<{
 
 export type PrescriptionDefaultsQuery = { prescriptionDefaults: { prescriptionType: "定期" | "臨時" | "退院時" | "外来", startDate: string, days: number | null } };
 
+export type ProcedureChoicesQueryVariables = Exact<{
+  sectionCode: string;
+  on?: string | null | undefined;
+  setting?: "入院" | "外来" | null | undefined;
+}>;
+
+
+export type ProcedureChoicesQuery = { procedureChoices: { values: Array<{ name: string, options: Array<string> }>, procedures: Array<{ code: string, name: string, points: string, itemKind: "基本" | "加算" | "通則加算" | "まとめ" | null, choiceCondition: string | null }> } };
+
 export type SessionOrdersQueryVariables = Exact<{
   sessionId: number;
 }>;
 
 
 export type SessionOrdersQuery = { orders: Array<{ createdByName: string, doctorName: string, order: { id: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", scope: "外来" | "入院", status: "未承認" | "未受諾" | "準備中" | "有効" | "取消未承認" | "取消済" | "取消確認済", sessionId: number | null, hospitalizationId: number | null, patientId: number, doctorId: number, createdBy: number, startDate: string | null, endDate: string | null, note: string | null, refillCount: number | null, insuranceCombinationId: number | null }, content:
-      | { __typename: 'AccountingRequestContent', requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, note: string | null } }> }
+      | { __typename: 'AccountingRequestContent', undecided: Array<{ sectionCode: string, name: string, choiceValues: string | null, quantity: string, note: string | null }>, requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, minutes: number | null, note: string | null } }> }
       | { __typename: 'ImagingContent', imaging: { imagingDeviceId: number | null, modality: string, bodyPartOptionId: number | null, bodyPart: string, laterality: "右" | "左" | "両側" | null, directions: string | null, imageCount: number | null, condition: string | null, contrastMethod: "点滴注射" | "動脈注射" | "注腸" | "その他の注入" | "嚥下造影" | "手技なし" | null, contrastMedicineId: number | null, contrastQuantity: string | null, supplement: string | null }, contrastMedicine: { id: number, name: string, unit: string } | null }
       | { __typename: 'Injection', rps: Array<{ usageName: string | null, rp: { id: number, rpNumber: number, dosageForm: "内用" | "外用" | "注射", prescriptionType: "定期" | "臨時" | "退院時" | "外来" | null, dispensing: "院内" | "院外" | null, dosageUsageId: number | null, usageNote: string | null, isAsNeeded: boolean, days: number | null, repeatCount: number | null, intervalDays: number | null, isExcludedFromPolypharmacy: boolean, dispensingInstruction: "粉砕" | "混合" | "溶解" | "別包" | null, bodySite: string | null, excessReason: string | null, injectionTechnique: string | null, infusionRate: string | null, isSlidingScale: boolean, discontinuedFrom: string | null }, timings: Array<{ scheduledTime: string | null, timing: "起床時" | "朝" | "昼" | "夕" | "眠前" | null }>, items: Array<{ code: string, name: string, isNarcotic: boolean, item: { id: number, facilityMedicineId: number | null, equipmentMasterId: number | null, dose: string, unit: string, billingQuantity: string | null, isBroughtIn: boolean, isWardStock: boolean, genericSubstitution: "変更不可" | "患者希望" | null, noSubstitutionReason: "効能効果" | "副作用・相互作用" | "ガイドライン" | "剤形" | "在庫状況等" | null, selectedTreatmentReason: string | null, comment: string | null, isCommentPrinted: boolean }, otcSimilarJudgement: { result: "○" | "―", exemptReason: "18歳年度末まで" | "がん" | "指定難病・小児慢性" | "国の公費" | "入院時" | "検査・処置・手術" | "長期使用" | "OTCにない効能" | "妊婦・授乳婦" | null, evidence: string | null, useStartedOn: string | null } | null }> }> }
       | { __typename: 'LabTestContent', tests: Array<{ item: { isUrgent: boolean }, labTest: { id: number, name: string } }> }
@@ -5040,6 +5121,15 @@ export type SaveCareInsuranceMutationVariables = Exact<{
 
 export type SaveCareInsuranceMutation = { saveCareInsurance: { id: number } };
 
+export type DefaultBurdenRateQueryVariables = Exact<{
+  patientId: number;
+  insuranceSystem: "協会" | "組合" | "共済" | "国保" | "後期高齢者" | "国保（特別療養費）" | "後期高齢者（特別療養費）" | "公害" | "自費";
+  validFrom: string;
+}>;
+
+
+export type DefaultBurdenRateQuery = { defaultBurdenRate: number | null };
+
 export type PublicSubsidyChoicesQueryVariables = Exact<{
   on: string;
 }>;
@@ -5086,12 +5176,24 @@ export type UpdatePatientMutationVariables = Exact<{
 
 export type UpdatePatientMutation = { updatePatient: { patient: { id: number, patientNumber: string, name: string, kana: string, formerName: string | null, birthDate: string | null, sex: "男" | "女" | "不明", postalCode: string | null, address: string | null, phoneNumber: string | null, note: string | null, isTest: boolean, diedAt: string | null } } };
 
+export type NextPatientNumberQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type NextPatientNumberQuery = { nextPatientNumber: string };
+
 export type PatientChoicesQueryVariables = Exact<{
   search: string;
 }>;
 
 
 export type PatientChoicesQuery = { patients: Array<{ age: string | null, hasSameName: boolean, patient: { id: number, patientNumber: string, name: string, kana: string, sex: "男" | "女" | "不明", birthDate: string | null, address: string | null } }> };
+
+export type PatientCandidatesQueryVariables = Exact<{
+  search: string;
+}>;
+
+
+export type PatientCandidatesQuery = { patientCandidates: { total: number, rows: Array<{ lastVisitedOn: string | null, todayVisitPurposes: Array<string>, isInHospital: boolean, patient: { age: string | null, patient: { id: number, patientNumber: string, name: string, kana: string, sex: "男" | "女" | "不明" } } }> } };
 
 export type PatientListQueryVariables = Exact<{
   category: "すべて" | "入院中" | "入院予定" | "退院済み";
@@ -5255,7 +5357,7 @@ export type SameDaySessionsQueryVariables = Exact<{
 }>;
 
 
-export type SameDaySessionsQuery = { sessions: Array<{ session: { id: number, status: "受付" | "診察中" | "会計待" | "会計済", scheduledAt: string }, visitPurpose: { name: string } }> };
+export type SameDaySessionsQuery = { sessions: Array<{ session: { id: number, status: "受付" | "診察中" | "会計待" | "会計済", scheduledAt: string }, visitPurpose: { id: number, name: string } }> };
 
 export type CancelSessionMutationVariables = Exact<{
   id: number;
@@ -5544,7 +5646,7 @@ export type CancelDepartmentReceptionMutation = { cancelDepartmentReception: { w
 export type RequestPatientFragment = { id: number, patientNumber: string, name: string };
 
 export type DepartmentOrderFieldsFragment = { wardName: string | null, roomName: string | null, receivedByName: string | null, performedByName: string | null, patient: { id: number, patientNumber: string, name: string }, alerts: { allergyNames: Array<string>, hasInfection: boolean }, reception: { status: "受付済" | "実施済" | "取消", receivedAt: string, performedAt: string | null } | null, order: { createdByName: string, doctorName: string, order: { id: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", scope: "外来" | "入院", status: "未承認" | "未受諾" | "準備中" | "有効" | "取消未承認" | "取消済" | "取消確認済", sessionId: number | null, hospitalizationId: number | null, patientId: number, doctorId: number, createdBy: number, startDate: string | null, endDate: string | null, note: string | null, refillCount: number | null, insuranceCombinationId: number | null }, content:
-      | { __typename: 'AccountingRequestContent', requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, note: string | null } }> }
+      | { __typename: 'AccountingRequestContent', undecided: Array<{ sectionCode: string, name: string, choiceValues: string | null, quantity: string, note: string | null }>, requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, minutes: number | null, note: string | null } }> }
       | { __typename: 'ImagingContent', imaging: { imagingDeviceId: number | null, modality: string, bodyPartOptionId: number | null, bodyPart: string, laterality: "右" | "左" | "両側" | null, directions: string | null, imageCount: number | null, condition: string | null, contrastMethod: "点滴注射" | "動脈注射" | "注腸" | "その他の注入" | "嚥下造影" | "手技なし" | null, contrastMedicineId: number | null, contrastQuantity: string | null, supplement: string | null }, contrastMedicine: { id: number, name: string, unit: string } | null }
       | { __typename: 'Injection', rps: Array<{ usageName: string | null, rp: { id: number, rpNumber: number, dosageForm: "内用" | "外用" | "注射", prescriptionType: "定期" | "臨時" | "退院時" | "外来" | null, dispensing: "院内" | "院外" | null, dosageUsageId: number | null, usageNote: string | null, isAsNeeded: boolean, days: number | null, repeatCount: number | null, intervalDays: number | null, isExcludedFromPolypharmacy: boolean, dispensingInstruction: "粉砕" | "混合" | "溶解" | "別包" | null, bodySite: string | null, excessReason: string | null, injectionTechnique: string | null, infusionRate: string | null, isSlidingScale: boolean, discontinuedFrom: string | null }, timings: Array<{ scheduledTime: string | null, timing: "起床時" | "朝" | "昼" | "夕" | "眠前" | null }>, items: Array<{ code: string, name: string, isNarcotic: boolean, item: { id: number, facilityMedicineId: number | null, equipmentMasterId: number | null, dose: string, unit: string, billingQuantity: string | null, isBroughtIn: boolean, isWardStock: boolean, genericSubstitution: "変更不可" | "患者希望" | null, noSubstitutionReason: "効能効果" | "副作用・相互作用" | "ガイドライン" | "剤形" | "在庫状況等" | null, selectedTreatmentReason: string | null, comment: string | null, isCommentPrinted: boolean }, otcSimilarJudgement: { result: "○" | "―", exemptReason: "18歳年度末まで" | "がん" | "指定難病・小児慢性" | "国の公費" | "入院時" | "検査・処置・手術" | "長期使用" | "OTCにない効能" | "妊婦・授乳婦" | null, evidence: string | null, useStartedOn: string | null } | null }> }> }
       | { __typename: 'LabTestContent', tests: Array<{ item: { isUrgent: boolean }, labTest: { id: number, name: string } }> }
@@ -5561,7 +5663,7 @@ export type RequestsQueryVariables = Exact<{
 
 
 export type RequestsQuery = { orderRequests: Array<{ wardName: string | null, roomName: string | null, changes: string | null, patient: { id: number, patientNumber: string, name: string }, alerts: { allergyNames: Array<string>, hasInfection: boolean }, request: { createdByName: string, doctorName: string, order: { id: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", scope: "外来" | "入院", status: "未承認" | "未受諾" | "準備中" | "有効" | "取消未承認" | "取消済" | "取消確認済", sessionId: number | null, hospitalizationId: number | null, patientId: number, doctorId: number, createdBy: number, startDate: string | null, endDate: string | null, note: string | null, refillCount: number | null, insuranceCombinationId: number | null }, content:
-        | { __typename: 'AccountingRequestContent', requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, note: string | null } }> }
+        | { __typename: 'AccountingRequestContent', undecided: Array<{ sectionCode: string, name: string, choiceValues: string | null, quantity: string, note: string | null }>, requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, minutes: number | null, note: string | null } }> }
         | { __typename: 'ImagingContent', imaging: { imagingDeviceId: number | null, modality: string, bodyPartOptionId: number | null, bodyPart: string, laterality: "右" | "左" | "両側" | null, directions: string | null, imageCount: number | null, condition: string | null, contrastMethod: "点滴注射" | "動脈注射" | "注腸" | "その他の注入" | "嚥下造影" | "手技なし" | null, contrastMedicineId: number | null, contrastQuantity: string | null, supplement: string | null }, contrastMedicine: { id: number, name: string, unit: string } | null }
         | { __typename: 'Injection', rps: Array<{ usageName: string | null, rp: { id: number, rpNumber: number, dosageForm: "内用" | "外用" | "注射", prescriptionType: "定期" | "臨時" | "退院時" | "外来" | null, dispensing: "院内" | "院外" | null, dosageUsageId: number | null, usageNote: string | null, isAsNeeded: boolean, days: number | null, repeatCount: number | null, intervalDays: number | null, isExcludedFromPolypharmacy: boolean, dispensingInstruction: "粉砕" | "混合" | "溶解" | "別包" | null, bodySite: string | null, excessReason: string | null, injectionTechnique: string | null, infusionRate: string | null, isSlidingScale: boolean, discontinuedFrom: string | null }, timings: Array<{ scheduledTime: string | null, timing: "起床時" | "朝" | "昼" | "夕" | "眠前" | null }>, items: Array<{ code: string, name: string, isNarcotic: boolean, item: { id: number, facilityMedicineId: number | null, equipmentMasterId: number | null, dose: string, unit: string, billingQuantity: string | null, isBroughtIn: boolean, isWardStock: boolean, genericSubstitution: "変更不可" | "患者希望" | null, noSubstitutionReason: "効能効果" | "副作用・相互作用" | "ガイドライン" | "剤形" | "在庫状況等" | null, selectedTreatmentReason: string | null, comment: string | null, isCommentPrinted: boolean }, otcSimilarJudgement: { result: "○" | "―", exemptReason: "18歳年度末まで" | "がん" | "指定難病・小児慢性" | "国の公費" | "入院時" | "検査・処置・手術" | "長期使用" | "OTCにない効能" | "妊婦・授乳婦" | null, evidence: string | null, useStartedOn: string | null } | null }> }> }
         | { __typename: 'LabTestContent', tests: Array<{ item: { isUrgent: boolean }, labTest: { id: number, name: string } }> }
@@ -5571,7 +5673,7 @@ export type RequestsQuery = { orderRequests: Array<{ wardName: string | null, ro
         | { __typename: 'RehabilitationContent', rehabilitation: { diseaseCategory: "心大血管" | "脳血管" | "廃用症候群" | "運動器" | "呼吸器", patientDiseaseId: number, startReason: "発症日" | "手術日" | "急性増悪日" | "治療開始日", startDateForLimit: string, hasPt: boolean, hasOt: boolean, hasSt: boolean, ptContent: string | null, otContent: string | null, stContent: string | null, complication: string | null, contraindication: string | null, goal: string | null, location: string | null, planEvaluatedOn: string | null, additionTarget: "対象" | "対象外" | null, additionStartReason: "発症日" | "手術日" | "急性増悪日" | null, additionStartDate: string | null, earlyAdditionAdmissionDate: string | null, previousAdmissionDate: string | null, isTransferredIn: boolean }, disease: { displayName: string }, acutePeriods: Array<{ state: "ア" | "イ" | "ウ" | "エ", isSuspected: boolean, startedOn: string, endedOn: string | null }>, additionPeriods: Array<{ addition: "早期" | "初期" | "急性期" | "休日", to: string }> }
         | { __typename: 'TransfusionContent', bags: number | null, transfusion: { facilityMedicineId: number | null, product: string, units: number, scheduledTime: string | null, bloodTypeConfirmed: boolean, consentFileId: number | null, emergencyReason: string | null }, medicine: { unit: string } | null }
        }, previous: { createdByName: string, doctorName: string, order: { id: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", scope: "外来" | "入院", status: "未承認" | "未受諾" | "準備中" | "有効" | "取消未承認" | "取消済" | "取消確認済", sessionId: number | null, hospitalizationId: number | null, patientId: number, doctorId: number, createdBy: number, startDate: string | null, endDate: string | null, note: string | null, refillCount: number | null, insuranceCombinationId: number | null }, content:
-        | { __typename: 'AccountingRequestContent', requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, note: string | null } }> }
+        | { __typename: 'AccountingRequestContent', undecided: Array<{ sectionCode: string, name: string, choiceValues: string | null, quantity: string, note: string | null }>, requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, minutes: number | null, note: string | null } }> }
         | { __typename: 'ImagingContent', imaging: { imagingDeviceId: number | null, modality: string, bodyPartOptionId: number | null, bodyPart: string, laterality: "右" | "左" | "両側" | null, directions: string | null, imageCount: number | null, condition: string | null, contrastMethod: "点滴注射" | "動脈注射" | "注腸" | "その他の注入" | "嚥下造影" | "手技なし" | null, contrastMedicineId: number | null, contrastQuantity: string | null, supplement: string | null }, contrastMedicine: { id: number, name: string, unit: string } | null }
         | { __typename: 'Injection', rps: Array<{ usageName: string | null, rp: { id: number, rpNumber: number, dosageForm: "内用" | "外用" | "注射", prescriptionType: "定期" | "臨時" | "退院時" | "外来" | null, dispensing: "院内" | "院外" | null, dosageUsageId: number | null, usageNote: string | null, isAsNeeded: boolean, days: number | null, repeatCount: number | null, intervalDays: number | null, isExcludedFromPolypharmacy: boolean, dispensingInstruction: "粉砕" | "混合" | "溶解" | "別包" | null, bodySite: string | null, excessReason: string | null, injectionTechnique: string | null, infusionRate: string | null, isSlidingScale: boolean, discontinuedFrom: string | null }, timings: Array<{ scheduledTime: string | null, timing: "起床時" | "朝" | "昼" | "夕" | "眠前" | null }>, items: Array<{ code: string, name: string, isNarcotic: boolean, item: { id: number, facilityMedicineId: number | null, equipmentMasterId: number | null, dose: string, unit: string, billingQuantity: string | null, isBroughtIn: boolean, isWardStock: boolean, genericSubstitution: "変更不可" | "患者希望" | null, noSubstitutionReason: "効能効果" | "副作用・相互作用" | "ガイドライン" | "剤形" | "在庫状況等" | null, selectedTreatmentReason: string | null, comment: string | null, isCommentPrinted: boolean }, otcSimilarJudgement: { result: "○" | "―", exemptReason: "18歳年度末まで" | "がん" | "指定難病・小児慢性" | "国の公費" | "入院時" | "検査・処置・手術" | "長期使用" | "OTCにない効能" | "妊婦・授乳婦" | null, evidence: string | null, useStartedOn: string | null } | null }> }> }
         | { __typename: 'LabTestContent', tests: Array<{ item: { isUrgent: boolean }, labTest: { id: number, name: string } }> }
@@ -5581,7 +5683,7 @@ export type RequestsQuery = { orderRequests: Array<{ wardName: string | null, ro
         | { __typename: 'RehabilitationContent', rehabilitation: { diseaseCategory: "心大血管" | "脳血管" | "廃用症候群" | "運動器" | "呼吸器", patientDiseaseId: number, startReason: "発症日" | "手術日" | "急性増悪日" | "治療開始日", startDateForLimit: string, hasPt: boolean, hasOt: boolean, hasSt: boolean, ptContent: string | null, otContent: string | null, stContent: string | null, complication: string | null, contraindication: string | null, goal: string | null, location: string | null, planEvaluatedOn: string | null, additionTarget: "対象" | "対象外" | null, additionStartReason: "発症日" | "手術日" | "急性増悪日" | null, additionStartDate: string | null, earlyAdditionAdmissionDate: string | null, previousAdmissionDate: string | null, isTransferredIn: boolean }, disease: { displayName: string }, acutePeriods: Array<{ state: "ア" | "イ" | "ウ" | "エ", isSuspected: boolean, startedOn: string, endedOn: string | null }>, additionPeriods: Array<{ addition: "早期" | "初期" | "急性期" | "休日", to: string }> }
         | { __typename: 'TransfusionContent', bags: number | null, transfusion: { facilityMedicineId: number | null, product: string, units: number, scheduledTime: string | null, bloodTypeConfirmed: boolean, consentFileId: number | null, emergencyReason: string | null }, medicine: { unit: string } | null }
        } | null }>, confirmationRequests: Array<{ id: number, doctorId: number, requestedByName: string, editedAt: string | null, scope: "外来" | "入院" | "入院・外来" | null, currentContent: string | null, previousContent: string | null, diseaseName: string | null, diseaseStartDate: string | null, patient: { id: number, patientNumber: string, name: string }, alerts: { allergyNames: Array<string>, hasInfection: boolean } }>, laboratory: Array<{ wardName: string | null, roomName: string | null, receivedByName: string | null, performedByName: string | null, patient: { id: number, patientNumber: string, name: string }, alerts: { allergyNames: Array<string>, hasInfection: boolean }, reception: { status: "受付済" | "実施済" | "取消", receivedAt: string, performedAt: string | null } | null, order: { createdByName: string, doctorName: string, order: { id: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", scope: "外来" | "入院", status: "未承認" | "未受諾" | "準備中" | "有効" | "取消未承認" | "取消済" | "取消確認済", sessionId: number | null, hospitalizationId: number | null, patientId: number, doctorId: number, createdBy: number, startDate: string | null, endDate: string | null, note: string | null, refillCount: number | null, insuranceCombinationId: number | null }, content:
-        | { __typename: 'AccountingRequestContent', requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, note: string | null } }> }
+        | { __typename: 'AccountingRequestContent', undecided: Array<{ sectionCode: string, name: string, choiceValues: string | null, quantity: string, note: string | null }>, requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, minutes: number | null, note: string | null } }> }
         | { __typename: 'ImagingContent', imaging: { imagingDeviceId: number | null, modality: string, bodyPartOptionId: number | null, bodyPart: string, laterality: "右" | "左" | "両側" | null, directions: string | null, imageCount: number | null, condition: string | null, contrastMethod: "点滴注射" | "動脈注射" | "注腸" | "その他の注入" | "嚥下造影" | "手技なし" | null, contrastMedicineId: number | null, contrastQuantity: string | null, supplement: string | null }, contrastMedicine: { id: number, name: string, unit: string } | null }
         | { __typename: 'Injection', rps: Array<{ usageName: string | null, rp: { id: number, rpNumber: number, dosageForm: "内用" | "外用" | "注射", prescriptionType: "定期" | "臨時" | "退院時" | "外来" | null, dispensing: "院内" | "院外" | null, dosageUsageId: number | null, usageNote: string | null, isAsNeeded: boolean, days: number | null, repeatCount: number | null, intervalDays: number | null, isExcludedFromPolypharmacy: boolean, dispensingInstruction: "粉砕" | "混合" | "溶解" | "別包" | null, bodySite: string | null, excessReason: string | null, injectionTechnique: string | null, infusionRate: string | null, isSlidingScale: boolean, discontinuedFrom: string | null }, timings: Array<{ scheduledTime: string | null, timing: "起床時" | "朝" | "昼" | "夕" | "眠前" | null }>, items: Array<{ code: string, name: string, isNarcotic: boolean, item: { id: number, facilityMedicineId: number | null, equipmentMasterId: number | null, dose: string, unit: string, billingQuantity: string | null, isBroughtIn: boolean, isWardStock: boolean, genericSubstitution: "変更不可" | "患者希望" | null, noSubstitutionReason: "効能効果" | "副作用・相互作用" | "ガイドライン" | "剤形" | "在庫状況等" | null, selectedTreatmentReason: string | null, comment: string | null, isCommentPrinted: boolean }, otcSimilarJudgement: { result: "○" | "―", exemptReason: "18歳年度末まで" | "がん" | "指定難病・小児慢性" | "国の公費" | "入院時" | "検査・処置・手術" | "長期使用" | "OTCにない効能" | "妊婦・授乳婦" | null, evidence: string | null, useStartedOn: string | null } | null }> }> }
         | { __typename: 'LabTestContent', tests: Array<{ item: { isUrgent: boolean }, labTest: { id: number, name: string } }> }
@@ -5591,7 +5693,7 @@ export type RequestsQuery = { orderRequests: Array<{ wardName: string | null, ro
         | { __typename: 'RehabilitationContent', rehabilitation: { diseaseCategory: "心大血管" | "脳血管" | "廃用症候群" | "運動器" | "呼吸器", patientDiseaseId: number, startReason: "発症日" | "手術日" | "急性増悪日" | "治療開始日", startDateForLimit: string, hasPt: boolean, hasOt: boolean, hasSt: boolean, ptContent: string | null, otContent: string | null, stContent: string | null, complication: string | null, contraindication: string | null, goal: string | null, location: string | null, planEvaluatedOn: string | null, additionTarget: "対象" | "対象外" | null, additionStartReason: "発症日" | "手術日" | "急性増悪日" | null, additionStartDate: string | null, earlyAdditionAdmissionDate: string | null, previousAdmissionDate: string | null, isTransferredIn: boolean }, disease: { displayName: string }, acutePeriods: Array<{ state: "ア" | "イ" | "ウ" | "エ", isSuspected: boolean, startedOn: string, endedOn: string | null }>, additionPeriods: Array<{ addition: "早期" | "初期" | "急性期" | "休日", to: string }> }
         | { __typename: 'TransfusionContent', bags: number | null, transfusion: { facilityMedicineId: number | null, product: string, units: number, scheduledTime: string | null, bloodTypeConfirmed: boolean, consentFileId: number | null, emergencyReason: string | null }, medicine: { unit: string } | null }
        } }>, radiology: Array<{ wardName: string | null, roomName: string | null, receivedByName: string | null, performedByName: string | null, patient: { id: number, patientNumber: string, name: string }, alerts: { allergyNames: Array<string>, hasInfection: boolean }, reception: { status: "受付済" | "実施済" | "取消", receivedAt: string, performedAt: string | null } | null, order: { createdByName: string, doctorName: string, order: { id: number, kind: "処方" | "注射" | "検体検査" | "生体検査" | "照射" | "リハビリ" | "食事" | "会計依頼" | "輸血", scope: "外来" | "入院", status: "未承認" | "未受諾" | "準備中" | "有効" | "取消未承認" | "取消済" | "取消確認済", sessionId: number | null, hospitalizationId: number | null, patientId: number, doctorId: number, createdBy: number, startDate: string | null, endDate: string | null, note: string | null, refillCount: number | null, insuranceCombinationId: number | null }, content:
-        | { __typename: 'AccountingRequestContent', requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, note: string | null } }> }
+        | { __typename: 'AccountingRequestContent', undecided: Array<{ sectionCode: string, name: string, choiceValues: string | null, quantity: string, note: string | null }>, requests: Array<{ code: string | null, name: string, item: { medicalProcedureMasterId: number | null, facilityMedicineId: number | null, equipmentMasterId: number | null, nonInsuredServiceId: number | null, quantity: string, minutes: number | null, note: string | null } }> }
         | { __typename: 'ImagingContent', imaging: { imagingDeviceId: number | null, modality: string, bodyPartOptionId: number | null, bodyPart: string, laterality: "右" | "左" | "両側" | null, directions: string | null, imageCount: number | null, condition: string | null, contrastMethod: "点滴注射" | "動脈注射" | "注腸" | "その他の注入" | "嚥下造影" | "手技なし" | null, contrastMedicineId: number | null, contrastQuantity: string | null, supplement: string | null }, contrastMedicine: { id: number, name: string, unit: string } | null }
         | { __typename: 'Injection', rps: Array<{ usageName: string | null, rp: { id: number, rpNumber: number, dosageForm: "内用" | "外用" | "注射", prescriptionType: "定期" | "臨時" | "退院時" | "外来" | null, dispensing: "院内" | "院外" | null, dosageUsageId: number | null, usageNote: string | null, isAsNeeded: boolean, days: number | null, repeatCount: number | null, intervalDays: number | null, isExcludedFromPolypharmacy: boolean, dispensingInstruction: "粉砕" | "混合" | "溶解" | "別包" | null, bodySite: string | null, excessReason: string | null, injectionTechnique: string | null, infusionRate: string | null, isSlidingScale: boolean, discontinuedFrom: string | null }, timings: Array<{ scheduledTime: string | null, timing: "起床時" | "朝" | "昼" | "夕" | "眠前" | null }>, items: Array<{ code: string, name: string, isNarcotic: boolean, item: { id: number, facilityMedicineId: number | null, equipmentMasterId: number | null, dose: string, unit: string, billingQuantity: string | null, isBroughtIn: boolean, isWardStock: boolean, genericSubstitution: "変更不可" | "患者希望" | null, noSubstitutionReason: "効能効果" | "副作用・相互作用" | "ガイドライン" | "剤形" | "在庫状況等" | null, selectedTreatmentReason: string | null, comment: string | null, isCommentPrinted: boolean }, otcSimilarJudgement: { result: "○" | "―", exemptReason: "18歳年度末まで" | "がん" | "指定難病・小児慢性" | "国の公費" | "入院時" | "検査・処置・手術" | "長期使用" | "OTCにない効能" | "妊婦・授乳婦" | null, evidence: string | null, useStartedOn: string | null } | null }> }> }
         | { __typename: 'LabTestContent', tests: Array<{ item: { isUrgent: boolean }, labTest: { id: number, name: string } }> }
@@ -5678,10 +5780,10 @@ export type AllCalculationRulesQueryVariables = Exact<{
 }>;
 
 
-export type AllCalculationRulesQuery = { calculationRules: Array<{ id: number, ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数", medicalProcedureMasterId: number, relatedProcedureId: number | null, requirement: string | null, unit: "日" | "週" | "月" | "入院中" | "一連" | null, maxCount: number | null, countScope: "外来のみ" | "入院のみ" | "入外通算" | "診療科ごと" | "紹介先ごと" | null, startPoint: "入院日" | "転棟日" | "初回算定日" | "発症日" | "手術日" | "計画作成日" | "診療開始日" | null, maxDays: number | null, ratePercent: number | null, ageFrom: number | null, ageTo: number | null, timeCondition: "時間外" | "休日" | "深夜" | "夜間・早朝" | null, referenceDate: "診療日" | "入院日" | "開始日" | "手術日", needsRecord: boolean, needsDocument: boolean, note: string | null, source: string | null }> };
+export type AllCalculationRulesQuery = { calculationRules: Array<{ id: number, ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数" | "範囲の包括" | "条件" | "時間の加算", medicalProcedureMasterId: number, relatedProcedureId: number | null, requirement: string | null, unit: "日" | "週" | "月" | "入院中" | "一連" | null, maxCount: number | null, countScope: "外来のみ" | "入院のみ" | "入外通算" | "診療科ごと" | "紹介先ごと" | null, startPoint: "入院日" | "転棟日" | "初回算定日" | "発症日" | "手術日" | "計画作成日" | "診療開始日" | null, maxDays: number | null, ratePercent: number | null, ageFrom: number | null, ageTo: number | null, timeCondition: "時間外" | "休日" | "深夜" | "夜間・早朝" | null, referenceDate: "診療日" | "入院日" | "開始日" | "手術日", needsRecord: boolean, needsDocument: boolean, note: string | null, source: string | null }> };
 
 export type RuleFieldsQueryVariables = Exact<{
-  ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数";
+  ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数" | "範囲の包括" | "条件" | "時間の加算";
 }>;
 
 
@@ -5715,7 +5817,7 @@ export type CopyCalculationRulesMutationVariables = Exact<{
 }>;
 
 
-export type CopyCalculationRulesMutation = { copyCalculationRules: { copied: number, copiedOrderCosts: number, abolished: Array<{ ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数", medicalProcedureMasterId: number, source: string | null }>, abolishedOrderCosts: Array<{ source: string }> } };
+export type CopyCalculationRulesMutation = { copyCalculationRules: { copied: number, copiedOrderCosts: number, abolished: Array<{ ruleType: "加算" | "包括" | "背反" | "算定回数" | "施設基準" | "病名" | "年齢" | "読み替え" | "準用" | "割合" | "時間帯" | "主たるもの" | "建物の人数" | "範囲の包括" | "条件" | "時間の加算", medicalProcedureMasterId: number, source: string | null }>, abolishedOrderCosts: Array<{ source: string }> } };
 
 export type ChargedMedicinesQueryVariables = Exact<{
   on: string;
@@ -6210,7 +6312,7 @@ export type AllOrderCostRulesQueryVariables = Exact<{
 }>;
 
 
-export type AllOrderCostRulesQuery = { orderCostRules: Array<{ id: number, orderKind: "照射" | "輸血" | "リハビリ", requirement: string, role: "透視診断" | "写真診断" | "撮影" | "造影剤注入手技" | "造影剤使用加算" | "電子画像管理加算" | "コンピューター断層診断" | "輸血料" | "リハビリの加算" | "起算日のコメント" | "状態のコメント", quantityBasis: "1回" | "枚数" | "輸血量の最初の200mL" | "輸血量の残り" | "単位数", medicalProcedureMasterId: number | null, commentMasterId: number | null, source: string }> };
+export type AllOrderCostRulesQuery = { orderCostRules: Array<{ id: number, orderKind: "照射" | "輸血" | "リハビリ", requirement: string, role: "透視診断" | "写真診断" | "撮影" | "造影剤注入手技" | "造影剤使用加算" | "年齢の加算" | "電子画像管理加算" | "コンピューター断層診断" | "輸血料" | "リハビリの加算" | "起算日のコメント" | "状態のコメント", quantityBasis: "1回" | "枚数" | "輸血量の最初の200mL" | "輸血量の残り" | "単位数", medicalProcedureMasterId: number | null, commentMasterId: number | null, source: string }> };
 
 export type OrderCostConditionsQueryVariables = Exact<{
   kind: "照射" | "輸血" | "リハビリ";
@@ -6593,7 +6695,7 @@ export type AllOrderSetsQueryVariables = Exact<{
 }>;
 
 
-export type AllOrderSetsQuery = { orderSets: Array<{ orderSet: { id: number, name: string, kind: "外来診療録" | "入院オーダー" | "会計" | "会計依頼", accountingScope: "外来のみ" | "入院のみ" | "入外共通" | null, orderSetFolderId: number | null, validFrom: string | null, validTo: string | null }, items: Array<{ itemKind: "記録" | "オーダー" | "算定項目" | "傷病名", displayName: string }> }>, orderSetsWithAbolishedCodes: Array<{ codes: Array<string>, orderSet: { id: number } }>, orderSetFolders: Array<{ id: number, name: string }> };
+export type AllOrderSetsQuery = { orderSets: Array<{ orderSet: { id: number, name: string, kind: "外来診療録" | "入院オーダー" | "会計" | "会計依頼", accountingScope: "外来のみ" | "入院のみ" | "入外共通" | null, orderSetFolderId: number | null, validFrom: string | null, validTo: string | null }, items: Array<{ itemKind: "記録" | "オーダー" | "算定項目" | "傷病名", displayName: string, content: string }> }>, facilityMedicines: Array<{ facilityMedicine: { id: number }, medicine: { code: string } }>, orderSetsWithAbolishedCodes: Array<{ codes: Array<string>, orderSet: { id: number } }>, orderSetFolders: Array<{ id: number, name: string }> };
 
 export type OrderSetContentQueryVariables = Exact<{
   id: number;
@@ -8303,6 +8405,7 @@ export const DpcClassFragmentDoc = new TypedDocumentString(`
   points1
   points2
   points3
+  isFeeForService
 }
     `, {"fragmentName":"DpcClass"}) as unknown as TypedDocumentString<DpcClassFragment, unknown>;
 export const PatientLanguageFieldsFragmentDoc = new TypedDocumentString(`
@@ -8668,6 +8771,13 @@ export const OrderContentFieldsFragmentDoc = new TypedDocumentString(`
     }
   }
   ... on AccountingRequestContent {
+    undecided {
+      sectionCode
+      name
+      choiceValues
+      quantity
+      note
+    }
     requests: items {
       code
       name
@@ -8677,6 +8787,7 @@ export const OrderContentFieldsFragmentDoc = new TypedDocumentString(`
         equipmentMasterId
         nonInsuredServiceId
         quantity
+        minutes
         note
       }
     }
@@ -8953,6 +9064,13 @@ fragment OrderContentFields on OrderContent {
     }
   }
   ... on AccountingRequestContent {
+    undecided {
+      sectionCode
+      name
+      choiceValues
+      quantity
+      note
+    }
     requests: items {
       code
       name
@@ -8962,6 +9080,7 @@ fragment OrderContentFields on OrderContent {
         equipmentMasterId
         nonInsuredServiceId
         quantity
+        minutes
         note
       }
     }
@@ -9181,6 +9300,13 @@ fragment OrderContentFields on OrderContent {
     }
   }
   ... on AccountingRequestContent {
+    undecided {
+      sectionCode
+      name
+      choiceValues
+      quantity
+      note
+    }
     requests: items {
       code
       name
@@ -9190,6 +9316,7 @@ fragment OrderContentFields on OrderContent {
         equipmentMasterId
         nonInsuredServiceId
         quantity
+        minutes
         note
       }
     }
@@ -11150,6 +11277,7 @@ export const SettlementReceiptDocument = new TypedDocumentString(`
     lines {
       sessionId
       visitedOn
+      visitKind
       invoice {
         amount
       }
@@ -11817,9 +11945,16 @@ export const SettlementCandidatesDocument = new TypedDocumentString(`
     lines {
       sessionId
       visitedOn
+      visitKind
       invoice {
         balance
       }
+    }
+    excluded {
+      sessionId
+      visitedOn
+      amount
+      reason
     }
   }
 }
@@ -12179,6 +12314,13 @@ fragment OrderContentFields on OrderContent {
     }
   }
   ... on AccountingRequestContent {
+    undecided {
+      sectionCode
+      name
+      choiceValues
+      quantity
+      note
+    }
     requests: items {
       code
       name
@@ -12188,6 +12330,7 @@ fragment OrderContentFields on OrderContent {
         equipmentMasterId
         nonInsuredServiceId
         quantity
+        minutes
         note
       }
     }
@@ -12701,6 +12844,7 @@ export const ReceiptPreviewDocument = new TypedDocumentString(`
           name
           quantity
           isComment
+          isCombined
           commentValue
         }
       }
@@ -12939,6 +13083,50 @@ export const CopyOrderDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<CopyOrderMutation, CopyOrderMutationVariables>;
+export const SinceLastDocument = new TypedDocumentString(`
+    query SinceLast($patientId: Long!, $from: Date!, $to: Date!) {
+  labTestResults(patientId: $patientId, from: $from, to: $to) {
+    name
+    rows {
+      labTest {
+        id
+        name
+        unit
+      }
+      range {
+        lowerLimit
+        upperLimit
+      }
+      cells {
+        testedOn
+        result {
+          value
+          abnormalFlag
+        }
+      }
+    }
+  }
+  measurementCategories {
+    items {
+      item {
+        id
+        name
+        unit
+      }
+    }
+  }
+  measurements(patientId: $patientId, from: $from, to: $to) {
+    record {
+      recordedAt
+    }
+    values {
+      measurementItemId
+      value
+      abnormalFlag
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<SinceLastQuery, SinceLastQueryVariables>;
 export const RecordTemplatesDocument = new TypedDocumentString(`
     query RecordTemplates {
   recordTemplates {
@@ -13010,6 +13198,11 @@ export const CloseOutpatientRecordDocument = new TypedDocumentString(`
   closeOutpatientRecord(sessionId: $sessionId)
 }
     `) as unknown as TypedDocumentString<CloseOutpatientRecordMutation, CloseOutpatientRecordMutationVariables>;
+export const KeepOutpatientRecordOpenDocument = new TypedDocumentString(`
+    mutation KeepOutpatientRecordOpen($sessionId: Long!) {
+  keepOutpatientRecordOpen(sessionId: $sessionId)
+}
+    `) as unknown as TypedDocumentString<KeepOutpatientRecordOpenMutation, KeepOutpatientRecordOpenMutationVariables>;
 export const SaveOutpatientRecordDocument = new TypedDocumentString(`
     mutation SaveOutpatientRecord($sessionId: Long!, $input: RecordInput!) {
   saveOutpatientRecord(sessionId: $sessionId, input: $input) {
@@ -15300,6 +15493,7 @@ export const DpcCodingDocument = new TypedDocumentString(`
   points1
   points2
   points3
+  isFeeForService
 }`) as unknown as TypedDocumentString<DpcCodingQuery, DpcCodingQueryVariables>;
 export const DecideDpcCodingDocument = new TypedDocumentString(`
     mutation DecideDpcCoding($hospitalizationId: Long!, $code: String) {
@@ -16010,19 +16204,27 @@ export const SearchMedicinesDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<SearchMedicinesQuery, SearchMedicinesQueryVariables>;
 export const SearchPhysiologicalTestsDocument = new TypedDocumentString(`
-    query SearchPhysiologicalTests($keyword: String!, $on: Date) {
-  searchPhysiologicalTests(keyword: $keyword, on: $on) {
+    query SearchPhysiologicalTests($keyword: String!, $on: Date, $setting: MedicalProcedureMasterSetting) {
+  searchPhysiologicalTests(keyword: $keyword, on: $on, setting: $setting) {
     code
     name
+    sectionCode
+    points
+    pointType
   }
 }
     `) as unknown as TypedDocumentString<SearchPhysiologicalTestsQuery, SearchPhysiologicalTestsQueryVariables>;
 export const SearchAccountingItemsDocument = new TypedDocumentString(`
-    query SearchAccountingItems($keyword: String!, $on: Date) {
-  searchAccountingItems(keyword: $keyword, on: $on) {
+    query SearchAccountingItems($keyword: String!, $on: Date, $setting: MedicalProcedureMasterSetting) {
+  searchAccountingItems(keyword: $keyword, on: $on, setting: $setting) {
+    totalProcedures
     procedures {
       code
       name
+      sectionCode
+      points
+      pointType
+      itemKind
     }
     medicines {
       facilityMedicine {
@@ -16532,6 +16734,13 @@ fragment OrderContentFields on OrderContent {
     }
   }
   ... on AccountingRequestContent {
+    undecided {
+      sectionCode
+      name
+      choiceValues
+      quantity
+      note
+    }
     requests: items {
       code
       name
@@ -16541,6 +16750,7 @@ fragment OrderContentFields on OrderContent {
         equipmentMasterId
         nonInsuredServiceId
         quantity
+        minutes
         note
       }
     }
@@ -16614,6 +16824,23 @@ export const PrescriptionDefaultsDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<PrescriptionDefaultsQuery, PrescriptionDefaultsQueryVariables>;
+export const ProcedureChoicesDocument = new TypedDocumentString(`
+    query ProcedureChoices($sectionCode: String!, $on: Date, $setting: MedicalProcedureMasterSetting) {
+  procedureChoices(sectionCode: $sectionCode, on: $on, setting: $setting) {
+    values {
+      name
+      options
+    }
+    procedures {
+      code
+      name
+      points
+      itemKind
+      choiceCondition
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<ProcedureChoicesQuery, ProcedureChoicesQueryVariables>;
 export const SessionOrdersDocument = new TypedDocumentString(`
     query SessionOrders($sessionId: Long!) {
   orders(sessionId: $sessionId) {
@@ -16798,6 +17025,13 @@ fragment OrderContentFields on OrderContent {
     }
   }
   ... on AccountingRequestContent {
+    undecided {
+      sectionCode
+      name
+      choiceValues
+      quantity
+      note
+    }
     requests: items {
       code
       name
@@ -16807,6 +17041,7 @@ fragment OrderContentFields on OrderContent {
         equipmentMasterId
         nonInsuredServiceId
         quantity
+        minutes
         note
       }
     }
@@ -17116,6 +17351,15 @@ export const SaveCareInsuranceDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<SaveCareInsuranceMutation, SaveCareInsuranceMutationVariables>;
+export const DefaultBurdenRateDocument = new TypedDocumentString(`
+    query DefaultBurdenRate($patientId: Long!, $insuranceSystem: PatientHealthInsuranceInsuranceSystem!, $validFrom: Date!) {
+  defaultBurdenRate(
+    patientId: $patientId
+    insuranceSystem: $insuranceSystem
+    validFrom: $validFrom
+  )
+}
+    `) as unknown as TypedDocumentString<DefaultBurdenRateQuery, DefaultBurdenRateQueryVariables>;
 export const PublicSubsidyChoicesDocument = new TypedDocumentString(`
     query PublicSubsidyChoices($on: Date!) {
   publicSubsidies(on: $on) {
@@ -17299,6 +17543,11 @@ export const UpdatePatientDocument = new TypedDocumentString(`
   isTest
   diedAt
 }`) as unknown as TypedDocumentString<UpdatePatientMutation, UpdatePatientMutationVariables>;
+export const NextPatientNumberDocument = new TypedDocumentString(`
+    query NextPatientNumber {
+  nextPatientNumber
+}
+    `) as unknown as TypedDocumentString<NextPatientNumberQuery, NextPatientNumberQueryVariables>;
 export const PatientChoicesDocument = new TypedDocumentString(`
     query PatientChoices($search: String!) {
   patients(search: $search, limit: 8) {
@@ -17316,6 +17565,28 @@ export const PatientChoicesDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<PatientChoicesQuery, PatientChoicesQueryVariables>;
+export const PatientCandidatesDocument = new TypedDocumentString(`
+    query PatientCandidates($search: String!) {
+  patientCandidates(search: $search) {
+    total
+    rows {
+      lastVisitedOn
+      todayVisitPurposes
+      isInHospital
+      patient {
+        age
+        patient {
+          id
+          patientNumber
+          name
+          kana
+          sex
+        }
+      }
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<PatientCandidatesQuery, PatientCandidatesQueryVariables>;
 export const PatientListDocument = new TypedDocumentString(`
     query PatientList($category: PatientListCategory!, $search: String!, $doctorId: Long, $wardId: Long, $limit: Int!) {
   patientList(
@@ -17639,6 +17910,7 @@ export const SameDaySessionsDocument = new TypedDocumentString(`
       scheduledAt
     }
     visitPurpose {
+      id
       name
     }
   }
@@ -18481,6 +18753,13 @@ fragment OrderContentFields on OrderContent {
     }
   }
   ... on AccountingRequestContent {
+    undecided {
+      sectionCode
+      name
+      choiceValues
+      quantity
+      note
+    }
     requests: items {
       code
       name
@@ -18490,6 +18769,7 @@ fragment OrderContentFields on OrderContent {
         equipmentMasterId
         nonInsuredServiceId
         quantity
+        minutes
         note
       }
     }
@@ -20011,6 +20291,15 @@ export const AllOrderSetsDocument = new TypedDocumentString(`
     items {
       itemKind
       displayName
+      content
+    }
+  }
+  facilityMedicines(on: $on, includesAll: true) {
+    facilityMedicine {
+      id
+    }
+    medicine {
+      code
     }
   }
   orderSetsWithAbolishedCodes(on: $on) {

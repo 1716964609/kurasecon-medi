@@ -243,7 +243,12 @@ export function Form9Screen() {
         action="確定する"
         onConfirm={finalize}
       />
-      <PrintDialog open={isPrinting} onOpenChange={setIsPrinting} title="様式9 のプレビュー">
+      <PrintDialog
+        open={isPrinting}
+        onOpenChange={setIsPrinting}
+        title="様式9 のプレビュー"
+        fileName={["様式9", ward.name, month]}
+      >
         <p className="text-center text-xl font-bold">入院基本料の施設基準に係る届出書（様式9 の見本）</p>
         <p className="text-right text-sm">
           {data.institution.name}　{ward.name}

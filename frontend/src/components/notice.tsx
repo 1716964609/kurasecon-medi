@@ -14,6 +14,7 @@ export function Notice({
   title,
   action,
   onAction,
+  firstAction,
   className,
   children,
 }: {
@@ -21,22 +22,30 @@ export function Notice({
   title?: string;
   action?: string;
   onAction?: () => void;
+  /** action の左に並べる、もう一つのボタン */
+  firstAction?: { label: string; onClick: () => void };
   className?: string;
   children?: React.ReactNode;
 }) {
+  const buttons = [firstAction, action && { label: action, onClick: onAction }].filter((button) => !!button);
   return (
     <div className={cn("flex flex-col gap-1.5 rounded-lg px-3.5 py-3", TONES[tone], className)}>
       {title && <p className="font-bold">{title}</p>}
       {children && <div className="text-[0.8125rem] leading-relaxed">{children}</div>}
-      {action && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="mt-1 bg-background font-bold hover:bg-background/70 hover:text-current"
-          onClick={onAction}
-        >
-          {action}
-        </Button>
+      {buttons.length > 0 && (
+        <div className="mt-1 flex gap-2">
+          {buttons.map(({ label, onClick }) => (
+            <Button
+              key={label}
+              variant="ghost"
+              size="sm"
+              className="flex-1 bg-background font-bold hover:bg-background/70 hover:text-current"
+              onClick={onClick}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
       )}
     </div>
   );

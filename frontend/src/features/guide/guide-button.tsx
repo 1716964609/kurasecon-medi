@@ -26,14 +26,14 @@ export function GuideButton({ role }: { role: Role | undefined }) {
         title="手引きを開く（?）"
         onClick={toggle}
         className={cn(
-          "group flex w-18 flex-col items-center gap-0.5 text-xs text-sidebar-foreground outline-none focus-visible:underline",
-          isOpen && "font-bold text-sidebar-accent-foreground",
+          "group flex w-18 flex-col items-center gap-0.5 text-xs text-stone-foreground outline-none hover:text-white focus-visible:underline",
+          isOpen && "font-bold text-white",
         )}
       >
         <span
           className={cn(
             "flex h-8 w-13 items-center justify-center rounded-full transition-colors",
-            isOpen ? "bg-sidebar-accent" : "group-hover:bg-secondary",
+            isOpen ? "bg-background text-primary" : "group-hover:bg-white/12",
           )}
         >
           <BookOpenIcon className="size-5.5" strokeWidth={1.8} aria-hidden />

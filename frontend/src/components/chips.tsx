@@ -20,7 +20,7 @@ export function Chips<Value extends string>({
           type="button"
           aria-pressed={option === value}
           className={cn(
-            "h-8 rounded-full bg-muted px-4 outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring",
+            "h-8 rounded-lg bg-muted px-4 outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring",
             option === value && "bg-accent font-bold text-accent-foreground hover:bg-accent",
           )}
           onClick={() => onChange(option)}

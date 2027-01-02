@@ -2,7 +2,9 @@
 
 import { SearchResults } from "@/components/search-list";
 import { graphql } from "@/gql";
-import type { PatientChoicesQuery } from "@/gql/graphql";
+import type { PatientCandidatesQuery } from "@/gql/graphql";
+import { Badge } from "@/components/ui/badge";
+import { formatShortDate } from "@/lib/format";
 import { useData } from "@/lib/query";
 import { useDebounced } from "@/lib/use-debounced";
 import { useState } from "react";
@@ -25,16 +27,40 @@ const PATIENT_CHOICES = graphql(`
   }
 `);
 
-export type PatientChoice = PatientChoicesQuery["patients"][number];
+const PATIENT_CANDIDATES = graphql(`
+  query PatientCandidates($search: String!) {
+    patientCandidates(search: $search) {
+      total
+      rows {
+        lastVisitedOn
+        todayVisitPurposes
+        isInHospital
+        patient {
+          age
+          patient {
+            id
+            patientNumber
+            name
+            kana
+            sex
+          }
+        }
+      }
+    }
+  }
+`);
 
-/** 文字に当てはまる患者。文字がなければ探さない */
+type PatientCandidate = PatientCandidatesQuery["patientCandidates"]["rows"][number];
+export type PatientChoice = PatientCandidate["patient"] & Pick<PatientCandidate, "isInHospital">;
+
+/** 同姓同名を調べるために、文字に当てはまる患者を読む。文字がなければ探さない */
 export function usePatientChoices(keyword: string) {
   const search = useDebounced(keyword.trim());
   const { data } = useData(PATIENT_CHOICES, { search }, { enabled: search !== "" });
   return search === "" ? [] : data?.patients;
 }
 
-/** 患者番号、氏名、読みで患者を探して選ぶ */
+/** 患者番号、氏名、読み、生年月日で患者を探して選ぶ。何も入れないうちは、最近来た患者を出す */
 export function PatientSearch({
   id,
   label = "患者",
@@ -47,32 +73,51 @@ export function PatientSearch({
   onSelect: (choice: PatientChoice) => void;
 }) {
   const [keyword, setKeyword] = useState("");
-  const found = usePatientChoices(keyword);
+  const [isOpen, setIsOpen] = useState(false);
+  const search = useDebounced(keyword.trim());
+  const { rows: found, total = 0 } =
+    useData(PATIENT_CANDIDATES, { search }, { enabled: isOpen }).data?.patientCandidates ?? {};
 
   return (
     <SearchResults
       id={id}
       label={label}
-      placeholder="患者番号、氏名、カナで探す"
+      placeholder="患者番号、氏名、カナ、生年月日で探す"
       invalid={invalid}
       keyword={keyword}
       onKeywordChange={setKeyword}
-      found={keyword.trim() ? found : undefined}
-      itemKey={(choice) => String(choice.patient.id)}
-      onSelect={(choice) => {
+      onFocus={() => setIsOpen(true)}
+      found={isOpen ? found : undefined}
+      foundLabel={search === "" ? "最近来た患者" : undefined}
+      note={
+        search !== "" &&
+        total > (found?.length ?? 0) &&
+        `ほかに ${total - found!.length} 件あります。続けて入れてください。`
+      }
+      itemKey={(choice) => String(choice.patient.patient.id)}
+      onSelect={({ patient, isInHospital }) => {
         setKeyword("");
-        onSelect(choice);
+        setIsOpen(false);
+        onSelect({ ...patient, isInHospital });
       }}
     >
       {(choice) => (
         <>
-          <span className="font-bold">{choice.patient.name}</span>
-          <span className="text-xs text-muted-foreground">{describePatient(choice)}</span>
+          <span className="font-bold whitespace-nowrap">{choice.patient.patient.name}</span>
+          <span className="text-xs text-muted-foreground">{describePatient(choice.patient)}</span>
+          <span className="ml-auto flex flex-none items-center gap-1.5 text-xs text-muted-foreground">
+            {choice.isInHospital && <Badge variant="secondary">入院中</Badge>}
+            {choice.todayVisitPurposes.length > 0 ? (
+              <Badge variant="pending">今日 受付済み（{choice.todayVisitPurposes.join("、")}）</Badge>
+            ) : (
+              choice.lastVisitedOn && `前回 ${formatShortDate(choice.lastVisitedOn)}`
+            )}
+          </span>
         </>
       )}
     </SearchResults>
   );
 }
 
-export const describePatient = ({ age, patient }: Pick<PatientChoice, "age" | "patient">) =>
+export const describePatient = ({ age, patient }: PatientCandidate["patient"]) =>
   `${patient.patientNumber}　${patient.kana}　${age ?? "年齢不明"} ${patient.sex}`;

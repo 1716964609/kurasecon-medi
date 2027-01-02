@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Refusal } from "@/components/refusal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import type { OtcJudgementInput } from "@/gql/graphql";
 import { useAction } from "@/lib/query";
 import { useSubmit } from "@/lib/use-submit";
 import { cn } from "@/lib/utils";
+import { ORDER_ICONS } from "./order-icons";
 import { describeRp, doseLabel, isCancelled, orderDetails, orderPeriod, plain, summarizeOrder } from "./order-summary";
 import type { OrderView, RpView } from "./order-view";
 import { OtcJudgementField } from "./otc-judgement-field";
@@ -28,24 +29,35 @@ export function OrderCard({
   actions,
   check,
   showsPeriod,
+  isGrouped,
 }: {
   view: OrderView;
   actions?: React.ReactNode;
   /** 渡すと、特別の料金をここで選べる */
   check?: OtcCheck;
   showsPeriod?: boolean;
+  /** 種類ごとにまとめた中に出すとき。絵と種類は、まとめた側に書く */
+  isGrouped?: boolean;
 }) {
   const { order, content } = view;
+  const Icon = ORDER_ICONS[order.kind];
   const rps = content.__typename === "Prescription" || content.__typename === "Injection" ? content.rps : undefined;
   const isUrgent = content.__typename === "LabTestContent" && content.tests.some(({ item }) => item.isUrgent);
 
   return (
     <section
       aria-label={order.kind}
-      className={cn("flex flex-col gap-2 rounded-lg bg-muted px-3.5 py-3", isCancelled(view) && "opacity-65")}
+      className={cn("flex flex-col gap-1.5 px-3 py-2.5", isCancelled(view) && "opacity-65")}
     >
-      <div className="flex min-h-6 flex-wrap items-center gap-2.5">
-        <h4 className="font-bold">{order.kind}</h4>
+      <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1">
+        {!isGrouped && (
+          <>
+            <span className="flex size-6 flex-none items-center justify-center rounded-sm bg-accent text-primary">
+              <Icon className="size-4" aria-hidden />
+            </span>
+            <h4 className="font-bold">{order.kind}</h4>
+          </>
+        )}
         {order.kind === "処方" && rps && (
           <span className="text-xs text-muted-foreground">
             {[
@@ -62,20 +74,22 @@ export function OrderCard({
         {isUrgent && <Badge variant="problem">至急</Badge>}
         {/* 「有効」は普通の状態なので出さない */}
         {order.status !== "有効" && (
-          <Badge className="bg-background font-normal text-muted-foreground">{order.status}</Badge>
+          <Badge variant="outline" className="font-normal text-muted-foreground">
+            {order.status}
+          </Badge>
         )}
         <div className="ml-auto flex gap-1">{actions}</div>
       </div>
       {rps ? (
         <>
           {rps.map((rp) => (
-            <RpLines key={rp.rp.id} view={rp} check={check} />
+            <RpLines key={rp.rp.id} view={rp} check={check} isGrouped={isGrouped} />
           ))}
-          {order.note && <p className="text-muted-foreground">備考：{order.note}</p>}
+          {order.note && <p className={cn("text-muted-foreground", !isGrouped && "pl-8")}>備考：{order.note}</p>}
         </>
       ) : (
-        <p>
-          {summarizeOrder(view)}
+        <p className={cn(!isGrouped && "pl-8")}>
+          <Summary text={summarizeOrder(view)} />
           <span className="ml-3 text-muted-foreground">{orderDetails(view).join("　")}</span>
         </p>
       )}
@@ -83,9 +97,37 @@ export function OrderCard({
   );
 }
 
-function RpLines({ view, check }: { view: RpView; check?: OtcCheck }) {
+/** 初めに見せる項目の数。これより多いと、残りは数だけにする */
+const SHOWN_ITEMS = 5;
+
+/** 検査の項目など、「、」で並ぶもの。多いときは、押すと残りを出す */
+function Summary({ text }: { text: string }) {
+  const [showsAll, setShowsAll] = useState(false);
+  const items = text.split("、");
+  if (showsAll || items.length <= SHOWN_ITEMS + 1) return text;
   return (
-    <div className="flex flex-col gap-1.5 rounded-md bg-background px-3.5 py-2">
+    <>
+      {items.slice(0, SHOWN_ITEMS).join("、")}
+      <Button
+        variant="ghost"
+        size="xs"
+        className="ml-1 align-baseline text-info hover:text-info"
+        onClick={() => setShowsAll(true)}
+      >
+        ほか {items.length - SHOWN_ITEMS} 項目
+      </Button>
+    </>
+  );
+}
+
+function RpLines({ view, check, isGrouped }: { view: RpView; check?: OtcCheck; isGrouped?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "flex flex-col gap-1 border-dashed border-rule not-last:border-b not-last:pb-1.5",
+        !isGrouped && "ml-8",
+      )}
+    >
       {view.items.map(({ item, name, otcSimilarJudgement: judgement }) => {
         const medicine = check?.medicines.find((m) => m.facilityMedicineId === item.facilityMedicineId);
         const notes = [
@@ -113,7 +155,17 @@ function RpLines({ view, check }: { view: RpView; check?: OtcCheck }) {
           </div>
         );
       })}
-      <p className="text-muted-foreground">{describeRp(view)}</p>
+      <p className="text-muted-foreground">
+        {/* 「28日分」などの途中で折り返さない */}
+        {describeRp(view)
+          .split("　")
+          .map((part, index) => (
+            <Fragment key={index}>
+              {index > 0 && " "}
+              <span className="mr-2.5 inline-block">{part}</span>
+            </Fragment>
+          ))}
+      </p>
     </div>
   );
 }

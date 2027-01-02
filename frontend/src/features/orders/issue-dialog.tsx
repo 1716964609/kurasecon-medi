@@ -111,8 +111,21 @@ const STATUS_VARIANT = {
 
 type Issue = PrescriptionIssuesQuery["prescriptionIssues"][number];
 
+/** 院外処方のボタンの名前。発行すると、オーダーは「有効」になる（BR-113） */
+export const issueLabel = ({ status }: OrderView["order"]) => (status === "未受諾" ? "処方箋を発行" : "処方箋を印刷");
+
 /** D10 処方箋の発行（UC-036） */
-export function IssueDialog({ view, today, onClose }: { view: OrderView; today: string; onClose: () => void }) {
+export function IssueDialog({
+  view,
+  patientNumber,
+  today,
+  onClose,
+}: {
+  view: OrderView;
+  patientNumber: string;
+  today: string;
+  onClose: () => void;
+}) {
   const query = useData(ISSUES, { orderId: view.order.id });
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -123,7 +136,13 @@ export function IssueDialog({ view, today, onClose }: { view: OrderView; today: 
         </DialogHeader>
         <Loaded query={query}>
           {({ prescriptionIssues }) => (
-            <IssueBody view={view} issues={prescriptionIssues} today={today} onClose={onClose} />
+            <IssueBody
+              view={view}
+              patientNumber={patientNumber}
+              issues={prescriptionIssues}
+              today={today}
+              onClose={onClose}
+            />
           )}
         </Loaded>
       </DialogContent>
@@ -133,11 +152,13 @@ export function IssueDialog({ view, today, onClose }: { view: OrderView; today: 
 
 function IssueBody({
   view: { order, createdByName },
+  patientNumber,
   issues,
   today,
   onClose,
 }: {
   view: OrderView;
+  patientNumber: string;
   issues: Issue[];
   today: string;
   onClose: () => void;
@@ -181,11 +202,17 @@ function IssueBody({
               <Field id={pinId} label="HPKI カードの暗証番号（認証は当日だけ有効）">
                 <Input
                   id={pinId}
-                  type="password"
+                  // パスワードの欄にすると、ブラウザが、ログインのパスワードを候補に出す
+                  className="[-webkit-text-security:disc]"
+                  inputMode="numeric"
                   autoComplete="off"
+                  aria-describedby={`${pinId}-note`}
                   value={pin}
                   onChange={(event) => setPin(event.target.value)}
                 />
+                <p id={`${pinId}-note`} className="text-xs text-muted-foreground">
+                  カードの代わりに、シミュレーターで確かめます。どの数字でも通ります。
+                </p>
               </Field>
             )}
           </>
@@ -246,7 +273,12 @@ function IssueBody({
         )}
       </DialogFooter>
 
-      <PrintDialog open={sheet !== null} onOpenChange={(open) => !open && setSheet(null)} title={sheet?.title ?? ""}>
+      <PrintDialog
+        open={sheet !== null}
+        onOpenChange={(open) => !open && setSheet(null)}
+        title={sheet?.title ?? ""}
+        fileName={[sheet?.title, patientNumber, sheet?.issuedOn]}
+      >
         {sheet && <Sheet sheet={sheet} />}
       </PrintDialog>
     </>

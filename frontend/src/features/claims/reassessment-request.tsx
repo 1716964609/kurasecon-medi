@@ -157,6 +157,7 @@ function DocumentPrint({ requestId, onClose }: { requestId: number; onClose: () 
       open
       onOpenChange={(open) => !open && onClose()}
       title={isWithdrawal ? "取下げの依頼書" : "再審査の申出書"}
+      fileName={[isWithdrawal ? "取下げ依頼書" : "再審査申出書", patient.patientNumber, receipt.treatmentMonth]}
     >
       <p className="text-center text-2xl font-bold tracking-widest">
         {isWithdrawal ? "診療報酬明細書取下げ依頼書" : "再審査申出書"}

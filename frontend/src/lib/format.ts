@@ -85,3 +85,7 @@ export const formatPeriod = (from: string | null, to: string | null) =>
 /** 期間のある記録が、その日に使えるか。両端を含む */
 export const isActiveOn = (date: string, from: string | null, to: string | null) =>
   (!from || from <= date) && (!to || to >= date);
+
+/** 告示の名前は英数字が全角なので、画面では半角にする。例：（１、５００ｃｍ） → （1,500cm） */
+export const toHalfWidth = (text: string) =>
+  text.replace(/[０-９Ａ-Ｚａ-ｚ]/g, (letter) => letter.normalize("NFKC")).replace(/(\d)、(?=\d{3}(?!\d))/g, "$1,");

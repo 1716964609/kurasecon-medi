@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { graphql } from "@/gql";
 import { useSavePatientFile } from "@/features/files/patient-files";
 import { ApiError, execute } from "@/lib/api";
+import { useBeforeLogout } from "@/lib/before-logout";
 import { useAction, useData } from "@/lib/query";
 import { useMe } from "@/lib/use-me";
 import { composeRecord, parseRecord } from "@/features/records/record-content";
@@ -70,6 +71,12 @@ const CLOSE = graphql(`
   }
 `);
 
+const KEEP_OPEN = graphql(`
+  mutation KeepOutpatientRecordOpen($sessionId: Long!) {
+    keepOutpatientRecordOpen(sessionId: $sessionId)
+  }
+`);
+
 const SAVE = graphql(`
   mutation SaveOutpatientRecord($sessionId: Long!, $input: RecordInput!) {
     saveOutpatientRecord(sessionId: $sessionId, input: $input) {
@@ -80,6 +87,8 @@ const SAVE = graphql(`
 
 /** 入力が止まってから、下書きを保存するまでの時間 */
 const AUTOSAVE_MILLISECONDS = 2000;
+/** 開いていることを知らせる間隔。2 分知らせないと、ロックは外れる（BR-057） */
+const KEEP_OPEN_MILLISECONDS = 30_000;
 
 let last: Promise<unknown> = Promise.resolve();
 
@@ -123,6 +132,25 @@ export function useRecordEditor({ session, record, editorName, isEditable }: Rec
     };
   }, [act, sessionId, wantsLock, isLockedByOther]);
 
+  // 停電やブラウザの停止でロックが残らないように、開いている間だけ延ばす
+  useEffect(() => {
+    if (!isEditable) return;
+    const keep = async () => {
+      const { keepOutpatientRecordOpen: isMine } = await execute(KEEP_OPEN, { sessionId });
+      // しばらく止まっていて外れたときは、取り直す。ほかの人が取っていれば、その人の名前が出る
+      if (!isMine) await act(OPEN, { sessionId }, [RECORD]);
+    };
+    const timer = setInterval(() => inTurn(keep).catch(() => undefined), KEEP_OPEN_MILLISECONDS);
+    return () => clearInterval(timer);
+  }, [act, sessionId, isEditable]);
+
+  // ログアウトした後では断られるので、先に保存してロックを外す
+  useBeforeLogout(async () => {
+    if (!isEditable) return;
+    await flush();
+    await inTurn(() => execute(CLOSE, { sessionId }));
+  });
+
   function report(cause: unknown) {
     if (!(cause instanceof ApiError)) throw cause;
     setError(cause);
@@ -151,7 +179,7 @@ export function useRecordEditor({ session, record, editorName, isEditable }: Rec
     return () => clearTimeout(timer);
   }, [draft]);
 
-  // タブを閉じるときも、書きかけの文章を失わず、ロックを残さない
+  // タブを閉じるときも、書きかけの文章を失わない。保存と同時には閉じられないので、そのときのロックは 2 分で外れるのを待つ
   const leave = useEffectEvent(() => {
     if (!isEditable) return;
     if (draft === null) execute(CLOSE, { sessionId }, { keepalive: true }).catch(() => undefined);

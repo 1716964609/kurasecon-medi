@@ -77,6 +77,7 @@ export function LabelPrintDialog({ sheets, onClose }: { sheets: LabelSheet[]; on
       open
       onOpenChange={(open) => !open && onClose()}
       title="注射ラベルのプレビュー"
+      fileName={["注射ラベル", ...new Set(sheets.map(({ patient }) => patient.patientNumber))]}
       pages={sheets.map((sheet) => (
         <Label key={sheet.label!.id} sheet={sheet} />
       ))}

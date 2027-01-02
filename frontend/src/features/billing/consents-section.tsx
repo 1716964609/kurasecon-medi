@@ -72,7 +72,13 @@ const STATE_VARIANT = { 説明済: "pending", 同意済: "done", 同意しない
 type Dialog = { kind: "説明" } | { kind: "印刷" | "同意" | "同意しない" | "取り消し"; targets: Consent[] };
 
 /** 保険外費用の説明と同意（UC-057） */
-export function ConsentsSection({ patientId, today }: { patientId: number; today: string }) {
+export function ConsentsSection({
+  patient: { id: patientId, patientNumber },
+  today,
+}: {
+  patient: { id: number; patientNumber: string };
+  today: string;
+}) {
   const act = useAction();
   const query = useData(CONSENTS, { patientId });
   const files = usePatientFiles(patientId).data?.patientFiles ?? [];
@@ -160,7 +166,7 @@ export function ConsentsSection({ patientId, today }: { patientId: number; today
       </Loaded>
 
       {dialog?.kind === "説明" && <ConsentDialog patientId={patientId} today={today} onClose={close} />}
-      {dialog?.kind === "印刷" && <ConsentForm ids={ids} onClose={close} />}
+      {dialog?.kind === "印刷" && <ConsentForm ids={ids} patientNumber={patientNumber} onClose={close} />}
       {dialog?.kind === "同意" && (
         <FormDialog
           open
@@ -220,10 +226,15 @@ export function ConsentsSection({ patientId, today }: { patientId: number; today
   );
 }
 
-function ConsentForm({ ids, onClose }: { ids: number[]; onClose: () => void }) {
+function ConsentForm({ ids, patientNumber, onClose }: { ids: number[]; patientNumber: string; onClose: () => void }) {
   const { data } = useData(FORM, { ids });
   return (
-    <PrintDialog open={data !== undefined} onOpenChange={onClose} title="同意書のプレビュー">
+    <PrintDialog
+      open={data !== undefined}
+      onOpenChange={onClose}
+      title="同意書のプレビュー"
+      fileName={["保険外費用の同意書", patientNumber]}
+    >
       <p className="leading-loose whitespace-pre-wrap">{data?.uninsuredConsentForm}</p>
     </PrintDialog>
   );

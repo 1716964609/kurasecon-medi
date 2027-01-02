@@ -95,7 +95,7 @@ export const PatientBillingScreen = withPatient(function PatientBilling({ patien
       <SettlementsSection patientId={patient.id} today={today} />
       <Inpatient patientId={patient.id} onPay={setPaying} />
       <Accidents patientId={patient.id} onPay={setPaying} />
-      <ConsentsSection patientId={patient.id} today={today} />
+      <ConsentsSection patient={patient} today={today} />
       {paying && <PaymentDialog {...paying} onClose={() => setPaying(null)} />}
     </PatientLayout>
   );

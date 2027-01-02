@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { describeUnit, type Combination, type Unit } from "@/features/billing/accounting";
+import { describeBundling, describeUnit, type Combination, type Unit } from "@/features/billing/accounting";
 import { AccountingSetDialog } from "@/features/billing/accounting-set-dialog";
 import { AddUnit } from "@/features/billing/add-unit";
 import { ProblemList } from "@/features/billing/problem-list";
@@ -109,7 +109,19 @@ function DayBody({
     <>
       <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-1">
         <Refusal reasons={reasons} />
-        <ProblemList problems={problems} isReadOnly={!canEdit} />
+        <ProblemList
+          problems={problems}
+          isReadOnly={!canEdit}
+          choosing={
+            canEdit
+              ? {
+                  on: date,
+                  setting: "入院",
+                  onChoose: (procedureCode) => add([{ items: [{ procedureCode, quantity: "1" }] }]),
+                }
+              : undefined
+          }
+        />
         <UnitTable
           units={units}
           combinations={combinations}
@@ -129,7 +141,9 @@ function DayBody({
                 <li key={item.calculationItemId}>
                   {item.name}
                   <span className="ml-2 text-muted-foreground">
-                    {item.containers.length > 0 ? `${item.containers.join("、")}に含まれる` : item.bundledBy}
+                    {item.containers.length > 0
+                      ? `${item.containers.join("、")}に含まれる`
+                      : item.bundledBy && describeBundling(item.bundledBy)}
                   </span>
                 </li>
               ))}
@@ -141,7 +155,7 @@ function DayBody({
             <Button variant="secondary" className="flex-none self-start" onClick={() => setIsAddingSet(true)}>
               セットから足す
             </Button>
-            <AddUnit on={date} combinations={combinations} onAdd={(input) => add([input])} />
+            <AddUnit on={date} setting="入院" combinations={combinations} onAdd={(input) => add([input])} />
           </>
         )}
       </div>

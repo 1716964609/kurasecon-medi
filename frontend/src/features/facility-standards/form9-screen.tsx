@@ -438,7 +438,12 @@ function PersonDialog({ person, isFinal, onClose }: { person: Person; isFinal: b
 function Form9Print({ staffing, title, onClose }: { staffing: Staffing; title: string; onClose: () => void }) {
   const { report, nursingRatio, people } = staffing;
   return (
-    <PrintDialog open onOpenChange={(open) => !open && onClose()} title="様式9 のプレビュー">
+    <PrintDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title="様式9 のプレビュー"
+      fileName={["様式9", title]}
+    >
       <p className="text-center text-xl font-bold">入院基本料の施設基準に係る届出書　様式9</p>
       <p className="text-right text-sm">{title}</p>
       <PrintRows

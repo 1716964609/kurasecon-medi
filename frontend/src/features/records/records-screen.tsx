@@ -14,6 +14,7 @@ import { CorrectDialog, ExplainDialog, ExplanationPrintDialog } from "@/features
 import { useExplanationRecords, type ExplanationRecord } from "@/features/explanations/explanation";
 import { usePatientOrders } from "@/features/orders/patient-orders";
 import { useEncounters } from "@/features/patient/encounters";
+import { StartVisit } from "@/features/reception/start-visit";
 import { VisitsDialog } from "@/features/patient/visits-dialog";
 import { graphql } from "@/gql";
 import type { RecordDocumentFragment } from "@/gql/graphql";
@@ -196,6 +197,11 @@ export const RecordsScreen = withPatient(function Records({ patient, now }) {
       panel={
         encounters && (
           <>
+            {!encounters.activeStay && encounters.sessions.length === 0 && (
+              <StartVisit patient={patient} now={now}>
+                受け付けると、「外来」のタブで診療録を書けます。
+              </StartVisit>
+            )}
             <h2 className="pl-1 text-[0.8125rem] font-bold">入院の記録を書く</h2>
             <ActionGroup>
               <ActionItem disabled={!stay} onClick={() => setDialog({ kind: "記録" })}>
@@ -208,11 +214,7 @@ export const RecordsScreen = withPatient(function Records({ patient, now }) {
                 サマリーの下書き
               </ActionItem>
             </ActionGroup>
-            {!stay && (
-              <p className="px-1 text-xs text-muted-foreground">
-                入院したことがありません。外来の診療録は、「外来」のタブで書きます。
-              </p>
-            )}
+            {!stay && <p className="px-1 text-xs text-muted-foreground">入院したことがありません。</p>}
             <ActionGroup>
               <ActionItem onClick={() => setDialog({ kind: "看護計画" })}>看護計画</ActionItem>
               <ActionItem
@@ -290,7 +292,7 @@ export const RecordsScreen = withPatient(function Records({ patient, now }) {
         />
       )}
       {dialog?.kind === "説明の印刷" && (
-        <ExplanationPrintDialog view={dialog.view} records={explanations} patientName={patient.name} onClose={close} />
+        <ExplanationPrintDialog view={dialog.view} records={explanations} patient={patient} onClose={close} />
       )}
       {dialog?.kind === "説明を直す" && (
         <CorrectDialog

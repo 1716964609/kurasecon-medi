@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { Chips } from "@/components/chips";
 import { DataTable } from "@/components/data-table";
 import { FormDialog } from "@/components/form-dialog";
@@ -138,7 +139,7 @@ export function NoticesScreen() {
             )}
           </>
         ) : (
-          <p className="px-1 text-muted-foreground">一覧から通知を選ぶと、ここに操作が出ます。</p>
+          <EmptyPanel>一覧から通知を選ぶと、ここに操作が出ます。</EmptyPanel>
         )
       }
     >
@@ -241,7 +242,12 @@ export function NoticesScreen() {
         />
       )}
       {selected && patient && (
-        <PrintDialog open={isPrinting} onOpenChange={setIsPrinting} title="再審査の申出書">
+        <PrintDialog
+          open={isPrinting}
+          onOpenChange={setIsPrinting}
+          title="再審査の申出書"
+          fileName={["再審査申出書", patient.patientNumber]}
+        >
           <p className="text-center text-2xl font-bold tracking-widest">再審査申出書</p>
           <p className="text-right text-sm">
             {formatDate(data.now)}

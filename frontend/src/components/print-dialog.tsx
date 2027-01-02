@@ -1,16 +1,18 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { documentNumber } from "@/lib/document-number";
+import { cn } from "@/lib/utils";
 
 /** D18 印刷のプレビュー。重ねた表示は紙に出ないので、同じ中身を印刷用に body の直下にも置く（globals.css の @media print） */
 export function PrintDialog({
   open,
   onOpenChange,
   title,
+  fileName,
   children,
   pages = [children],
   isLandscape = false,
@@ -18,6 +20,8 @@ export function PrintDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** PDF に保存するときの名前。種類、患者番号、日付の順。氏名は入れない。中身を見分ける番号は、印刷するときに付ける */
+  fileName: (string | null | undefined)[];
   children?: React.ReactNode;
   /** 2 枚以上を続けて印刷するとき */
   pages?: React.ReactNode[];
@@ -25,6 +29,34 @@ export function PrintDialog({
   isLandscape?: boolean;
 }) {
   const printButton = useRef<HTMLButtonElement>(null);
+  const printed = useRef<HTMLDivElement>(null);
+
+  // ブラウザは、画面の題を PDF の名前にする。同じ書類は同じ名前、違う書類は違う名前になるように、印刷の間だけ変える
+  const pageTitle = useRef("");
+  const rename = useEffectEvent(() => {
+    const sheet = printed.current!;
+    const own = pages.length === 1 ? sheet.querySelector<HTMLElement>("[data-document-number]") : null;
+    const number = own?.dataset.documentNumber ?? documentNumber(sheet.textContent);
+    pageTitle.current = document.title;
+    document.title = [...fileName, number]
+      .filter(Boolean)
+      .join("_")
+      .replace(/[\s/\\:*?"<>|-]+/g, "");
+  });
+  useEffect(() => {
+    if (!open) return;
+    const before = () => rename();
+    const after = () => {
+      document.title = pageTitle.current;
+    };
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, [open]);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -56,7 +88,7 @@ export function PrintDialog({
       </DialogContent>
       {open &&
         createPortal(
-          <div data-print aria-hidden>
+          <div ref={printed} data-print aria-hidden>
             {isLandscape && <style>{"@page { size: A4 landscape; }"}</style>}
             {pages.map((page, index) => (
               <div key={index} className="flex flex-col gap-5 not-last:break-after-page">

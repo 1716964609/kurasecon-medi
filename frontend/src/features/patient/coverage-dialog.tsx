@@ -4,12 +4,15 @@ import { useState } from "react";
 import { FormDialog, YES, type FormField, type FormValues } from "@/components/form-dialog";
 import { Notice } from "@/components/notice";
 import { SearchResults } from "@/components/search-list";
+import { Button } from "@/components/ui/button";
 import { graphql } from "@/gql";
 import type { AccidentInsuranceInput, HealthInsuranceInput, PatientSubsidyInput } from "@/gql/graphql";
+import { isActiveOn } from "@/lib/format";
 import { useAction, useData } from "@/lib/query";
 import { useDebounced } from "@/lib/use-debounced";
 import { numberWarnings } from "./check-digit";
-import type { CoverageKind, CoverageRecords, CoverageTarget } from "./coverage";
+import { PATIENT_COVERAGE, type CoverageKind, type CoverageRecords, type CoverageTarget } from "./coverage";
+import { insuranceLabel, insuranceNumbers } from "./insurance-label";
 
 const REGISTER_HEALTH = graphql(`
   mutation RegisterHealthInsurance($patientId: Long!, $input: HealthInsuranceInput!) {
@@ -79,6 +82,15 @@ const SAVE_CARE = graphql(`
     }
   }
 `);
+const DEFAULT_BURDEN_RATE = graphql(`
+  query DefaultBurdenRate(
+    $patientId: Long!
+    $insuranceSystem: PatientHealthInsuranceInsuranceSystem!
+    $validFrom: Date!
+  ) {
+    defaultBurdenRate(patientId: $patientId, insuranceSystem: $insuranceSystem, validFrom: $validFrom)
+  }
+`);
 const PUBLIC_SUBSIDIES = graphql(`
   query PublicSubsidyChoices($on: Date!) {
     publicSubsidies(on: $on) {
@@ -133,6 +145,9 @@ const toValues = (record: object | undefined): FormValues =>
 
 const LAW_NUMBER_OF_ASSISTANCE = "12";
 
+/** 特別療養費は、いつも 10 割で計算する */
+const isSpecialCare = ({ insuranceSystem }: FormValues) => !!insuranceSystem?.endsWith("（特別療養費）");
+
 // D04。どれも同じ部品で入力し、違いはこの表だけで表す（UC-019～021）
 const FORMS: { [Kind in CoverageKind]: CoverageForm<Kind> } = {
   医療保険: {
@@ -162,6 +177,7 @@ const FORMS: { [Kind in CoverageKind]: CoverageForm<Kind> } = {
         options: ["0", "1", "2", "3", "10"],
         required: true,
         width: "half",
+        when: (values) => !isSpecialCare(values),
       },
       { name: "insurerNumber", label: "保険者番号", width: "half" },
       { name: "symbol", label: "記号", width: "half" },
@@ -183,12 +199,12 @@ const FORMS: { [Kind in CoverageKind]: CoverageForm<Kind> } = {
     }),
     warnings: (v) => [
       ...numberWarnings("保険者番号", v.insurerNumber, [6, 8]),
-      ...(v.insuranceSystem?.endsWith("（特別療養費）") ? ["10 割で計算し、レセプトには含めません。"] : []),
+      ...(isSpecialCare(v) ? ["10 割で計算し、レセプトには含めません。"] : []),
     ],
     save: ({ act, patientId, record, values }) => {
       const input = {
         insuranceSystem: values.insuranceSystem,
-        burdenRate: Number(values.burdenRate),
+        burdenRate: isSpecialCare(values) ? 10 : Number(values.burdenRate),
         insurerNumber: values.insurerNumber,
         symbol: values.symbol || null,
         number: values.number,
@@ -391,9 +407,30 @@ export function CoverageDialog({
   const act = useAction();
   const { data } = useData(PUBLIC_SUBSIDIES, { on: today }, { enabled: target.kind === "公費" });
   const subsidies = data?.publicSubsidies.map(({ subsidy }) => subsidy) ?? [];
-  const { kind, record } = target;
+  // 新しく登録しようとして、いまの保険を直すほうに移れる
+  const [switched, setSwitched] = useState<CoverageTarget | null>(null);
+  const { kind, record } = switched ?? target;
   // 種類と記録の組は CoverageTarget が保証している
   const form = FORMS[kind] as CoverageForm<CoverageKind>;
+
+  const isNewInsurance = kind === "医療保険" && !record;
+  const coverage = useData(PATIENT_COVERAGE, { patientId }, { enabled: isNewInsurance }).data;
+  const current = coverage?.patientInsurances.healthInsurances.find(({ insurance }) =>
+    isActiveOn(today, insurance.validFrom, insurance.validTo),
+  )?.insurance;
+
+  // 負担割合は、年齢から決まる値を入れておく。所得の高い人などは、職員が変える
+  const [basis, setBasis] = useState<FormValues>({ validFrom: today });
+  const { data: rate } = useData(
+    DEFAULT_BURDEN_RATE,
+    {
+      patientId,
+      insuranceSystem: basis.insuranceSystem as HealthInsuranceInput["insuranceSystem"],
+      validFrom: basis.validFrom,
+    },
+    { enabled: isNewInsurance && !!basis.insuranceSystem && !!basis.validFrom },
+  );
+  const burdenRate = basis.insuranceSystem ? rate?.defaultBurdenRate : null;
 
   const fields = form.fields.map((field): FormField => {
     if (field.name === "publicSubsidyId") {
@@ -413,13 +450,35 @@ export function CoverageDialog({
 
   return (
     <FormDialog
+      key={record ? "直す" : "登録"}
       open
       wide
       onOpenChange={(open) => !open && onClose()}
       title={`${kind}を${record ? "直す" : "登録"}`}
-      description={form.description}
+      description={
+        isNewInsurance && current ? (
+          <>
+            {`いま「${insuranceLabel(current)}　${insuranceNumbers(current)}」が有効です。保険が変わったときだけ、新しく登録してください。`}
+            <Button
+              variant="ghost"
+              size="xs"
+              className="ml-1 text-info"
+              onClick={() => setSwitched({ kind: "医療保険", record: current })}
+            >
+              いまの保険を直す
+            </Button>
+          </>
+        ) : (
+          form.description
+        )
+      }
       fields={fields}
       initial={form.initial(record, today)}
+      suggested={isNewInsurance && burdenRate != null ? { burdenRate: String(burdenRate) } : undefined}
+      onValuesChange={(values) => {
+        setBasis(values);
+        return values;
+      }}
       validate={({ validFrom, validTo }) => ({
         validTo: validFrom && validTo && validTo < validFrom ? "開始日より前にはできません。" : undefined,
       })}

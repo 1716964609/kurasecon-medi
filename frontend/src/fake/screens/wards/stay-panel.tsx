@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { Barcode } from "@/components/barcode";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
@@ -30,8 +31,7 @@ export function StayPanel({
   const [isRemoving, setIsRemoving] = useState(false);
   const [printing, setPrinting] = useState<"リストバンド" | "ベッドネーム" | null>(null);
 
-  if (!stay || !patient)
-    return <p className="px-1 text-muted-foreground">一覧から患者を選ぶと、ここに操作が出ます。</p>;
+  if (!stay || !patient) return <EmptyPanel>一覧から患者を選ぶと、ここに操作が出ます。</EmptyPanel>;
 
   const today = data.now.slice(0, 10);
   const pendingMoves = stay.moves.filter((move) => !move.isCompleted);
@@ -137,6 +137,7 @@ export function StayPanel({
         open={printing !== null}
         onOpenChange={() => setPrinting(null)}
         title={`${printing ?? ""}のプレビュー`}
+        fileName={[printing, patient.patientNumber]}
       >
         <div className="m-auto flex w-full items-center justify-between gap-6 rounded-lg border-2 border-black px-6 py-5">
           <div>

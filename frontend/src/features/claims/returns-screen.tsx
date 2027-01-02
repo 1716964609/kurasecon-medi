@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { DataTable } from "@/components/data-table";
 import { FormDialog } from "@/components/form-dialog";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
@@ -175,7 +176,7 @@ function Returns({ today }: { today: string }) {
             onMakeRule={usesHints ? setMakingRuleOf : undefined}
           />
         ) : (
-          <p className="px-1 text-muted-foreground">一覧から患者を選ぶと、ここに操作が出ます。</p>
+          <EmptyPanel>一覧から患者を選ぶと、ここに操作が出ます。</EmptyPanel>
         )
       }
     >
@@ -302,20 +303,11 @@ function SelectedReturn({
           key={reason.id}
           tone={reason.isFixed ? "done" : "problem"}
           title={reason.code ?? undefined}
+          firstAction={onMakeRule && { label: "次から知らせる", onClick: () => onMakeRule(reason.id) }}
           action={canMark ? (reason.isFixed ? "未修正に戻す" : "修正済にする") : undefined}
           onAction={() => !isSending && onMark(reason.id, !reason.isFixed)}
         >
           {reason.reason}
-          {onMakeRule && (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="mt-1 -ml-2 flex hover:bg-background/60 hover:text-current"
-              onClick={() => onMakeRule(reason.id)}
-            >
-              次から知らせる
-            </Button>
-          )}
         </Notice>
       ))}
       <Refusal reasons={reasons} />

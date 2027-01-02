@@ -2,11 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { use } from "react";
-import { ListLayout, ListMenuItem } from "@/components/layout/list-layout";
+import { ListLayout } from "@/components/layout/list-layout";
 import { Loaded } from "@/components/loaded";
 import { NotFoundMessage } from "@/components/not-found-message";
 import type { WardOverviewQuery } from "@/gql/graphql";
 import { useNow } from "@/lib/use-now";
+import { Building } from "./building";
 import { WardMenu } from "./ward-menu";
 import { useWardOverview } from "./ward-status";
 
@@ -44,7 +45,8 @@ function WardLoader({
   const router = useRouter();
   return (
     <Loaded query={query}>
-      {({ wards }) => {
+      {(overview) => {
+        const { wards } = overview;
         const ward = wards.find((w) => w.ward.id === wardId)?.ward;
         if (!ward) return <NotFoundMessage message="この病棟は見つかりません。" href="/wards" back="病棟に戻る" />;
         const layout: WardScreenProps["layout"] = (content, panel) => (
@@ -52,16 +54,12 @@ function WardLoader({
             title="病棟"
             menu={
               <>
+                <Building
+                  overview={overview}
+                  selectedId={wardId}
+                  onSelect={(id) => router.push(id === null ? "/wards?ward=all" : `/wards/${id}/${PATHS[current]}`)}
+                />
                 <WardMenu wardId={wardId} current={current} />
-                {wards.map((w) => (
-                  <ListMenuItem
-                    key={w.ward.id}
-                    label={w.ward.name}
-                    count={w.occupiedBeds}
-                    selected={w.ward.id === wardId}
-                    onSelect={() => router.push(`/wards/${w.ward.id}/${PATHS[current]}`)}
-                  />
-                ))}
               </>
             }
             panel={panel}

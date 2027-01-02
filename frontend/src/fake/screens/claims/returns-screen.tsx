@@ -3,6 +3,7 @@
 import { UploadIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { EmptyPanel } from "@/components/layout/empty-panel";
 import { DataTable } from "@/components/data-table";
 import { ActionGroup, ActionItem } from "@/components/layout/actions";
 import { ListLayout, ListMenuItem } from "@/components/layout/list-layout";
@@ -127,7 +128,7 @@ export function ReturnsScreen() {
             </p>
           </>
         ) : (
-          <p className="px-1 text-muted-foreground">一覧から患者を選ぶと、ここに操作が出ます。</p>
+          <EmptyPanel>一覧から患者を選ぶと、ここに操作が出ます。</EmptyPanel>
         )
       }
     >

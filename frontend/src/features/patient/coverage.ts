@@ -2,7 +2,7 @@ import { graphql } from "@/gql";
 import type { PatientCoverageQuery } from "@/gql/graphql";
 import { formatPeriod, formatShortDate, isActiveOn } from "@/lib/format";
 import { formatYen } from "@/lib/money";
-import { insuranceLabel } from "./insurance-label";
+import { insuranceLabel, insuranceNumbers } from "./insurance-label";
 
 export const PATIENT_COVERAGE = graphql(`
   query PatientCoverage($patientId: Long!) {
@@ -140,7 +140,12 @@ export function coverageRows(data: PatientCoverageQuery, today: string): Coverag
       row(
         { kind: "医療保険", record: insurance },
         insurance.id,
-        [insuranceLabel(insurance), insurance.relationship, !isClaimable && "レセプトに含めない"],
+        [
+          insuranceLabel(insurance),
+          insurance.relationship,
+          insuranceNumbers(insurance),
+          !isClaimable && "レセプトに含めない",
+        ],
         insurance,
         warnings,
       ),
