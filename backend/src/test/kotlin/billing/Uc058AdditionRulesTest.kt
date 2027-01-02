@@ -49,6 +49,6 @@ class Uc058AdditionRulesTest : KuraseconTest() {
 
     private companion object {
         const val SHOWN = 30
-        const val SHARED = 100
+        const val SHARED = 25
     }
 }

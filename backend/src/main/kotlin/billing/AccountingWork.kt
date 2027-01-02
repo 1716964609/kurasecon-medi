@@ -47,6 +47,12 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
     abstract fun addUnit(draft: UnitDraft, combinationId: Long, invocationId: Long?, claimType: CalculationUnitClaimType = CalculationUnitClaimType.自動): CalculationUnit
     abstract fun removeEmptyUnits()
 
+    /** これから入れる算定単位 */
+    protected class NewUnit(val draft: UnitDraft, val combinationId: Long, val invocationId: Long?)
+
+    /** 算定単位をまとめて入れる */
+    protected open fun addUnits(targets: List<NewUnit>) = targets.forEach { addUnit(it.draft, it.combinationId, it.invocationId) }
+
     /** 保険組合せを指定していないときに使う */
     abstract val defaultCombinationId: Long
 
@@ -89,7 +95,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
     private val notDone: Map<String, CalculationHint> by lazy { if (usesHints) notDoneHints().filter { it.procedureCode != null }.associateBy { it.procedureCode!! } else emptyMap() }
 
     fun removeItems(items: List<CalculationItem>) {
-        items.forEach { CalculationItemTable.remove(it.id) }
+        CalculationItemTable.removeAll(items.map { it.id })
         removeEmptyUnits()
     }
 
@@ -197,7 +203,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
             dropped += untakable(units, masters, procedures, rules.knownPairs(present + procedures.values.map { CountedProcedure.of(it) }))
             val found = suggestions.filter { it.code in procedures && it.code !in dropped }
             if (found.isEmpty()) return
-            for (suggestion in found) add(suggestion, procedures.getValue(suggestion.code), units, masters)
+            addUnits(found.flatMap { add(it, procedures.getValue(it.code), units, masters) })
         }
     }
 
@@ -221,7 +227,8 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         return excluded
     }
 
-    private fun add(suggestion: RuleEngine.Suggestion, procedure: MedicalProcedureMaster, units: List<UnitWithItems>, masters: ItemMasters) {
+    /** 今ある算定単位に入れられなければ、新しく入れる算定単位を返す */
+    private fun add(suggestion: RuleEngine.Suggestion, procedure: MedicalProcedureMaster, units: List<UnitWithItems>, masters: ItemMasters): List<NewUnit> {
         val item = CalculationItem(calculationUnitId = 0, medicalProcedureMasterId = procedure.id, quantity = BigDecimal.ONE, isBroughtIn = false, origin = CalculationItemOrigin.自動)
         // 前提となる行為があれば、同じ算定単位に入れる
         val base = suggestion.related?.let { code -> units.firstOrNull { unit -> unit.items.any { masters.procedureOf(it)?.code == code } } }
@@ -230,20 +237,21 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         if (procedure.rateSections != null) {
             val targets = RateTargets(procedure.rateSections)
             units.filter { unit -> unit.items.any { item -> masters.procedureOf(item)?.let { it in targets } == true } }.forEach { CalculationItemTable.add(item.copy(calculationUnitId = it.unit.id)) }
-            return
+            return emptyList()
         }
         // 基本の行為と診療識別が違う加算（物価対応料など）は、別の算定単位にする
         if (base != null && base.unit.categoryCode == category) {
             CalculationItemTable.add(item.copy(calculationUnitId = base.unit.id))
         } else if (procedure.pointType == MedicalProcedureMasterPointType.割合加算 || procedure.pointType == MedicalProcedureMasterPointType.割合減算) {
             // 割合は、同じ診療識別の算定単位の合計に、保険組合せごとに掛ける
-            units.filter { it.unit.categoryCode == category }.map { it.unit.insuranceCombinationId }.distinct().forEach { addUnit(UnitDraft(category, 1, listOf(item)), it, null) }
+            return units.filter { it.unit.categoryCode == category }.map { it.unit.insuranceCombinationId }.distinct().map { NewUnit(UnitDraft(category, 1, listOf(item)), it, null) }
         } else if (procedure.pointType == MedicalProcedureMasterPointType.減点) {
             // BR-504：引く元がある算定単位に入れる。元がなければ付けない
             units.firstOrNull { it.unit.categoryCode == category && it.items.any { item -> masters.procedureOf(item)?.pointType == MedicalProcedureMasterPointType.点数 } }?.let { CalculationItemTable.add(item.copy(calculationUnitId = it.unit.id)) }
         } else {
-            addUnit(UnitDraft(category, 1, listOf(item)), combinationForAutomatic(units), null)
+            return listOf(NewUnit(UnitDraft(category, 1, listOf(item)), combinationForAutomatic(units), null))
         }
+        return emptyList()
     }
 
     private fun replaceProcedures(engine: RuleEngine, units: List<UnitWithItems>, masters: ItemMasters, present: List<CountedProcedure>) {
@@ -539,7 +547,7 @@ abstract class AccountingWork(val patient: Patient, val date: LocalDate, val cat
         fun replaceProblems(old: List<AccountingProblemReport>, found: List<Problem>, create: (AccountingProblemReportSeverity, String) -> AccountingProblemReport) {
             fun contentOf(report: AccountingProblemReport) = Triple(report.severity, report.message, report.hintKey)
             val new = found.map { Triple(it.severity, it.message.take(MAX_MESSAGE), it.hintKey) }.toSet()
-            old.filter { contentOf(it) !in new }.forEach { AccountingProblemReportTable.remove(it.id) }
+            AccountingProblemReportTable.removeAll(old.filter { contentOf(it) !in new }.map { it.id })
             AccountingProblemReportTable.addAll((new - old.map(::contentOf).toSet()).map { (severity, message, key) -> create(severity, message).copy(hintKey = key) })
         }
     }

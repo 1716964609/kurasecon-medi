@@ -16,8 +16,11 @@ import com.sunlightjetrans.kurasecon.medi.order.MedicineMasterTable
 import com.sunlightjetrans.kurasecon.medi.order.NationalMasterLookup
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.util.Optional
+import java.util.concurrent.ConcurrentHashMap
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.inList
 
 data class CalculationRuleInput(
@@ -147,24 +150,29 @@ object RuleForms {
 class RuleRequirement private constructor(val terms: List<Term>) {
     data class Term(val name: String, val operator: String, val value: String) {
         val ranges by lazy { SectionRanges(value) }
-    }
 
-    /** 足りない条件を返す。すべて満たせば空 */
-    fun unmet(facts: Map<String, Set<String>>): List<Term> = terms.filterNot { term ->
-        val actual = facts[term.name].orEmpty()
-        if (term.name == CONFIRMATION) true
-        else if (term.name == SECTION) if (term.operator == "!=") actual.none { it in term.ranges } else actual.any { it in term.ranges }
-        else when (term.operator) {
-            "=" -> term.value.split("|").any { it.trim() in actual }
-            "!=" -> term.value.split("|").none { it.trim() in actual }
-            else -> actual.mapNotNull { it.toBigDecimalOrNull() }.any {
-                if (term.operator == ">=") it >= term.value.toBigDecimal() else it <= term.value.toBigDecimal()
-            }
+        /** 「|」で並べた値。一つのルールを何日分も調べるので、一度だけ分ける */
+        private val values by lazy { value.split("|").map { it.trim() } }
+        private val number by lazy { value.toBigDecimal() }
+
+        fun isMet(actual: Set<String>): Boolean = when {
+            name == CONFIRMATION -> true
+            name == SECTION -> if (operator == "!=") actual.none { it in ranges } else actual.any { it in ranges }
+            operator == "=" -> values.any { it in actual }
+            operator == "!=" -> values.none { it in actual }
+            else -> actual.mapNotNull { it.toBigDecimalOrNull() }.any { if (operator == ">=") it >= number else it <= number }
         }
     }
 
+    /** 足りない条件を返す。すべて満たせば空 */
+    fun unmet(facts: Map<String, Set<String>>): List<Term> = terms.filterNot { it.isMet(facts[it.name].orEmpty()) }
+
     /** 一緒に行う行為で変わらない条件を、すべて満たすか */
-    fun isPossible(facts: Map<String, Set<String>>): Boolean = unmet(facts).all { it.name in VARIABLE }
+    fun isPossible(facts: Map<String, Set<String>>): Boolean = terms.all { it.name in VARIABLE || it.isMet(facts[it.name].orEmpty()) }
+
+    /** [sections] の行為と一緒にまだない行為を足すとき、条件を満たすかもしれないか。ほかの条件を調べる前に、対象を減らす */
+    fun isPossible(facts: Map<String, Set<String>>, sections: Set<String>): Boolean =
+        terms.all { if (it.name == SECTION) it.isMet(sections) else it.name in VARIABLE || it.isMet(facts[it.name].orEmpty()) }
 
     fun valueOf(name: String): String? = terms.firstOrNull { it.name == name }?.value
 
@@ -261,7 +269,7 @@ class SectionRanges(text: String) {
 
     private val ranges = text.split("|").map { it.trim() }.filter { it.isNotEmpty() }.map { range -> range.split("～").map(::parse) }
 
-    operator fun contains(section: String): Boolean = parse(section)?.let { target -> ranges.any { range -> isIn(target, range.first(), range.last()) } } ?: false
+    operator fun contains(section: String): Boolean = SECTIONS.getOrPut(section) { Optional.ofNullable(parse(section)) }.orElse(null)?.let { target -> ranges.any { range -> isIn(target, range.first(), range.last()) } } ?: false
 
     /** 部の全体を含むか */
     fun hasWhole(part: Char): Boolean = ranges.any { range -> range.size == 1 && range.single()?.let { it.part == part && it.numbers.isEmpty() } == true }
@@ -289,6 +297,8 @@ class SectionRanges(text: String) {
     }
 
     private companion object {
+        /** 調べた区分番号。マスターにある区分番号だけなので、増え続けない */
+        val SECTIONS = ConcurrentHashMap<String, Optional<Section>>()
         val FORM = Regex("([A-Z])((?:[0-9]+(?:-[0-9]+)*)?)(?:/(.+))?")
         fun parse(text: String): Section? = FORM.matchEntire(text.trim())?.destructured?.let { (part, numbers, item) ->
             Section(part.single(), numbers.split("-").filter { it.isNotEmpty() }.map { it.toInt() }, item.ifEmpty { null }).takeIf { it.item == null || numbers.isNotEmpty() }
@@ -301,8 +311,19 @@ private val scopedCounts = setOf(算定回数)
 /** 一度に登録できるルールの数 */
 private const val MAX_RULES = 500
 
+/** ルールを複製するとき、一度に読み書きするルールの数 */
+private const val COPIED_RULES = 1_000
+
 object RuleBook {
     fun rulesOf(revisionId: Long) = CalculationRuleTable.list { CalculationRuleTable.scoreTableRevisionId eq revisionId }
+
+    fun rulesOf(revisionId: Long, procedureIds: List<Long>) =
+        CalculationRuleTable.list { (CalculationRuleTable.scoreTableRevisionId eq revisionId) and (CalculationRuleTable.medicalProcedureMasterId inList procedureIds) }
+
+    /** 番号の順に分けたルール。並びは、先に合ったルールを選ぶときに使うので、変えない */
+    fun pagesOf(revisionId: Long): Sequence<List<CalculationRule>> = generateSequence(pageAfter(revisionId, 0)) { pageAfter(revisionId, it.last().id) }.takeWhile { it.isNotEmpty() }
+
+    private fun pageAfter(revisionId: Long, id: Long) = CalculationRuleTable.list(COPIED_RULES) { (CalculationRuleTable.scoreTableRevisionId eq revisionId) and (CalculationRuleTable.id greater id) }
 
     /** [rule] と重複か矛盾をするかもしれない、同じ行為か、相手側の行為のルール */
     fun near(rule: CalculationRule): List<CalculationRule> = CalculationRuleTable.list {
@@ -430,28 +451,32 @@ class CalculationRuleMutation : Mutation {
     fun copyCalculationRules(fromRevisionId: Long, toRevisionId: Long): RuleCopyResult {
         requirePermission(MASTER_EDIT)
         val target = RuleBook.openRevision(toRevisionId)
-        val source = RuleBook.rulesOf(ScoreTableRevisionTable.get(fromRevisionId).id)
-        val present = RuleBook.rulesOf(target.id)
+        val source = ScoreTableRevisionTable.get(fromRevisionId)
         val abolished = mutableListOf<CalculationRule>()
-        // 行為の番号は版ごとに違うので、同じコードの新しい番号に置き換える
-        val codes = MedicalProcedureMasterTable.listByIds(source.flatMap { listOfNotNull(it.medicalProcedureMasterId, it.relatedProcedureId) }).mapValues { it.value.code }
-        val successors = NationalMasterLookup.proceduresOn(codes.values, target.effectiveFrom)
-        val renewed = source.mapNotNull { rule ->
-            val procedure = successors[codes.getValue(rule.medicalProcedureMasterId)]
-            val related = rule.relatedProcedureId?.let { successors[codes.getValue(it)] }
-            if (procedure == null || (rule.relatedProcedureId != null && related == null)) {
-                abolished += rule
-                null
-            } else {
-                rule.id to rule.copy(id = 0, scoreTableRevisionId = target.id, medicalProcedureMasterId = procedure.id, relatedProcedureId = related?.id)
+        val renewed = mutableMapOf<Long, Long>()
+        var copied = 0
+        // ルールは何万件もあるので、分けて読み書きする（NFR-005）
+        for (rules in RuleBook.pagesOf(source.id)) {
+            // 行為の番号は版ごとに違うので、同じコードの新しい番号に置き換える
+            val codes = MedicalProcedureMasterTable.listByIds(rules.flatMap { listOfNotNull(it.medicalProcedureMasterId, it.relatedProcedureId) }).mapValues { it.value.code }
+            val successors = NationalMasterLookup.proceduresOn(codes.values, target.effectiveFrom)
+            fun successorOf(procedureId: Long) = successors[codes.getValue(procedureId)]?.id
+            val (kept, lost) = rules.partition { rule -> successorOf(rule.medicalProcedureMasterId) != null && (rule.relatedProcedureId == null || successorOf(rule.relatedProcedureId) != null) }
+            abolished += lost
+            val copies = kept.associate { rule ->
+                rule.id to rule.copy(id = 0, scoreTableRevisionId = target.id, medicalProcedureMasterId = successorOf(rule.medicalProcedureMasterId)!!, relatedProcedureId = rule.relatedProcedureId?.let(::successorOf))
             }
-        }.toMap()
-        val copies = renewed.values.filter { copy -> present.none { it.copy(id = 0) == copy } }
-        CalculationRuleTable.addAll(copies)
-        val saved = RuleBook.rulesOf(target.id).associate { it.copy(id = 0) to it.id }
-        RecordRequirements.copy(renewed.mapValues { saved.getValue(it.value) })
+            val newIds = copies.values.map { it.medicalProcedureMasterId }.distinct()
+            val present = RuleBook.rulesOf(target.id, newIds).map { it.copy(id = 0) }.toSet()
+            val added = copies.values.filter { it !in present }
+            CalculationRuleTable.addAll(added)
+            copied += added.size
+            val saved = RuleBook.rulesOf(target.id, newIds).associate { it.copy(id = 0) to it.id }
+            renewed += copies.mapValues { saved.getValue(it.value) }
+        }
+        RecordRequirements.copy(renewed)
         val (orderCosts, abolishedOrderCosts) = OrderCostRules.copy(fromRevisionId, target)
-        return RuleCopyResult(copies.size, abolished, orderCosts, abolishedOrderCosts)
+        return RuleCopyResult(copied, abolished, orderCosts, abolishedOrderCosts)
     }
 
     @GraphQLDescription("UC-005 A2：施設基準の条件（分子、分母、基準値）を登録する")

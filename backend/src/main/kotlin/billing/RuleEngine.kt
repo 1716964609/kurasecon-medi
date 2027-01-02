@@ -90,13 +90,13 @@ class RuleEngine(
     }
 
     /** 今ある行為のルールと、自動で算定できるかもしれない加算のルール */
-    private fun rulesFor(present: Set<String>): List<Rule> {
-        if (revision == null) return emptyList()
-        val touching = touching(present)
-        val rules = (touching + standing).distinctBy { it.record.id }
-        if (records != null) loadRequirements(rules.map { it.record })
-        return rules
+    private fun rulesFor(present: Set<String>): List<Rule> = if (revision == null) emptyList() else selected.getOrPut(present) {
+        (touching(present) + standing).distinctBy { it.record.id }.also { rules -> if (records != null) loadRequirements(rules.map { it.record }) }
     }
+
+    /** 行為の組ごとの、選んだルールと、前の算定。一つの計算の間に、同じ組を何度も調べる */
+    private val selected = mutableMapOf<Set<String>, List<Rule>>()
+    private val calculated = mutableMapOf<Set<String>, PastCalculations>()
 
     /** [present] の行為か、相手側の行為が [present] にあるルール。計算の間に何度も調べるので、読んだものを覚える */
     private fun touching(present: Set<String>): List<Rule> {
@@ -374,8 +374,11 @@ class RuleEngine(
         return "$unit ${record.maxCount} 回までです。$state"
     }
 
-    private fun pastOf(present: Collection<CountedProcedure>, rules: List<Rule>) =
-        PastCalculations.of(patientId, present.map { it.code }.toSet() + rules.flatMap { listOfNotNull(it.code, it.related) }, date, accountingId)
+    private fun pastOf(present: Collection<CountedProcedure>, rules: List<Rule>): PastCalculations {
+        val codes = present.map { it.code }.toSet() + rules.flatMap { listOfNotNull(it.code, it.related) }
+        // ほかの行為の分が入っていても、行為ごとに数えるので、結果は変わらない
+        return calculated.entries.firstOrNull { it.key.containsAll(codes) }?.value ?: PastCalculations.of(patientId, codes, date, accountingId).also { calculated[codes] = it }
+    }
 
     /** 条件を満たすのに、まだない行為。[Suggestion.related] は、前提となる行為のコード */
     data class Suggestion(val code: String, val related: String?)
@@ -418,7 +421,8 @@ class RuleEngine(
     /** 加算のルールの条件を満たす、まだない行為。[ignored] の名前の条件は調べない */
     private fun addable(present: Collection<CountedProcedure>, ignored: String?, needsConfirmation: Boolean = false, isTarget: (Rule) -> Boolean): List<Rule> {
         val first = rulesFor(present.map { it.code }.toSet())
-        val found = first.filter { it.record.ruleType == CalculationRuleRuleType.加算 && (it.requirement.confirmation != null) == needsConfirmation && present.none { p -> p.code == it.code } && isTarget(it) }
+        val (codes, sections) = present.map { it.code }.toSet() to sectionsOf(present)
+        val found = first.filter { it.record.ruleType == CalculationRuleRuleType.加算 && (it.requirement.confirmation != null) == needsConfirmation && it.code !in codes && isInAge(it.record) && it.requirement.isPossible(facts, sections) && isTarget(it) }
         val candidates = found.filter { it.code !in refusedByWard(present, found) }
         if (candidates.isEmpty()) return emptyList()
         // 候補の行為そのものにも、回数や病名のルールがある

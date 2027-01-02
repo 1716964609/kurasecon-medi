@@ -170,7 +170,7 @@ object DemoScore {
     private val matched = mutableMapOf<String, List<String>>()
 
     /** 値に「,」を含む行は作らない */
-    private fun rows(file: String): List<Map<String, String>> {
+    fun rows(file: String): List<Map<String, String>> {
         val lines = checkNotNull(DemoScore::class.java.getResourceAsStream("/score/$file")) { "見本のファイルがありません：$file" }.bufferedReader().use { it.readLines() }
         val names = lines.first().split(",")
         return lines.drop(1).map { line -> line.split(",").also { check(it.size == names.size) { "$file の列の数が合いません：$line" } }.let { names.zip(it).toMap() } }

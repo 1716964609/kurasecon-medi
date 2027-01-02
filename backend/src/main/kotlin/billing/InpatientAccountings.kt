@@ -22,6 +22,7 @@ import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.innerJoin
 import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
 /** 入院の会計。1 か月のカレンダーに、算定単位と、日ごとの回数を持つ（UC-064、UC-065） */
@@ -147,9 +148,10 @@ object InpatientAccountings {
     }
 
     fun removeUnits(unitIds: Collection<Long>) {
-        CalculationDailyCountTable.list { CalculationDailyCountTable.calculationUnitId inList unitIds }.forEach { CalculationDailyCountTable.remove(it.id) }
-        CalculationItemTable.list { CalculationItemTable.calculationUnitId inList unitIds }.forEach { CalculationItemTable.remove(it.id) }
-        unitIds.forEach { CalculationUnitTable.remove(it) }
+        if (unitIds.isEmpty()) return
+        CalculationDailyCountTable.deleteWhere { calculationUnitId inList unitIds }
+        CalculationItemTable.deleteWhere { calculationUnitId inList unitIds }
+        CalculationUnitTable.removeAll(unitIds)
     }
 
 }

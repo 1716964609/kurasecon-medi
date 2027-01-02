@@ -44,6 +44,9 @@ abstract class RecordTable<R : Any>(tableName: String, val recordLabel: String) 
         batchInsert(records, shouldReturnGeneratedValues = false) { write(this, it) }
     }
 
+    /** まとめて追加し、番号の付いた行を、渡した順に返す */
+    fun addEach(records: List<R>): List<R> = if (records.isEmpty()) emptyList() else getAll(batchInsert(records) { write(this, it) }.map { it[id] })
+
     fun save(record: R): R {
         overwrite(record)
         return get(idOf(record))
@@ -89,6 +92,12 @@ abstract class RecordTable<R : Any>(tableName: String, val recordLabel: String) 
     fun remove(recordId: Long) {
         val removed = deleteWhere { id eq recordId }
         if (removed == 0) notFound(recordLabel)
+    }
+
+    /** まとめて消す。一つでも見つからなければ断る */
+    fun removeAll(recordIds: Collection<Long>) {
+        val ids = recordIds.toSet()
+        if (ids.isNotEmpty() && deleteWhere { id inList ids } < ids.size) notFound(recordLabel)
     }
 }
 

@@ -37,7 +37,9 @@ import org.jetbrains.exposed.v1.core.innerJoin
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
 
 /**
  * コストカレンダーの一日。算定単位は何日にもまたがるので、直す前にこの日の分を分け（[separate]）、
@@ -82,14 +84,22 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         val rows = countRows()
         val shared = InpatientAccountings.countsOf(rows.map { it.first.id }).filterValues { counts -> counts.any { it.serviceDate != date } }.keys
         val items = CalculationItemTable.list { CalculationItemTable.calculationUnitId inList shared }.groupBy { it.calculationUnitId }
-        for ((unit, daily) in rows.filter { it.first.id in shared }) {
-            val own = CalculationUnitTable.add(unit.copy(id = 0, times = daily.count))
-            CalculationDailyCountTable.overwrite(daily.copy(calculationUnitId = own.id))
-            CalculationUnitTable.overwrite(unit.copy(times = unit.times - daily.count))
-            separated[unit.id] = own.id
-            for (item in items[unit.id].orEmpty()) separatedItems[item.id] = CalculationItemTable.add(item.copy(id = 0, calculationUnitId = own.id)).id
-        }
+        val targets = rows.filter { it.first.id in shared }
+        val own = CalculationUnitTable.addEach(targets.map { (unit, daily) -> unit.copy(id = 0, times = daily.count) })
+        targets.zip(own).forEach { (target, new) -> separated[target.first.id] = new.id }
+        moveCounts(targets.map { (unit, daily) -> daily to separated.getValue(unit.id) })
+        targets.groupBy({ it.second.count }, { it.first.id }).forEach { (count, ids) -> changeTimes(ids, -count) }
+        val copied = targets.flatMap { (unit) -> items[unit.id].orEmpty() }
+        copied.zip(CalculationItemTable.addEach(copied.map { it.copy(id = 0, calculationUnitId = separated.getValue(it.calculationUnitId)) })).forEach { (item, new) -> separatedItems[item.id] = new.id }
     }
+
+    /** この日の回数の行を、ほかの算定単位に移す。1 行ずつ直すと、入院が長いほど遅くなる（NFR-005） */
+    private fun moveCounts(counts: List<Pair<CalculationDailyCount, Long>>) {
+        CalculationDailyCountTable.removeAll(counts.map { it.first.id })
+        CalculationDailyCountTable.addAll(counts.map { (daily, unitId) -> daily.copy(id = 0, calculationUnitId = unitId) })
+    }
+
+    private fun changeTimes(unitIds: List<Long>, by: Int) = CalculationUnitTable.update({ CalculationUnitTable.id inList unitIds }) { it[times] = times + by }
 
     /** 同じ内容の算定単位が、ほかの日にあれば、一つの行にまとめる */
     fun merge() {
@@ -98,17 +108,21 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
         val all = InpatientAccountings.unitsOf(calendarId)
         val others = all.filter { it.unit.id !in ownIds }.groupBy(::contentOf).mapValues { it.value.first() }.toMutableMap()
         val byId = all.associateBy { it.unit.id }
+        val merged = mutableListOf<UnitWithItems>()
+        val counts = mutableListOf<Pair<CalculationDailyCount, Long>>()
         for ((unit, daily) in own) {
             val content = contentOf(byId.getValue(unit.id))
             val target = others[content]?.unit ?: continue
             if (target.times + daily.count > InpatientAccountings.MAX_TIMES) continue
-            CalculationDailyCountTable.overwrite(daily.copy(calculationUnitId = target.id))
-            CalculationUnitTable.overwrite(target.copy(times = target.times + daily.count))
-            byId.getValue(unit.id).items.forEach { CalculationItemTable.remove(it.id) }
-            CalculationUnitTable.remove(unit.id)
+            counts += daily to target.id
+            merged += byId.getValue(unit.id)
             // 一つの行に、同じ日は一つだけ
             others.remove(content)
         }
+        moveCounts(counts)
+        counts.groupBy({ it.first.count }, { it.second }).forEach { (count, ids) -> changeTimes(ids, count) }
+        CalculationItemTable.removeAll(merged.flatMap { it.items }.map { it.id })
+        CalculationUnitTable.removeAll(merged.map { it.unit.id })
     }
 
     private fun contentOf(target: UnitWithItems): Pair<CalculationUnit, List<String>> =
@@ -122,12 +136,11 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     }
 
     /** 1 日の回数の上限を超える長い処方は、分けて入れる */
-    private fun addUnits(draft: UnitDraft, combinationId: Long, invocationId: Long?) {
-        var left = draft.times
-        while (left > 0) {
-            addUnit(draft.copy(times = minOf(left, InpatientAccountings.MAX_DAILY)), combinationId, invocationId)
-            left -= InpatientAccountings.MAX_DAILY
-        }
+    override fun addUnits(targets: List<NewUnit>) {
+        val parts = targets.flatMap { new -> generateSequence(new.draft.times) { it - InpatientAccountings.MAX_DAILY }.takeWhile { it > 0 }.map { NewUnit(new.draft.copy(times = minOf(it, InpatientAccountings.MAX_DAILY)), new.combinationId, new.invocationId) } }
+        val units = CalculationUnitTable.addEach(parts.map { CalculationUnit(0, null, calendarId, it.combinationId, departmentId, it.draft.categoryCode, CalculationUnitClaimType.自動, false, it.invocationId, it.draft.times, 0) })
+        CalculationItemTable.addAll(parts.zip(units).flatMap { (part, unit) -> part.draft.items.map { it.copy(calculationUnitId = unit.id) } })
+        CalculationDailyCountTable.addAll(units.map { CalculationDailyCount(0, it.id, date, it.times) })
     }
 
     override fun removeEmptyUnits() = InpatientAccountings.removeUnits(units().filter { it.items.isEmpty() }.map { it.unit.id })
@@ -165,7 +178,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     /** 初めから取り込み直す。手で足した項目は残し、取り込んだ項目への変更は元に戻す（BR-185） */
     fun reimport(request: CostSyncRequest) {
         val (manual, imported) = units().filter { it.items.any { item -> item.origin == CalculationItemOrigin.取り込み } || it.unit.costInvocationId != null }.flatMap { it.items }.partition { it.origin == CalculationItemOrigin.手動 }
-        imported.filter { it.origin == CalculationItemOrigin.取り込み }.forEach { CalculationItemTable.remove(it.id) }
+        CalculationItemTable.removeAll(imported.filter { it.origin == CalculationItemOrigin.取り込み }.map { it.id })
         CalculationUnitTable.listByIds(manual.map { it.calculationUnitId }).values.filter { it.costInvocationId != null }.forEach { CalculationUnitTable.overwrite(it.copy(costInvocationId = null)) }
         removeEmptyUnits()
         val declined = synced.filterValues { it.resolution == CostSyncConflictResolution.取り込まない }.keys
@@ -180,21 +193,25 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
 
     private fun importSources(request: CostSyncRequest, targets: List<InpatientSource>) {
         val manual = units().flatMap { it.items }.filter { it.origin == CalculationItemOrigin.手動 }.mapNotNull(::sourceOf).toSet()
-        for (source in targets) {
-            val invocation = invoke(request, source.key)
+        val added = mutableListOf<NewUnit>()
+        val conflicts = mutableListOf<CostSyncConflict>()
+        val invocations = CostInvocationTable.addEach(targets.map { CostInvocation(0, request.id, it.key.kind, it.key.id, date) })
+        for ((source, invocation) in targets.zip(invocations)) {
             val isDuplicated = source.drafts.flatMap { it.items }.any { sourceOf(it) in manual }
             if (isDuplicated && synced[source.key]?.resolution != CostSyncConflictResolution.会計に取り込む) {
-                CostSyncConflictTable.add(CostSyncConflict(0, invocation.id, CostSyncConflictReason.手動入力との重複, null, false))
+                conflicts += CostSyncConflict(0, invocation.id, CostSyncConflictReason.手動入力との重複, null, false)
             } else {
-                addSource(source, invocation)
+                added += newUnits(source, invocation)
                 // 前に決めた「会計に取り込む」を引き継ぐ
-                if (isDuplicated) CostSyncConflictTable.add(CostSyncConflict(0, invocation.id, CostSyncConflictReason.手動入力との重複, CostSyncConflictResolution.会計に取り込む, true))
+                if (isDuplicated) conflicts += CostSyncConflict(0, invocation.id, CostSyncConflictReason.手動入力との重複, CostSyncConflictResolution.会計に取り込む, true)
             }
         }
+        addUnits(added)
+        CostSyncConflictTable.addAll(conflicts)
         synced = InpatientSources.syncedOn(stay, date)
     }
 
-    private fun addSource(source: InpatientSource, invocation: CostInvocation) = source.drafts.forEach { addUnits(it, source.order.insuranceCombinationId?.let(::currentCombination) ?: defaultCombinationId, invocation.id) }
+    private fun newUnits(source: InpatientSource, invocation: CostInvocation) = source.drafts.map { NewUnit(it, source.order.insuranceCombinationId?.let(::currentCombination) ?: defaultCombinationId, invocation.id) }
 
     /** 食事は、毎日の同じ費用をまとめられるように、算定単位に根拠の番号を付けない */
     private fun importMeals(request: CostSyncRequest, servings: List<MealServing>) {
@@ -338,7 +355,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
             if (isTaken && isTakenElsewhere) reject("この日の病棟の費用は、もう一つの入院に計上しています")
         } else if (isTaken) {
             val source = sources.sources.firstOrNull { it.key == SourceKey(invocation.sourceKind, invocation.sourceId) } ?: reject("取り込む費用がありません。オーダーが変わっていないか確かめてください")
-            addSource(source, invocation)
+            addUnits(newUnits(source, invocation))
         }
         CostSyncConflictTable.overwrite(conflict.copy(resolution = resolution, isResolved = true))
         synced = InpatientSources.syncedOn(stay, date)
@@ -440,7 +457,7 @@ class InpatientDay(private val work: InpatientAccountings.Work, date: LocalDate)
     /** この日の、入院の算定履歴を入れ直す。計算している間は、[except] のカレンダーの分を除いておく */
     private fun writeHistory(except: Long?) {
         CalculationHistoryTable.list { (CalculationHistoryTable.patientId eq patient.id) and (CalculationHistoryTable.calculatedOn eq date) and (CalculationHistoryTable.scope eq CalculationHistoryScope.入院) }
-            .forEach { CalculationHistoryTable.remove(it.id) }
+            .let { old -> CalculationHistoryTable.removeAll(old.map { it.id }) }
         val rows = CalculationDailyCountTable.innerJoin(CalculationUnitTable, { calculationUnitId }, { id }).innerJoin(CostCalendarTable, { CalculationUnitTable.costCalendarId }, { id })
             .innerJoin(HospitalizationTable, { CostCalendarTable.hospitalizationId }, { id }).selectAll()
             .where { (HospitalizationTable.patientId eq patient.id) and (CalculationDailyCountTable.serviceDate eq date) and (CalculationDailyCountTable.count greater 0) }

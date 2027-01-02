@@ -8,6 +8,7 @@ import collections, csv, fnmatch, glob, gzip, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ACT, CONDITION, HUMAN = 'あ', 'い', 'う'
 AUTO, NOTICE, MANUAL, TODO = '自動で付ける', '知らせるだけ', '人が決める', '未着手'
+WHEN_ADDED = '行ったことが記録に残らないので、職員が足したときに、確かめることを示す'
 STATES = {'自動': AUTO, '知らせる': NOTICE, '人': MANUAL, '未着手': TODO}
 # 告示の区分の名前が、行った行為ではなく、管理や判断を評価するもの
 MANAGED = re.compile(r'(?:管理料|判断料|評価料|診断料|診療料|調製料|技術基本料|加算|計画料)(?:１|２)?$')
@@ -36,13 +37,14 @@ def patterns(text, keys):
 
 
 def ruled(folder, keys):
-    """自動で付けるルールのある項目と、確かめることを知らせるだけの項目"""
-    auto, notice = set(), set()
+    """自動で付けるルールのある項目、確かめることを知らせるだけの項目、職員が足したときに確かめることを示す項目"""
+    auto, notice, added = set(), set(), set()
     for file in ('rules.csv', 'rules-wards.csv', 'rules-support.csv', 'rules-additions.csv'):
         for rule in csv.DictReader(open(os.path.join(folder, file), encoding='utf8')):
+            if rule['type'] == '条件' and '確認=' in rule['requirement']: added.update(patterns(rule['items'], keys))
             if rule['type'] not in ('加算', '時間の加算'): continue
             (notice if '確認=' in rule['requirement'] else auto).update(patterns(rule['items'], keys))
-    return auto, notice - auto
+    return auto, notice - auto, added - notice - auto
 
 
 def hand(keys):
@@ -58,13 +60,14 @@ def hand(keys):
 def main(folder, counts_path, out, summary, master=None):
     rows = [r for f in sorted(glob.glob(os.path.join(folder, 'items', '*.csv'))) for r in csv.DictReader(open(f, encoding='utf8'))]
     counts = {r['code']: (int(r['outpatient'] or 0), int(r['inpatient'] or 0), int(r['both'] or 0)) for r in csv.DictReader(gzip.open(counts_path, 'rt', encoding='utf8'))}
-    keys = dict.fromkeys(r['key'] for r in rows); auto, notice = ruled(folder, keys); by_hand = hand(keys)
+    keys = dict.fromkeys(r['key'] for r in rows); auto, notice, added = ruled(folder, keys); by_hand = hand(keys)
     lines = []
     for r in rows:
         key, kind = r['key'], kind_of(r); reason = ''
         if kind == ACT: state, reason = AUTO, 'オーダーか会計依頼に書いた項目を算定する'
         elif key in auto: state = AUTO
         elif key in notice: state, reason = NOTICE, '記録から判断できない条件がある'
+        elif key in added and kind != HUMAN: state, reason = NOTICE, WHEN_ADDED
         elif kind == HUMAN: state, reason = MANUAL, '説明や指導の内容で決まる'
         else: state = TODO
         if key in by_hand:
@@ -85,6 +88,7 @@ def main(folder, counts_path, out, summary, master=None):
     for s in (AUTO, NOTICE, MANUAL, TODO): table.append(f'| {s} | {share(lambda x: x[4] == s, 0):.1f} % | {share(lambda x: x[4] == s, 1):.1f} % |')
     old = [100 - sum(share(lambda x: x[4] == s, i) for s in (AUTO, NOTICE, MANUAL, TODO)) for i in (0, 1)]
     table.append(f'| 令和 8 年度の表にないコード | {old[0]:.1f} % | {old[1]:.1f} % |')
+    table += ['', f'知らせるだけの項目のうち {sum(x[5] == WHEN_ADDED for x in lines):,} 件は、行ったことが記録に残らないので、職員が足したときに、確かめることを示す。']
     todo = [(i, x) for i, x in enumerate(lines, 1) if x[4] == TODO]
     table += ['', f'次に作る項目の順位：{todo[0][0]} 位（{todo[0][1][0]}）' if todo else '未着手の項目はない']
     text = open(summary, encoding='utf8').read(); start, end = '<!-- 集計：始め -->', '<!-- 集計：終わり -->'

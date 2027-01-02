@@ -32,8 +32,12 @@ class PastCalculations private constructor(private val counts: Map<Pair<String, 
         val isCharged get() = outpatient + inpatient > 0
     }
 
+    private val byCode by lazy { counts.entries.groupBy({ it.key.first }, { it.key.second to it.value }) }
+
+    private fun countsOf(code: String, from: LocalDate, to: LocalDate): List<Counts> = byCode[code].orEmpty().filter { (date) -> date in from..to }.map { it.second }
+
     fun count(code: String, from: LocalDate, to: LocalDate, scope: CalculationRuleCountScope?): Int =
-        counts.filterKeys { (c, date) -> c == code && date in from..to }.values.sumOf {
+        countsOf(code, from, to).sumOf {
             when (scope) {
                 CalculationRuleCountScope.外来のみ -> it.outpatient
                 CalculationRuleCountScope.入院のみ -> it.inpatient
@@ -42,11 +46,11 @@ class PastCalculations private constructor(private val counts: Map<Pair<String, 
         }
 
     /** DPC の点数に含めた回数 */
-    fun bundledCount(code: String, from: LocalDate, to: LocalDate): Int = counts.filterKeys { (c, date) -> c == code && date in from..to }.values.sumOf { it.bundled }
+    fun bundledCount(code: String, from: LocalDate, to: LocalDate): Int = countsOf(code, from, to).sumOf { it.bundled }
 
     val codes: Set<String> get() = counts.filterValues { it.isCharged }.keys.map { it.first }.toSet()
 
-    fun datesOf(code: String): List<LocalDate> = counts.filterValues { it.isCharged }.keys.filter { it.first == code }.map { it.second }.sorted()
+    fun datesOf(code: String): List<LocalDate> = byCode[code].orEmpty().filter { it.second.isCharged }.map { it.first }.sorted()
 
     companion object {
         /** [exceptAccountingId] の会計と、[until] より後を除く */
