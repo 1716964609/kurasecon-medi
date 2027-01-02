@@ -10,10 +10,15 @@ permissions:
 
 jobs:
   backend:
-    name: バックエンド
+    name: バックエンド（${{ matrix.shard }}/4）
     runs-on: ubuntu-24.04-arm
-    # 当座の上限。テストの準備を速くして、組に分けたら、20 分くらいに戻す
-    timeout-minutes: 90
+    timeout-minutes: 40
+
+    # テストを四つの組に分け、別の機械で同時に動かす。一つが落ちても、ほかの組の結果も見る
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
 
     services:
       postgres:
@@ -47,16 +52,16 @@ jobs:
             -c "create role kurasecon_medi login" \
             -c "create database kurasecon_medi_test owner kurasecon_medi"
 
-      # テストのほかに、schema.graphql が古くないかも調べる
-      - name: ビルドとテスト
+      # 1 番目の組では、schema.graphql が古くないかも調べる
+      - name: テスト
         working-directory: backend
-        run: ./gradlew build --console=plain
+        run: ./gradlew check -PtestShard=${{ matrix.shard }}/4 --console=plain
 
       - name: 落ちたテストの記録を残す
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-tests
+          name: backend-tests-${{ matrix.shard }}
           path: backend/build/reports/tests
           retention-days: 7
 
