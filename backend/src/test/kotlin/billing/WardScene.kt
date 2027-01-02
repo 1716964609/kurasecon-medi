@@ -34,9 +34,9 @@ class WardScene(private val test: KuraseconTest, includesPrices: Boolean = false
         if (standard != null) standard(standard, null, it)
     }
 
-    fun standard(name: String, notation: String?, ward: Long? = null) = clerk.mutate(
+    fun standard(name: String, notation: String?, ward: Long? = null, covered: List<String> = emptyList()) = clerk.mutate(
         "registerAcceptedStandard",
-        "input" to mapOf("name" to name, "notation" to notation, "wardId" to ward, "acceptanceNumber" to "架空 第 ${++number} 号", "acceptedOn" to "2026-06-01", "validFrom" to "2026-06-01"), select = "id",
+        "input" to mapOf("coveredNotations" to covered, "name" to name, "notation" to notation, "wardId" to ward, "acceptanceNumber" to "架空 第 ${++number} 号", "acceptedOn" to "2026-06-01", "validFrom" to "2026-06-01"), select = "id",
     )
 
     private fun roomOf(ward: Long) = clerk.query("hospitalSettings", select = "wards { ward { id } rooms { id } }")["wards"].rows.single { it["ward"].recordId == ward }["rooms"].rows.first().recordId

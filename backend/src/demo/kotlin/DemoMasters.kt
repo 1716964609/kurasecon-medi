@@ -190,6 +190,10 @@ object DemoMasters {
         orderCost("輸血", DemoScore.code("K920/2ロ"), "輸血料", "輸血量の残り", "製剤の種類=赤血球・全血", "告示 Ｋ９２０ ２ ロ")
         for ((category, section) in listOf("心大血管" to "H000", "脳血管" to "H001", "廃用症候群" to "H001-2", "運動器" to "H002", "呼吸器" to "H003")) for ((key, days) in listOf("1～3日" to "1～3 日", "4日～" to "4～14 日"))
             orderCost("リハビリ", DemoScore.code("$section/注2/$key"), "リハビリの加算", "単位数", "疾患別の区分=$category\n加算=早期（$days）", "告示 $section 注２")
+        // 初期と急性期は、疾患別リハビリテーション料と同じ届出の書類で、区分ごとに「有」と届け出る。略称がないので、ここで決めた名前を使う（BR-535）。休日は届出が要らない
+        for ((category, section) in listOf("心大血管" to "H000", "脳血管" to "H001", "廃用症候群" to "H001-2", "運動器" to "H002", "呼吸器" to "H003"))
+            for ((note, addition, standard) in listOf(Triple(3, "初期", "\n施設基準=初期急性期（$category）"), Triple(4, "急性期", "\n施設基準=初期急性期（$category）"), Triple(5, "休日", "")))
+                orderCost("リハビリ", DemoScore.code("$section/注$note"), "リハビリの加算", "単位数", "疾患別の区分=$category\n加算=$addition$standard", "告示 $section 注$note")
         val example = mapOf("source" to "告示 Ａ０００", "kind" to "診療行為の点数", "procedureCodes" to listOf(FIRST_VISIT), "expected" to listOf(mapOf("item" to "点数", "amount" to "291")))
         admin.mutate("confirmRevision", "revisionId" to revision, "examples" to listOf(example), select = "revision { status }")
         fun criterion(notation: String, name: String, formula: String, periodType: String, comparison: String, threshold: String) = admin.mutate(
