@@ -1,13 +1,14 @@
 "use client";
 
 import { PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useDeferredValue, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable, type Column } from "@/components/data-table";
 import { FormDialog, type FormField, type FormValues } from "@/components/form-dialog";
 import { ScreenTitle } from "@/components/layout/screen-title";
 import { Loaded } from "@/components/loaded";
 import { Notice } from "@/components/notice";
+import { Pager } from "@/components/pager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -84,6 +85,9 @@ const periodFields = (needsStart: boolean): FormField[] => [
   { name: "validTo", label: "終了日", type: "date", width: "half" },
 ];
 
+/** 1 ページの行。算定ルールは 2 万件を超えるので、すべてを出すと画面が止まる */
+const PAGE_SIZE = 50;
+
 /** マスターの一覧と入力。追加、変更、期間の終わり、CSV の登録を、どのマスターでも同じように扱う */
 export function MasterSection<Row extends MasterRow>(props: Props<Row>) {
   const { title, note, query, rows, nameHeader, nameOf, detailOf, searchOf, columns, actions, csv, protect } = props;
@@ -100,20 +104,30 @@ export function MasterSection<Row extends MasterRow>(props: Props<Row>) {
   const hasPeriod = onEnd !== undefined || props.needsStart === true;
   // 項目が少ないものは、複製しても手間が減らない
   const canCopy = props.fields.length + (props.newFields?.length ?? 0) > 2;
-  const shown = rows.filter((row) =>
-    matchesSearch(keyword, nameOf(row), ...(searchOf?.(row) ?? []).filter((text) => typeof text === "string")),
-  );
+  const settled = useDeferredValue(keyword);
+  const shown = settled.trim()
+    ? rows.filter((row) =>
+        matchesSearch(settled, nameOf(row), ...(searchOf?.(row) ?? []).filter((text) => typeof text === "string")),
+      )
+    : rows;
+  const top = useRef<HTMLElement>(null);
+  const [turnedTo, setTurnedTo] = useState(0);
+  // 行が減って、開いていたページがなくなったら、最後のページを出す
+  const page = Math.min(turnedTo, Math.max(Math.ceil(shown.length / PAGE_SIZE) - 1, 0));
 
   return (
-    <section aria-label={title}>
-      <ScreenTitle title={title} note={note ?? `${shown.length}件`}>
+    <section ref={top} aria-label={title}>
+      <ScreenTitle title={title} note={note ?? `${shown.length.toLocaleString()}件`}>
         <Input
           type="search"
           aria-label={`${title}を探す`}
           placeholder="探す"
           className="w-44"
           value={keyword}
-          onChange={(event) => setKeyword(event.target.value)}
+          onChange={(event) => {
+            setKeyword(event.target.value);
+            setTurnedTo(0);
+          }}
         />
         {actions}
         {csv && (
@@ -137,68 +151,79 @@ export function MasterSection<Row extends MasterRow>(props: Props<Row>) {
       )}
       <Loaded query={query}>
         {() => (
-          <DataTable
-            rows={shown.map((row) => ({ id: String(row.id), row }))}
-            title={({ row }) => nameOf(row)}
-            titleHeader={nameHeader}
-            detail={detailOf && (({ row }) => detailOf(row))}
-            empty="登録はまだありません。"
-            columns={[
-              ...columns.map((column) => ({ ...column, cell: ({ row }: { row: Row }) => column.cell(row) })),
-              ...(hasPeriod
-                ? [
-                    {
-                      header: "期間",
-                      width: "w-40",
-                      cell: ({ row }: { row: Row }) => <PeriodCell {...row} />,
-                    },
-                  ]
-                : []),
-              {
-                header: "操作",
-                width: hasPeriod ? "w-44" : "w-36",
-                cell: ({ row }: { row: Row }) => {
-                  const reason =
-                    protect?.(row) ?? (row.validTo && row.validTo < today ? "使い終わっています" : undefined);
-                  const isDisabled = !canEdit || reason !== undefined;
-                  const button = (label: string, onClick: () => void, className?: string) => (
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className={className}
-                      aria-label={`${nameOf(row)}を${label}`}
-                      disabled={isDisabled}
-                      title={reason}
-                      onClick={onClick}
-                    >
-                      {label}
-                    </Button>
-                  );
-                  return (
-                    <span className="flex gap-0.5">
-                      {(onChange || onUpdate) &&
-                        button("直す", () => setDialog({ kind: "直す", row }), "text-info hover:text-info")}
-                      {rowActions?.(row)}
-                      {canCopy && (
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          aria-label={`${nameOf(row)}を複製`}
-                          disabled={!canEdit}
-                          onClick={() => setDialog({ kind: "追加", initial: props.toValues(row) })}
-                        >
-                          複製
-                        </Button>
-                      )}
-                      {onEnd && button("終える", () => setDialog({ kind: "終える", row }), "text-muted-foreground")}
-                      {onRemove &&
-                        button(removal.label, () => setDialog({ kind: "消す", row }), "text-muted-foreground")}
-                    </span>
-                  );
+          <>
+            <DataTable
+              rows={shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((row) => ({ id: String(row.id), row }))}
+              title={({ row }) => nameOf(row)}
+              titleHeader={nameHeader}
+              detail={detailOf && (({ row }) => detailOf(row))}
+              empty="登録はまだありません。"
+              columns={[
+                ...columns.map((column) => ({ ...column, cell: ({ row }: { row: Row }) => column.cell(row) })),
+                ...(hasPeriod
+                  ? [
+                      {
+                        header: "期間",
+                        width: "w-40",
+                        cell: ({ row }: { row: Row }) => <PeriodCell {...row} />,
+                      },
+                    ]
+                  : []),
+                {
+                  header: "操作",
+                  width: hasPeriod ? "w-44" : "w-36",
+                  cell: ({ row }: { row: Row }) => {
+                    const reason =
+                      protect?.(row) ?? (row.validTo && row.validTo < today ? "使い終わっています" : undefined);
+                    const isDisabled = !canEdit || reason !== undefined;
+                    const button = (label: string, onClick: () => void, className?: string) => (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        className={className}
+                        aria-label={`${nameOf(row)}を${label}`}
+                        disabled={isDisabled}
+                        title={reason}
+                        onClick={onClick}
+                      >
+                        {label}
+                      </Button>
+                    );
+                    return (
+                      <span className="flex gap-0.5">
+                        {(onChange || onUpdate) &&
+                          button("直す", () => setDialog({ kind: "直す", row }), "text-info hover:text-info")}
+                        {rowActions?.(row)}
+                        {canCopy && (
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            aria-label={`${nameOf(row)}を複製`}
+                            disabled={!canEdit}
+                            onClick={() => setDialog({ kind: "追加", initial: props.toValues(row) })}
+                          >
+                            複製
+                          </Button>
+                        )}
+                        {onEnd && button("終える", () => setDialog({ kind: "終える", row }), "text-muted-foreground")}
+                        {onRemove &&
+                          button(removal.label, () => setDialog({ kind: "消す", row }), "text-muted-foreground")}
+                      </span>
+                    );
+                  },
                 },
-              },
-            ]}
-          />
+              ]}
+            />
+            <Pager
+              page={page}
+              size={PAGE_SIZE}
+              total={shown.length}
+              onChange={(next) => {
+                setTurnedTo(next);
+                top.current?.scrollIntoView({ block: "start" });
+              }}
+            />
+          </>
         )}
       </Loaded>
 
